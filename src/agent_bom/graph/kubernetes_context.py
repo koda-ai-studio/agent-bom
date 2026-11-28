@@ -30,7 +30,7 @@ def _records(inventory: Mapping[str, Any], section: str, keys: tuple[str, ...]) 
     raw = value if isinstance(value, list) else []
     valid = [record for record in raw if _is_ref(record, keys)]
     if len(valid) != len(raw):
-        logger.warning("Skipped %d malformed Kubernetes %s record(s)", len(raw) - len(valid), section)
+        logger.debug("Skipped %d malformed Kubernetes %s record(s)", len(raw) - len(valid), section)
     return valid
 
 

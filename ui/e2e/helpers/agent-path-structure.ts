@@ -20,12 +20,15 @@ export async function assertAgentPathStructure(page: Page) {
   await expect.poll(() => canvas.locator(".react-flow__node").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-id")!).sort())).toEqual(expectedIds);
   await expect(canvas.locator(".react-flow__edge")).toHaveCount(pairs.length);
   await expect.poll(() => canvas.evaluate(auditAgentCaptions)).toEqual({ clipped: false, crossed: [] });
-  const original = await canvas.locator(".react-flow__edge").evaluateAll(edges => edges.map(edge => edge.getAttribute("data-id")!));
-  const edges = pairs.map(([source, target]) => {
-    const id = original.find(id => source === "display:internet" ? id === `${source}:${target}` : target!.startsWith("display:scope-findings:") ? id === `${target}:disclosure` : source === "container:copilot-portal" ? id === `${target}->${source}:hosted_on` : id.startsWith(`${source}->${target}:`));
-    expect(id, `recorded connection ${source} → ${target}`).toBeDefined();
-    return { id: id!, source: source!, target: target! };
-  });
+  const recorded = (ids: string[], source: string, target: string) => ids.find(id => source === "display:internet" ? id === `${source}:${target}` : target.startsWith("display:scope-findings:") ? id === `${target}:disclosure` : source === "container:copilot-portal" ? id === `${target}->${source}:hosted_on` : id.startsWith(`${source}->${target}:`));
+  const readEdgeIds = () => canvas.locator(".react-flow__edge").evaluateAll(edges => edges.map(edge => edge.getAttribute("data-id")!));
+  // Edge ids settle a frame after the node set when the layout switches back to the path view.
+  await expect.poll(async () => {
+    const ids = await readEdgeIds();
+    return pairs.filter(([source, target]) => !recorded(ids, source!, target!)).map(([source, target]) => `${source} → ${target}`);
+  }, { message: "every recorded connection is drawn" }).toEqual([]);
+  const original = await readEdgeIds();
+  const edges = pairs.map(([source, target]) => ({ id: recorded(original, source!, target!)!, source: source!, target: target! }));
   const visited = new Set([spine[0]]);
   for (let i = 0; i < expectedIds.length; i++) for (const edge of edges) {
     if (visited.has(edge.source) || visited.has(edge.target)) { visited.add(edge.source); visited.add(edge.target); }

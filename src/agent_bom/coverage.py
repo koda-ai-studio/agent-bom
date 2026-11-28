@@ -140,6 +140,14 @@ def is_scan_note(warning: object) -> bool:
     return isinstance(warning, dict) and warning.get("kind") == SCAN_NOTE_KIND
 
 
+SCAN_INPUT_GAP_KIND = "scan_input_gap"
+
+
+def is_scan_input_gap(warning: object) -> bool:
+    """An input a scanner skipped (oversized, unreadable, unsafe); rolled up on the console."""
+    return isinstance(warning, dict) and warning.get("kind") == SCAN_INPUT_GAP_KIND
+
+
 def record_scan_note(*, ecosystem: str, path: str, reason: str, detail: str, replace: bool = False) -> None:
     """Record a scan-run note about how evidence was obtained (deduped per path).
 
@@ -195,8 +203,9 @@ def record_scan_input_warning(*, scanner: str, path: str, reason: str, detail: s
         package_count=0,
         advisory_rows=0,
     )
-    _logger.warning("Input not scanned (%s/%s): %s", scanner, path, detail)
-    _surface(warning.to_dict())
+    # Per-input detail stays in the report; the console prints one rolled-up line instead.
+    _logger.debug("Input not scanned (%s/%s): %s", scanner, path, detail)
+    _surface({**warning.to_dict(), "kind": SCAN_INPUT_GAP_KIND})
 
 
 def covered_os_distros(conn: sqlite3.Connection) -> list[str]:
