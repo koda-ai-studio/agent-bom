@@ -272,3 +272,53 @@ def test_disclosure_names_a_scope_s_only_finding():
     assert index.disclosure("p0")["sole_finding"] == {"label": "CVE-2025-0000", "severity": "high"}
     assert index.disclosure("server")["sole_finding"] is None
     assert index.disclosure("server", ("p1",))["sole_finding"] == {"label": "CVE-2025-0000", "severity": "high"}
+
+
+def test_scope_findings_pages_reuse_one_disclosure_and_refuse_unknown_params(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from agent_bom.api import stores
+    from agent_bom.api.graph_store import SQLiteGraphStore
+    from agent_bom.api.routes.graph_routes import node_aggregates as route
+    from agent_bom.api.server import app, configure_api
+    from agent_bom.api.stores import set_graph_store
+
+    store = SQLiteGraphStore(tmp_path / "pages.db")
+    graph = _nested_estate(5)
+    graph.tenant_id = "default"
+    store.save_graph(graph)
+    original = stores._graph_store
+    monkeypatch.setenv("AGENT_BOM_ALLOW_UNAUTHENTICATED_API", "1")
+    monkeypatch.delenv("AGENT_BOM_DEMO_ESTATE", raising=False)
+    configure_api(api_key=None)
+    set_graph_store(store)
+    builds = []
+    real = route._scope_findings
+    monkeypatch.setattr(route, "_scope_findings", lambda *a, **k: builds.append(1) or real(*a, **k))
+    client = TestClient(app)
+    try:
+        first = client.get("/v1/graph/scope-findings", params={"node_id": "server", "scan_id": "nested", "limit": 2})
+        assert first.status_code == 200, first.text
+        body = first.json()
+        assert body["total"] == 5
+        seen = [row["issue_key"] for row in body["findings"]]
+        for offset in (2, 4):
+            page = client.get(
+                "/v1/graph/scope-findings",
+                params={
+                    "node_id": "server",
+                    "scan_id": "nested",
+                    "limit": 2,
+                    "offset": offset,
+                    "snapshot_generation": body["snapshot_generation"],
+                    "finding_revision": body["finding_revision"],
+                },
+            )
+            assert page.status_code == 200, page.text
+            seen += [row["issue_key"] for row in page.json()["findings"]]
+        assert len(seen) == len(set(seen)) == 5
+        assert len(builds) == 1
+        unknown = client.get("/v1/graph/scope-findings", params={"node_id": "server", "severity": "critical"})
+        assert unknown.status_code == 422
+    finally:
+        set_graph_store(original)

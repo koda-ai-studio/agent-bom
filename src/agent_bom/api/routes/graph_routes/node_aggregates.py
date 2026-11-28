@@ -10,13 +10,15 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from agent_bom.api import graph_rollup_cache
 from agent_bom.api.finding_suppression import suppression_revision
 from agent_bom.api.graph_generation import optional_generation, pin_generation, verify_generation
 from agent_bom.api.graph_store import containment_drilldown_graph
 from agent_bom.api.read_models._base import documented
 from agent_bom.api.read_models.graph_node_aggregates import GraphNodeAggregatesResponse, GraphScopeFindingsResponse
+from agent_bom.api.request_contract import reject_unknown_query_params
 from agent_bom.api.routes.graph_routes import _runtime
 from agent_bom.api.routes.graph_routes._admission import _GraphAdmissionRoute
 from agent_bom.api.scan_finding_read import suppressed_finding_ids
@@ -24,6 +26,7 @@ from agent_bom.graph.rollup_node import ScopeIndex
 from agent_bom.graph.semantic_layer import semantic_layer
 
 MAX_NODE_AGGREGATES = 25
+SCOPE_FINDINGS_CACHE_TTL_SECONDS = 300
 
 router = APIRouter(route_class=_GraphAdmissionRoute)
 
@@ -114,7 +117,12 @@ def _scope_findings(
     return index.findings(node_id, excluded)
 
 
-@router.get("/graph/scope-findings", **documented(GraphScopeFindingsResponse), tags=["graph"])
+@router.get(
+    "/graph/scope-findings",
+    **documented(GraphScopeFindingsResponse),
+    tags=["graph"],
+    dependencies=[Depends(reject_unknown_query_params)],
+)
 async def get_scope_findings(
     request: Request,
     node_id: str = Query(..., min_length=1, max_length=2048),
@@ -138,19 +146,22 @@ async def get_scope_findings(
         raise HTTPException(422, "Continuation requires finding_revision; restart the query.")
     if finding_revision is not None and finding_revision != revision:
         raise HTTPException(409, "Finding suppressions changed; restart the query.")
-    suppressed = await _runtime._graph_store_call(suppressed_finding_ids, tenant)
-    rows = await _runtime._graph_store_call(
-        _scope_findings,
-        store,
-        tenant=tenant,
-        scan_id=identity[0],
-        node_id=node_id,
-        suppressed=suppressed,
-        excluded=tuple(sorted(set(exclude_node_id))),
-    )
+    excluded = tuple(sorted(set(exclude_node_id)))
+    # Every part of the key is immutable, so pages of a large scope reuse one disclosure instead of rebuilding it per page.
+    cache_key = ("scope-findings", tenant, identity[0], identity[1], node_id, excluded, revision)
+    cached = graph_rollup_cache.get(cache_key) if identity[1] else None
+    if cached is not None:
+        rows = cached["rows"]
+    else:
+        suppressed = await _runtime._graph_store_call(suppressed_finding_ids, tenant)
+        rows = await _runtime._graph_store_call(
+            _scope_findings, store, tenant=tenant, scan_id=identity[0], node_id=node_id, suppressed=suppressed, excluded=excluded
+        )
     await _runtime._graph_store_call(verify_generation, store, tenant=tenant, identity=identity, has_rows=bool(rows))
     if revision != await _runtime._graph_store_call(suppression_revision, tenant):
         raise HTTPException(409, "Finding suppressions changed during the read; restart the query.")
+    if cached is None and identity[1]:
+        graph_rollup_cache.put(cache_key, {"rows": rows}, ttl=SCOPE_FINDINGS_CACHE_TTL_SECONDS)
     return {
         "scan_id": identity[0],
         "tenant_id": tenant,
