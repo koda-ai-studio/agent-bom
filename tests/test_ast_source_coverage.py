@@ -112,6 +112,7 @@ def test_unreadable_ast_source_records_partial_coverage_without_exception_text(
             "detail": "Source file could not be read; AST analysis is incomplete.",
             "package_count": 0,
             "advisory_rows": 0,
+            "kind": "scan_input_gap",
         }
     ]
 
@@ -137,6 +138,7 @@ def test_oversized_ast_source_records_partial_coverage(
             "detail": "Source file exceeds the 524,288-character AST analysis limit.",
             "package_count": 0,
             "advisory_rows": 0,
+            "kind": "scan_input_gap",
         }
     ]
 

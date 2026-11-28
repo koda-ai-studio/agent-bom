@@ -105,6 +105,7 @@ def test_scan_degrades_to_regex_when_engine_unavailable(tmp_path, monkeypatch):
             "detail": "Structured JS/TS analysis did not complete; regex fallback coverage is partial.",
             "package_count": 0,
             "advisory_rows": 0,
+            "kind": "scan_input_gap",
         }
     ]
 

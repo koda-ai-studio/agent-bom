@@ -359,6 +359,10 @@ def _summarize_model_supply_chain(opts: ScanOptions, st: ScanState) -> None:
     for _warning in consume_coverage_warnings():
         if str(_warning.get("release", "")) not in {str(w.get("release", "")) for w in st.report.coverage_warnings}:
             st.report.coverage_warnings.append(_warning)
+    if not opts.quiet:
+        from agent_bom.output.graph_coverage_panel import print_scan_input_gaps
+
+        print_scan_input_gaps(st.con, st.report.coverage_warnings)
 
     if st.report.model_files or st.report.model_provenance or st.report.model_hash_verification_data:
         from agent_bom.model_files import evaluate_model_provenance_policy, summarize_model_supply_chain
