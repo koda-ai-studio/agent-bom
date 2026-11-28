@@ -99,15 +99,20 @@ supported backends for readiness-gated deployments.
 
 ```bash
 cp .env.example .env
-# Postgres secrets: write files under deploy/secrets/ (never .env) — see .env.example
+# Secrets are files under deploy/secrets/ (never .env) — see deploy/secrets/README.md
+make secrets
 scripts/deploy/install.sh docker
 ```
 
 Production-shaped single host (Docker secrets, split networks):
 
 ```bash
+make secrets
 scripts/deploy/install.sh platform-docker
 ```
+
+Both targets stop before `docker compose up` and list any of the seven required
+secret files that are missing or empty.
 
 ### AWS / EKS (recommended production installer)
 
