@@ -11,6 +11,7 @@ from agent_bom.cli._common import logger
 from agent_bom.cli.agents.scan_pipeline.options import ScanOptions
 from agent_bom.cli.agents.scan_pipeline.state import ScanState
 from agent_bom.core.scan_budget import budget_stop_summary
+from agent_bom.output.graph_coverage_panel import print_scan_input_gaps
 from agent_bom.scanners import consume_coverage_warnings
 
 
@@ -360,8 +361,6 @@ def _summarize_model_supply_chain(opts: ScanOptions, st: ScanState) -> None:
         if str(_warning.get("release", "")) not in {str(w.get("release", "")) for w in st.report.coverage_warnings}:
             st.report.coverage_warnings.append(_warning)
     if not opts.quiet:
-        from agent_bom.output.graph_coverage_panel import print_scan_input_gaps
-
         print_scan_input_gaps(st.con, st.report.coverage_warnings)
 
     if st.report.model_files or st.report.model_provenance or st.report.model_hash_verification_data:

@@ -9,12 +9,12 @@ from rich.panel import Panel
 from rich.table import Table as RichTable
 
 from agent_bom.cli.agents._discovery_state import DiscoveryRun
+from agent_bom.core.severity import severity_rank
 from agent_bom.models import Agent, AgentType
 from agent_bom.models import MCPServer as _SkillSrv
 
 _SEV_COLORS = {"critical": "red bold", "high": "red", "medium": "yellow", "low": "dim"}
 _SEV_ICONS = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "⚪"}
-_SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 _DISPLAY_LIMIT = 15
 
 
@@ -165,7 +165,7 @@ def _print_skill_audit(run: DiscoveryRun, skill_audit: Any) -> None:
     audit_table.add_column("Category", no_wrap=True, width=20)
     audit_table.add_column("Finding", ratio=3)
     audit_table.add_column("Source", ratio=2, style="dim")
-    ranked = sorted(skill_audit.findings, key=lambda f: _SEV_RANK.get(str(f.severity).lower(), len(_SEV_RANK)))
+    ranked = sorted(skill_audit.findings, key=lambda f: -severity_rank(str(f.severity)))
     for finding in ranked[:_DISPLAY_LIMIT]:
         audit_table.add_row(*_audit_row(finding))
     if len(ranked) > _DISPLAY_LIMIT:

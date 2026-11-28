@@ -561,8 +561,16 @@ async def scan_packages(
 
 
 def _print_vulnerability_summary(
-    total_vulns: int, findings_count: int, *, agents: list[Agent] | None = None, blast_radii: list[BlastRadius] | None = None
+    total_vulns: int,
+    findings_count: int,
+    *,
+    agents: list[Agent] | None = None,
+    blast_radii: list[BlastRadius] | None = None,
+    clean: bool = True,
 ) -> None:
+    """``clean=False`` skips the zero-findings verdict so a caller printing its own never shows two."""
+    if not (clean or total_vulns or findings_count):
+        return
     console.print(vulnerability_summary_line(total_vulns, findings_count, agents=agents or [], blast_radii=blast_radii))
 
 
@@ -598,11 +606,7 @@ async def scan_agents(
     options: ScanOptions | None = None,
     print_clean_verdict: bool = True,
 ) -> list[BlastRadius]:
-    """Scan all agents' MCP server packages for vulnerabilities.
-
-    ``print_clean_verdict=False`` leaves the zero-findings verdict to a caller
-    that prints its own, so the console never carries two clean verdicts.
-    """
+    """Scan all agents' MCP server packages; ``print_clean_verdict=False`` leaves the clean verdict to the caller."""
     scan_options = options or default_scan_options(
         compliance_enabled=compliance_enabled,
         resolve_transitive=resolve_transitive,
@@ -758,18 +762,9 @@ async def scan_agents(
             )
 
             impact_cat = classify_cwe_impact(vuln.cwe_ids)
-            filtered_creds = filter_credentials_by_impact(
-                impact_cat,
-                exposed_creds_deduped,
-            )
-            filtered_tools = filter_tools_by_impact(
-                impact_cat,
-                exposed_tools,
-            )
-            filtered_phantom = filter_tools_by_impact(
-                impact_cat,
-                phantom_tools,
-            )
+            filtered_creds = filter_credentials_by_impact(impact_cat, exposed_creds_deduped)
+            filtered_tools = filter_tools_by_impact(impact_cat, exposed_tools)
+            filtered_phantom = filter_tools_by_impact(impact_cat, phantom_tools)
             attack_summary = build_attack_vector_summary(
                 cwe_ids=vuln.cwe_ids,
                 category=impact_cat,
@@ -805,8 +800,7 @@ async def scan_agents(
     # Sort by risk score descending
     blast_radii.sort(key=risk_rank_key)
 
-    if blast_radii or total_vulns or print_clean_verdict:
-        _print_vulnerability_summary(total_vulns, len(blast_radii), agents=agents, blast_radii=blast_radii)
+    _print_vulnerability_summary(total_vulns, len(blast_radii), agents=agents, blast_radii=blast_radii, clean=print_clean_verdict)
 
     _logger.info(
         "Scan summary: %d packages scanned, %d vulnerabilities, %d blast radius findings across %d agent(s)",
