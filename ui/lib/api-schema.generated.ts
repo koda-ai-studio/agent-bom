@@ -37606,6 +37606,8 @@ export interface operations {
                                      * @enum {string}
                                      */
                                     freshness: "fresh" | "stale" | "stale_allowed" | "unknown";
+                                    /** Parallel Relationships */
+                                    parallel_relationships?: string[];
                                     /** Reason Codes */
                                     reason_codes?: string[];
                                     /** Relationship */
@@ -40152,6 +40154,8 @@ export interface operations {
                                          * @enum {string}
                                          */
                                         freshness: "fresh" | "stale" | "stale_allowed" | "unknown";
+                                        /** Parallel Relationships */
+                                        parallel_relationships?: string[];
                                         /** Reason Codes */
                                         reason_codes?: string[];
                                         /** Relationship */
@@ -40478,6 +40482,8 @@ export interface operations {
                                      * @enum {string}
                                      */
                                     freshness: "fresh" | "stale" | "stale_allowed" | "unknown";
+                                    /** Parallel Relationships */
+                                    parallel_relationships?: string[];
                                     /** Reason Codes */
                                     reason_codes?: string[];
                                     /** Relationship */

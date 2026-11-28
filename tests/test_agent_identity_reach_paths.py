@@ -9,7 +9,7 @@ from agent_bom.graph.container import AttackPath, UnifiedGraph
 from agent_bom.graph.edge import UnifiedEdge
 from agent_bom.graph.node import UnifiedNode
 from agent_bom.graph.path_derivation import _derived_attack_paths
-from agent_bom.graph.path_evidence import rank_unique_paths
+from agent_bom.graph.path_unique import rank_unique_paths
 from agent_bom.graph.types import EntityType, RelationshipType
 from agent_bom.graph.workload_pivot_paths import MAX_TARGETS_PER_IDENTITY
 
