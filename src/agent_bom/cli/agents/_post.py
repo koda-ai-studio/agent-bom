@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import Any
 
 from rich.text import Text
@@ -384,35 +385,46 @@ def _gate_blast_radii(ctx: ScanContext) -> list:
     return active
 
 
-def severity_gate_reason(ctx: ScanContext, fail_on_severity: Any) -> str | None:
-    """The first finding at or above ``fail_on_severity``, phrased as an exit reason; no side effects.
-
-    Order matches the gate: unsuppressed, non-VEX vulnerabilities (new-only in
-    delta mode), then IaC misconfigurations, then unified non-CVE findings.
-    """
-    if not fail_on_severity:
-        return None
-    threshold = SEVERITY_ORDER.get(str(fail_on_severity).lower(), 0)
+def _gate_reason_candidates(ctx: ScanContext, threshold: int) -> Iterator[tuple[str, str]]:
+    """(severity, reason) for every item that trips the gate, in gate order."""
     report = ctx.report
     for br in _gate_blast_radii(ctx):
         sev = br.vulnerability.severity.value.lower()
         if _fail_gate_meets(sev, threshold):
-            return f"found {sev} vulnerability ({br.vulnerability.id})"
+            yield sev, f"found {sev} vulnerability ({br.vulnerability.id})"
 
     if report and report.iac_findings_data:
         for f in report.iac_findings_data.get("findings", []):
             sev = (f.get("severity") or "medium").lower()
             if _fail_gate_meets(sev, threshold):
-                return f"IaC {sev} misconfiguration ({f.get('rule_id', '?')} in {f.get('file_path', '?')})"
+                yield sev, f"IaC {sev} misconfiguration ({f.get('rule_id', '?')} in {f.get('file_path', '?')})"
 
     # CVEs are handled above through blast_radii so VEX and delta filtering keep their semantics.
     for finding in _gate_findings(report) if report else []:
         sev = str(finding.severity or "low").lower()
         if _fail_gate_meets(sev, threshold):
             if getattr(finding, "is_malicious", False):
-                return _malicious_finding_reason(finding)
-            return f"found {sev} finding ({finding.finding_type.value})"
-    return None
+                yield sev, _malicious_finding_reason(finding)
+            else:
+                yield sev, f"found {sev} finding ({finding.finding_type.value})"
+
+
+def severity_gate_reason(ctx: ScanContext, fail_on_severity: Any) -> str | None:
+    """The highest-severity finding at or above ``fail_on_severity``, phrased as an exit reason; no side effects.
+
+    Ties keep gate order: unsuppressed, non-VEX vulnerabilities (new-only in
+    delta mode), then IaC misconfigurations, then unified non-CVE findings.
+    Unresolved severities trip the gate (fail-closed) but rank below every real one.
+    """
+    if not fail_on_severity:
+        return None
+    threshold = SEVERITY_ORDER.get(str(fail_on_severity).lower(), 0)
+    best: tuple[int, str] | None = None
+    for sev, reason in _gate_reason_candidates(ctx, threshold):
+        rank = -1 if sev in _FAIL_CLOSED_SEVERITIES else SEVERITY_ORDER.get(sev, 0)
+        if best is None or rank > best[0]:
+            best = (rank, reason)
+    return best[1] if best else None
 
 
 def compute_exit_code(

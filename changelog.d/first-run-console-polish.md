@@ -1,0 +1,6 @@
+### Fixed
+- `agent-bom scan` prints one package-vulnerability verdict instead of two, worded "No known package vulnerabilities found" (or "No package vulnerabilities confirmed; ..." when coverage is partial) so it no longer contradicts non-package findings listed later. Possibly-affected candidates still show in that line.
+- The `--fail-on-severity` exit reason names the highest severity that tripped the gate (for example a critical credential finding), not the first item past the threshold.
+- The skill security audit console table shows the 15 most severe findings and a "+N more (see the -f json/html report)" row; the JSON and HTML reports keep every finding.
+- Skipped scan inputs (oversized, unreadable or unsafe files) and malformed Kubernetes records no longer print raw log WARNING lines. The console prints one line counting skipped inputs by reason, and each skipped input stays in `coverage_warnings` (tagged `kind: scan_input_gap`) with the scan still marked partial.
+- `scripts/deploy/install.sh docker` and `platform-docker` no longer tell users to put `POSTGRES_PASSWORD` in `.env`. They stop before `docker compose up` and list any of the seven required `deploy/secrets/` files that are missing or empty, pointing to `make secrets` and `deploy/secrets/README.md`, and set `AGENT_BOM_SECRETS_GID` like `make fullstack-up`.

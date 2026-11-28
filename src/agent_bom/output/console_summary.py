@@ -7,6 +7,7 @@ from collections import Counter
 from rich.panel import Panel
 from rich.table import Table
 
+from agent_bom.coverage import is_scan_input_gap
 from agent_bom.evidence.scan_run import ScanOutcome, effective_scan_run
 from agent_bom.finding import Finding, FindingType
 from agent_bom.models import AgentStatus, AIBOMReport
@@ -275,9 +276,9 @@ def _add_lookup_summary(table: Table, report: AIBOMReport) -> None:
 
 
 def _print_coverage_warnings(report: AIBOMReport) -> None:
-    coverage_warnings = print_scan_notes(
-        _console(), print_graph_coverage_gaps(_console(), getattr(report, "coverage_warnings", None) or [])
-    )
+    # Skipped inputs are rolled up once by the terminal report, not listed here as vulnerability-data gaps.
+    remaining = [w for w in getattr(report, "coverage_warnings", None) or [] if not is_scan_input_gap(w)]
+    coverage_warnings = print_scan_notes(_console(), print_graph_coverage_gaps(_console(), remaining))
     if coverage_warnings:
 
         def _coverage_line(w: dict) -> str:

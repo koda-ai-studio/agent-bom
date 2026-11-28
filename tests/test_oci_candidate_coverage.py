@@ -100,6 +100,7 @@ def test_malformed_oci_package_artifact_records_partial_coverage(
             "detail": "Container package metadata could not be parsed; image inventory is incomplete.",
             "package_count": 0,
             "advisory_rows": 0,
+            "kind": "scan_input_gap",
         }
     ]
 
@@ -176,5 +177,6 @@ def test_oci_coverage_warning_surfaces_in_scan_report(tmp_path: Path) -> None:
             "detail": "Container package metadata could not be parsed; image inventory is incomplete.",
             "package_count": 0,
             "advisory_rows": 0,
+            "kind": "scan_input_gap",
         }
     ]

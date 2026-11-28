@@ -10,6 +10,7 @@ from agent_bom.cli.agents.scan_pipeline.helpers import _agents_patchable, _exit_
 from agent_bom.cli.agents.scan_pipeline.options import ScanOptions
 from agent_bom.cli.agents.scan_pipeline.state import ScanState
 from agent_bom.core.vex_policy import active_blast_radii
+from agent_bom.domain.possibly_affected import count_possibly_affected
 from agent_bom.evidence.scan_run import ScanOutcome, effective_scan_run
 from agent_bom.scanners.clean_verdict import no_fixable_vulnerabilities_line, suppressed_unfixed_os_findings
 from agent_bom.scanners.scan_options import IncompleteScanError
@@ -28,6 +29,7 @@ def _scan_agents(opts: ScanOptions, st: ScanState, **scan_kwargs: Any) -> None:
             resolve_transitive=opts.transitive,
             **scan_kwargs,
             offline=opts.offline,
+            print_clean_verdict=False,
             prefer_local_db=st.prefer_local_db,
             demo_advisories=opts.demo,
         )
@@ -150,22 +152,24 @@ def _print_scan_verdict(opts: ScanOptions, st: ScanState, input_vulnerability_co
             f"{input_vulnerability_count} vulnerability record(s) supplied by the input inventory"
         )
     elif st.scan_warnings:
-        st.con.print("  [yellow]⚠[/yellow] No vulnerabilities confirmed; lookup warnings limit this assessment")
+        st.con.print("  [yellow]⚠[/yellow] No package vulnerabilities confirmed; lookup warnings limit this assessment")
     elif run.outcome is not ScanOutcome.COMPLETE:
-        st.con.print("  [yellow]⚠[/yellow] No vulnerabilities confirmed; inventory or lookup coverage is incomplete")
+        st.con.print("  [yellow]⚠[/yellow] No package vulnerabilities confirmed; inventory or lookup coverage is incomplete")
+    elif possibly_affected := count_possibly_affected(st.agents):
+        st.con.print(f"  [yellow]⚠[/yellow] 0 package vulnerabilities confirmed; {possibly_affected} possibly affected (review required)")
     elif opts.offline:
         if st.unresolved:
             st.con.print(
-                "  [yellow]⚠[/yellow] Offline scan complete: no known vulnerabilities found "
+                "  [yellow]⚠[/yellow] Offline scan complete: no known package vulnerabilities found "
                 "in local data, but coverage is partial for "
                 f"{len(st.unresolved)} package(s) without pinned versions"
             )
         else:
-            st.con.print("  [green]✓[/green] Offline scan complete: no known vulnerabilities found in local data")
+            st.con.print("  [green]✓[/green] Offline scan complete: no known package vulnerabilities found in local data")
     elif suppressed := suppressed_unfixed_os_findings():
         st.con.print(f"  [yellow]⚠[/yellow] {no_fixable_vulnerabilities_line(suppressed)}")
     else:
-        st.con.print("  [green]✓[/green] No known vulnerabilities found")
+        st.con.print("  [green]✓[/green] No known package vulnerabilities found")
 
 
 def _print_scorecard_coverage(opts: ScanOptions, st: ScanState) -> None:
