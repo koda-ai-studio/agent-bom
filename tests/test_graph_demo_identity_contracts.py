@@ -52,3 +52,42 @@ def test_showcase_attack_path_rows_have_unique_exposure_ids(shared_demo_estate_c
         params = {"scan_id": "showcase", "limit": 1000, "cursor": cursor}
     assert len(ids) > 1000
     assert len(ids) == len(set(ids))
+
+
+def _showcase_attack_paths(client: TestClient) -> list[dict]:
+    rows: list[dict] = []
+    params: dict = {"scan_id": "showcase", "limit": 1000}
+    for _page in range(20):
+        response = client.get("/v1/graph/attack-paths", headers=VIEWER, params=params)
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        rows.extend(payload["attack_paths"])
+        cursor = payload["pagination"]["next_cursor"]
+        if not cursor:
+            return rows
+        params = {"scan_id": "showcase", "limit": 1000, "cursor": cursor}
+    raise AssertionError("attack-path queue did not finish within 20 pages")
+
+
+def test_showcase_agents_reach_data_through_the_identity_they_assume(shared_demo_estate_client: TestClient) -> None:
+    from agent_bom.api import stores
+    from agent_bom.graph.types import EntityType
+
+    graph = stores._get_graph_store().load_graph(scan_id="showcase")
+    stored = {(edge.source, edge.target, edge.relationship.value) for edge in graph.edges}
+
+    def entity(node_id: str) -> str:
+        node = graph.nodes.get(node_id)
+        return node.entity_type.value if node is not None else ""
+
+    agent_to_data = [
+        row
+        for row in _showcase_attack_paths(shared_demo_estate_client)
+        if entity(row["hops"][0]) == EntityType.AGENT.value and entity(row["hops"][-1]) == EntityType.DATA_STORE.value
+    ]
+    assert agent_to_data, "no agent-sourced path ends at a data store"
+    assert any(row["edges"][0] == "assumes" for row in agent_to_data)
+    for row in agent_to_data:
+        hops = list(zip(row["hops"], row["hops"][1:], row["edges"]))
+        assert hops and all(hop in stored for hop in hops), row["hops"]
+        assert all(receipt.get("canonical_edge_id") for receipt in row["hop_evidence"]), row["hops"]

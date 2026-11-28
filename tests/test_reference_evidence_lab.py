@@ -80,18 +80,20 @@ def test_reference_lab_preserves_source_receipts_and_evidence_boundaries() -> No
     key = lambda item: (item["source"], item["target"], tuple(item["edges"]))  # noqa: E731
     assert key(path) in {key(item) for item in served}
     assert [item["composite_risk"] for item in served] == sorted((item["composite_risk"] for item in served), reverse=True)
-    # The modeled identity path plus one card per entry holding the image/SBOM CVE
+    # The two modeled identity paths to customer records (the exposed service's chain
+    # and the agent's own identity binding) plus one card per entry holding the image/SBOM CVE
     # occurrence: the workload via its MCP server, the IaC workload (which runs the
     # SBOM image by digest, so the image is not a separate entry) and the pinned manifest.
     cards = capture["fix_first"]["cards"]
     # Every card is a recorded graph path, so each is likely: never confirmed without
     # function-level or runtime evidence. An occurrence whose applicability was never
     # assessed does not block its path. Cards rank by risk, so the KEV-listed critical
-    # CVE occurrences come before the modeled identity path to customer records.
+    # CVE occurrences come before the modeled identity paths to customer records.
     # Path ids are source::target::hops::relationships; match the target segment.
     identity_cards = [card for card in cards if card["id"].split("::")[1] == "data-store:reference-customer-records"]
     cve_cards = [card for card in cards if card["title"].startswith("CVE-2023-4863")]
-    assert len(identity_cards) == 1 and len(cve_cards) == len(cards) - 1
+    assert sorted(card["id"].split("::")[0] for card in identity_cards) == ["agent:model:reference-workload", "service:reference-api"]
+    assert len(cve_cards) == len(cards) - len(identity_cards)
     assert sorted(card["id"].split("::")[0] for card in cve_cards) == [
         "agent:model:reference-workload",
         "container:iac:reference-api",
@@ -100,7 +102,7 @@ def test_reference_lab_preserves_source_receipts_and_evidence_boundaries() -> No
     assert all(card["attack_path"]["reachability"] == "likely" for card in cards)
     risks = [card["attack_path"]["composite_risk"] for card in cards]
     assert risks == sorted(risks, reverse=True)
-    assert cards.index(identity_cards[0]) == len(cards) - 1
+    assert sorted(cards.index(card) for card in identity_cards) == [len(cards) - 2, len(cards) - 1]
     assert len(capture["snapshots"]) == 6
     assert all(snapshot["snapshot_kind"] == "scan" for snapshot in capture["snapshots"])
 

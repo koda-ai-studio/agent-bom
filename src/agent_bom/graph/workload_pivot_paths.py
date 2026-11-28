@@ -16,7 +16,7 @@ service-account token) never starts a path.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from agent_bom.core.severity import SEVERITY_RANK
@@ -96,7 +96,14 @@ def _foothold(graph: UnifiedGraph, workload_id: str, outgoing: Mapping[str, list
     return foothold
 
 
-def _reach(identity_id: str, outgoing: Mapping[str, list[UnifiedEdge]]) -> list[tuple[list[str], list[str]]]:
+def _reach(
+    identity_id: str, outgoing: Mapping[str, list[UnifiedEdge]], accept: Callable[[str], bool] | None = None
+) -> list[tuple[list[str], list[str]]]:
+    """What one identity reaches, directly or through one inherited/assumed role.
+
+    ``accept`` filters the final target before the per-identity cap, so targets
+    a caller does not want cannot crowd out the ones it does.
+    """
     tails: list[tuple[list[str], list[str]]] = []
     for edge in outgoing.get(identity_id, []):
         rel = _rel_value(edge)
@@ -108,6 +115,8 @@ def _reach(identity_id: str, outgoing: Mapping[str, list[UnifiedEdge]]) -> list[
             for hop in outgoing.get(edge.target, []):
                 if hop.traversable and _rel_value(hop) in _REACH:
                     tails.append(([edge.target, hop.target], [rel, _rel_value(hop)]))
+    if accept is not None:
+        tails = [tail for tail in tails if accept(tail[0][-1])]
     return sorted(tails)[:MAX_TARGETS_PER_IDENTITY]
 
 
@@ -121,12 +130,20 @@ def _risk(foothold: _Foothold, target: UnifiedNode | None) -> float:
     return round(min(100.0, risk), 2)
 
 
+def verdict_of(foothold: _Foothold) -> tuple[str, list[str]]:
+    verdict = next((v for v in _VERDICT_ORDER if v in foothold.verdicts), "unknown")
+    return verdict, sorted(foothold.basis) if verdict != "unknown" else ["structural_topology_only"]
+
+
+def cve_list(foothold: _Foothold) -> str:
+    cves = sorted(foothold.vuln_ids)
+    return ", ".join(cves[:3]) + (f" (+{len(cves) - 3} more)" if len(cves) > 3 else "")
+
+
 def _path(graph: UnifiedGraph, workload: UnifiedNode, identity: str, tail: tuple[list[str], list[str]], foothold: _Foothold) -> AttackPath:
     hops = [workload.id, identity, *tail[0]]
     target = graph.nodes.get(hops[-1])
-    verdict = next((v for v in _VERDICT_ORDER if v in foothold.verdicts), "unknown")
-    cves = sorted(foothold.vuln_ids)
-    shown = ", ".join(cves[:3]) + (f" (+{len(cves) - 3} more)" if len(cves) > 3 else "")
+    verdict, basis = verdict_of(foothold)
     identity_label = graph.nodes[identity].label if identity in graph.nodes else identity
     reach = f" and reach {target.label}" if target is not None and len(hops) > 2 else ""
     return AttackPath(
@@ -135,23 +152,30 @@ def _path(graph: UnifiedGraph, workload: UnifiedNode, identity: str, tail: tuple
         hops=hops,
         edges=[R.ASSUMES.value, *tail[1]],
         composite_risk=_risk(foothold, target),
-        summary=f"Exploiting {shown} in {workload.label} lets an attacker act as {identity_label}{reach}.",
-        vuln_ids=cves,
+        summary=f"Exploiting {cve_list(foothold)} in {workload.label} lets an attacker act as {identity_label}{reach}.",
+        vuln_ids=sorted(foothold.vuln_ids),
         reachability=verdict,
-        reachability_basis=sorted(foothold.basis) if verdict != "unknown" else ["structural_topology_only"],
+        reachability_basis=basis,
     )
 
 
-def _identities(graph: UnifiedGraph, workload: UnifiedNode, outgoing: Mapping[str, list[UnifiedEdge]]) -> list[str]:
+def identity_bindings(
+    graph: UnifiedGraph, source_id: str, outgoing: Mapping[str, list[UnifiedEdge]], relationships: frozenset[str]
+) -> list[tuple[str, str]]:
+    """Traversable ``(identity, relationship)`` bindings of one source, sorted."""
     return sorted(
         {
-            edge.target
-            for edge in outgoing.get(workload.id, [])
-            if _rel_value(edge) == R.ASSUMES.value
+            (edge.target, _rel_value(edge))
+            for edge in outgoing.get(source_id, [])
+            if _rel_value(edge) in relationships
             and edge.traversable
             and getattr(graph.nodes.get(edge.target), "entity_type", None) in _IDENTITIES
         }
     )
+
+
+def _identities(graph: UnifiedGraph, workload: UnifiedNode, outgoing: Mapping[str, list[UnifiedEdge]]) -> list[str]:
+    return [identity for identity, _rel in identity_bindings(graph, workload.id, outgoing, frozenset({R.ASSUMES.value}))]
 
 
 def _record_status(graph: UnifiedGraph, paths: int, footholds: int, capped: bool) -> None:

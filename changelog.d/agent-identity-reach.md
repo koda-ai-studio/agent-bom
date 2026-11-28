@@ -1,0 +1,3 @@
+### Fixed
+- The attack-path queue now shows what an AI agent can reach through the cloud identity it assumes or authenticates as: agent, then role or service account, then the data store or sensitive resource that identity can access. Every hop is a recorded edge, fan-out is capped per identity, and paths without an exploitable foothold are labeled as standing access, not observed use.
+- Two relationships between the same pair of nodes (a resource that both exposes and stores one data store) now give one attack path instead of two. The hop receipt lists the other relationship under `parallel_relationships`.
