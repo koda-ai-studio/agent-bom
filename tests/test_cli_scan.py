@@ -1046,7 +1046,7 @@ def test_scan_sbom_with_embedded_vulnerability_never_prints_clean_stage_message(
     # No composition completeness was declared by this imported inventory.
     assert result.exit_code == 1, result.output
     assert "scan execution was partial" in result.output
-    assert "Offline scan complete: no known vulnerabilities found in local data" not in result.output
+    assert "Offline scan complete: no known package vulnerabilities found in local data" not in result.output
     assert "retained 1 vulnerability" in result.output.lower()
     assert "no vulnerabilities found" not in result.output.lower()
     assert "supply chain looks clean" not in result.output.lower()
@@ -2083,7 +2083,7 @@ def test_offline_scan_summary_marks_partial_unpinned_coverage(monkeypatch):
     result = _run(["scan", "--offline", "--no-auto-update-db"])
 
     assert result.exit_code == 0
-    assert "Offline scan complete: no known vulnerabilities found in local data" in result.output
+    assert "Offline scan complete: no known package vulnerabilities found in local data" in result.output
     assert "coverage is partial" in result.output
 
 
