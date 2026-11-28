@@ -24,6 +24,9 @@ from tests.auth_helpers import proxy_headers
 
 TENANT = "history-tenant"
 CVE = "CVE-2026-4242"
+# A read that waited on the held build would take the full 5 s wait the fixture sets; anything well
+# under it means the read did not wait, without failing on a loaded shared runner.
+NO_WAIT_BOUND_SECONDS = 3.0
 
 
 @pytest.fixture()
@@ -80,7 +83,7 @@ def test_a_cold_build_answers_at_once_with_every_finding_and_reach_refreshing(sc
         assert entered.wait(5), "the findings read never started the tenant's first build"
     finally:
         release.set()
-    assert elapsed < 1.5, f"the findings read waited {elapsed:.2f}s on the first build"
+    assert elapsed < NO_WAIT_BOUND_SECONDS, f"the findings read waited {elapsed:.2f}s on the first build"
     assert len(body["findings"]) == 1, "a pushed finding must be listed at once"
     assert body["findings"][0].get("cve_id") == CVE or CVE in str(body["findings"][0])
     assert _reach(body) == [(None, "graph_refreshing")]
@@ -111,7 +114,7 @@ def test_a_warm_rebuild_serves_the_previous_generation_labelled(scan_store, grap
         assert entered.wait(5)
     finally:
         release.set()
-    assert elapsed < 1.5
+    assert elapsed < NO_WAIT_BOUND_SECONDS
     assert _reach(body) == [(None, "graph_refreshing")]
     assert body["graph_freshness"]["refresh_status"] == "building"
     assert body["graph_freshness"]["freshness"] == "previous_generation"

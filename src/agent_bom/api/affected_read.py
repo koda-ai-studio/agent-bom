@@ -283,10 +283,16 @@ def read_affected(request: Request, tenant_id: str, raw: str) -> dict[str, Any]:
         reach["truncated"] = True
         reach["reasons"] = sorted({*reach["reasons"], "findings_limit"})
         reach["note"] = " ".join(filter(None, [reach["note"], "Findings walk stopped at its limit; reach covers only the matched prefix."]))
-    reach["agents_on_findings"] = sorted(
-        {str(agent) for row in rows for agent in row.get("graph_reachable_from_agents") or row.get("affected_agents") or []}
-    )
-    reach["servers_on_findings"] = sorted({str(server) for row in rows for server in row.get("affected_servers") or []})
+    agents = sorted({str(agent) for row in rows for agent in row.get("graph_reachable_from_agents") or row.get("affected_agents") or []})
+    servers = sorted({str(server) for row in rows for server in row.get("affected_servers") or []})
+    reach["agents_on_findings"], reach["servers_on_findings"] = agents[:MAX_ASSETS], servers[:MAX_ASSETS]
+    if len(agents) > MAX_ASSETS or len(servers) > MAX_ASSETS:
+        reach["complete"] = False
+        reach["truncated"] = True
+        reach["reasons"] = sorted({*reach["reasons"], "names_limit"})
+        reach["note"] = " ".join(
+            filter(None, [reach["note"], f"Lists the first {MAX_ASSETS} of {len(agents)} agents and {len(servers)} servers by name."])
+        )
     exposure = _exposure(rows)
     inventory = _inventory(tenant_id, query.get("advisory"))
     verdict, basis = _verdict(exposure, bool(rows), inventory)
