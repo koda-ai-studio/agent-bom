@@ -178,3 +178,27 @@ def test_answers_never_cross_tenants_even_for_identical_advisories_and_packages(
     with TestClient(app) as client:
         client.headers.update(proxy_headers(role="analyst", tenant="history-tenant"))
         assert client.get("/v1/affected", params={"q": "CVE-2026-1111", "tenant_id": "other-tenant"}).status_code == 422
+
+
+def test_reach_name_lists_are_capped_and_say_so(monkeypatch):
+    from agent_bom.api import affected_read
+
+    rows = [
+        {"vulnerability_id": "CVE-2025-0001", "affected_agents": [f"agent-{index:04d}"], "affected_servers": [f"server-{index:04d}"]}
+        for index in range(affected_read.MAX_ASSETS + 5)
+    ]
+    monkeypatch.setattr(affected_read, "_walk", lambda request, query: (rows, False))
+    monkeypatch.setattr(
+        affected_read,
+        "_story_reach",
+        lambda tenant, advisories: {"complete": True, "truncated": False, "reasons": [], "note": None},
+    )
+    monkeypatch.setattr(affected_read, "_inventory", lambda tenant, advisory: {})
+    monkeypatch.setattr(affected_read, "_summary", lambda rows: {})
+    monkeypatch.setattr(affected_read, "_exposure", lambda rows: {"still_open": True})
+    monkeypatch.setattr(affected_read, "_asset", lambda row: {})
+    answer = affected_read.read_affected(None, "tenant", "CVE-2025-0001")
+    reach = answer["reach"]
+    assert len(reach["agents_on_findings"]) == len(reach["servers_on_findings"]) == affected_read.MAX_ASSETS
+    assert reach["truncated"] is True and reach["complete"] is False
+    assert "names_limit" in reach["reasons"]
