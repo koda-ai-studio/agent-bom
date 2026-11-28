@@ -10,6 +10,7 @@ import logging
 
 from agent_bom.cloud.normalization import coerce_truthy
 from agent_bom.core.severity import SEVERITY_RANK
+from agent_bom.graph.agent_identity_reach_paths import agent_identity_reach_paths
 from agent_bom.graph.applicability import Applicability, edge_applicability
 from agent_bom.graph.attack_path_fusion import has_sensitive_data_label
 from agent_bom.graph.component_paths import derive_component_paths, occurrence_applicability
@@ -22,8 +23,9 @@ from agent_bom.graph.edge_lookup import _EdgeLookup as _EdgeLookup
 from agent_bom.graph.edge_lookup import _rel_value as _rel_value
 from agent_bom.graph.gpu_paths import gpu_host_escape_paths
 from agent_bom.graph.node import UnifiedNode
-from agent_bom.graph.path_evidence import rank_unique_paths, tag_path_kinds
+from agent_bom.graph.path_evidence import tag_path_kinds
 from agent_bom.graph.path_evidence import with_technique_mappings as _with_technique_mappings
+from agent_bom.graph.path_unique import rank_unique_paths
 from agent_bom.graph.types import EntityType, RelationshipType
 from agent_bom.graph.workload_pivot_paths import workload_pivot_paths
 
@@ -515,10 +517,10 @@ def _derived_attack_paths(graph: UnifiedGraph, *, kinds: dict[int, str] | None =
     existing_keys = {path_key(path) for path in combined}
     credential_paths = credential_finding_paths(graph)
     pivot_paths = workload_pivot_paths(graph, outgoing)
+    agent_reach_paths = agent_identity_reach_paths(graph, outgoing)
     gpu_paths = gpu_host_escape_paths(graph)
-    for derived_path in [*credential_paths, *pivot_paths, *gpu_paths, *paths]:
-        derived_path_key = path_key(derived_path)
-        if derived_path_key not in existing_keys:
+    for derived_path in [*credential_paths, *pivot_paths, *agent_reach_paths, *gpu_paths, *paths]:
+        if (derived_path_key := path_key(derived_path)) not in existing_keys:
             combined.append(derived_path)
             existing_keys.add(derived_path_key)
     tag_path_kinds(
@@ -527,6 +529,7 @@ def _derived_attack_paths(graph: UnifiedGraph, *, kinds: dict[int, str] | None =
         governance=governance_paths,
         credential=credential_paths,
         workload_pivot=pivot_paths,
+        agent_identity_reach=agent_reach_paths,
         gpu_host_escape=gpu_paths,
     )
     return _with_technique_mappings(rank_unique_paths([path for path in combined if leads_somewhere(path)]), graph)

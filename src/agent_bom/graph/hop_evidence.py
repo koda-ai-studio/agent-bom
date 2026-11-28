@@ -223,6 +223,9 @@ class HopEvidenceReceipt(BaseModel):
     complete: bool = False
     truncated: bool = False
     reason_codes: list[str] = Field(default_factory=list, max_length=20)
+    # Other relationships recorded between the same two nodes, when parallel
+    # edges collapsed into this one served hop.
+    parallel_relationships: list[str] = Field(default_factory=list, max_length=20)
     authority: HopAuthorityEvidence | None = None
 
     @field_validator("relationship")
@@ -232,6 +235,13 @@ class HopEvidenceReceipt(BaseModel):
         # not a relationship and cannot be presented as one. Empty is the
         # recorded ``hop_relationship_missing`` gap.
         if value and value not in _RELATIONSHIP_VALUES:
+            raise ValueError("unsupported_hop_relationship")
+        return value
+
+    @field_validator("parallel_relationships")
+    @classmethod
+    def _typed_parallel_relationships(cls, value: list[str]) -> list[str]:
+        if any(item not in _RELATIONSHIP_VALUES for item in value):
             raise ValueError("unsupported_hop_relationship")
         return value
 
@@ -271,6 +281,8 @@ def exposure_hop_evidence(path: AttackPath) -> list[dict]:
         )
         if receipt.authority is None:
             payload.pop("authority")
+        if not receipt.parallel_relationships:
+            payload.pop("parallel_relationships")
         result.append(payload)
     return result
 

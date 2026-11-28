@@ -48238,6 +48238,12 @@ paths:
                                     - unknown
                                     title: Freshness
                                     type: string
+                                  parallel_relationships:
+                                    items:
+                                      type: string
+                                    maxItems: 20
+                                    title: Parallel Relationships
+                                    type: array
                                   reason_codes:
                                     items:
                                       type: string
@@ -52170,6 +52176,12 @@ paths:
                                         - unknown
                                         title: Freshness
                                         type: string
+                                      parallel_relationships:
+                                        items:
+                                          type: string
+                                        maxItems: 20
+                                        title: Parallel Relationships
+                                        type: array
                                       reason_codes:
                                         items:
                                           type: string
@@ -52931,6 +52943,12 @@ paths:
                                     - unknown
                                     title: Freshness
                                     type: string
+                                  parallel_relationships:
+                                    items:
+                                      type: string
+                                    maxItems: 20
+                                    title: Parallel Relationships
+                                    type: array
                                   reason_codes:
                                     items:
                                       type: string

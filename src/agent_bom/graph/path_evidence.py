@@ -234,6 +234,18 @@ def _hop_receipt(graph: UnifiedGraph, source: str, target: str, relationship: st
     }
 
 
+ALTERNATE_RELATIONSHIPS = "alternate_chain_relationships"
+
+
+def _attach_parallel_relationships(receipts: list[dict[str, Any]], path: AttackPath) -> None:
+    """Name the other recorded relationships of a hop whose parallel-edge chains were collapsed."""
+    chains = (path.analysis or {}).get(ALTERNATE_RELATIONSHIPS) or []
+    for index, receipt in enumerate(receipts):
+        others = sorted({chain[index] for chain in chains if index < len(chain) and chain[index] != receipt["relationship"]})
+        if others:
+            receipt["parallel_relationships"] = others
+
+
 def annotate_attack_path_evidence(path: AttackPath, graph: UnifiedGraph, *, hop_edges: HopEdges | None = None) -> AttackPath:
     """Attach deterministic hop receipts and conservatively classify truth."""
 
@@ -242,6 +254,7 @@ def annotate_attack_path_evidence(path: AttackPath, graph: UnifiedGraph, *, hop_
         _hop_receipt(graph, source, target, path.edges[index] if index < len(path.edges) else "", hop_edges)
         for index, (source, target) in enumerate(zip(path.hops, path.hops[1:]))
     ]
+    _attach_parallel_relationships(receipts, path)
 
     analysis = _analysis(graph, hop_count=max(len(path.hops) - 1, 0), path=path)
     analysis_status = str(analysis.get("status") or "not_recorded")
@@ -583,18 +596,4 @@ def tag_path_kinds(kinds: dict[int, str] | None, **families: list[AttackPath]) -
         kinds.update({id(path): family for path in members})
 
 
-def rank_unique_paths(paths: list[AttackPath]) -> list[AttackPath]:
-    """One served path per hop/edge chain (highest-ranked wins); never empty or a loop.
-
-    A single-hop entry is a standing principal finding (admin-equivalent role,
-    toxic combination) that must still reach the queue, so it is kept.
-    """
-    unique: list[AttackPath] = []
-    served: set[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = set()
-    for path in sorted(paths, key=rank_attack_path):
-        identity = (path.source, path.target, tuple(path.hops), tuple(path.edges))
-        if identity in served or not path.hops or (len(path.hops) > 1 and path.source == path.target):
-            continue
-        served.add(identity)
-        unique.append(path)
-    return unique
+ALTERNATE_RELATIONSHIPS = "alternate_chain_relationships"
