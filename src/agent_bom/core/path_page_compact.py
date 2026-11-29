@@ -16,8 +16,13 @@ distinct values. The compact view sends each distinct record once in
   ``derived`` naming fields that equal the path's own (``nodeIds`` = ``hops``,
   ``edgeIds`` = ``{edges[i]}:{hops[i]}:{hops[i+1]}`` and so on).
 
+Edges drop the fields every edge on the page derives (``interned.edge_derived``:
+``id`` = ``{relationship}:{source}:{target}``, ``source_id`` = ``source``,
+``target_id`` = ``target``) and send ``evidence`` and ``provenance`` as
+``object_refs``.
+
 Each encoding is used only when it reproduces the value exactly, so expanding a
-compact page returns exactly the full page.
+compact page returns exactly the full paths and edges.
 """
 
 from __future__ import annotations
@@ -27,9 +32,10 @@ from typing import Any, Literal
 
 PathPageView = Literal["full", "compact"]
 PATH_PAGE_VIEW_DESCRIPTION = (
-    "``full`` (default) returns every path record whole. ``compact`` returns the same information with each distinct "
+    "``full`` (default) returns every record whole. ``compact`` returns the same paths and edges with each distinct "
     "hop entity, hop receipt, relationship and repeated evidence object sent once in ``interned``; each path carries "
     "``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact`` indexes into those tables instead of copies. "
+    "Nodes take the graph page's canvas projection; /v1/graph/node/{node_id} returns the whole node. "
     "See the response schema for the encoding."
 )
 
@@ -46,6 +52,8 @@ _EXPOSURE_REFS = {
     "relationships": ("relationshipRefs", "relationships", True),
     "hopEvidence": ("hopEvidenceRefs", "hop_evidence", True),
 }
+_EDGE_OBJECT_FIELDS = ("evidence", "provenance")
+_EDGE_DERIVED_FIELDS = ("id", "source_id", "target_id")
 _COMPACT_EXPOSURE_KEYS = {spec[0]: (field, spec[1], spec[2]) for field, spec in _EXPOSURE_REFS.items()}
 
 
@@ -88,6 +96,61 @@ def _receipt_extras(receipts: Any, path: dict[str, Any]) -> list[dict[str, Any]]
             return None
         extras.append({key: value for key, value in receipt.items() if key not in path_receipt})
     return extras
+
+
+def _derived_edge_value(field: str, edge: dict[str, Any]) -> Any:
+    if field == "id":
+        return f"{edge.get('relationship')}:{edge.get('source')}:{edge.get('target')}"
+    return edge.get("source" if field == "source_id" else "target")
+
+
+def _edge_derived_fields(edges: list[Any]) -> list[str]:
+    """Fields every edge on the page carries with exactly the derived value."""
+    return [
+        field
+        for field in _EDGE_DERIVED_FIELDS
+        if edges
+        and all(
+            isinstance(edge, dict) and field in edge and _canonical(edge[field]) == _canonical(_derived_edge_value(field, edge))
+            for edge in edges
+        )
+    ]
+
+
+def _compact_edges(edges: list[Any], interner: _Interner) -> tuple[list[Any], list[str]]:
+    derived = _edge_derived_fields(edges)
+    compact_edges: list[Any] = []
+    for edge in edges:
+        if not isinstance(edge, dict):
+            compact_edges.append(edge)
+            continue
+        compact: dict[str, Any] = {}
+        object_refs: dict[str, int] = {}
+        for key, value in edge.items():
+            if key in derived:
+                continue
+            if key in _EDGE_OBJECT_FIELDS and isinstance(value, dict):
+                object_refs[key] = interner.ref("objects", value)
+            else:
+                compact[key] = value
+        compact["object_refs"] = object_refs
+        compact_edges.append(compact)
+    return compact_edges, derived
+
+
+def _expand_edges(edges: list[Any], derived: list[str], tables: dict[str, Any]) -> list[Any]:
+    expanded_edges: list[Any] = []
+    for compact in edges:
+        if not isinstance(compact, dict):
+            expanded_edges.append(compact)
+            continue
+        edge = {key: value for key, value in compact.items() if key != "object_refs"}
+        for field, index in (compact.get("object_refs") or {}).items():
+            edge[field] = tables["objects"][index]
+        for field in derived:
+            edge[field] = _derived_edge_value(field, edge)
+        expanded_edges.append(edge)
+    return expanded_edges
 
 
 def _is_derived(field: str, value: Any, path: dict[str, Any]) -> bool:
@@ -141,10 +204,16 @@ def compact_attack_path_page(page: dict[str, Any]) -> dict[str, Any]:
                 compact_path[key] = value
         compact_path["object_refs"] = object_refs
         paths.append(compact_path)
-    return {**page, "attack_paths": paths, "view": "compact", "interned": interner.tables}
+    compact_page = {**page, "attack_paths": paths, "view": "compact"}
+    edges = page.get("edges")
+    edge_derived: list[str] = []
+    if isinstance(edges, list):
+        compact_page["edges"], edge_derived = _compact_edges(edges, interner)
+    compact_page["interned"] = {**interner.tables, "edge_derived": edge_derived}
+    return compact_page
 
 
-def _expand_exposure(compact: dict[str, Any], path: dict[str, Any], tables: dict[str, list[Any]]) -> dict[str, Any]:
+def _expand_exposure(compact: dict[str, Any], path: dict[str, Any], tables: dict[str, Any]) -> dict[str, Any]:
     exposure: dict[str, Any] = {}
     for key, value in compact.items():
         if key in ("derived", "objectRefs"):
@@ -186,4 +255,6 @@ def expand_compact_attack_path_page(page: dict[str, Any]) -> dict[str, Any]:
         paths.append(path)
     expanded = {key: value for key, value in page.items() if key not in ("view", "interned")}
     expanded["attack_paths"] = paths
+    if isinstance(page.get("edges"), list):
+        expanded["edges"] = _expand_edges(page["edges"], list(tables.get("edge_derived") or []), tables)
     return expanded

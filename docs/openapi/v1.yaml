@@ -17000,6 +17000,12 @@ components:
             type: object
           title: Interaction Risks
           type: array
+        interned:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Interned
         nodes:
           items:
             additionalProperties: true
@@ -17027,6 +17033,12 @@ components:
           type: string
         vendor_facets:
           $ref: '#/components/schemas/GraphVendorFacets'
+        view:
+          anyOf:
+          - const: compact
+            type: string
+          - type: 'null'
+          title: View
       required:
       - scan_id
       - tenant_id
@@ -47855,23 +47867,25 @@ paths:
           description: next_cursor from the previous page; carries the generation
             (replaces offset)
           title: Cursor
-      - description: '``full`` (default) returns every path record whole. ``compact``
-          returns the same information with each distinct hop entity, hop receipt,
-          relationship and repeated evidence object sent once in ``interned``; each
-          path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact``
-          indexes into those tables instead of copies. See the response schema for
-          the encoding.'
+      - description: '``full`` (default) returns every record whole. ``compact`` returns
+          the same paths and edges with each distinct hop entity, hop receipt, relationship
+          and repeated evidence object sent once in ``interned``; each path carries
+          ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact`` indexes
+          into those tables instead of copies. Nodes take the graph page''s canvas
+          projection; /v1/graph/node/{node_id} returns the whole node. See the response
+          schema for the encoding.'
         in: query
         name: view
         required: false
         schema:
           default: full
-          description: '``full`` (default) returns every path record whole. ``compact``
-            returns the same information with each distinct hop entity, hop receipt,
+          description: '``full`` (default) returns every record whole. ``compact``
+            returns the same paths and edges with each distinct hop entity, hop receipt,
             relationship and repeated evidence object sent once in ``interned``; each
             path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact``
-            indexes into those tables instead of copies. See the response schema for
-            the encoding.'
+            indexes into those tables instead of copies. Nodes take the graph page''s
+            canvas projection; /v1/graph/node/{node_id} returns the whole node. See
+            the response schema for the encoding.'
           enum:
           - full
           - compact
@@ -48796,14 +48810,32 @@ paths:
                   created_at:
                     type: string
                   edges:
+                    description: 'view=compact: each edge omits the fields named in
+                      interned.edge_derived (id is {relationship}:{source}:{target},
+                      source_id is source, target_id is target) and carries evidence
+                      and provenance as object_refs into interned.objects.'
                     items:
                       additionalProperties: true
+                      properties:
+                        object_refs:
+                          additionalProperties:
+                            minimum: 0
+                            type: integer
+                          type: object
                       type: object
                     type: array
                   interned:
                     description: 'view=compact: each distinct hop entity, hop receipt,
                       relationship and repeated evidence object on the page, once.'
                     properties:
+                      edge_derived:
+                        items:
+                          enum:
+                          - id
+                          - source_id
+                          - target_id
+                          type: string
+                        type: array
                       entities:
                         items:
                           additionalProperties: true
@@ -48814,6 +48846,10 @@ paths:
                           additionalProperties: true
                           type: object
                         type: array
+                      node_projection:
+                        enum:
+                        - canvas
+                        type: string
                       objects:
                         items:
                           additionalProperties: true
@@ -48826,6 +48862,10 @@ paths:
                         type: array
                     type: object
                   nodes:
+                    description: 'view=compact: the graph page''s canvas projection
+                      (interned.node_projection), without evidence_provenance, canonical_id,
+                      the OCSF uid fields and bulky attributes such as finding_ids_by_asset
+                      and tags; GET /v1/graph/node/{node_id} returns the whole record.'
                     items:
                       additionalProperties: true
                       type: object
@@ -48993,6 +49033,30 @@ paths:
           - type: 'null'
           description: next_cursor from the previous page (replaces offset)
           title: Cursor
+      - description: '``full`` (default) returns every record whole. ``compact`` returns
+          the same paths and edges with each distinct hop entity, hop receipt, relationship
+          and repeated evidence object sent once in ``interned``; each path carries
+          ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact`` indexes
+          into those tables instead of copies. Nodes take the graph page''s canvas
+          projection; /v1/graph/node/{node_id} returns the whole node. See the response
+          schema for the encoding.'
+        in: query
+        name: view
+        required: false
+        schema:
+          default: full
+          description: '``full`` (default) returns every record whole. ``compact``
+            returns the same paths and edges with each distinct hop entity, hop receipt,
+            relationship and repeated evidence object sent once in ``interned``; each
+            path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact``
+            indexes into those tables instead of copies. Nodes take the graph page''s
+            canvas projection; /v1/graph/node/{node_id} returns the whole node. See
+            the response schema for the encoding.'
+          enum:
+          - full
+          - compact
+          title: View
+          type: string
       responses:
         '200':
           content:

@@ -45,20 +45,17 @@ from agent_bom.api.routes.graph_routes.params import (
     _raise_mcp_error_as_http,
 )
 from agent_bom.api.routes.graph_routes.path_cursor import path_continuation, path_cursor_scope, path_page_cursors
-from agent_bom.api.routes.graph_routes.path_page_compact import (
-    PATH_PAGE_VIEW_DESCRIPTION,
-    PathPageView,
-    compact_attack_path_page,
-)
 from agent_bom.api.routes.graph_routes.payloads import (
     _fix_first_graph_view_payload,
     _governance_graph_payload,
     _scoped_graph_response,
     _serialize_attack_path_queue,
 )
+from agent_bom.api.routes.graph_routes.queue_compact import compact_queue_page
 from agent_bom.api.scan_finding_read import suppressed_finding_ids
 from agent_bom.cloud.runtime_graph_evidence import _enrich_loaded_graph_runtime_evidence
 from agent_bom.config import GRAPH_INVESTIGATION_NODE_BUDGET
+from agent_bom.core.path_page_compact import PATH_PAGE_VIEW_DESCRIPTION, PathPageView
 from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.scope import GraphScopeKind
 from agent_bom.mcp_tools.exposure_queue import whole_queue
@@ -445,7 +442,7 @@ async def get_graph_attack_paths(
     payload["snapshot_generation"] = identity[1]
     payload["pagination"].update(path_page_cursors(scope, identity[1], offset, len(ranked.paths), ranked.total, cursor))
     payload.update({"focus": focus} if focus is not None else {})
-    return await _runtime._graph_compute_call(compact_attack_path_page, payload) if view == "compact" else payload
+    return await _runtime._graph_compute_call(compact_queue_page, payload) if view == "compact" else payload
 
 
 @investigation_router.get("/graph/governance", **documented(GraphGovernanceResponse), tags=["graph"])

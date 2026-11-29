@@ -134,11 +134,38 @@ describe("api.getGraphAttackPaths", () => {
     expect(page).toEqual(fullPage);
   });
 
-  it("keeps the cross-vendor queue on its full view", async () => {
-    const get = vi.fn().mockResolvedValue(structuredClone(fullPage));
+  it("requests the cross-vendor queue in the compact view too", async () => {
+    const get = vi.fn().mockResolvedValue(structuredClone(compactPage));
     vi.doMock("@/lib/api-transport", async (importOriginal) => ({ ...(await importOriginal<object>()), get }));
     const { graphApi } = await import("@/lib/api-graph");
-    await graphApi.getGraphAttackPaths({ scanId: "scan-1", crossVendor: true });
-    expect(get.mock.calls[0]![0]).not.toContain("view=");
+    const page = await graphApi.getGraphAttackPaths({ scanId: "scan-1", crossVendor: true });
+    expect(get.mock.calls[0]![0]).toBe("/v1/graph/attack-paths/cross-vendor?scan_id=scan-1&view=compact");
+    expect(page).toEqual(fullPage);
+  });
+});
+
+describe("expandCompactAttackPathPage edges", () => {
+  const evidence = { reason: "estate_uses_server", tier: "modeled_infrastructure" };
+  const fullEdge = (source: string, target: string) => ({
+    id: `uses:${source}:${target}`, source, target, source_id: source, target_id: target, relationship: "uses", evidence,
+  });
+
+  it("restores derived ids and interned evidence", () => {
+    const page = {
+      view: "compact",
+      attack_paths: [],
+      interned: { objects: [evidence], edge_derived: ["id", "source_id", "target_id"] },
+      edges: [
+        { source: "a", target: "b", relationship: "uses", object_refs: { evidence: 0 } },
+        { source: "b", target: "c", relationship: "uses", object_refs: { evidence: 0 } },
+      ],
+    };
+    expect(expandCompactAttackPathPage(page)).toEqual({ attack_paths: [], edges: [fullEdge("a", "b"), fullEdge("b", "c")] });
+  });
+
+  it("leaves edges alone when nothing was derived", () => {
+    const edge = { id: "custom", source: "a", target: "b", relationship: "uses" };
+    const page = { view: "compact", attack_paths: [], interned: { objects: [], edge_derived: [] }, edges: [{ ...edge, object_refs: {} }] };
+    expect(expandCompactAttackPathPage(page)).toEqual({ attack_paths: [], edges: [edge] });
   });
 });

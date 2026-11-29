@@ -323,7 +323,8 @@ export const graphApi = {
       if (filters.offset != null) params.set("offset", String(filters.offset));
       if (filters.limit != null) params.set("limit", String(filters.limit));
       if (filters.snapshotGeneration) params.set("snapshot_generation", filters.snapshotGeneration);
-      return get<UnifiedGraphResponse>(`/v1/graph/attack-paths/cross-vendor?${params.toString()}`, options);
+      params.set("view", "compact");
+      return get<UnifiedGraphResponse>(`/v1/graph/attack-paths/cross-vendor?${params.toString()}`, options).then(expandCompactAttackPathPage);
     }
     if (filters?.nodeId) params.set("node_id", filters.nodeId);
     if (filters?.findingId) params.set("finding_id", filters.findingId);

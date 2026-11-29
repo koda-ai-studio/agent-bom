@@ -17,6 +17,7 @@ from agent_bom.connectors.graph_client import GraphClientMixin
 from agent_bom.core.json_types import JsonObject as JsonObject
 from agent_bom.core.json_types import JsonValue as JsonValue
 from agent_bom.core.json_types import QueryValue as QueryValue
+from agent_bom.core.path_page_compact import expand_compact_attack_path_page as expand_compact_attack_path_page
 
 
 class AgentBomApiError(RuntimeError):
@@ -237,27 +238,6 @@ class AgentBomClient(GraphClientMixin, EndpointClientMixin, GovernanceClientMixi
                     "limit": limit,
                     "min_risk": min_risk,
                     "cursor": cursor,
-                }
-            ),
-        )
-
-    def attack_paths(
-        self,
-        *,
-        scan_id: str | None = None,
-        offset: int | None = None,
-        limit: int | None = None,
-    ) -> JsonObject:
-        """List ranked graph attack paths for the request tenant."""
-
-        return self._request(
-            "GET",
-            "/v1/graph/attack-paths",
-            params=_strip_query_none(
-                {
-                    "scan_id": scan_id,
-                    "offset": offset,
-                    "limit": limit,
                 }
             ),
         )

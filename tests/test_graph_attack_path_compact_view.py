@@ -5,7 +5,8 @@ from __future__ import annotations
 import copy
 import json
 
-from agent_bom.api.routes.graph_routes.path_page_compact import compact_attack_path_page, expand_compact_attack_path_page
+from agent_bom.api.routes.graph_routes.canvas_view import CANVAS_DROPPED_NODE_ATTRIBUTES, CANVAS_DROPPED_NODE_FIELDS, _canvas_node
+from agent_bom.core.path_page_compact import compact_attack_path_page, expand_compact_attack_path_page
 from agent_bom.graph.container import AttackPath, UnifiedGraph
 from agent_bom.graph.edge import UnifiedEdge
 from agent_bom.graph.node import UnifiedNode
@@ -38,6 +39,19 @@ def _shared_hop_graph(tenant: str) -> UnifiedGraph:
     return graph
 
 
+def test_compact_nodes_drop_only_the_canvas_view_fields(api):  # noqa: F811
+    client, store, headers = api
+    graph = _shared_hop_graph("tenant-a")
+    graph.nodes["agent:planner"].attributes.update({"finding_ids_by_asset": {"pkg:a": ["f-1"]}, "tags": ["x"], "owner": "team"})
+    store.save_graph(graph)
+    params = {"scan_id": "compact-scan", "limit": 10, "view": "compact"}
+    nodes = {node["id"]: node for node in client.get("/v1/graph/attack-paths", params=params, headers=headers["tenant-a"]).json()["nodes"]}
+    planner = nodes["agent:planner"]
+    assert not set(CANVAS_DROPPED_NODE_FIELDS) & set(planner)
+    assert not set(CANVAS_DROPPED_NODE_ATTRIBUTES) & set(planner["attributes"])
+    assert planner["attributes"]["owner"] == "team" and planner["label"] == "planner"
+
+
 def _size(payload: dict) -> int:
     return len(json.dumps(payload, separators=(",", ":")))
 
@@ -64,7 +78,11 @@ def test_compact_page_expands_to_the_full_page_and_is_smaller(api):  # noqa: F81
 
     expanded = expand_compact_attack_path_page(compact_page)
     assert "interned" not in expanded and "view" not in expanded
-    assert expanded == full_page
+    assert {key: value for key, value in expanded.items() if key != "nodes"} == {
+        key: value for key, value in full_page.items() if key != "nodes"
+    }
+    assert compact_page["interned"]["node_projection"] == "canvas"
+    assert expanded["nodes"] == [_canvas_node(node) for node in full_page["nodes"]]
 
 
 def test_full_view_is_the_default_and_unknown_views_are_rejected(api):  # noqa: F811
@@ -178,3 +196,38 @@ def test_receipts_that_do_not_extend_the_path_receipt_stay_interned_whole():
 def test_expanding_a_full_page_is_a_no_op():
     page = {"attack_paths": [{"hops": ["a"], "hop_evidence": [], "exposure_path": {"id": "x"}}]}
     assert expand_compact_attack_path_page(page) == page
+
+
+def _edge(source: str, target: str, **extra: object) -> dict:
+    return {
+        "id": f"uses:{source}:{target}",
+        "source": source,
+        "target": target,
+        "source_id": source,
+        "target_id": target,
+        "relationship": "uses",
+        "evidence": {"reason": "estate_uses_server", "tier": "modeled_infrastructure"},
+        "provenance": {"source": "demo-estate"},
+        **extra,
+    }
+
+
+def test_compact_edges_drop_derivable_ids_and_intern_evidence():
+    page = {"attack_paths": [], "edges": [_edge("a", "b"), _edge("b", "c")]}
+    original = copy.deepcopy(page)
+    compact = compact_attack_path_page(page)
+    assert compact["interned"]["edge_derived"] == ["id", "source_id", "target_id"]
+    for edge in compact["edges"]:
+        assert not {"id", "source_id", "target_id", "evidence", "provenance"} & set(edge)
+        assert set(edge["object_refs"]) == {"evidence", "provenance"}
+    assert len(compact["interned"]["objects"]) == 2
+    assert expand_compact_attack_path_page(compact) == original
+
+
+def test_an_edge_field_is_derived_only_when_every_edge_matches():
+    odd = _edge("b", "c", id="custom-id")
+    page = {"attack_paths": [], "edges": [_edge("a", "b"), odd, {"source": "x", "target": "y", "relationship": "uses"}]}
+    compact = compact_attack_path_page(page)
+    assert compact["interned"]["edge_derived"] == []
+    assert compact["edges"][1]["id"] == "custom-id"
+    assert expand_compact_attack_path_page(compact) == page

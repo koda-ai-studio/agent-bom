@@ -15,6 +15,8 @@ from agent_bom.api.routes.graph_routes import _runtime
 from agent_bom.api.routes.graph_routes._admission import _GraphAdmissionRoute
 from agent_bom.api.routes.graph_routes.path_cursor import path_continuation, path_cursor_scope, path_page_cursors
 from agent_bom.api.routes.graph_routes.payloads import _serialize_attack_path_queue
+from agent_bom.api.routes.graph_routes.queue_compact import compact_queue_page
+from agent_bom.core.path_page_compact import PATH_PAGE_VIEW_DESCRIPTION, PathPageView
 from agent_bom.graph.attack_path_queue import AttackPathFilters, RankedPathPage
 from agent_bom.graph.path_vendors import path_vendor_pair, vendor_pair_facets
 from agent_bom.mcp_tools.exposure_queue import whole_queue
@@ -100,6 +102,7 @@ async def get_cross_vendor_attack_paths(
         None, description="Only paths whose target node is in this vendor", max_length=64, pattern=_VENDOR_PATTERN
     ),
     cursor: Optional[str] = Query(None, max_length=1024, description="next_cursor from the previous page (replaces offset)"),
+    view: PathPageView = Query("full", description=PATH_PAGE_VIEW_DESCRIPTION),
 ) -> dict:
     """Attack paths whose source and target nodes are recorded in different vendors.
 
@@ -158,4 +161,4 @@ async def get_cross_vendor_attack_paths(
         "selected": filters or None,
         "covers_all_paths": covers_all,
     }
-    return payload
+    return await _runtime._graph_compute_call(compact_queue_page, payload) if view == "compact" else payload

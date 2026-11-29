@@ -42,6 +42,9 @@ class GraphCrossVendorPathsResponse(ReadResponse):
     count_metadata: Row | None = None
     snapshot_generation: str | None = None
     vendor_facets: GraphVendorFacets
+    # Present only with view=compact; see path_page_compact for the encoding.
+    view: Literal["compact"] | None = None
+    interned: Row | None = None
 
 
 __all__ = ["GraphCrossVendorPathsResponse", "GraphVendorFacets", "GraphVendorPair"]

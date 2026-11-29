@@ -372,8 +372,28 @@ _ATTACK_PATHS_OPENAPI_RESPONSE: dict[str, Any] = {
                     "scan_id": {"type": "string"},
                     "tenant_id": {"type": "string"},
                     "created_at": {"type": "string"},
-                    "nodes": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
-                    "edges": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                    "nodes": {
+                        "type": "array",
+                        "description": (
+                            "view=compact: the graph page's canvas projection (interned.node_projection), without "
+                            "evidence_provenance, canonical_id, the OCSF uid fields and bulky attributes such as "
+                            "finding_ids_by_asset and tags; GET /v1/graph/node/{node_id} returns the whole record."
+                        ),
+                        "items": {"type": "object", "additionalProperties": True},
+                    },
+                    "edges": {
+                        "type": "array",
+                        "description": (
+                            "view=compact: each edge omits the fields named in interned.edge_derived (id is "
+                            "{relationship}:{source}:{target}, source_id is source, target_id is target) and carries "
+                            "evidence and provenance as object_refs into interned.objects."
+                        ),
+                        "items": {
+                            "type": "object",
+                            "properties": {"object_refs": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}},
+                            "additionalProperties": True,
+                        },
+                    },
                     "attack_paths": {
                         "type": "array",
                         "items": _QUEUE_ATTACK_PATH_ITEM_OPENAPI_SCHEMA,
@@ -390,6 +410,11 @@ _ATTACK_PATHS_OPENAPI_RESPONSE: dict[str, Any] = {
                             "hop_evidence": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
                             "relationships": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
                             "objects": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                            "node_projection": {"type": "string", "enum": ["canvas"]},
+                            "edge_derived": {
+                                "type": "array",
+                                "items": {"type": "string", "enum": ["id", "source_id", "target_id"]},
+                            },
                         },
                     },
                     "stats": {

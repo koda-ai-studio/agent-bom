@@ -94,3 +94,24 @@ def test_cross_vendor_queue_never_reads_another_tenant(api):  # noqa: F811
     body = response.json()
     assert body.get("attack_paths", []) == []
     assert "snowflake:table:T" not in response.text
+
+
+def test_cross_vendor_compact_view_expands_to_the_full_page(api):  # noqa: F811
+    from agent_bom.core.path_page_compact import expand_compact_attack_path_page
+
+    client, store, headers = api
+    store.save_graph(_graph("tenant-a"))
+    params = {"scan_id": "vendor-scan"}
+    full = client.get("/v1/graph/attack-paths/cross-vendor", params=params, headers=headers["tenant-a"]).json()
+    response = client.get("/v1/graph/attack-paths/cross-vendor", params=params | {"view": "compact"}, headers=headers["tenant-a"])
+    assert response.status_code == 200, response.text
+    compact = response.json()
+    assert compact["view"] == "compact" and "interned" in compact
+    assert all("exposure_path" not in path for path in compact["attack_paths"])
+    GraphCrossVendorPathsResponse.model_validate(compact, context={STRICT_CONTRACT: True})
+    assert compact["vendor_facets"] == full["vendor_facets"]
+    expanded = expand_compact_attack_path_page(compact)
+    assert {key: value for key, value in expanded.items() if key != "nodes"} == {
+        key: value for key, value in full.items() if key != "nodes"
+    }
+    assert [node["id"] for node in expanded["nodes"]] == [node["id"] for node in full["nodes"]]

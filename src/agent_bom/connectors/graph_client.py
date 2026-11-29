@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from urllib.parse import quote
 
 from agent_bom.core.json_types import JsonObject, JsonValue, QueryValue
+from agent_bom.core.path_page_compact import PathPageView
 
 
 class GraphClientMixin:
@@ -21,6 +22,22 @@ class GraphClientMixin:
         extra_headers: Mapping[str, str] | None = None,
     ) -> JsonObject:
         raise NotImplementedError
+
+    def attack_paths(
+        self,
+        *,
+        scan_id: str | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
+        view: PathPageView | None = None,
+    ) -> JsonObject:
+        """List ranked graph attack paths for the request tenant.
+
+        ``view="compact"`` sends repeated hop records once per page;
+        ``agent_bom.client.expand_compact_attack_path_page`` rebuilds the full path records.
+        """
+        query = {"scan_id": scan_id, "offset": offset, "limit": limit, "view": view}
+        return self._request("GET", "/v1/graph/attack-paths", params={key: value for key, value in query.items() if value is not None})
 
     def affected(self, query: str) -> JsonObject:
         """Am I affected? Findings, exposure window, assets and reach for one advisory id or package (``name[@version]``)."""

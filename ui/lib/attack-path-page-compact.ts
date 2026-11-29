@@ -4,13 +4,14 @@
  * The compact view sends each distinct hop entity, hop receipt, relationship and
  * repeated evidence object once in `interned`; each path carries integer indexes
  * into those tables, and ExposurePath fields named in `derived` equal the path
- * record's own fields. The encoding is documented in
- * `graph_routes/path_page_compact.py`, which produces it.
+ * record's own fields. Edges drop the fields named in `interned.edge_derived`
+ * and carry evidence and provenance as `object_refs`. The encoding is documented in
+ * `agent_bom/core/path_page_compact.py`, which produces it.
  */
 
 type JsonRecord = Record<string, unknown>;
 type InternedTable = "entities" | "hop_evidence" | "relationships" | "objects";
-type Tables = Partial<Record<InternedTable, unknown[]>>;
+type Tables = Partial<Record<InternedTable, unknown[]>> & { edge_derived?: unknown };
 
 const DERIVED_FIELDS: Record<string, string> = {
   nodeIds: "hops",
@@ -82,6 +83,22 @@ function expandExposure(compact: JsonRecord, path: JsonRecord, tables: Tables): 
   return exposure;
 }
 
+function derivedEdgeValue(field: string, edge: JsonRecord): unknown {
+  if (field === "id") return `${String(edge.relationship)}:${String(edge.source)}:${String(edge.target)}`;
+  return field === "source_id" ? edge.source : edge.target;
+}
+
+function expandEdges(edges: unknown[], tables: Tables, derived: unknown): unknown[] {
+  const fields = Array.isArray(derived) ? derived.map(String) : [];
+  return edges.map((compactEdge) => {
+    if (!isRecord(compactEdge)) return compactEdge;
+    const { object_refs: objectRefs, ...edge } = compactEdge;
+    assignObjectRefs(edge, objectRefs, tables);
+    for (const field of fields) edge[field] = derivedEdgeValue(field, edge);
+    return edge;
+  });
+}
+
 export function expandCompactAttackPathPage<T>(page: T): T {
   if (!isRecord(page) || page.view !== "compact") return page;
   const tables = (isRecord(page.interned) ? page.interned : {}) as Tables;
@@ -89,6 +106,7 @@ export function expandCompactAttackPathPage<T>(page: T): T {
   const rest: JsonRecord = { ...page };
   delete rest.view;
   delete rest.interned;
+  if (Array.isArray(page.edges)) rest.edges = expandEdges(page.edges, tables, tables.edge_derived);
   return {
     ...rest,
     attack_paths: paths.map((compactPath: unknown) => {
