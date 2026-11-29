@@ -490,6 +490,176 @@ Latency budget for a bundle export at 50k findings on Postgres:
 
 ---
 
+## Connected-estate qualification (traversal, concurrent ingest, UI)
+
+The storage benchmarks above write and page independent nodes. This
+qualification runs the same API process over a *connected* estate, built by
+[`scripts/connected_scale_estate.py`](../scripts/connected_scale_estate.py):
+
+```
+org -contains-> account -contains-> environment -contains-> cluster -contains-> workload
+workload -runs-> image -depends_on-> package -vulnerable_to-> CVE
+account -owns-> agent -uses-> server -depends_on-> package
+server -provides_tool-> tool,  server -exposes_cred-> credential
+```
+
+Node shares: workloads 20%, images 4%, packages 30%, CVEs 10%, agents 4%,
+servers 8%, tools 16%, credentials 8%. Packages are shared across accounts.
+A hot set of 200 packages appears in about 40% of package draws, so impact
+and drill walks reach high in-degree hubs. Every edge carries `static_scan`
+evidence and passes the relationship contract
+(`tests/test_connected_scale_qualification.py`).
+
+```bash
+# NEXT_EXPORT=1 npm run build in ui/ first (for the UI workload)
+nice python scripts/run_connected_scale_qualification.py --nodes 100000 \
+    --workloads traversal,ingest,ui --out connected-100k.json
+# Re-measure a seeded snapshot without re-seeding (a previous --keep run):
+nice python scripts/run_connected_scale_qualification.py --reuse <workdir> --workloads traversal,ui
+```
+
+The script seeds through `SQLiteGraphStore.save_graph`, which also derives and
+stores the attack-path index. It starts `uvicorn agent_bom.api.server:app`
+with its own `HOME`, state directory and free port, signs every caller in with
+trusted-proxy headers so tenants are real tenants, and samples the API
+process's RSS (children included). It writes one JSON receipt and exits
+non-zero when a budget fails. Default budgets: warm p95 2 s per traversal
+request, read p95 2 s during ingest, every push `stored`, and per-tenant
+counts that agree with no foreign receipts readable. A 429 from adaptive
+backpressure is waited out (`Retry-After`) and reported as `load_shed_429s`;
+it is not timed as a fast answer. The script is not part of PR CI because a
+10^6-node run takes about 20 minutes.
+
+- **traversal**: cold and warm timings for roll-up and drill-down, the
+  fix-first view, attack-path pages, impact, traversal (`POST /v1/graph/query`),
+  neighbours, scope findings, search and the canvas view. Each row also
+  records how much came back.
+- **ingest**: 6 clients push 12 synthetic 200-agent reports (0.75 MiB each)
+  with `Prefer: respond-async` across three tenants. During the pushes,
+  3 readers hit `/health`, `/v1/graph?view=canvas` and `/v1/findings`.
+- **ui**: Chromium (Playwright from `ui/`) loads the `NEXT_EXPORT` build from
+  disk and routes `/v1/**` and `/health` to the API, so no CORS is involved.
+  It times the investigation page (`/security-graph`), then the roll-up first
+  frame and three drill levels (org, then the lead account, then its
+  environment). It records paint, settle time, slowest API calls and JS heap,
+  and checks that paths and child scopes actually rendered.
+
+### Measured 2026-11-29
+
+These runs used an Apple M4 laptop (10 cores, 16 GiB, macOS 27, Python
+3.13.5) shared with other jobs. Load averages are recorded in each receipt.
+The 10^5 traversal and the "before" ingest ran at load 23–28; the "after"
+ingest and the 10^6 rerun ran at load 4–9. Treat absolute numbers as an
+upper bound.
+
+**Seed (write + attack-path derivation)**
+
+| Nodes / edges | Build | `save_graph` total | of which path derivation | Paths stored | Seed peak RSS | DB size |
+|---|---:|---:|---:|---:|---:|---:|
+| 100,061 / 144,081 | 1.5 s | 19.9 s | 9.0 s | 44,742 | 573 MiB | 375 MiB |
+| 1,000,601 / 1,439,713 | 59 s | 428 s | 225 s | 447,304 | 2,685 MiB | 3,838 MiB |
+
+**Traversal over HTTP (SQLite)**: cold is the first request after API start;
+warm p95 is over the next 2–3 identical requests.
+
+| Request | 10^5 cold | 10^5 warm p95 | 10^6 cold | 10^6 warm p95 | 10^6 returned | 10^6 API peak RSS |
+|---|---:|---:|---:|---:|---|---:|
+| `rollup_top` | 3.6 s | 14 ms | 58.4 s | 22 ms | top_level=50 | 2,824 MiB |
+| `fix_first_view` | not run | not run | 133.9 s | 38 ms | cards=10 | 3,415 MiB |
+| `rollup_drill_org` | 5.1 s | 11 ms | 80.4 s | 19 ms | children=50 | 3,833 MiB |
+| `rollup_drill_account` | 4.7 s | 11 ms | 66.8 s | 18 ms | children=50 | 3,707 MiB |
+| `attack_paths_first_page` | 220 ms | 53 ms | 12.4 s | 98 ms | attack_paths=50, nodes=194 | 1,575 MiB |
+| `attack_paths_deep_page` | 53 ms | 54 ms | 145 ms | 94 ms | attack_paths=50, nodes=196 | 1,575 MiB |
+| `impact_hot_package` | 82 ms | 81 ms | 5.5 s | 2.8 s | affected_count=1561 | 1,573 MiB |
+| `impact_hub_cve` | 175 ms | 184 ms | 3.1 s | 3.5 s | affected_count=5000 | 417 MiB |
+| `paths_from_agent` | 23 ms | 25 ms | 177 ms | 48 ms | paths=16, truncated=False | 372 MiB |
+| `traverse_from_account` | 102 ms | 102 ms | 526 ms | 117 ms | nodes=500, truncated=True | 379 MiB |
+| `traverse_reverse_from_cve` | 118 ms | 125 ms | 577 ms | 210 ms | nodes=500, truncated=True | 381 MiB |
+| `neighbors_hot_package` | 38 ms | 44 ms | 376 ms | 231 ms | neighbors=24, truncated=True | 371 MiB |
+| `scope_findings_account` | 4.7 s | 13 ms | 62.9 s | 22 ms | findings=20, total=4439 | 3,798 MiB |
+| `scope_findings_org` | 4.8 s | 18 ms | 66.0 s | 76.1 s | findings=20, total=80749 | 4,283 MiB |
+| `search` | 16 ms | 13 ms | 53 ms | 30 ms | results=50 | 2,659 MiB |
+| `canvas_view` | 277 ms | 223 ms | 8.1 s | 480 ms | nodes=1103 | 2,682 MiB |
+| `graph_page` | 231 ms | 232 ms | 519 ms | 560 ms | nodes=1103 | 2,682 MiB |
+
+The 10^5 column comes from a run at load 23–28. The 10^6 column comes from the rerun on the same seeded snapshot (`--reuse`) at load 6–16, with no 429s. The 10^5 run used the fixture before its edges carried evidence. `fix_first_view` was added to the harness after the 10^5 run.
+
+Every bounded walk (impact, paths, traversal, neighbours, attack-path pages,
+search) stays well under a second warm at 10^6. The roll-up family does not.
+The first `rollup`, every first drill into a large scope and the first
+`scope-findings` read take 58–80 s at 10^6 (43–74 s in the first run) and hold 3–4 GiB in the API.
+`containment_drilldown_graph` (`src/agent_bom/api/graph_store.py:52`) falls back
+to a full-snapshot load whenever the subtree exceeds its walk budget. Shared
+images and packages put most of the estate under each account, so the
+fallback is the common case. After that the answer is cached per node and
+answers in about 15 ms. The cold reads also trip the graph lane's adaptive
+backpressure (`p99_latency_threshold`). In the first 10^6 run, every graph
+read after `impact` was then answered 429 for the rest of the run, including
+cheap ones such as search and neighbours. The fix is the planned
+write-time scope aggregates (descendant counts and severity histograms
+materialised per container), so a drill never re-reads the subtree. The
+same pattern applies to `GET /v1/graph/views/fix-first`, the first call of the
+investigation page, which loads the whole snapshot per uncached request
+(`src/agent_bom/api/routes/graph_routes/views.py:174`; 134 s cold at 10^6).
+`scope-findings` at the org root is 66–76 s on *every* request at 10^6,
+not just the first. The org scope's 80,749 rows compress past the 1 MiB
+per-entry cap of `graph_rollup_cache` (`src/agent_bom/api/graph_rollup_cache.py:44`),
+so `node_aggregates.py:163` never caches it, and each page re-reads the
+estate. Impact from a hub (1,561 to 5,000 affected nodes) is 2.8–3.5 s warm
+at 10^6, which is over the 2 s budget.
+
+**Concurrent async ingest at 10^5 (SQLite)**: 6 clients and 12 pushes across
+3 tenants, with 3 readers running throughout.
+
+| | Before fix | After fix |
+|---|---:|---:|
+| Jobs `stored` / `failed` | 8 / 4 | 12 / 0 |
+| Per-tenant findings totals agree | no (445 / 911 / 445) | yes (911 each) |
+| Foreign receipts readable / foreign jobs listed | 0 / 0 | 0 / 0 |
+| Admit p50 / p95 | 431 / 1,098 ms | 309 / 974 ms |
+| Commit p50 / max | 140 / 230 s | 166 / 241 s |
+| Throughput | 2.1 pushes/min | 1.9 pushes/min |
+| `/health` p95 | 43 ms | 39 ms |
+| `/v1/findings` p50 / p95 | 108 / 2,362 ms | 82 / 2,711 ms |
+| `/v1/graph?view=canvas` p50 / p95 / max | 2,121 / 5,476 / 8,774 ms | 2,189 / 7,686 / 13,761 ms |
+| API peak RSS | 934 MiB | 1,303 MiB |
+
+Before the fix, an async push queued behind other graph writers for more than
+10 s failed ("Graph writer admission timed out"), even though the API had
+already answered 202. Admitted pushes now wait up to
+`AGENT_BOM_PUSH_INGEST_WRITER_WAIT_SECONDS` (default 600 s). Request-path
+writes keep their 10 s bound. Still over budget: canvas and findings reads
+stall to 2.7–7.7 s p95 while pushes commit, against about 220 ms for the same
+canvas read on an idle API. Commits are serialised at about 30 s per
+200-agent push. Root-causing the read stall (in-process contention with the
+ingest worker) is open work.
+
+**UI at 10^4 and 10^6 (Chromium, 1440x900)**
+
+| | 10^4 | 10^6 |
+|---|---:|---:|
+| Investigation first contentful paint | 124 ms | 140 ms |
+| Investigation settled (no API call in flight for 1 s) | 2.7 s | 43.5 s |
+| Investigation slowest call | fix-first 1.9 s | cross-vendor paths 13.8 s, inventory summary 13.1 s |
+| Paths rendered | yes | yes (3 CVE labels) |
+| Investigation JS heap | 15 MiB | 11 MiB |
+| Roll-up first frame settled | 0.9 s | 14.3 s |
+| Drill org / account / environment | 0.65 / 0.68 / 0.69 s | did not render the scope list within 10 s (see below) |
+| Roll-up JS heap | 10–15 MiB | 8 MiB |
+
+The browser side stays small: the heap never exceeded 15 MiB, and the first
+paint is under 150 ms at every size. The waiting is all in the API. At 10^6
+the investigation page took 43.5 s to settle, and one call failed. The
+roll-up page settled after 14 s on `/v1/inventory/summary` without showing the
+scope list. The drill steps were not reached, and this run did not diagnose
+why. The 10^5 UI run failed: fix-first took more than 30 s while pushes were
+committing at load 23 (the harness now waits up to 300 s).
+
+Only SQLite was measured. The harness does not yet start a private Postgres
+cluster, so the Postgres traversal and ingest numbers are still open.
+
+---
+
 ## CPU / memory sizing
 
 What the chart renders for the pilot profile
