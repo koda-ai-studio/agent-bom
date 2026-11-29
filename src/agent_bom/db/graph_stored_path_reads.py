@@ -15,6 +15,14 @@ import json
 from collections.abc import Iterable
 from typing import Any
 
+from agent_bom.graph.fix_first_index import (
+    CROWN_JEWEL_NODES_KEY,
+    CROWN_JEWEL_PATHS_KEY,
+    EXPOSURE_PATHS_KEY,
+    PRESENTATION_GROUPS_KEY,
+    StoredFixFirstIndex,
+    fix_first_index_facts,
+)
 from agent_bom.graph.path_records import AttackPath
 from agent_bom.graph.snapshot_paths import path_from_json, stored_paths_current
 
@@ -90,7 +98,64 @@ def stored_path_endpoints(conn: Any, *, tenant_id: str, scan_id: str, ph: str) -
     return [(str(row[0]), str(row[1])) for row in rows] if rows else None
 
 
+def stored_fix_first_index(
+    conn: Any, *, tenant_id: str, scan_id: str, groups: int, head: int, jewel_limit: int, ph: str
+) -> StoredFixFirstIndex | None:
+    """The snapshot's fix-first index reads; ``None`` when the snapshot cannot answer from its index.
+
+    That is a snapshot without current stored paths or without the recorded
+    fix-first order, and one holding crown jewels that no stored path ends
+    at, whose campaigns come from the whole-graph engine.
+    """
+    row = conn.execute(
+        f"SELECT created_at, analysis_status, node_count, edge_count FROM graph_snapshots "  # nosec B608 - placeholders only
+        f"WHERE tenant_id = {ph} AND scan_id = {ph}",
+        (tenant_id, scan_id),
+    ).fetchone()
+    status = _status(row[1]) if row is not None else {}
+    raw_paths = status.get("paths")
+    paths_status: dict[str, Any] = raw_paths if isinstance(raw_paths, dict) else {}
+    facts = fix_first_index_facts(paths_status.get("observed")) if stored_paths_current(status) else None
+    if row is None or facts is None:
+        return None
+    scope = f"FROM graph_attack_paths WHERE tenant_id = {ph} AND scan_id = {ph}"
+    key = (tenant_id, scan_id)
+    jewel_paths: list[AttackPath] = []
+    if facts[CROWN_JEWEL_NODES_KEY]:
+        if not facts[CROWN_JEWEL_PATHS_KEY]:
+            return None
+        jewel_rows = conn.execute(
+            f"SELECT path_json {scope} AND target_crown_jewel = 1 ORDER BY rank_index LIMIT {ph}",  # nosec B608 - placeholders only
+            (*key, jewel_limit),
+        ).fetchall()
+        jewel_paths = [path_from_json(item[0]) for item in jewel_rows]
+    group_rows = conn.execute(
+        f"SELECT presentation_index, path_json {scope} AND presentation_index < {ph} ORDER BY fix_first_rank",  # nosec B608
+        (*key, groups),
+    ).fetchall()
+    binding_rows = conn.execute(
+        f"SELECT remediation_binding {scope} AND fix_first_rank < {ph} ORDER BY fix_first_rank",  # nosec B608 - placeholders only
+        (*key, head),
+    ).fetchall()
+    observed = paths_status.get("observed") or {}
+    return StoredFixFirstIndex(
+        scan_id=scan_id,
+        created_at=str(row[0] or ""),
+        analysis_status=status,
+        node_count=int(row[2] or 0),
+        edge_count=int(row[3] or 0),
+        total_paths=int(observed.get("count") or 0),
+        presentation_groups=facts[PRESENTATION_GROUPS_KEY],
+        exposure_paths=facts[EXPOSURE_PATHS_KEY],
+        crown_jewel_paths=facts[CROWN_JEWEL_PATHS_KEY],
+        group_paths=[(int(item[0]), path_from_json(item[1])) for item in group_rows],
+        remediation_bindings=[str(item[0]) for item in binding_rows],
+        jewel_paths=jewel_paths,
+    )
+
+
 __all__ = [
+    "stored_fix_first_index",
     "stored_index_current",
     "stored_longest_path_to",
     "stored_path_endpoints",

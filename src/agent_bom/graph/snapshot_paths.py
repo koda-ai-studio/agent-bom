@@ -28,10 +28,12 @@ from agent_bom.graph.attack_path_queue_rank import (
     attack_path_rank_key,
     path_has_credential,
     path_hop_count,
+    path_is_kev,
     path_severity,
     source_entity_type,
 )
 from agent_bom.graph.container import AttackPath, UnifiedGraph
+from agent_bom.graph.fix_first_index import FixFirstOrder, fix_first_order
 from agent_bom.graph.path_derivation import _derived_attack_paths
 from agent_bom.graph.path_vendors import node_vendor
 
@@ -61,6 +63,11 @@ SNAPSHOT_PATH_COLUMNS = (
     "target_vendor",
     "path_json",
     "computed_at",
+    "is_kev",
+    "fix_first_rank",
+    "presentation_index",
+    "target_crown_jewel",
+    "remediation_binding",
 )
 
 
@@ -79,6 +86,13 @@ class SnapshotPath:
     # Vendor recorded on the path's own source and target nodes ('' when none).
     source_vendor: str = ""
     target_vendor: str = ""
+    # A finding hop is known-exploited (``path_is_kev`` over the snapshot's nodes): the KEV queue facet.
+    is_kev: bool = False
+    # Fix-first view order, fixed at persist (see :mod:`agent_bom.graph.fix_first_index`).
+    fix_first_rank: int = 0
+    presentation_index: int = 0
+    target_crown_jewel: bool = False
+    remediation_binding: str = ""
 
 
 def path_identity(path: AttackPath) -> str:
@@ -108,7 +122,14 @@ def derived_attack_paths_with_kinds(graph: UnifiedGraph) -> list[tuple[AttackPat
 
 
 def materialize_snapshot_paths(graph: UnifiedGraph) -> list[SnapshotPath]:
-    """Derive the snapshot's full ranked path set without mutating its fusion rows.
+    """The snapshot's stored path rows; see :func:`_materialize`."""
+    return _materialize(graph)[0]
+
+
+def _materialize(graph: UnifiedGraph) -> tuple[list[SnapshotPath], FixFirstOrder]:
+    """Rows plus the fix-first order recorded in the paths status.
+
+    Derive the snapshot's full ranked path set without mutating its fusion rows.
 
     Derivation adjusts persisted fusion paths in place (reachability, capped
     risk), so it runs over detached copies: the legacy ``attack_paths`` rows
@@ -131,6 +152,7 @@ def materialize_snapshot_paths(graph: UnifiedGraph) -> list[SnapshotPath]:
     finally:
         graph.attack_paths, graph.analysis_status = original_paths, original_status
     nodes = graph.nodes
+    fix_first = fix_first_order(graph, [path for path, _ in tagged])
     queue_order = sorted(range(len(tagged)), key=lambda index: attack_path_rank_key(tagged[index][0], nodes))
     queue_rank = {index: position for position, index in enumerate(queue_order)}
     rows: list[SnapshotPath] = []
@@ -148,16 +170,36 @@ def materialize_snapshot_paths(graph: UnifiedGraph) -> list[SnapshotPath]:
                 source_type=source_entity_type(path, nodes),
                 source_vendor=node_vendor(nodes.get(path.hops[0] if path.hops else path.source)),
                 target_vendor=node_vendor(nodes.get(path.hops[-1] if path.hops else path.target)),
+                is_kev=path_is_kev(path, nodes),
+                fix_first_rank=fix_first.rank[rank_index],
+                presentation_index=fix_first.presentation_index[rank_index],
+                target_crown_jewel=fix_first.target_crown_jewel[rank_index],
+                remediation_binding=fix_first.remediation_binding[rank_index],
             )
         )
-    return rows
+    return rows, fix_first
 
 
-def paths_analysis_status(count: int) -> GraphAnalysisStatus:
-    return GraphAnalysisStatus(
-        status=GraphAnalysisState.COMPLETE,
-        observed={"version": DERIVATION_VERSION, "count": count},
+def paths_analysis_status(count: int, *, fix_first: FixFirstOrder | None = None) -> GraphAnalysisStatus:
+    """Complete path index; ``fix_first`` also records that its rows carry the fix-first order."""
+    observed: dict[str, Any] = {"version": DERIVATION_VERSION, "count": count}
+    if fix_first is not None:
+        observed.update(fix_first.observed())
+    return GraphAnalysisStatus(status=GraphAnalysisState.COMPLETE, observed=observed)
+
+
+def stored_path_count(analysis_status: Mapping[str, Any] | None) -> int | None:
+    """The path rows a current index stored, as stamped when they were written; None when it must be counted."""
+    status = (analysis_status or {}).get(PATHS_ANALYSIS_KEY)
+    observed = (
+        status.observed
+        if isinstance(status, GraphAnalysisStatus)
+        else (status or {}).get("observed")
+        if isinstance(status, Mapping)
+        else None
     )
+    count = (observed or {}).get("count")
+    return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
 
 
 def failed_paths_analysis_status() -> GraphAnalysisStatus:
@@ -167,12 +209,12 @@ def failed_paths_analysis_status() -> GraphAnalysisStatus:
 def prepare_snapshot_paths(graph: UnifiedGraph) -> list[SnapshotPath]:
     """Materialize paths and stamp ``analysis_status``; a failure only disables the index."""
     try:
-        rows = materialize_snapshot_paths(graph)
+        rows, fix_first = _materialize(graph)
     except Exception:  # noqa: BLE001 — reads fall back to derive-on-read
         logger.warning("snapshot path materialization failed: analysis_error")
         graph.analysis_status[PATHS_ANALYSIS_KEY] = failed_paths_analysis_status()
         return []
-    graph.analysis_status[PATHS_ANALYSIS_KEY] = paths_analysis_status(len(rows))
+    graph.analysis_status[PATHS_ANALYSIS_KEY] = paths_analysis_status(len(rows), fix_first=fix_first)
     return rows
 
 
@@ -212,6 +254,11 @@ def snapshot_path_rows(rows: Iterable[SnapshotPath], *, tenant: str, scan: str, 
             row.target_vendor,
             json.dumps(payload, sort_keys=True, separators=(",", ":")),
             now,
+            int(row.is_kev),
+            row.fix_first_rank,
+            row.presentation_index,
+            int(row.target_crown_jewel),
+            row.remediation_binding,
         )
 
 

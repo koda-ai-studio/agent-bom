@@ -5,7 +5,7 @@ import { isStaticDemo } from "@/lib/static-demo";
 import dynamic from "next/dynamic";
 import { useInvestigationFlowView } from "@/hooks/use-investigation-flow-view";
 import { GraphAdvancedControls } from "@/components/graph-advanced-controls";
-import { GraphAnalysisStatusBanner } from "@/components/graph-analysis-status";
+import { GraphAnalysisStatusBanner, pathAnalysisStatus } from "@/components/graph-analysis-status";
 import { BlastRadiusPanel } from "@/components/graph-blast-radius-panel";
 import { GraphConnectionsList } from "@/components/graph-connections-list";
 import { GraphClusterMap } from "@/components/graph-cluster-map";
@@ -102,7 +102,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
           <GraphLensSwitcher variant="compact" scanId={selectedScanId || undefined} />
           <div className="hidden sm:block">
             {!investigationMode && <GraphAnalysisStatusBanner
-              status={graphData?.stats.analysis_status?.attack_path_fusion}
+              status={pathAnalysisStatus(graphData?.stats.analysis_status)}
               compact
             />}
           </div>

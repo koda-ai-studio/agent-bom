@@ -14,13 +14,17 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence
 
 from agent_bom.db.graph_node_search import node_search_text as _node_search_text
 from agent_bom.graph import RelationshipType
+from agent_bom.graph.analysis import GraphAnalysisStatus, analysis_status_map_to_dict
 from agent_bom.graph.correlation import CorrelationRunStatus, validate_correlation_update
+from agent_bom.graph.drill_materialize import DrillScope
 from agent_bom.graph.node_aliases import NodeAliasCollector
 from agent_bom.graph.severity_floor import counts_as_finding
+from agent_bom.graph.snapshot_path_facets import PATH_FACETS_UPDATE_PG, encode_facet_counts, path_facet_counts
 from agent_bom.graph.snapshot_paths import SNAPSHOT_PATH_COLUMNS, SnapshotPath, occurrence_path_keys, snapshot_path_rows
 
 from . import postgres_graph_bulk as bulk_write
 from .postgres_graph_aliases import write_node_aliases
+from .postgres_graph_drill_scopes import write_drill_scopes_pg
 from .postgres_graph_support import _CORRELATION_RUN_COLUMNS, _batched_rows, _correlation_run_from_row, _execute_many_batched
 
 __all__ = ["_ATTACK_PATH_UPSERT_SQL", "_INTERACTION_RISK_UPSERT_SQL", "_SNAPSHOT_UPSERT_SQL", "write_edges", "write_nodes_and_aliases"]
@@ -133,6 +137,11 @@ _COMPLETE_CORRELATION_SQL = """
 # not a merge; these tables are cleared (children first) inside the write
 # transaction before the new one-shot producers are consumed.
 _SNAPSHOT_REPLACE_TABLES = (
+    "graph_drill_children",
+    "graph_drill_scopes",
+    "graph_drill_finding_ids",
+    "graph_drill_findings",
+    "graph_drill_contributions",
     "graph_node_search",
     "graph_attack_paths",
     "attack_paths",
@@ -156,6 +165,52 @@ def _write_snapshot_paths(
     _execute_many_batched(
         conn, sql, snapshot_path_rows(rows, tenant=tenant, scan=scan, generation=generation, now=now), batch_size=batch_size
     )
+    conn.execute(PATH_FACETS_UPDATE_PG, (encode_facet_counts(path_facet_counts(rows)), tenant, scan))
+
+
+def _snapshot_row(
+    scan: str,
+    tenant: str,
+    now: str,
+    counted: tuple[int, int, Mapping[str, int], Mapping[str, int]],
+    analysis_status: Mapping[str, GraphAnalysisStatus] | None,
+    snapshot_kind: str,
+    correlation_id: str,
+    evidence_manifest_sha256: str,
+    tokens: Sequence[str],
+) -> tuple[Any, ...]:
+    """``_SNAPSHOT_UPSERT_SQL`` parameters: counts, severity and type breakdowns, analysis status and revision tokens."""
+    node_count, edge_count, severity_counts, type_counts = counted
+    return (
+        scan,
+        tenant,
+        now,
+        node_count,
+        edge_count,
+        json.dumps(dict(severity_counts)),
+        json.dumps(dict(type_counts)),
+        json.dumps(analysis_status_map_to_dict(analysis_status or {})),
+        snapshot_kind,
+        correlation_id or None,
+        evidence_manifest_sha256,
+        *tokens,
+    )
+
+
+def _write_indexes(
+    conn: Any,
+    snapshot_paths: Sequence[SnapshotPath] | None,
+    drill_scopes: Sequence[DrillScope] | None,
+    *,
+    scan: str,
+    tenant: str,
+    generation: str,
+    now: str,
+    batch_size: int,
+) -> None:
+    """The snapshot's write-time read indexes, in its own transaction: the path index and the drill scopes."""
+    _write_snapshot_paths(conn, snapshot_paths, scan=scan, tenant=tenant, generation=generation, now=now, batch_size=batch_size)
+    write_drill_scopes_pg(conn, drill_scopes, tenant=tenant, scan=scan, batch_size=batch_size)
 
 
 _ROW_INCOMING = """(

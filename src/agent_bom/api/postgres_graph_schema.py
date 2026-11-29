@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .postgres_graph_aliases import NODE_ALIASES_DDL
+from .postgres_graph_drill_scopes import DRILL_SCOPE_PG_DDL
 from .postgres_graph_path_identity import ADD_IDENTITY_COLUMNS
 
 __all__ = ["_GRAPH_TABLES_DDL", "_GRAPH_TABLES_MIGRATION_DDL"]
@@ -220,6 +221,16 @@ _GRAPH_TABLES_MIGRATION_DDL: tuple[str, ...] = (
     "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS target_vendor TEXT NOT NULL DEFAULT ''",
     "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_vendor "
     "ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank)",
+    "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_target ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count)",
+    "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS fix_first_rank INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS presentation_index INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS target_crown_jewel INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS remediation_binding TEXT NOT NULL DEFAULT ''",
+    "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_fix_first ON graph_attack_paths(tenant_id, scan_id, fix_first_rank)",
+    "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_presentation "
+    "ON graph_attack_paths(tenant_id, scan_id, presentation_index, fix_first_rank)",
+    "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_crown_jewel "
+    "ON graph_attack_paths(tenant_id, scan_id, rank_index) WHERE target_crown_jewel = 1",
     """
                 CREATE TABLE IF NOT EXISTS graph_filter_presets (
                     name TEXT NOT NULL,
@@ -252,4 +263,5 @@ _GRAPH_TABLES_MIGRATION_DDL: tuple[str, ...] = (
                 ON graph_node_search(tenant_id, scan_id, severity)
                 """,
     *NODE_ALIASES_DDL,
+    *DRILL_SCOPE_PG_DDL,
 )

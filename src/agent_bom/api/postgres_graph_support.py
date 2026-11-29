@@ -33,7 +33,7 @@ __all__ = [
 
 # Keep the historical logger name so log routing and filters are unchanged.
 logger = logging.getLogger("agent_bom.api.postgres_graph")
-_GRAPH_STORAGE_SCHEMA_VERSION = 11
+_GRAPH_STORAGE_SCHEMA_VERSION = 13
 _DB_NOW_ISO = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
 _DB_LEASE_ISO = "to_char(now() AT TIME ZONE 'UTC' + (%s * INTERVAL '1 second'), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
 
@@ -93,6 +93,11 @@ _DEFAULT_GRAPH_WRITE_BATCH_SIZE = 1000
 # retention window, so a partial failure never orphans rows under a deleted
 # snapshot. Mirrors ``graph_store._GRAPH_PURGEABLE_TABLES`` plus the search index.
 _GRAPH_RETENTION_PURGE_TABLES = (
+    "graph_drill_children",
+    "graph_drill_scopes",
+    "graph_drill_finding_ids",
+    "graph_drill_findings",
+    "graph_drill_contributions",
     "graph_node_search",
     "graph_attack_paths",
     "attack_paths",
@@ -283,6 +288,7 @@ class PostgresGraphStoreBase:
             correlation_completed_at: str = "",
             correlation_execution_owner: str = "",
             snapshot_paths: Sequence[Any] | None = None,
+            drill_scopes: Sequence[Any] | None = None,
         ) -> dict[str, int]:
             """Implemented by ``PostgresGraphStore``."""
 

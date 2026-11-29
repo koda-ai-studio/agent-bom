@@ -67,23 +67,34 @@ def aggregate_count_metadata(graph: UnifiedGraph, memberships: Counter[str], occ
     not unique assets. Collect during the existing aggregation walk so this
     does not introduce a second traversal or return unbounded member IDs.
     """
-    membership_count = sum(memberships.values())
-    distinct_count = len(memberships)
     occurrences = occurrences if occurrences is not None else Counter()
-    occurrence_memberships = sum(occurrences.values())
+    return reconciliation_metadata(
+        graph,
+        distinct=len(memberships),
+        memberships=sum(memberships.values()),
+        shared=sum(count > 1 for count in memberships.values()),
+        distinct_occurrences=len(occurrences),
+        occurrence_memberships=sum(occurrences.values()),
+    )
+
+
+def reconciliation_metadata(
+    graph: UnifiedGraph, *, distinct: int, memberships: int, shared: int, distinct_occurrences: int, occurrence_memberships: int
+) -> dict[str, Any]:
+    """:func:`aggregate_count_metadata` from its totals, for a reader that already holds them."""
     return {
         "basis": "returned_entry_descendants",
         "definition": "Filtered descendants of returned entries, excluding each entry itself; not an estate total.",
-        "distinct_descendants": distinct_count,
-        "descendant_memberships": membership_count,
-        "shared_descendants": sum(count > 1 for count in memberships.values()),
-        "extra_memberships": membership_count - distinct_count,
-        "additive": membership_count == distinct_count,
+        "distinct_descendants": distinct,
+        "descendant_memberships": memberships,
+        "shared_descendants": shared,
+        "extra_memberships": memberships - distinct,
+        "additive": memberships == distinct,
         # The same reconciliation for finding occurrences: an occurrence on a
         # server two agents use is in both agents' counts, once in the estate.
-        "distinct_finding_occurrences": len(occurrences),
+        "distinct_finding_occurrences": distinct_occurrences,
         "finding_occurrence_memberships": occurrence_memberships,
-        "occurrences_additive": occurrence_memberships == len(occurrences),
+        "occurrences_additive": occurrence_memberships == distinct_occurrences,
         "severity_basis": ISSUE_SEVERITY_BASIS,
         "severity_definition": ISSUE_SEVERITY_DEFINITION,
         "source_truncated": graph.completeness.truncated,
@@ -91,7 +102,7 @@ def aggregate_count_metadata(graph: UnifiedGraph, memberships: Counter[str], occ
     }
 
 
-__all__ = ["RollupAggregate", "_histogram", "aggregate_count_metadata"]
+__all__ = ["RollupAggregate", "_histogram", "aggregate_count_metadata", "reconciliation_metadata"]
 
 
 def orphan_summary(graph: UnifiedGraph, agg: RollupAggregate, *, total: int, shown: int, truncated_ids: list[str]) -> dict[str, Any]:

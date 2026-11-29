@@ -207,6 +207,28 @@ class SQLiteGraphPagesMixin(SQLiteGraphCorrelationMixin):
         finally:
             conn.close()
 
+    def first_incident_edges(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> list[tuple[str, Any]]:
+        """``(node, edge)`` for each node's first incident edge, as a per-node ``limit=1`` read picks it, on one connection."""
+        tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return []
+        conn = self._open_ro_conn()
+        if conn is None:
+            return []
+        try:
+            effective_scan_id = scan_id or sqlite_graph_store.latest_snapshot_id(conn, tenant_id=tenant_id)
+            if not effective_scan_id:
+                return []
+            found: list[tuple[str, Any]] = []
+            for node_id in sorted(node_ids):
+                query, params = edge_query(tenant_id=tenant_id, scan_id=effective_scan_id, node_ids={node_id}, limit=1)
+                row = conn.execute(query, params).fetchone()
+                if row is not None:
+                    found.append((node_id, self._edge_from_row(row)))
+            return found
+        finally:
+            conn.close()
+
     def save_preset(self, *, tenant_id: str, name: str, description: str, filters: dict[str, Any], created_at: str) -> None:
         tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
         with self._write_conn() as conn:

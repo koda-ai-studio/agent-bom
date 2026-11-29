@@ -147,7 +147,8 @@ _CREATE = re.compile(
     re.IGNORECASE,
 )
 _ALTER = re.compile(r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?P<table>[\w.\"]+)", re.IGNORECASE)
-_ADD_COLUMN = re.compile(r"ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?(?P<column>\w+)", re.IGNORECASE)
+# A templated column (``IF NOT EXISTS {column}``) must not backtrack into reading ``IF`` as the column name.
+_ADD_COLUMN = re.compile(r"ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?(?!IF\s+NOT\s+EXISTS\b)(?P<column>\w+)", re.IGNORECASE)
 _ADD_FK = re.compile(r"FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFERENCES\s+([\w.\"]+)\s*\(([^)]*)\)", re.IGNORECASE)
 _ADD_PK = re.compile(r"ADD\s+CONSTRAINT\s+\w+\s+PRIMARY\s+KEY\s*\(([^)]*)\)", re.IGNORECASE)
 _DDL_HINT = re.compile(r"CREATE\s+(?:\w+\s+)*TABLE|ADD\s+COLUMN|FOREIGN\s+KEY", re.IGNORECASE)

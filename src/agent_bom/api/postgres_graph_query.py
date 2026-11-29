@@ -212,6 +212,23 @@ class PostgresGraphQueryMixin(PostgresGraphTraversalMixin):
             rows = conn.execute(query, params).fetchall()
             return [self._edge_from_row(row) for row in rows]
 
+    def first_incident_edges(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> list[tuple[str, Any]]:
+        """``(node, edge)`` for each node's first incident edge, as a per-node ``limit=1`` read picks it, on one connection."""
+        tenant_id = normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return []
+        effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
+        if not effective_scan_id:
+            return []
+        found: list[tuple[str, Any]] = []
+        with _tenant_connection(self._pool) as conn:
+            for node_id in sorted(node_ids):
+                query, params = edge_query(tenant_id=tenant_id, scan_id=effective_scan_id, node_ids={node_id}, dialect="postgres", limit=1)
+                row = conn.execute(query, params).fetchone()
+                if row is not None:
+                    found.append((node_id, self._edge_from_row(row)))
+        return found
+
     def save_preset(self, *, tenant_id: str, name: str, description: str, filters: dict[str, Any], created_at: str) -> None:
         tenant_id = normalize_graph_tenant_id(tenant_id)
         with _tenant_connection(self._pool) as conn:

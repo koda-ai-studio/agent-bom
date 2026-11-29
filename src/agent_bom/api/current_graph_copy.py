@@ -27,10 +27,12 @@ from typing import Any
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.graph_store_support import _CREATE_PRESET_TABLE_SQLITE
 from agent_bom.db import graph_store as sqlite_graph_store
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_search import ensure_search_index
 from agent_bom.db.graph_revision import revision_tokens
 from agent_bom.db.graph_store_write import _check_snapshot_writable, _clear_snapshot_rows, checkpoint_wal
 from agent_bom.db.sqlite_bulk_cache import snapshot_bulk_cache
+from agent_bom.db.wal_checkpoint_retry import retry_checkpoint
 from agent_bom.graph.adjacency_page import CURRENT_ESTATE_SCAN_PREFIX
 from agent_bom.graph.agent_context import AGENT_CONTEXT_SCHEMA_VERSION
 from agent_bom.graph.analysis import analysis_status_map_from_dict, analysis_status_map_to_dict, merge_analysis_statuses
@@ -141,6 +143,17 @@ def _copy(
     )
     path_overrides = {"scan_id": identity, "snapshot_generation": generation, "computed_at": created_at}
     _copy_rows(conn, "graph_attack_paths", overrides=path_overrides, tenant=tenant, source_scan=source_scan)
+    # Drill scopes and the stored relationship breakdown depend only on the copied nodes and edges; a source written
+    # without them leaves the load path.
+    for column in {"relationship_counts", "path_facet_counts"} & set(_columns(conn, "src", "graph_snapshots")):
+        conn.execute(
+            f"UPDATE main.graph_snapshots SET {column} = "  # nosec B608 - fixed column names
+            f"(SELECT {column} FROM src.graph_snapshots WHERE tenant_id = ? AND scan_id = ?) WHERE tenant_id = ? AND scan_id = ?",
+            (tenant, source_scan, tenant, identity),
+        )
+    for table in DRILL_SCOPE_TABLES:
+        if conn.execute("SELECT 1 FROM src.sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+            _copy_rows(conn, table, overrides={"scan_id": identity}, tenant=tenant, source_scan=source_scan)
     return True
 
 
@@ -186,7 +199,8 @@ def copy_single_source(
                     return False
         finally:
             conn.execute("DETACH DATABASE src")
-        checkpoint_wal(conn)
+        if not checkpoint_wal(conn):
+            retry_checkpoint(projection_path)
     return True
 
 

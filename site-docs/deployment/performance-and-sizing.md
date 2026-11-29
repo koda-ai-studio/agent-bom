@@ -546,6 +546,64 @@ report push asynchronous, or `sync` to ignore the header. Pushes that carry
 `endpoint_inventory` always commit synchronously, because their raw inventory
 rows never enter the stored job.
 
+An accepted asynchronous push waits behind other graph writers for up to
+`AGENT_BOM_PUSH_INGEST_WRITER_WAIT_SECONDS` (default `600`, range 10–3600)
+before its job is marked `failed`. Request-path writes keep their 10-second
+wait.
+
+Building a pushed report into the graph is CPU-bound Python. Run inside the API
+process it holds the interpreter lock beside every request thread, and SQLite
+gives that lock up on each row a reader fetches, so graph and findings reads
+slowed by an order of magnitude while pushes committed. Where every store an
+ingest writes is a SQLite file (`AGENT_BOM_DB` set, no PostgreSQL, Snowflake or
+Neptune), the API therefore normalizes, builds and writes each accepted push in
+a spawned child process:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AGENT_BOM_PUSH_INGEST_ISOLATION` | `process` | `thread` keeps every ingest in the API process |
+| `AGENT_BOM_PUSH_INGEST_CONCURRENCY` | `2` in children, `1` in the API process (1–16) | Accepted pushes ingested at once; the rest wait their turn in arrival order within the writer wait |
+| `AGENT_BOM_PUSH_INGEST_CHILD_TIMEOUT_SECONDS` | `1800` (30–7200) | A child running longer is killed and its job marked `failed` |
+| `AGENT_BOM_PUSH_INGEST_CHILD_MEMORY_MB` | unset | Address-space cap per child where the platform enforces one (Linux) |
+| `AGENT_BOM_PUSH_INGEST_CHILD_RECYCLE_JOBS` | `20` | Jobs a child runs before it is replaced |
+
+The current-estate refresh that each commit schedules (loading the tenant's
+sources, deriving the merged view and writing it) runs in one more child, the
+rebuild child, which starts with the first push. The API process keeps
+promotion, retirement and freshness labels, and readers are served the previous
+generation while a refresh runs.
+
+Children and the API process write one at a time: each holds an advisory lock
+beside the graph or projection file for its write. A child that fails, exits or
+times out leaves its job `failed`; retry the push with the same idempotency key.
+A child exits on its own when the API process dies, and each is replaced after
+`AGENT_BOM_PUSH_INGEST_CHILD_RECYCLE_JOBS` jobs, which releases its heap.
+
+Memory: with the defaults there are four processes. Measured over 36 pushes of
+200 agents, until each of three tenants held 2,400 agents beside the
+100,000-node seed: API process up to 0.8 GiB, each ingest child about 0.5 GiB,
+the rebuild child up to 0.7 GiB, 2.4 GiB in all. Children grow with the largest
+push and the largest tenant's current estate, not with the number of pushes.
+Budget `AGENT_BOM_PUSH_INGEST_CONCURRENCY` ingest children plus the rebuild
+child on top of the API process, or cap each with
+`AGENT_BOM_PUSH_INGEST_CHILD_MEMORY_MB` on Linux.
+
+Measured with `scripts/run_connected_scale_qualification.py --workloads ingest`
+on a 100,000-node connected estate (12 concurrent 200-agent pushes across three
+tenants, three readers, one 10-core laptop; medians of 2 runs each):
+
+| | In the API process | In children (default) |
+|---|---|---|
+| 12 pushes committed | 414 s (1.75 per minute) | 60 s (12 per minute) |
+| Canvas read p95 during commits | 7.6 s | 1.7 s |
+| Findings read p95 during commits | 2.7 s | 0.34 s |
+| Peak memory, children included | about 1.1 GiB | about 2.1 GiB |
+
+A tenant's very first read after its first push still waits at most 2 s
+(`AGENT_BOM_CURRENT_GRAPH_BUILD_WAIT_MS`) for that tenant's first current-estate
+build, and gets a retryable `503 current_estate_building` if the build takes
+longer; in these runs that happened to two reads of one tenant.
+
 For clustered deployments, run ingest and scans on dedicated workers with
 `AGENT_BOM_API_ROLE`: `api` replicas serve HTTP and only enqueue, `worker`
 replicas drain the queue, and `all` (the default) does both. A `worker` without

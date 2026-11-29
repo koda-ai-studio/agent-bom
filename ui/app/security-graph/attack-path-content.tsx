@@ -54,6 +54,7 @@ import {
   type UnifiedGraphResponse,
 } from "@/lib/api";
 import { resolveAgentFocusNode } from "@/lib/agent-focus-node";
+import { pathAnalysisStatus } from "@/components/graph-analysis-status";
 import {
   attackPathKey, buildFindingsHref, buildGraphInvestigationHref, buildSecurityGraphHref,
   dedupeAttackPathsForPresentation, graphPathQueueCounts,
@@ -669,7 +670,7 @@ export default function AttackPathInvestigationContent() {
     && (!hasFocusContext || correlationCaptureMode);
 
   const emptyGraphState = useMemo(
-    () => emptyAttackPathQueueCopy(graphData?.stats.analysis_status?.attack_path_fusion, hasFocusContext, focusLabel),
+    () => emptyAttackPathQueueCopy(pathAnalysisStatus(graphData?.stats.analysis_status), hasFocusContext, focusLabel),
     [focusLabel, graphData?.stats.analysis_status, hasFocusContext],
   );
   const graphErrorState = useMemo(() => attackPathLoadErrorCopy(graphLoadError), [graphLoadError]);
@@ -784,7 +785,7 @@ export default function AttackPathInvestigationContent() {
         <InvestigationLoadError copy={graphErrorState} retryHref={fullGraphHref} resetFocusHref={hasFocusContext ? resetFocusHref : null} busy={apiErrorKind === "busy"} onRetry={retryLoad} />
       ) : allAttackPaths.length === 0 ? (
         <InvestigationEmptyQueue
-          analysisStatus={graphData?.stats.analysis_status?.attack_path_fusion}
+          analysisStatus={pathAnalysisStatus(graphData?.stats.analysis_status)}
           copy={emptyQueueCopy({ focused: focusedEmpty, morePagesUnloaded: pathHasMoreFromApi, relatedHref: relatedPackagePathsHref, fallback: emptyGraphState })}
           suggestions={emptyGraphState.suggestions}
           tenantHasGraphData={tenantHasGraphData}

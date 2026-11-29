@@ -355,6 +355,9 @@ role: `abom_verify_tenant_binding_claim` (tenant binding) and
 `abom_analyze_graph_tables` (planner statistics for `graph_nodes` and
 `graph_edges` after a large save, at most once a minute; see
 [THREAT_MODEL.md](THREAT_MODEL.md)). It cannot `ANALYZE`, alter or own any table.
+The stored graph read indexes (`graph_drill_*`, migration `20261129_01`) are
+ordinary tenant tables: the app role has DML on them under forced row-level
+security, like the other graph tables.
 
 The API server itself runs entirely in-process. It does not make third-party outbound
 connections unless a scan job explicitly requests enrichment (`"enrich": true` in the

@@ -18,9 +18,9 @@ from agent_bom import __version__
 from agent_bom.api.graph_commit_hooks import run_commit_hooks
 from agent_bom.api.graph_input_overlays import registered_overlays
 from agent_bom.api.graph_warmup_slot import foreground_graph_work
+from agent_bom.api.graph_write_indexes import snapshot_index_kwargs as _snapshot_path_kwargs
 from agent_bom.api.trace_collection.trace_evidence import emit_shadow_findings, with_trace_events
 from agent_bom.api.trace_collection.trace_findings import FindingSink
-from agent_bom.graph.snapshot_paths import prepare_snapshot_paths
 from agent_bom.security import sanitize_error, sanitize_text
 
 if TYPE_CHECKING:
@@ -154,13 +154,6 @@ def _graph_store_backed_build_enabled(report_json: Mapping[str, Any] | dict[str,
     if threshold < 1:
         threshold = _DEFAULT_STORE_BACKED_MIN_ENTITIES
     return _estimate_graph_entities(report_json) >= threshold
-
-
-def _snapshot_path_kwargs(graph_store: Any, graph: UnifiedGraph) -> dict[str, Any]:
-    """Materialize the snapshot's path index when the destination store keeps one."""
-    if getattr(graph_store, "stores_snapshot_paths", False) is not True:
-        return {}
-    return {"snapshot_paths": prepare_snapshot_paths(graph)}
 
 
 def _persist_via_build_workspace(

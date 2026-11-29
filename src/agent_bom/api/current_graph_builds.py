@@ -210,7 +210,7 @@ def resolve_request_current(store: Any, tenant: str, epoch: str, evidence: tuple
     # Explicit snapshots stay exact.
     seconds = 0.0 if previous or _NO_COLD_WAIT.get() else build_wait_seconds()
     completed = await_current_build(store, tenant, seconds=seconds, prepared=prepared)
-    with store._lock.shared():
+    with store._lock_for(tenant).shared():
         if live := store._cached_live_id(tenant, evidence[3]):
             return cast(str, store._pin(live))
     # A coalesced worker may have prepared an older evidence revision. Queue
@@ -218,7 +218,7 @@ def resolve_request_current(store: Any, tenant: str, epoch: str, evidence: tuple
     if completed:
         previous = previous or completed
         await_current_build(store, tenant, seconds=0, prepared=prepared)
-    with store._lock.shared():
+    with store._lock_for(tenant).shared():
         if previous and store._live(tenant, previous) and not cached_read((f"current-count-evidence:{id(store)}", tenant)):
             read_once((f"current-previous:{id(store)}", tenant), lambda: previous)
             return cast(str, store._pin(previous))

@@ -105,6 +105,26 @@ class SQLiteGraphTraversalMixin(SQLiteSnapshotPathsMixin):
         )
         return conn.execute(sql, params).fetchall()
 
+    def existing_node_ids(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> set[str]:
+        """Which of *node_ids* are nodes of the snapshot, from the node key alone (no row decode)."""
+        tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return set()
+        conn = self._open_ro_conn()
+        if conn is None:
+            return set()
+        try:
+            effective_scan_id, _created_at = sqlite_graph_store._resolve_snapshot(conn, tenant_id=tenant_id, scan_id=scan_id)
+            if not effective_scan_id:
+                return set()
+            rows = conn.execute(
+                f"SELECT id FROM graph_nodes WHERE id IN ({','.join('?' for _ in node_ids)}) AND scan_id = ? AND tenant_id = ?",  # nosec B608
+                [*sorted(node_ids), effective_scan_id, tenant_id],
+            ).fetchall()
+            return {str(row[0]) for row in rows}
+        finally:
+            conn.close()
+
     def nodes_by_ids(
         self,
         *,
@@ -135,6 +155,27 @@ class SQLiteGraphTraversalMixin(SQLiteSnapshotPathsMixin):
                 [tenant_id, effective_scan_id, *node_ids],
             ).fetchall()
             return [self._node_from_row(row) for row in rows]
+        finally:
+            conn.close()
+
+    def node_rank_fields(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> list[tuple[str, str, float]]:
+        """``(id, entity_type, risk_score)`` for ``node_ids``: what ranking needs, without decoding a node."""
+        tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return []
+        conn = self._open_ro_conn()
+        if conn is None:
+            return []
+        try:
+            effective_scan_id, _created_at = sqlite_graph_store._resolve_snapshot(conn, tenant_id=tenant_id, scan_id=scan_id)
+            if not effective_scan_id:
+                return []
+            placeholders = ",".join("?" for _ in node_ids)
+            rows = conn.execute(
+                f"SELECT id, entity_type, risk_score FROM graph_nodes WHERE tenant_id = ? AND scan_id = ? AND id IN ({placeholders})",  # nosec B608 - placeholders are generated internally
+                [tenant_id, effective_scan_id, *node_ids],
+            ).fetchall()
+            return [(str(row[0]), str(row[1]), float(row[2] or 0.0)) for row in rows]
         finally:
             conn.close()
 

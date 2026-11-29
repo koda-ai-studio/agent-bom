@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from agent_bom.graph.delta_digest import PriorSnapshotDigest
+    from agent_bom.graph.drill_materialize import DrillScope
 
 from agent_bom.api.graph_store_support import (
     _API_GRAPH_TENANT_TABLE_KEYS,
@@ -20,6 +21,7 @@ from agent_bom.db.graph_node_counts import count_snapshot_nodes
 from agent_bom.db.graph_revision import read_snapshot_identity
 from agent_bom.db.graph_store_write import checkpoint_wal
 from agent_bom.db.sqlite_bulk_cache import snapshot_bulk_cache
+from agent_bom.db.wal_checkpoint_retry import retry_checkpoint
 from agent_bom.graph import (
     AttackPath,
     UnifiedEdge,
@@ -95,7 +97,8 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
             sqlite_graph_store.save_graph(conn, graph, apply_retention=self._apply_retention)
             sqlite_graph_store._backfill_empty_tenant_ids(conn, _API_GRAPH_TENANT_TABLE_KEYS)
             conn.commit()
-            checkpoint_wal(conn)
+            if not checkpoint_wal(conn):
+                retry_checkpoint(self._db_path)
 
     def save_graph_streaming(
         self,
@@ -113,6 +116,7 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
         evidence_manifest_sha256: str = "",
         write_generation: str = "",
         snapshot_paths: Sequence[SnapshotPath] | None = None,
+        drill_scopes: Sequence[DrillScope] | None = None,
     ) -> dict[str, int]:
         """Persist a snapshot from node/edge iterables without materialising a graph.
 
@@ -138,11 +142,13 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
                 evidence_manifest_sha256=evidence_manifest_sha256,
                 write_generation=write_generation,
                 snapshot_paths=snapshot_paths,
+                drill_scopes=drill_scopes,
                 apply_retention=self._apply_retention,
             )
             sqlite_graph_store._backfill_empty_tenant_ids(conn, _API_GRAPH_TENANT_TABLE_KEYS)
             conn.commit()
-            checkpoint_wal(conn)
+            if not checkpoint_wal(conn):
+                retry_checkpoint(self._db_path)
             return counts
 
     def iter_nodes(

@@ -36,6 +36,7 @@ from agent_bom.api.routes.graph_routes import _runtime, path_count
 from agent_bom.api.routes.graph_routes._admission import _GraphAdmissionRoute
 from agent_bom.api.routes.graph_routes.consequences import router as consequence_router
 from agent_bom.api.routes.graph_routes.control_focus import control_occurrences
+from agent_bom.api.routes.graph_routes.fix_first_read import fix_first_view
 from agent_bom.api.routes.graph_routes.focus import PathFocusQuery, focused_queue_page
 from agent_bom.api.routes.graph_routes.kev_queue import kev_queue_page
 from agent_bom.api.routes.graph_routes.params import (
@@ -46,14 +47,15 @@ from agent_bom.api.routes.graph_routes.params import (
 )
 from agent_bom.api.routes.graph_routes.path_cursor import path_continuation, path_cursor_scope, path_page_cursors
 from agent_bom.api.routes.graph_routes.payloads import (
-    _fix_first_graph_view_payload,
     _governance_graph_payload,
     _scoped_graph_response,
     _serialize_attack_path_queue,
 )
+from agent_bom.api.routes.graph_routes.queue_compact import compact_queue_page
 from agent_bom.api.scan_finding_read import suppressed_finding_ids
 from agent_bom.cloud.runtime_graph_evidence import _enrich_loaded_graph_runtime_evidence
 from agent_bom.config import GRAPH_INVESTIGATION_NODE_BUDGET
+from agent_bom.core.path_page_compact import PATH_PAGE_VIEW_DESCRIPTION, PathPageView
 from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.scope import GraphScopeKind
 from agent_bom.mcp_tools.exposure_queue import whole_queue
@@ -171,17 +173,10 @@ async def get_fix_first_graph_view(
             await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=True)
         return cached
 
-    graph = await _runtime._load_graph_for_investigation(
-        graph_store,
-        scan_id=requested_scan_id,
-        tenant_id=tenant,
-    )
-    payload = await _runtime._graph_compute_call(
-        _fix_first_graph_view_payload, graph, cve=cve, package=package, agent=agent, limit=limit, graph_store=graph_store
-    )
+    payload, has_rows = await fix_first_view(graph_store, tenant, requested_scan_id, cve=cve, package=package, agent=agent, limit=limit)
     payload["snapshot_generation"] = identity[1] if identity is not None else None
     if identity is not None:
-        await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=bool(graph.nodes))
+        await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=has_rows)
     else:
         payload["remediation_priorities"]["complete"] = False
         payload["remediation_priorities"]["limitations"].append("snapshot_generation_unavailable")
@@ -383,6 +378,7 @@ async def get_graph_attack_paths(
         None, max_length=1024, description="next_cursor from the previous page; carries the generation (replaces offset)"
     ),
     path_focus: PathFocusQuery = Depends(),
+    view: PathPageView = Query("full", description=PATH_PAGE_VIEW_DESCRIPTION),
 ) -> dict:
     """Return the global attack-path queue independent of node pagination.
 
@@ -438,9 +434,8 @@ async def get_graph_attack_paths(
     await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=bool(nodes or ranked.paths))
     payload["snapshot_generation"] = identity[1]
     payload["pagination"].update(path_page_cursors(scope, identity[1], offset, len(ranked.paths), ranked.total, cursor))
-    if focus is not None:
-        payload["focus"] = focus
-    return payload
+    payload.update({"focus": focus} if focus is not None else {})
+    return await _runtime._graph_compute_call(compact_queue_page, payload) if view == "compact" else payload
 
 
 @investigation_router.get("/graph/governance", **documented(GraphGovernanceResponse), tags=["graph"])

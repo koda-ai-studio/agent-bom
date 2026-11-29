@@ -34,6 +34,7 @@ from agent_bom.api import current_graph_pg_copy_child
 from agent_bom.api.graph_store_support import _CREATE_PRESET_TABLE_SQLITE
 from agent_bom.api.read_gauge import CopyThrottle
 from agent_bom.db import graph_store as sqlite_graph_store
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_search import ensure_search_index
 from agent_bom.db.graph_revision import revision_tokens
 from agent_bom.db.graph_store_write import _check_snapshot_writable, _clear_snapshot_rows, checkpoint_wal
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 BATCH_ROWS = 2000
 # Copied as they are apart from the projection's scan id.
 _VERBATIM_TABLES = ("graph_nodes", "graph_edges", "graph_node_aliases", "graph_node_search", "interaction_risks")
-_COPIED_TABLES = frozenset((*_VERBATIM_TABLES, "attack_paths", "graph_attack_paths"))
+_COPIED_TABLES = frozenset((*_VERBATIM_TABLES, "attack_paths", "graph_attack_paths", *DRILL_SCOPE_TABLES))
 
 # A node stored without its generated identity gets a legacy one a rewrite would derive.
 _UNRECORDED_IDENTITY = (
@@ -79,7 +80,8 @@ def _json_text(value: Any) -> Any:
 def _source_snapshot(pg: Any, *, tenant: str, source_scan: str, expected_revision: str) -> dict[str, Any] | None:
     """The source snapshot row when the copy would equal a rewrite, else None."""
     row = pg.execute(
-        "SELECT read_revision, analysis_status, node_type_counts, risk_summary, node_count, edge_count "
+        "SELECT read_revision, analysis_status, node_type_counts, risk_summary, node_count, edge_count, relationship_counts, "
+        "path_facet_counts "
         "FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s",
         (tenant, source_scan),
     ).fetchone()
@@ -100,6 +102,8 @@ def _source_snapshot(pg: Any, *, tenant: str, source_scan: str, expected_revisio
         "risk_summary": _json_text(row[3]),
         "node_count": row[4],
         "edge_count": row[5],
+        "relationship_counts": row[6],
+        "path_facet_counts": row[7],
     }
 
 
@@ -176,8 +180,8 @@ def _copy(
         INSERT INTO main.graph_snapshots
             (scan_id, tenant_id, created_at, node_count, edge_count, risk_summary,
              node_type_counts, analysis_status, snapshot_kind, correlation_id,
-             evidence_manifest_sha256, snapshot_generation, read_revision)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'correlation', ?, ?, ?, ?)
+             evidence_manifest_sha256, snapshot_generation, read_revision, relationship_counts, path_facet_counts)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'correlation', ?, ?, ?, ?, ?, ?)
         """,
         (
             identity,
@@ -192,10 +196,14 @@ def _copy(
             evidence_manifest_sha256,
             generation,
             read_revision,
+            source["relationship_counts"],
+            source["path_facet_counts"],
         ),
     )
     path_overrides = {"scan_id": identity, "snapshot_generation": generation, "computed_at": created_at}
     _copy_table(pg, conn, "graph_attack_paths", overrides=path_overrides, tenant=tenant, source_scan=source_scan, throttle=throttle)
+    for table in DRILL_SCOPE_TABLES:
+        _copy_table(pg, conn, table, overrides={"scan_id": identity}, tenant=tenant, source_scan=source_scan, throttle=throttle)
     return True
 
 

@@ -19,6 +19,7 @@ from typing import Any, Generator, Iterable, Mapping, Sequence
 
 from agent_bom.core.background_yield import yielding
 from agent_bom.db.graph_bootstrap import backfill_edge_metadata
+from agent_bom.db.graph_drill_scopes import ensure_relationship_counts_column, write_drill_scopes
 from agent_bom.db.graph_node_aliases import upgrade_node_alias_key
 from agent_bom.db.graph_revision import ensure_sqlite_revisions
 from agent_bom.db.graph_store_correlation import _correlation_run_from_row as _correlation_run_from_row
@@ -54,6 +55,7 @@ from agent_bom.db.graph_store_schema import _batched_rows as _batched_rows
 from agent_bom.db.graph_store_schema import _digest_payload as _digest_payload
 from agent_bom.db.graph_store_schema import _executemany_batched as _executemany_batched
 from agent_bom.db.graph_store_schema import _graph_retention_days as _graph_retention_days
+from agent_bom.db.graph_store_schema import _graph_write_batch_size as _graph_write_batch_size
 from agent_bom.db.graph_store_schema import _parse_iso_timestamp as _parse_iso_timestamp
 from agent_bom.db.graph_store_schema import _read_purge_state as _read_purge_state
 from agent_bom.db.graph_store_schema import _record_purge_state as _record_purge_state
@@ -97,6 +99,7 @@ from agent_bom.graph import (
 )
 from agent_bom.graph.analysis import GraphAnalysisStatus, analysis_status_map_from_dict, not_recorded_analysis_status
 from agent_bom.graph.container import GraphCompleteness, resolve_node_budget
+from agent_bom.graph.drill_materialize import DrillScope, materialize_drill_scopes
 from agent_bom.graph.severity_floor import severity_floor_sql
 from agent_bom.graph.snapshot_paths import SnapshotPath, prepare_snapshot_paths
 from agent_bom.security import sanitize_text
@@ -207,6 +210,7 @@ def _init_db(conn: sqlite3.Connection, *, backfill_legacy_tenants: bool = True) 
         conn.execute("ALTER TABLE attack_paths ADD COLUMN analysis TEXT DEFAULT '{}'")
     upgrade_attack_path_tables(conn)
     upgrade_node_alias_key(conn)
+    ensure_relationship_counts_column(conn)
     edge_columns = {row["name"] for row in conn.execute("PRAGMA table_info(graph_edges)").fetchall()}
     # v3 adds replay metadata. Empty valid_from is interpreted as first_seen for
     # stores created before this migration, so old snapshots remain queryable.
@@ -251,14 +255,6 @@ def _init_db(conn: sqlite3.Connection, *, backfill_legacy_tenants: bool = True) 
     if backfill_legacy_tenants:
         _backfill_empty_tenant_ids(conn)
     conn.commit()
-
-
-def _graph_write_batch_size() -> int:
-    raw = os.environ.get("AGENT_BOM_GRAPH_WRITE_BATCH_SIZE", str(_DEFAULT_GRAPH_WRITE_BATCH_SIZE))
-    try:
-        return max(1, int(raw))
-    except ValueError:
-        return _DEFAULT_GRAPH_WRITE_BATCH_SIZE
 
 
 def graph_retention_policy(
@@ -452,6 +448,7 @@ def save_graph(conn: sqlite3.Connection, graph: UnifiedGraph, *, apply_retention
         interaction_risks=graph.interaction_risks,
         analysis_status=graph.analysis_status,
         snapshot_paths=prepare_snapshot_paths(graph),
+        drill_scopes=materialize_drill_scopes(graph),
         apply_retention=apply_retention,
     )
 
@@ -475,6 +472,7 @@ def save_graph_streaming(
     correlation_completed_at: str = "",
     correlation_execution_owner: str = "",
     snapshot_paths: Sequence[SnapshotPath] | None = None,
+    drill_scopes: Sequence[DrillScope] | None = None,
     apply_retention: bool = True,
 ) -> dict[str, int]:
     """Persist a graph snapshot from streamed node/edge iterables.
@@ -531,6 +529,7 @@ def save_graph_streaming(
         write_generation=write_generation,
     )
     _write_snapshot_paths(conn, snapshot_paths, scan=scan, tenant=tenant, now=now)
+    write_drill_scopes(conn, drill_scopes, tenant=tenant, scan=scan)
     if correlation_result_manifest is not None:
         _complete_correlation_run_atomically(
             conn,

@@ -42,6 +42,11 @@ def _scope_index_for(store, loaded: list[tuple[str, ScopeIndex]], *, tenant: str
 
 
 def _aggregates(store, *, tenant: str, scan_id: str, node_ids: list[str], suppressed: frozenset[str]) -> tuple[list[dict], list[str]]:
+    # Siblings of one stored drill scope are answered from the snapshot's stored rows, without loading a subtree.
+    reader = getattr(store, "stored_node_aggregates", None)
+    stored = reader(tenant_id=tenant, scan_id=scan_id, node_ids=node_ids, suppressed_finding_ids=suppressed) if callable(reader) else None
+    if stored is not None:
+        return stored, []
     rows: list[dict] = []
     missing: list[str] = []
     loaded: list[tuple[str, ScopeIndex]] = []
@@ -108,6 +113,15 @@ __all__ = ["MAX_NODE_AGGREGATES", "router"]
 def _scope_findings(
     store, *, tenant: str, scan_id: str, node_id: str, suppressed: frozenset[str], excluded: tuple[str, ...] = ()
 ) -> list[dict]:
+    # A stored scope (and excluded scopes that are its stored entries) is answered without loading its subtree.
+    reader = getattr(store, "stored_scope_findings", None)
+    stored = (
+        reader(tenant_id=tenant, scan_id=scan_id, node_id=node_id, exclude_node_ids=excluded, suppressed_finding_ids=suppressed)
+        if callable(reader)
+        else None
+    )
+    if stored is not None:
+        return stored
     index = ScopeIndex(containment_drilldown_graph(store, node_id=node_id, scan_id=scan_id, tenant_id=tenant), suppressed)
     if node_id not in index.graph.nodes:
         raise HTTPException(404, "Scope not found in this snapshot.")

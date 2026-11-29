@@ -169,6 +169,8 @@ def test_reference_lab_does_not_invent_exploitability_or_resource_activity() -> 
 
 def test_reference_lab_local_session_contains_real_before_after_scans(tmp_path):
     destination = tmp_path / "session"
+    # A local session must never rewrite the committed proof: a concurrent --check would read it mid-write.
+    committed = (OUTPUT.stat().st_mtime_ns, OUTPUT_DIGEST.stat().st_mtime_ns)
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts/generate_reference_evidence_lab.py"), "--output-dir", str(destination)],
         cwd=ROOT,
@@ -196,6 +198,7 @@ def test_reference_lab_local_session_contains_real_before_after_scans(tmp_path):
     )
     assert repeat.returncode != 0
     assert (destination / "local-session.json").read_bytes() == original
+    assert (OUTPUT.stat().st_mtime_ns, OUTPUT_DIGEST.stat().st_mtime_ns) == committed
 
 
 def test_reference_lab_links_the_invoked_tool_to_the_vulnerable_package() -> None:

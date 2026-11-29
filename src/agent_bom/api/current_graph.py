@@ -31,9 +31,12 @@ from agent_bom.api.current_graph_builds import await_current_build, current_view
 from agent_bom.api.current_graph_builds import build_wait_seconds as _build_wait_seconds
 from agent_bom.api.current_graph_builds import generation_rotating as _generation_rotating
 from agent_bom.api.current_graph_counts import count_current_nodes
-from agent_bom.api.current_graph_lock import ProjectionLock as _ProjectionLock
-from agent_bom.api.current_graph_promotion import promoted_id, read_stamp, write_stamp
+from agent_bom.api.current_graph_lock import TenantProjectionLocks
+from agent_bom.api.current_graph_materialize import EvidenceMovedError as _EvidenceMovedError
+from agent_bom.api.current_graph_materialize import materialize
+from agent_bom.api.current_graph_promotion import coverage_entry, evict_projection, promoted_id, read_stamp, write_stamp
 from agent_bom.api.current_graph_reads import GRAPH_READS as _READS
+from agent_bom.api.current_graph_reads import STORED_PAYLOADS
 from agent_bom.api.file_lock import exclusive_file_lock
 from agent_bom.api.finding_read_context import cached_read, forget_read, on_scope_exit, read_once
 from agent_bom.api.findings_current import _finding_snapshot_jobs, scan_collection_incomplete_reasons, scan_evidence_authority_key
@@ -42,10 +45,7 @@ from agent_bom.api.models import JobStatus
 from agent_bom.api.neptune_graph import NeptuneGraphStore
 from agent_bom.core.estate_read_boundary import inside_estate_read_boundary
 from agent_bom.demo_estate.boot_seed import SEEDING_CODE, SEEDING_MESSAGE, SEEDING_RETRY_AFTER_SECONDS, demo_estate_seeding
-from agent_bom.graph import UnifiedGraph
 from agent_bom.graph.adjacency_page import CURRENT_ESTATE_SCAN_PREFIX
-from agent_bom.graph.agent_context import annotate_agent_context
-from agent_bom.graph.analysis import GraphAnalysisStatus, merge_analysis_statuses
 from agent_bom.storage.projection_cache import open_durable_projection, postgres_locator, sqlite_locator, sweep_sibling_projections
 
 CURRENT_PREFIX = CURRENT_ESTATE_SCAN_PREFIX
@@ -53,6 +53,8 @@ _PROJECTION_FORMAT = 6
 # Restarts of an unpinned read whose generation another worker retired between
 # resolve and read. In-process readers are pinned and never need one.
 _UNPINNED_READ_ATTEMPTS = 3
+# How long a promotion waits for the tenant's running reads to drain before it leaves retirement to the next one.
+_PROMOTION_IDLE_WAIT_SECONDS = 2.0
 
 
 def _format_tag() -> str:
@@ -75,10 +77,6 @@ def _refuse_current_read_while_seeding(tenant_id: str | None = None) -> None:
     """Refuse a caller's read of the current estate; the seed's own reads run outside any boundary."""
     if inside_estate_read_boundary() and demo_estate_seeding(tenant_id):
         raise seeding_refusal()
-
-
-class _EvidenceMovedError(Exception):
-    """A source snapshot was replaced while the projection was assembled; rebuild from fresh evidence."""
 
 
 def _digest(value: Any) -> str:
@@ -146,7 +144,7 @@ class CurrentGraphStore:
         # Age retention would delete a projection whose evidence predates the window right after it
         # is built, leaving no generation to serve; superseded generations are retired below instead.
         self._projection_store = SQLiteGraphStore(self._cache_path, apply_retention=False)
-        self._lock = _ProjectionLock()
+        self._lock_for = TenantProjectionLocks()
         self._coverage: dict[str, dict[str, Any]] = {}
         self._cache: dict[str, tuple[str, tuple[tuple[str, str], ...], str]] = {}
         self._held_promotion_locks = threading.local()
@@ -185,7 +183,7 @@ class CurrentGraphStore:
             projected = str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX)
             reader = getattr(self._projection_store, name) if projected else method
             result = reader(*args, **kwargs)
-            if isinstance(result, dict) and str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX):
+            if isinstance(result, dict) and name not in STORED_PAYLOADS and str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX):
                 result = {
                     **result,
                     "evidence_scope": "current_estate",
@@ -224,7 +222,7 @@ class CurrentGraphStore:
         tenant = str(kwargs.get("tenant_id") or "default")
         for _ in range(_UNPINNED_READ_ATTEMPTS):
             identity = self._resolved_id(tenant)
-            with self._lock.shared():
+            with self._lock_for(tenant).shared():
                 if self._live(tenant, identity):
                     yield {**kwargs, "scan_id": identity}
                     return
@@ -291,7 +289,7 @@ class CurrentGraphStore:
     def _current_id(self, tenant: str) -> str:
         for _ in range(_UNPINNED_READ_ATTEMPTS):
             identity = self._resolved_id(tenant)
-            with self._lock.shared():
+            with self._lock_for(tenant).shared():
                 if self._live(tenant, identity):
                     return identity
             self._forget_resolved(tenant)
@@ -378,13 +376,10 @@ class CurrentGraphStore:
                 threading.Event().wait(0.02)
 
     @contextmanager
-    def _promoting(self) -> Iterator[bool]:
-        """Exclude readers for retirement; a thread mid-read cannot wait for itself, so it skips retiring."""
-        if self._lock.reading_here():
-            yield False
-            return
-        with self._lock.exclusive():
-            yield True
+    def _promoting(self, tenant: str) -> Iterator[bool]:
+        """Exclude the tenant's readers for retirement once they drain (see ``exclusive_when_idle``); never queue new reads."""
+        with self._lock_for(tenant).exclusive_when_idle(_PROMOTION_IDLE_WAIT_SECONDS) as exclusive:
+            yield exclusive
 
     def _promotion_epoch(self, tenant: str) -> str:
         """The tenant's promotion stamp, shared by every worker using this projection cache."""
@@ -408,7 +403,7 @@ class CurrentGraphStore:
         evidence = self._evidence_state(tenant, request_scoped=False)
         if not evidence[0]:
             return True
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if self._cached_live_id(tenant, evidence[3]):
                 return True
         return bool(await_current_build(self, tenant, seconds=seconds, prepared=(epoch, *evidence)))
@@ -422,7 +417,7 @@ class CurrentGraphStore:
         self._check_count_evidence(tenant, evidence[3])
         if not evidence[0] and self._graph_store.snapshot_identity(tenant_id=tenant, for_paging=True)[0]:
             return ""  # Legacy graph-only stores retain their explicit latest view.
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if live := self._cached_live_id(tenant, evidence[3]):
                 return self._pin(live)
             cached = self._cache.get(tenant)
@@ -441,7 +436,7 @@ class CurrentGraphStore:
         with self._building(tenant, wait=not previous) as building:
             if building:
                 return self._build_and_promote(tenant, epoch, *evidence)
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if self._live(tenant, previous):
                 return self._pin(previous)
         with self._building(tenant, wait=True):
@@ -451,7 +446,7 @@ class CurrentGraphStore:
         self, tenant: str, epoch: str, summaries: list[dict[str, Any]], evidence_revision: Any, jobs: list[Any] | None, fingerprint: str
     ) -> str:
         """Build outside the reader lock, then promote and retire under it. Callers hold ``_building``."""
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if live := self._cached_live_id(tenant, fingerprint):
                 return self._pin(live)
         # Another resolver promoted a generation after this one read its
@@ -461,7 +456,7 @@ class CurrentGraphStore:
             fresh = self._evidence_state(tenant, request_scoped=False)
             if fresh[3] != fingerprint:
                 summaries, evidence_revision, jobs, fingerprint = fresh
-                with self._lock.shared():
+                with self._lock_for(tenant).shared():
                     if live := self._cached_live_id(tenant, fingerprint):
                         return self._pin(live)
         cached = self._cache.get(tenant)
@@ -484,26 +479,20 @@ class CurrentGraphStore:
         # Evidence that lands during assembly belongs to the next generation:
         # this one is a whole view of the evidence read above, and the next
         # read's fingerprint no longer matches it, so it rebuilds.
-        with self._promoting() as exclusive:
+        with self._promoting(tenant) as exclusive:
             if exclusive and (not cached or cached[2] != identity):
                 self._retire_other_generations(tenant, identity)
-            if tenant not in self._cache and len(self._cache) >= 128:
-                evicted_tenant = next(iter(self._cache))
-                _, _, evicted_id = self._cache.pop(evicted_tenant)
-                if exclusive and evicted_id not in self._pins:
-                    self._projection_store.delete_snapshot(tenant_id=evicted_tenant, scan_id=evicted_id)
-                    self._coverage.pop(evicted_id, None)
-            reasons = sorted(coverage_reasons)
-            if len(self._coverage) >= 256:
-                self._coverage.pop(next(iter(self._coverage)))
-            self._coverage[identity] = {
-                "status": "partial" if reasons else "unknown",
-                "reason_codes": reasons,
-                "reason": "Incomplete collection or graph evidence; available prior evidence is retained for affected targets."
-                if reasons
-                else "Recorded inventory does not establish source collection or assessment coverage.",
-            }
-            self._cache[tenant] = fingerprint, revisions, identity
+            with self._state_lock:
+                full = tenant not in self._cache and len(self._cache) >= 128
+                evicted = (oldest := next(iter(self._cache)), self._cache.pop(oldest)[2]) if full else None
+            if evicted is not None:
+                evict_projection(self, *evicted)
+            coverage = coverage_entry(sorted(coverage_reasons))
+            with self._state_lock:
+                if len(self._coverage) >= 256:
+                    self._coverage.pop(next(iter(self._coverage)))
+                self._coverage[identity] = coverage
+                self._cache[tenant] = fingerprint, revisions, identity
             self._stamp_promotion(tenant, identity)
             return self._pin(identity)
 
@@ -531,52 +520,16 @@ class CurrentGraphStore:
         created_at = max((scan_evidence_authority_key(job)[0] for job in selected), default="")
         if current_graph_copy.materialized_by_copy(self, tenant, identity, created_at, revisions, _digest(revisions)):
             return
-        graph = UnifiedGraph(scan_id=identity, tenant_id=tenant, created_at=created_at)
-        source_statuses: list[dict[str, GraphAnalysisStatus]] = []
-        for scan, generation in revisions:
-            if not generation:
-                continue
-            source = self._graph_store.load_graph(tenant_id=tenant, scan_id=scan)
-            if source.tenant_id != tenant:
-                raise ValueError("Current estate source tenant mismatch")
-            for node in source.nodes.values():
-                graph.add_node(node)
-            for edge in source.edges:
-                graph.add_edge(edge)
-            graph.attack_paths.extend(source.attack_paths)
-            graph.interaction_risks.extend(source.interaction_risks)
-            # Source index receipts describe their own rows. Build a new index
-            # for the combined projection rather than inheriting those receipts.
-            source_statuses.append({name: entry for name, entry in source.analysis_status.items() if name != "paths"})
-        if self._revisions(tenant, (scan for scan, _ in revisions)) != revisions:
-            raise _EvidenceMovedError
-        from agent_bom.graph.snapshot_paths import prepare_snapshot_paths
-
-        annotate_agent_context(graph)
-        graph.analysis_status = merge_analysis_statuses(source_statuses)
-        snapshot_paths = prepare_snapshot_paths(graph)
-        try:
-            self._projection_store.save_graph_streaming(
-                tenant_id=tenant,
-                scan_id=identity,
-                nodes=graph.nodes.values(),
-                edges=graph.edges,
-                attack_paths=graph.attack_paths,
-                interaction_risks=graph.interaction_risks,
-                # A bound hit while analysing any source still bounds the view.
-                analysis_status=graph.analysis_status,
-                snapshot_paths=snapshot_paths,
-                created_at=graph.created_at,
-                snapshot_kind="correlation",
-                correlation_id=identity,
-                evidence_manifest_sha256="sha256:" + _digest(revisions),
-                write_generation=identity.removeprefix(CURRENT_PREFIX),
-            )
-            self._stamp_read_revision(tenant, identity)
-        except ValueError:
-            # Concurrent workers may commit this identical immutable projection.
-            if not self._projection_store.snapshot_identity(tenant_id=tenant, scan_id=identity)[1]:
-                raise
+        generation = identity.removeprefix(CURRENT_PREFIX)
+        materialize(
+            self,
+            tenant=tenant,
+            identity=identity,
+            created_at=created_at,
+            revisions=revisions,
+            digest=_digest(revisions),
+            generation=generation,
+        )
 
 
 _wrapper_guard = threading.Lock()

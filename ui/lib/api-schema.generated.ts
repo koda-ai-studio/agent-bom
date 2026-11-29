@@ -18116,6 +18116,10 @@ export interface components {
             interaction_risks: {
                 [key: string]: unknown;
             }[];
+            /** Interned */
+            interned?: {
+                [key: string]: unknown;
+            } | null;
             /** Nodes */
             nodes: {
                 [key: string]: unknown;
@@ -18135,6 +18139,8 @@ export interface components {
             /** Tenant Id */
             tenant_id: string;
             vendor_facets: components["schemas"]["GraphVendorFacets"];
+            /** View */
+            view?: "compact" | null;
         } & {
             [key: string]: unknown;
         };
@@ -37449,6 +37455,8 @@ export interface operations {
                 kev?: boolean | null;
                 /** @description next_cursor from the previous page; carries the generation (replaces offset) */
                 cursor?: string | null;
+                /** @description ``full`` (default) returns every record whole. ``compact`` returns the same paths and edges with each distinct hop entity, hop receipt, relationship and repeated evidence object sent once in ``interned``; each path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact`` indexes into those tables instead of copies. Nodes take the graph page's canvas projection; /v1/graph/node/{node_id} returns the whole node. See the response schema for the encoding. */
+                view?: "full" | "compact";
                 /** @description Only paths through this node (replaced ids resolve to canonical) */
                 node_id?: string | null;
                 /** @description Only paths carrying this finding occurrence */
@@ -37466,7 +37474,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ranked attack-path queue with embedded ExposurePath payloads. */
+            /** @description Ranked attack-path queue with embedded ExposurePath payloads (interned once per page with view=compact). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -37681,6 +37689,21 @@ export interface operations {
                                     [key: string]: unknown;
                                 };
                             };
+                            /** @description view=compact: the exposure_path with sourceRef, targetRef and hopRefs indexing interned.entities, relationshipRefs indexing interned.relationships, and either hopEvidenceRefs indexing interned.hop_evidence or hopEvidenceExtraRefs (receipt i is the path's hop_evidence[i] plus the keys of interned.objects[ref]). objectRefs maps whole fields (evidenceDimensions, evidence, provenance) to interned.objects. Each field named in derived equals the path's own field: nodeIds=hops, summary=summary, reachabilityBasis=reachability_basis, findings=finding_ids, edgeIds[i]={edges[i]}:{hops[i]}:{hops[i+1]}. */
+                            exposure_path_compact?: {
+                                derived?: ("nodeIds" | "summary" | "reachabilityBasis" | "findings" | "edgeIds")[];
+                                hopEvidenceExtraRefs?: number[];
+                                hopEvidenceRefs?: number[];
+                                hopRefs?: number[];
+                                objectRefs?: {
+                                    [key: string]: number;
+                                };
+                                relationshipRefs?: number[];
+                                sourceRef?: number;
+                                targetRef?: number;
+                            } & {
+                                [key: string]: unknown;
+                            };
                             hop_evidence?: ({
                                 authority?: {
                                     /** Decisions */
@@ -37774,8 +37797,14 @@ export interface operations {
                             } & {
                                 [key: string]: unknown;
                             })[];
+                            /** @description view=compact: hop_evidence as indexes into interned.hop_evidence. */
+                            hop_evidence_refs?: number[];
                             /** @description Deduped technique IDs mapped across the path's hops (convenience projection). */
                             mitre_technique_ids?: string[];
+                            /** @description view=compact: whole path fields (ranking_factors) as indexes into interned.objects. */
+                            object_refs?: {
+                                [key: string]: number;
+                            };
                             /**
                              * @description Evidence strength for whether the path is executable; structural topology alone is unknown.
                              * @enum {string}
@@ -37806,9 +37835,33 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         created_at?: string;
-                        edges?: {
+                        /** @description view=compact: each edge omits the fields named in interned.edge_derived (id is {relationship}:{source}:{target}, source_id is source, target_id is target) and carries evidence and provenance as object_refs into interned.objects. */
+                        edges?: ({
+                            object_refs?: {
+                                [key: string]: number;
+                            };
+                        } & {
                             [key: string]: unknown;
-                        }[];
+                        })[];
+                        /** @description view=compact: each distinct hop entity, hop receipt, relationship and repeated evidence object on the page, once. */
+                        interned?: {
+                            edge_derived?: ("id" | "source_id" | "target_id")[];
+                            entities?: {
+                                [key: string]: unknown;
+                            }[];
+                            hop_evidence?: {
+                                [key: string]: unknown;
+                            }[];
+                            /** @enum {string} */
+                            node_projection?: "canvas";
+                            objects?: {
+                                [key: string]: unknown;
+                            }[];
+                            relationships?: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                        /** @description view=compact: the graph page's canvas projection (interned.node_projection), without evidence_provenance, canonical_id, the OCSF uid fields and bulky attributes such as finding_ids_by_asset and tags; GET /v1/graph/node/{node_id} returns the whole record. */
                         nodes?: {
                             [key: string]: unknown;
                         }[];
@@ -37834,6 +37887,11 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         tenant_id?: string;
+                        /**
+                         * @description Present only with view=compact.
+                         * @enum {string}
+                         */
+                        view?: "compact";
                     } & {
                         [key: string]: unknown;
                     };
@@ -37876,6 +37934,8 @@ export interface operations {
                 target_vendor?: string | null;
                 /** @description next_cursor from the previous page (replaces offset) */
                 cursor?: string | null;
+                /** @description ``full`` (default) returns every record whole. ``compact`` returns the same paths and edges with each distinct hop entity, hop receipt, relationship and repeated evidence object sent once in ``interned``; each path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact`` indexes into those tables instead of copies. Nodes take the graph page's canvas projection; /v1/graph/node/{node_id} returns the whole node. See the response schema for the encoding. */
+                view?: "full" | "compact";
             };
             header?: never;
             path?: never;
@@ -40014,6 +40074,17 @@ export interface operations {
                         } & {
                             [key: string]: unknown;
                         })[];
+                        /** @description Coverage of the crown-jewel paths the campaigns were clustered from. Truncated with reason crown_jewel_path_budget when only the first paths were read. */
+                        campaign_completeness?: {
+                            complete: boolean;
+                            reason?: string;
+                            returned: number;
+                            sampled: boolean;
+                            /** @enum {string} */
+                            status: "complete" | "sampled" | "truncated";
+                            total?: number;
+                            truncated: boolean;
+                        };
                         cards?: ({
                             affected?: {
                                 finding_labels?: string[];

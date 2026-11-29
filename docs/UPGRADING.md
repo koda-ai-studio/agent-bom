@@ -88,7 +88,7 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
 - **Railway.** Railway stops reading `railway.json` on 2026-12-01. Migrate the
   OAuth MCP service (`railway config migrate`) or set its Dockerfile path to
   `deploy/docker/Dockerfile.sse` before then.
-- **Persistence.** Apply Postgres migrations through `20261114_01`.
+- **Persistence.** Apply Postgres migrations through `20261129_03`.
   `20261111_01` drops six unused indexes `CONCURRENTLY` (its downgrade
   recreates them); `20261112_01` raises a bounded `agent_bom_app` connection
   limit (1 to 99) to 100. A limit of 0, a role you locked on purpose, is kept
@@ -100,6 +100,15 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
   graph planner statistics without table ownership or general maintenance rights.
   Missing statistics refresh does not block a save, but reads may be slower
   until PostgreSQL refreshes the statistics.
+  `20261129_02` adds `idx_pg_graph_attack_paths_target` `CONCURRENTLY` so an
+  impact read finds the longest stored path ending at a node by index; SQLite
+  graph stores add `idx_gap_target` the next time the API opens them.
+  `20261129_03` adds four columns to `graph_attack_paths` (fix-first rank,
+  presentation group, crown-jewel target and the remediation binding of the
+  best-ranked paths) and three indexes built `CONCURRENTLY`, and moves the graph
+  schema version to 13, which the API now requires. SQLite stores add them on
+  open. Snapshots written before the upgrade keep answering the fix-first view
+  from a whole-snapshot read until their next scan writes the new order.
 
 ## Earlier changes from 0.113.2
 

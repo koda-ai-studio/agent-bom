@@ -34,7 +34,9 @@ if TYPE_CHECKING:
     pass
 
 from agent_bom.core.settings import env_raw
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_DDL, DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_aliases import NODE_ALIASES_DDL
+from agent_bom.db.graph_path_schema import upgrade_fix_first_paths
 from agent_bom.graph import (
     AttackPath,
     EntityType,
@@ -295,6 +297,7 @@ CREATE INDEX IF NOT EXISTS idx_gcr_recent ON graph_correlation_runs(tenant_id, c
     + _ATTACK_PATHS_DDL
     + _ATTACK_PATH_INDEXES
     + NODE_ALIASES_DDL
+    + DRILL_SCOPE_DDL
     + """
 -- ── Snapshot-materialized attack paths (complete ranked set, one row per occurrence) ──
 CREATE TABLE IF NOT EXISTS graph_attack_paths (
@@ -317,11 +320,16 @@ CREATE TABLE IF NOT EXISTS graph_attack_paths (
     target_vendor       TEXT NOT NULL DEFAULT '',
     path_json           TEXT NOT NULL,
     computed_at         TEXT NOT NULL,
+    fix_first_rank      INTEGER NOT NULL DEFAULT 0,
+    presentation_index  INTEGER NOT NULL DEFAULT 0,
+    target_crown_jewel  INTEGER NOT NULL DEFAULT 0,
+    remediation_binding TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (tenant_id, scan_id, path_key)
 );
 CREATE INDEX IF NOT EXISTS idx_gap_rank ON graph_attack_paths(tenant_id, scan_id, rank_index);
 CREATE INDEX IF NOT EXISTS idx_gap_source ON graph_attack_paths(tenant_id, scan_id, source_node, rank_index);
 CREATE INDEX IF NOT EXISTS idx_gap_queue ON graph_attack_paths(tenant_id, scan_id, queue_rank);
+CREATE INDEX IF NOT EXISTS idx_gap_target ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count);
 
 -- ── Interaction risks (per scan) ──
 CREATE TABLE IF NOT EXISTS interaction_risks (
@@ -355,6 +363,7 @@ CREATE TABLE IF NOT EXISTS graph_retention_state (
 # retention window. Ordered children-before-parents so a partial failure never
 # leaves orphaned nodes/edges pointing at a deleted snapshot.
 _GRAPH_PURGEABLE_TABLES = (
+    *DRILL_SCOPE_TABLES,
     "graph_attack_paths",
     "attack_paths",
     "interaction_risks",
@@ -454,6 +463,14 @@ def upgrade_attack_path_identity(conn: sqlite3.Connection) -> None:
     conn.execute("DROP TABLE attack_paths_pre_identity")
     for statement in filter(None, (part.strip() for part in _ATTACK_PATH_INDEXES.split(";"))):
         conn.execute(statement)
+
+
+def _graph_write_batch_size() -> int:
+    raw = env_raw("AGENT_BOM_GRAPH_WRITE_BATCH_SIZE", str(_DEFAULT_GRAPH_WRITE_BATCH_SIZE))
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return _DEFAULT_GRAPH_WRITE_BATCH_SIZE
 
 
 def _graph_retention_days() -> int:
@@ -565,3 +582,17 @@ def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_gap_vendor ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank)"
     )
+    # The KEV facet; trusted only when the snapshot row carries path_facet_counts (written with the rows).
+    if "is_kev" not in columns:
+        conn.execute("ALTER TABLE graph_attack_paths ADD COLUMN is_kev INTEGER NOT NULL DEFAULT 0")
+    # Filtered queue pages walk queue order over the facets alone, touching rows only for the page they return.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_gap_facets ON graph_attack_paths"
+        "(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type)"
+    )
+    # The KEV slice seeks its verdict first: a rare verdict is a short range, not a walk of the capped queue.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_gap_kev ON graph_attack_paths"
+        "(tenant_id, scan_id, is_kev, queue_rank, severity_rank, has_credential, source_type)"
+    )
+    upgrade_fix_first_paths(conn, columns)

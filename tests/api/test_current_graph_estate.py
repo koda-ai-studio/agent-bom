@@ -385,7 +385,8 @@ def test_current_estate_does_not_inherit_source_stored_path_state(estate):
     projected = current("path-tenant")
     page = stores._get_graph_store().snapshot_attack_paths(tenant_id="path-tenant", scan_id=projected.scan_id)
     assert page is not None
-    assert projected.analysis_status["paths"].observed == {"version": DERIVATION_VERSION, "count": len(page.paths)}
+    observed = projected.analysis_status["paths"].observed
+    assert {key: observed[key] for key in ("version", "count")} == {"version": DERIVATION_VERSION, "count": len(page.paths)}
 
 
 def test_merged_analysis_status_ranks_failure_above_limits():
@@ -429,7 +430,9 @@ def test_search_and_compliance_accept_the_returned_current_estate_id(estate):
         disable_trusted_proxy_env()
 
 
-@pytest.mark.parametrize("reader", ["snapshot_attack_paths", "snapshot_queue_page", "snapshot_cross_vendor_page"])
+@pytest.mark.parametrize(
+    "reader", ["snapshot_attack_paths", "snapshot_queue_page", "snapshot_cross_vendor_page", "snapshot_fix_first_index"]
+)
 @pytest.mark.parametrize("explicit_generation", [False, True])
 def test_current_estate_path_indexes_follow_the_resolved_generation(estate, reader, explicit_generation):
     from agent_bom.api.current_graph import CurrentGraphStore
@@ -442,12 +445,15 @@ def test_current_estate_path_indexes_follow_the_resolved_generation(estate, read
     current_store = CurrentGraphStore(estate[1], estate[0])
     generation = current_store.latest_snapshot_id(tenant_id="history-tenant")
     args = {"tenant_id": "history-tenant", "scan_id": generation if explicit_generation else ""}
-    if reader != "snapshot_attack_paths":
+    if reader == "snapshot_fix_first_index":
+        args.update(groups=25, head=5000, jewel_limit=100)
+    elif reader != "snapshot_attack_paths":
         args.update(offset=0, limit=10)
     page = getattr(current_store, reader)(**args)
     assert page is not None, "the index must read the current projection, not the backing scan store"
     assert page.scan_id == generation
-    assert len(page.paths) == (2 if reader == "snapshot_cross_vendor_page" else 4)
+    paths = page.remediation_bindings if reader == "snapshot_fix_first_index" else page.paths
+    assert len(paths) == (2 if reader == "snapshot_cross_vendor_page" else 4)
     historical = getattr(current_store, reader)(**{**args, "scan_id": scan})
     assert historical is not None and historical.scan_id == scan
 

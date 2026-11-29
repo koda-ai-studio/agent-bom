@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import pathlib
 import re
+import sys
 
 import pytest
 from starlette.testclient import TestClient
@@ -43,6 +44,17 @@ NOT_CANVAS_READS = {
     # topologyAgentKey reads inventory Agent records, not UnifiedNode canvas rows.
     ("canonical_id", "lib/agent-topology-graph.ts"),
     ("source_id", "lib/agent-topology-graph.ts"),
+    # Rebuilds these fields of an attack-path queue page fetched with view=compact.
+    ("hopEvidence", "lib/attack-path-page-compact.ts"),
+    ("source_id", "lib/attack-path-page-compact.ts"),
+    ("target_id", "lib/attack-path-page-compact.ts"),
+}
+
+# Reads in the investigation page's modules that are not reads of queue nodes.
+NOT_INVESTIGATION_NODE_READS = {
+    # Report findings and validated finding rows, not graph nodes.
+    ("canonical_id", "lib/report-packing.ts"),
+    ("canonical_id", "lib/validators.ts"),
 }
 
 
@@ -184,6 +196,24 @@ def test_no_graph_page_module_reads_a_field_the_canvas_view_drops() -> None:
         for module in modules:
             relative = module.relative_to(UI).as_posix()
             if (key, relative) in NOT_CANVAS_READS:
+                continue
+            for number, line in enumerate(module.read_text(encoding="utf-8").splitlines(), 1):
+                if _runtime_field_pattern_matches(line, pattern, relative=relative):
+                    reads.append(f"{relative}:{number} reads {key}")
+    assert reads == []
+
+
+def test_no_investigation_page_module_reads_a_node_field_the_compact_queue_drops(monkeypatch) -> None:
+    # /v1/graph/attack-paths?view=compact sends canvas-projected nodes to the investigation page.
+    monkeypatch.setattr(sys.modules[__name__], "GRAPH_PAGE_ENTRY", UI / "app" / "security-graph" / "page.tsx")
+    modules = _graph_page_modules()
+    assert len(modules) > 50, "investigation page import closure did not resolve"
+    reads = []
+    for key in sorted({*CANVAS_DROPPED_NODE_FIELDS, *CANVAS_DROPPED_NODE_ATTRIBUTES}):
+        pattern = re.compile(r"(?:\?\.|\.)" + re.escape(key) + r"\b|[\"'`]" + re.escape(key) + r"[\"'`]")
+        for module in modules:
+            relative = module.relative_to(UI).as_posix()
+            if (key, relative) in NOT_CANVAS_READS | NOT_INVESTIGATION_NODE_READS:
                 continue
             for number, line in enumerate(module.read_text(encoding="utf-8").splitlines(), 1):
                 if _runtime_field_pattern_matches(line, pattern, relative=relative):
