@@ -23,6 +23,7 @@ from agent_bom.api.graph_store_support import (
 from agent_bom.api.storage.sqlite_graph_search import ensure_search_index
 from agent_bom.db import graph_store as sqlite_graph_store
 from agent_bom.db.graph_bootstrap import ensure_read_schema, invalidate_read_schema
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_aliases import resolve_node_aliases
 from agent_bom.db.graph_node_search import sqlite_node_from_row
 from agent_bom.db.graph_write_admission import graph_writer_admission
@@ -149,6 +150,7 @@ class SQLiteGraphStoreBase:
         with self._write_conn() as conn:
             total = 0
             for table in (
+                *DRILL_SCOPE_TABLES,
                 "graph_node_search",
                 "graph_attack_paths",
                 "attack_paths",
@@ -181,6 +183,7 @@ class SQLiteGraphStoreBase:
                     return 0
             total = 0
             for table in (
+                *DRILL_SCOPE_TABLES,
                 "graph_node_search",
                 "graph_attack_paths",
                 "attack_paths",

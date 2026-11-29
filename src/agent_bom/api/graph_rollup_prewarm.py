@@ -117,19 +117,25 @@ def prewarm_rollup(store: Any, *, tenant_id: str) -> int:
     suppressions = suppression_revision(tenant_id)
     suppressed = suppressed_finding_ids(tenant_id)
 
-    def view(graph: Any, *, node: str | None = None, mode: Literal["rollup", "attack_path"] = "rollup", limit: int) -> dict[str, Any]:
+    def view(
+        graph: Any, *, node: str | None = None, mode: Literal["rollup", "attack_path"] = "rollup", limit: int, stored: dict | None = None
+    ) -> dict[str, Any]:
         nonlocal warmed
-        payload = _graph_rollup_payload(
-            graph,
-            node=node,
-            min_severity="",
-            exposed=False,
-            toxic=False,
-            mode=mode,
-            offset=0,
-            limit=limit,
-            graph_store=store,
-            suppressed_finding_ids=suppressed,
+        payload = (
+            stored
+            if stored is not None
+            else _graph_rollup_payload(
+                graph,
+                node=node,
+                min_severity="",
+                exposed=False,
+                toxic=False,
+                mode=mode,
+                offset=0,
+                limit=limit,
+                graph_store=store,
+                suppressed_finding_ids=suppressed,
+            )
         )
         if identity is not None:
             payload["snapshot_generation"] = identity[1]
@@ -147,8 +153,14 @@ def prewarm_rollup(store: Any, *, tenant_id: str) -> int:
         if len(items) != 1 or not items[0].get("is_container") or not items[0].get("has_children"):
             break
         node = str(items[0]["id"])
-        subtree = load_rollup_source(store, tenant_id=tenant_id, scan_id=scan_id, node=node, mode="rollup")
-        items = view(subtree, node=node, limit=_DRILL_LIMIT).get("children") or []
+        reader = getattr(store, "stored_drill_down", None)
+        stored = (
+            reader(tenant_id=tenant_id, scan_id=scan_id, node_id=node, offset=0, limit=_DRILL_LIMIT, suppressed_finding_ids=suppressed)
+            if callable(reader)
+            else None
+        )
+        subtree = None if stored is not None else load_rollup_source(store, tenant_id=tenant_id, scan_id=scan_id, node=node, mode="rollup")
+        items = view(subtree, node=node, limit=_DRILL_LIMIT, stored=stored).get("children") or []
 
     full = load_rollup_source(store, tenant_id=tenant_id, scan_id=scan_id, node=None, mode="attack_path")
     view(full, mode="attack_path", limit=0)

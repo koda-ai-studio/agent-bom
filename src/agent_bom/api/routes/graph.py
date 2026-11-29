@@ -103,7 +103,7 @@ from agent_bom.api.routes.graph_routes.payloads import _encode_node_page, _encod
 from agent_bom.api.routes.graph_routes.payloads import _filtered_graph_response as _filtered_graph_response
 from agent_bom.api.routes.graph_routes.payloads import _fix_first_graph_view_payload as _fix_first_graph_view_payload
 from agent_bom.api.routes.graph_routes.payloads import _governance_graph_payload as _governance_graph_payload
-from agent_bom.api.routes.graph_routes.rollup_inputs import rollup_source, rollup_suppressions, with_current_coverage
+from agent_bom.api.routes.graph_routes.rollup_inputs import rollup_payload, rollup_suppressions, with_current_coverage
 from agent_bom.api.routes.graph_routes.schema_routes import _RESERVED_GRAPH_EDGE_KINDS as _RESERVED_GRAPH_EDGE_KINDS
 from agent_bom.api.routes.graph_routes.schema_routes import _RESERVED_GRAPH_NODE_KINDS as _RESERVED_GRAPH_NODE_KINDS
 from agent_bom.api.stores import _get_graph_store as _get_graph_store
@@ -118,7 +118,6 @@ from agent_bom.graph.path_derivation import _derived_attack_paths as _derived_at
 from agent_bom.graph.path_derivation import _derived_governance_attack_paths as _derived_governance_attack_paths
 from agent_bom.graph.path_derivation import _derived_toxic_combination_paths as _derived_toxic_combination_paths
 from agent_bom.graph.path_derivation import _fusion_signals_for_path as _fusion_signals_for_path
-from agent_bom.graph.view_payloads import _graph_rollup_payload
 from agent_bom.security import sanitize_error
 
 logger = logging.getLogger(__name__)
@@ -768,23 +767,13 @@ async def get_graph_rollup(
         requested_scan_id = cache_identity[0]
 
     node, resolved_from = await _runtime.resolve_node_id(graph_store, tenant, requested_scan_id, node) if node else (node, None)
-    graph, suppressed = await rollup_source(graph_store, tenant, requested_scan_id, node, mode)
     try:
-        payload = await _runtime._graph_compute_call(
-            _graph_rollup_payload,
-            graph,
-            node=node,
-            min_severity=(min_severity or "").lower(),
-            exposed=exposed,
-            toxic=toxic,
-            mode=mode,
-            offset=offset,
-            limit=limit,
-            graph_store=graph_store,
-            suppressed_finding_ids=suppressed,
-        )
+        payload, has_rows = await rollup_payload(
+            graph_store, tenant, requested_scan_id, node, mode=mode, min_severity=min_severity, exposed=exposed, toxic=toxic,
+            offset=offset, limit=limit,
+        )  # fmt: skip
         if identity is not None:
-            await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=bool(graph.nodes))
+            await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=has_rows)
             payload["snapshot_generation"] = identity[1]
         payload.update({"resolved_from": resolved_from} if resolved_from else {})
         if cache_key:

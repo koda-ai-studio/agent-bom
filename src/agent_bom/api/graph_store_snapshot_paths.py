@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from agent_bom.api.graph_store_base import SQLiteGraphStoreBase
+from agent_bom.api.graph_store_drill_scopes import SQLiteDrillScopesMixin
 from agent_bom.db import graph_store as sqlite_graph_store
 from agent_bom.graph.snapshot_paths import StoredPathSet, StoredQueuePage, path_from_json, queue_filter_sql, stored_paths_current
 from agent_bom.graph.snapshot_vendor_paths import CROSSING_SQL, StoredCrossVendorPage, ordered_pairs, vendor_filter_sql
 
 
-class SQLiteSnapshotPathsMixin(SQLiteGraphStoreBase):
+class SQLiteSnapshotPathsMixin(SQLiteDrillScopesMixin):
     stores_snapshot_paths = True
 
     def snapshot_attack_paths(

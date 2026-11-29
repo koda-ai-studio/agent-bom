@@ -10,6 +10,7 @@ from agent_bom.api.finding_suppression import suppression_revision
 from agent_bom.api.graph_rollup_prewarm import load_rollup_source
 from agent_bom.api.routes.graph_routes import _runtime
 from agent_bom.api.scan_finding_read import suppressed_finding_ids
+from agent_bom.graph.view_payloads import _graph_rollup_payload
 from agent_bom.security import sanitize_error
 
 
@@ -32,7 +33,29 @@ async def with_current_coverage(payload: dict, store: Any, tenant: str) -> dict:
     return payload if coverage is None else {**payload, "collection_coverage": coverage}
 
 
-async def rollup_source(graph_store: Any, tenant: str, scan_id: str, node: str | None, mode: str) -> tuple[Any, frozenset[str]]:
+async def stored_drill(
+    graph_store: Any, tenant: str, scan_id: str, node: str | None, *, mode: str, filtered: bool, offset: int, limit: int | None
+) -> tuple[dict[str, Any] | None, frozenset[str]]:
+    """A drill-down answered from the snapshot's write-time scope rows, and the occurrences suppressed now.
+
+    ``None`` sends the read down the load path: no node, a filter or attack-path
+    mode (stored rows are unfiltered roll-up aggregates), a store or snapshot
+    without stored scopes, a scope below the drill budget, or a suppression
+    naming a finding under the scope (stored aggregates are unsuppressed).
+    """
+    suppressed = await _runtime._graph_store_call(suppressed_finding_ids, tenant)
+    reader = getattr(graph_store, "stored_drill_down", None)
+    if not node or mode != "rollup" or filtered or not callable(reader):
+        return None, suppressed
+    payload = await _runtime._graph_store_call(
+        reader, tenant_id=tenant, scan_id=scan_id, node_id=node, offset=offset, limit=limit, suppressed_finding_ids=suppressed
+    )
+    return payload, suppressed
+
+
+async def rollup_source(
+    graph_store: Any, tenant: str, scan_id: str, node: str | None, mode: str, suppressed: frozenset[str] | None = None
+) -> tuple[Any, frozenset[str]]:
     """The graph one roll-up view reads, and the occurrences suppressed now."""
     try:
         # A drill-down reads only one container's subtree (its cost tracks the
@@ -50,7 +73,44 @@ async def rollup_source(graph_store: Any, tenant: str, scan_id: str, node: str |
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=sanitize_error(exc)) from exc
 
-    return graph, await _runtime._graph_store_call(suppressed_finding_ids, tenant)
+    if suppressed is None:
+        suppressed = await _runtime._graph_store_call(suppressed_finding_ids, tenant)
+    return graph, suppressed
 
 
-__all__ = ["current_coverage", "rollup_source", "rollup_suppressions", "with_current_coverage"]
+async def rollup_payload(
+    graph_store: Any,
+    tenant: str,
+    scan_id: str,
+    node: str | None,
+    *,
+    mode: str,
+    min_severity: str | None,
+    exposed: bool,
+    toxic: bool,
+    offset: int,
+    limit: int | None,
+) -> tuple[dict[str, Any], bool]:
+    """The roll-up payload, from stored drill scopes when they answer it, and whether its source had rows."""
+    filtered = bool(min_severity) or exposed or toxic
+    stored, suppressed = await stored_drill(graph_store, tenant, scan_id, node, mode=mode, filtered=filtered, offset=offset, limit=limit)
+    if stored is not None:
+        return stored, True
+    graph, suppressed = await rollup_source(graph_store, tenant, scan_id, node, mode, suppressed)
+    payload = await _runtime._graph_compute_call(
+        _graph_rollup_payload,
+        graph,
+        node=node,
+        min_severity=(min_severity or "").lower(),
+        exposed=exposed,
+        toxic=toxic,
+        mode=mode,
+        offset=offset,
+        limit=limit,
+        graph_store=graph_store,
+        suppressed_finding_ids=suppressed,
+    )
+    return payload, bool(graph.nodes)
+
+
+__all__ = ["current_coverage", "rollup_payload", "rollup_source", "rollup_suppressions", "stored_drill", "with_current_coverage"]

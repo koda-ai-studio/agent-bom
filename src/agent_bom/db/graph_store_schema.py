@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     pass
 
 from agent_bom.core.settings import env_raw
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_DDL, DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_aliases import NODE_ALIASES_DDL
 from agent_bom.graph import (
     AttackPath,
@@ -295,6 +296,7 @@ CREATE INDEX IF NOT EXISTS idx_gcr_recent ON graph_correlation_runs(tenant_id, c
     + _ATTACK_PATHS_DDL
     + _ATTACK_PATH_INDEXES
     + NODE_ALIASES_DDL
+    + DRILL_SCOPE_DDL
     + """
 -- ── Snapshot-materialized attack paths (complete ranked set, one row per occurrence) ──
 CREATE TABLE IF NOT EXISTS graph_attack_paths (
@@ -355,6 +357,7 @@ CREATE TABLE IF NOT EXISTS graph_retention_state (
 # retention window. Ordered children-before-parents so a partial failure never
 # leaves orphaned nodes/edges pointing at a deleted snapshot.
 _GRAPH_PURGEABLE_TABLES = (
+    *DRILL_SCOPE_TABLES,
     "graph_attack_paths",
     "attack_paths",
     "interaction_risks",
@@ -454,6 +457,14 @@ def upgrade_attack_path_identity(conn: sqlite3.Connection) -> None:
     conn.execute("DROP TABLE attack_paths_pre_identity")
     for statement in filter(None, (part.strip() for part in _ATTACK_PATH_INDEXES.split(";"))):
         conn.execute(statement)
+
+
+def _graph_write_batch_size() -> int:
+    raw = env_raw("AGENT_BOM_GRAPH_WRITE_BATCH_SIZE", str(_DEFAULT_GRAPH_WRITE_BATCH_SIZE))
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return _DEFAULT_GRAPH_WRITE_BATCH_SIZE
 
 
 def _graph_retention_days() -> int:

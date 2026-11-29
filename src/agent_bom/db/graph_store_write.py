@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from itertools import islice
 from typing import Any
 
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_aliases import write_node_aliases
 from agent_bom.db.graph_node_search import ensure_search_index, write_node_search_batch
 from agent_bom.db.graph_revision import revision_tokens
@@ -76,6 +77,7 @@ def _clear_snapshot_rows(conn: sqlite3.Connection, *, tenant: str, scan: str) ->
     # The first DELETE also takes SQLite's write lock, serializing concurrent
     # writers before any streamed batch is consumed.
     for table in (
+        *DRILL_SCOPE_TABLES,
         "graph_attack_paths",
         "attack_paths",
         "interaction_risks",

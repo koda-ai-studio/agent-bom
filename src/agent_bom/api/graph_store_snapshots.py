@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from agent_bom.graph.delta_digest import PriorSnapshotDigest
+    from agent_bom.graph.drill_materialize import DrillScope
 
 from agent_bom.api.graph_store_support import (
     _API_GRAPH_TENANT_TABLE_KEYS,
@@ -113,6 +114,7 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
         evidence_manifest_sha256: str = "",
         write_generation: str = "",
         snapshot_paths: Sequence[SnapshotPath] | None = None,
+        drill_scopes: Sequence[DrillScope] | None = None,
     ) -> dict[str, int]:
         """Persist a snapshot from node/edge iterables without materialising a graph.
 
@@ -138,6 +140,7 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
                 evidence_manifest_sha256=evidence_manifest_sha256,
                 write_generation=write_generation,
                 snapshot_paths=snapshot_paths,
+                drill_scopes=drill_scopes,
                 apply_retention=self._apply_retention,
             )
             sqlite_graph_store._backfill_empty_tenant_ids(conn, _API_GRAPH_TENANT_TABLE_KEYS)

@@ -20,6 +20,7 @@ from agent_bom.api.graph_input_overlays import registered_overlays
 from agent_bom.api.graph_warmup_slot import foreground_graph_work
 from agent_bom.api.trace_collection.trace_evidence import emit_shadow_findings, with_trace_events
 from agent_bom.api.trace_collection.trace_findings import FindingSink
+from agent_bom.graph.drill_materialize import materialize_drill_scopes
 from agent_bom.graph.snapshot_paths import prepare_snapshot_paths
 from agent_bom.security import sanitize_error, sanitize_text
 
@@ -157,10 +158,13 @@ def _graph_store_backed_build_enabled(report_json: Mapping[str, Any] | dict[str,
 
 
 def _snapshot_path_kwargs(graph_store: Any, graph: UnifiedGraph) -> dict[str, Any]:
-    """Materialize the snapshot's path index when the destination store keeps one."""
-    if getattr(graph_store, "stores_snapshot_paths", False) is not True:
-        return {}
-    return {"snapshot_paths": prepare_snapshot_paths(graph)}
+    """Materialize the write-time read indexes (path index, drill scopes) the destination store keeps."""
+    kwargs: dict[str, Any] = {}
+    if getattr(graph_store, "stores_snapshot_paths", False) is True:
+        kwargs["snapshot_paths"] = prepare_snapshot_paths(graph)
+    if getattr(graph_store, "stores_drill_scopes", False) is True:
+        kwargs["drill_scopes"] = materialize_drill_scopes(graph)
+    return kwargs
 
 
 def _persist_via_build_workspace(
