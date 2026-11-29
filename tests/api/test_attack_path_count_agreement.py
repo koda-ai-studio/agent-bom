@@ -96,14 +96,15 @@ def client(tmp_path, monkeypatch):
 def test_receipt_and_graph_report_the_same_retained_paths(client, monkeypatch) -> None:
     from agent_bom.graph import snapshot_paths
 
-    derive = snapshot_paths.materialize_snapshot_paths
+    # Every derivation (the stored rows and the fix-first order recorded beside them) goes through _materialize.
+    derive = snapshot_paths._materialize
     calls: list[str] = []
 
     def counted(graph):
         calls.append(graph.scan_id)
         return derive(graph)
 
-    monkeypatch.setattr(snapshot_paths, "materialize_snapshot_paths", counted)
+    monkeypatch.setattr(snapshot_paths, "_materialize", counted)
     created = client.post(
         "/v1/graph/correlations",
         headers={"Idempotency-Key": "idem-path-count"},
