@@ -9,7 +9,9 @@ since the GIL serializes them anyway, while the loop stays responsive and the
 first pages finish sooner.
 
 Only the listed read paths are gated; everything else, streams included, is
-untouched. ``ForegroundActivityMiddleware`` calls :func:`admit`, so the gate
+untouched. ``/v1/graph`` pages queue in a gate of their own: a canvas read of a
+large estate holds its slot for seconds, and a findings page queued behind two
+of them waited a second for a 50 ms answer. ``ForegroundActivityMiddleware`` calls :func:`admit`, so the gate
 sits inside auth and rate limiting. A request holds its slot until its response
 starts, not while the body drains to a slow client. Waiters past the
 backpressure ceiling (``WORKER_THREAD_LIMIT``) are shed with 429 instead of
@@ -45,7 +47,8 @@ class _Gate:
         self.waiting = 0
 
 
-_gates: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _Gate] = weakref.WeakKeyDictionary()
+_gates: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, _Gate]] = weakref.WeakKeyDictionary()
+_GRAPH_PAGE_PATHS = frozenset({"/v1/graph"})
 
 
 DEFAULT_CONCURRENCY = 2
@@ -64,11 +67,13 @@ def _limits() -> tuple[int, int]:
     return concurrency(), max(1, int(config.WORKER_THREAD_LIMIT))
 
 
-def _gate() -> _Gate:
+def _gate(path: str) -> _Gate:
     loop = asyncio.get_running_loop()
-    gate = _gates.get(loop)
+    groups = _gates.setdefault(loop, {})
+    group = "graph" if path in _GRAPH_PAGE_PATHS else "estate"
+    gate = groups.get(group)
     if gate is None:
-        gate = _gates[loop] = _Gate(*_limits())
+        gate = groups[group] = _Gate(*_limits())
     return gate
 
 
@@ -99,7 +104,7 @@ async def admit(app: Any, scope: Any, receive: Any, send: Any) -> None:
         await app(scope, receive, send)
         return
 
-    gate = _gate()
+    gate = _gate(scope["path"])
     if gate.semaphore.locked():
         if gate.waiting >= gate.max_waiters:
             await _reject(send)
