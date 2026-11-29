@@ -41,6 +41,7 @@ import { ApiError } from "./api-errors";
 import type { AgentArchitectureResponse } from "./agent-architecture-types";
 import type { GraphExposurePathsResponse, GraphDeployDecisionResponse } from "./api-contracts";
 import { get, post, put, del, mutationIdempotencyKey } from "./api-transport";
+import { expandCompactAttackPathPage } from "./attack-path-page-compact";
 
 export const graphApi = {
 
@@ -334,8 +335,9 @@ export const graphApi = {
     if (filters?.offset != null) params.set("offset", String(filters.offset));
     if (filters?.limit != null) params.set("limit", String(filters.limit));
     if (filters?.snapshotGeneration) params.set("snapshot_generation", filters.snapshotGeneration);
-    const qs = params.toString();
-    return get<UnifiedGraphResponse>(`/v1/graph/attack-paths${qs ? `?${qs}` : ""}`, options);
+    // Shared hops travel once per page; callers still receive the full path records.
+    params.set("view", "compact");
+    return get<UnifiedGraphResponse>(`/v1/graph/attack-paths?${params.toString()}`, options).then(expandCompactAttackPathPage);
   },
 
 

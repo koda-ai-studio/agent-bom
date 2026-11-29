@@ -37449,6 +37449,8 @@ export interface operations {
                 kev?: boolean | null;
                 /** @description next_cursor from the previous page; carries the generation (replaces offset) */
                 cursor?: string | null;
+                /** @description ``full`` (default) returns every path record whole. ``compact`` returns the same information with each distinct hop entity, hop receipt, relationship and repeated evidence object sent once in ``interned``; each path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact`` indexes into those tables instead of copies. See the response schema for the encoding. */
+                view?: "full" | "compact";
                 /** @description Only paths through this node (replaced ids resolve to canonical) */
                 node_id?: string | null;
                 /** @description Only paths carrying this finding occurrence */
@@ -37466,7 +37468,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ranked attack-path queue with embedded ExposurePath payloads. */
+            /** @description Ranked attack-path queue with embedded ExposurePath payloads (interned once per page with view=compact). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -37681,6 +37683,21 @@ export interface operations {
                                     [key: string]: unknown;
                                 };
                             };
+                            /** @description view=compact: the exposure_path with sourceRef, targetRef and hopRefs indexing interned.entities, relationshipRefs indexing interned.relationships, and either hopEvidenceRefs indexing interned.hop_evidence or hopEvidenceExtraRefs (receipt i is the path's hop_evidence[i] plus the keys of interned.objects[ref]). objectRefs maps whole fields (evidenceDimensions, evidence, provenance) to interned.objects. Each field named in derived equals the path's own field: nodeIds=hops, summary=summary, reachabilityBasis=reachability_basis, findings=finding_ids, edgeIds[i]={edges[i]}:{hops[i]}:{hops[i+1]}. */
+                            exposure_path_compact?: {
+                                derived?: ("nodeIds" | "summary" | "reachabilityBasis" | "findings" | "edgeIds")[];
+                                hopEvidenceExtraRefs?: number[];
+                                hopEvidenceRefs?: number[];
+                                hopRefs?: number[];
+                                objectRefs?: {
+                                    [key: string]: number;
+                                };
+                                relationshipRefs?: number[];
+                                sourceRef?: number;
+                                targetRef?: number;
+                            } & {
+                                [key: string]: unknown;
+                            };
                             hop_evidence?: ({
                                 authority?: {
                                     /** Decisions */
@@ -37774,8 +37791,14 @@ export interface operations {
                             } & {
                                 [key: string]: unknown;
                             })[];
+                            /** @description view=compact: hop_evidence as indexes into interned.hop_evidence. */
+                            hop_evidence_refs?: number[];
                             /** @description Deduped technique IDs mapped across the path's hops (convenience projection). */
                             mitre_technique_ids?: string[];
+                            /** @description view=compact: whole path fields (ranking_factors) as indexes into interned.objects. */
+                            object_refs?: {
+                                [key: string]: number;
+                            };
                             /**
                              * @description Evidence strength for whether the path is executable; structural topology alone is unknown.
                              * @enum {string}
@@ -37809,6 +37832,21 @@ export interface operations {
                         edges?: {
                             [key: string]: unknown;
                         }[];
+                        /** @description view=compact: each distinct hop entity, hop receipt, relationship and repeated evidence object on the page, once. */
+                        interned?: {
+                            entities?: {
+                                [key: string]: unknown;
+                            }[];
+                            hop_evidence?: {
+                                [key: string]: unknown;
+                            }[];
+                            objects?: {
+                                [key: string]: unknown;
+                            }[];
+                            relationships?: {
+                                [key: string]: unknown;
+                            }[];
+                        };
                         nodes?: {
                             [key: string]: unknown;
                         }[];
@@ -37834,6 +37872,11 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         tenant_id?: string;
+                        /**
+                         * @description Present only with view=compact.
+                         * @enum {string}
+                         */
+                        view?: "compact";
                     } & {
                         [key: string]: unknown;
                     };

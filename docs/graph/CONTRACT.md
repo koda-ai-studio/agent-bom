@@ -63,6 +63,20 @@ path's hop receipts (`exposure_path.hopEvidence`),
 `exposure_path.evidenceDimensions` and each exposure hop's
 `evidenceProvenance`; `view=full` keeps them.
 
+`GET /v1/graph/attack-paths` has two views. The default, `view=full`, returns
+every path record whole. `view=compact` carries the same information with
+each distinct hop entity, hop receipt, relationship and repeated evidence
+object (`ranking_factors`, `evidenceDimensions`, `evidence`, `provenance`) sent
+once per page in `interned`; each path holds integer indexes into those tables
+(`hop_evidence_refs`, `object_refs`, `exposure_path_compact`), and
+`exposure_path_compact.derived` names the ExposurePath fields equal to the
+path's own (`nodeIds`, `summary`, `reachabilityBasis`, `findings`, and
+`edgeIds` as `{edges[i]}:{hops[i]}:{hops[i+1]}`). An encoding is used only when
+it reproduces the value exactly, so expanding a compact page yields the full
+page; the OpenAPI response schema documents each field. On the demo estate a
+100-path page is about 45% smaller. Nodes and edges are the same in both views.
+The dashboard requests `view=compact` and expands it on receipt.
+
 Keep base evidence intact when refreshing derived paths. A shared-payload
 storage design would need to preserve distinct payloads, duplicate path
 occurrences, tenant/scan identity, derivation-version fallback and atomic

@@ -47855,6 +47855,28 @@ paths:
           description: next_cursor from the previous page; carries the generation
             (replaces offset)
           title: Cursor
+      - description: '``full`` (default) returns every path record whole. ``compact``
+          returns the same information with each distinct hop entity, hop receipt,
+          relationship and repeated evidence object sent once in ``interned``; each
+          path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact``
+          indexes into those tables instead of copies. See the response schema for
+          the encoding.'
+        in: query
+        name: view
+        required: false
+        schema:
+          default: full
+          description: '``full`` (default) returns every path record whole. ``compact``
+            returns the same information with each distinct hop entity, hop receipt,
+            relationship and repeated evidence object sent once in ``interned``; each
+            path carries ``hop_evidence_refs``, ``object_refs`` and ``exposure_path_compact``
+            indexes into those tables instead of copies. See the response schema for
+            the encoding.'
+          enum:
+          - full
+          - compact
+          title: View
+          type: string
       - description: Only paths through this node (replaced ids resolve to canonical)
         in: query
         name: node_id
@@ -48392,6 +48414,61 @@ paths:
                           - hops
                           - relationships
                           type: object
+                        exposure_path_compact:
+                          additionalProperties: true
+                          description: 'view=compact: the exposure_path with sourceRef,
+                            targetRef and hopRefs indexing interned.entities, relationshipRefs
+                            indexing interned.relationships, and either hopEvidenceRefs
+                            indexing interned.hop_evidence or hopEvidenceExtraRefs
+                            (receipt i is the path''s hop_evidence[i] plus the keys
+                            of interned.objects[ref]). objectRefs maps whole fields
+                            (evidenceDimensions, evidence, provenance) to interned.objects.
+                            Each field named in derived equals the path''s own field:
+                            nodeIds=hops, summary=summary, reachabilityBasis=reachability_basis,
+                            findings=finding_ids, edgeIds[i]={edges[i]}:{hops[i]}:{hops[i+1]}.'
+                          properties:
+                            derived:
+                              items:
+                                enum:
+                                - nodeIds
+                                - summary
+                                - reachabilityBasis
+                                - findings
+                                - edgeIds
+                                type: string
+                              type: array
+                            hopEvidenceExtraRefs:
+                              items:
+                                minimum: 0
+                                type: integer
+                              type: array
+                            hopEvidenceRefs:
+                              items:
+                                minimum: 0
+                                type: integer
+                              type: array
+                            hopRefs:
+                              items:
+                                minimum: 0
+                                type: integer
+                              type: array
+                            objectRefs:
+                              additionalProperties:
+                                minimum: 0
+                                type: integer
+                              type: object
+                            relationshipRefs:
+                              items:
+                                minimum: 0
+                                type: integer
+                              type: array
+                            sourceRef:
+                              minimum: 0
+                              type: integer
+                            targetRef:
+                              minimum: 0
+                              type: integer
+                          type: object
                         hop_evidence:
                           items:
                             additionalProperties: true
@@ -48614,12 +48691,26 @@ paths:
                                 type: string
                             type: object
                           type: array
+                        hop_evidence_refs:
+                          description: 'view=compact: hop_evidence as indexes into
+                            interned.hop_evidence.'
+                          items:
+                            minimum: 0
+                            type: integer
+                          type: array
                         mitre_technique_ids:
                           description: Deduped technique IDs mapped across the path's
                             hops (convenience projection).
                           items:
                             type: string
                           type: array
+                        object_refs:
+                          additionalProperties:
+                            minimum: 0
+                            type: integer
+                          description: 'view=compact: whole path fields (ranking_factors)
+                            as indexes into interned.objects.'
+                          type: object
                         reachability:
                           description: Evidence strength for whether the path is executable;
                             structural topology alone is unknown.
@@ -48709,6 +48800,31 @@ paths:
                       additionalProperties: true
                       type: object
                     type: array
+                  interned:
+                    description: 'view=compact: each distinct hop entity, hop receipt,
+                      relationship and repeated evidence object on the page, once.'
+                    properties:
+                      entities:
+                        items:
+                          additionalProperties: true
+                          type: object
+                        type: array
+                      hop_evidence:
+                        items:
+                          additionalProperties: true
+                          type: object
+                        type: array
+                      objects:
+                        items:
+                          additionalProperties: true
+                          type: object
+                        type: array
+                      relationships:
+                        items:
+                          additionalProperties: true
+                          type: object
+                        type: array
+                    type: object
                   nodes:
                     items:
                       additionalProperties: true
@@ -48757,9 +48873,15 @@ paths:
                     type: object
                   tenant_id:
                     type: string
+                  view:
+                    description: Present only with view=compact.
+                    enum:
+                    - compact
+                    type: string
                 title: Response Get Graph Attack Paths V1 Graph Attack Paths Get
                 type: object
-          description: Ranked attack-path queue with embedded ExposurePath payloads.
+          description: Ranked attack-path queue with embedded ExposurePath payloads
+            (interned once per page with view=compact).
         4XX:
           content:
             application/json:

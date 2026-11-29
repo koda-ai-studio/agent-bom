@@ -45,6 +45,11 @@ from agent_bom.api.routes.graph_routes.params import (
     _raise_mcp_error_as_http,
 )
 from agent_bom.api.routes.graph_routes.path_cursor import path_continuation, path_cursor_scope, path_page_cursors
+from agent_bom.api.routes.graph_routes.path_page_compact import (
+    PATH_PAGE_VIEW_DESCRIPTION,
+    PathPageView,
+    compact_attack_path_page,
+)
 from agent_bom.api.routes.graph_routes.payloads import (
     _fix_first_graph_view_payload,
     _governance_graph_payload,
@@ -383,6 +388,7 @@ async def get_graph_attack_paths(
         None, max_length=1024, description="next_cursor from the previous page; carries the generation (replaces offset)"
     ),
     path_focus: PathFocusQuery = Depends(),
+    view: PathPageView = Query("full", description=PATH_PAGE_VIEW_DESCRIPTION),
 ) -> dict:
     """Return the global attack-path queue independent of node pagination.
 
@@ -438,9 +444,8 @@ async def get_graph_attack_paths(
     await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=bool(nodes or ranked.paths))
     payload["snapshot_generation"] = identity[1]
     payload["pagination"].update(path_page_cursors(scope, identity[1], offset, len(ranked.paths), ranked.total, cursor))
-    if focus is not None:
-        payload["focus"] = focus
-    return payload
+    payload.update({"focus": focus} if focus is not None else {})
+    return await _runtime._graph_compute_call(compact_attack_path_page, payload) if view == "compact" else payload
 
 
 @investigation_router.get("/graph/governance", **documented(GraphGovernanceResponse), tags=["graph"])

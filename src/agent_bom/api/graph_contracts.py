@@ -322,8 +322,48 @@ _FIX_FIRST_VIEW_OPENAPI_RESPONSE: dict[str, Any] = {
     },
 }
 
+_INDEX_LIST: dict[str, Any] = {"type": "array", "items": {"type": "integer", "minimum": 0}}
+# ``view=compact`` replaces hop_evidence and exposure_path with indexes into the page's ``interned`` tables.
+_QUEUE_ATTACK_PATH_ITEM_OPENAPI_SCHEMA: dict[str, Any] = {
+    **_ATTACK_PATH_ITEM_OPENAPI_SCHEMA,
+    "properties": {
+        **_ATTACK_PATH_ITEM_OPENAPI_SCHEMA["properties"],
+        "hop_evidence_refs": {**_INDEX_LIST, "description": "view=compact: hop_evidence as indexes into interned.hop_evidence."},
+        "object_refs": {
+            "type": "object",
+            "description": "view=compact: whole path fields (ranking_factors) as indexes into interned.objects.",
+            "additionalProperties": {"type": "integer", "minimum": 0},
+        },
+        "exposure_path_compact": {
+            "type": "object",
+            "description": (
+                "view=compact: the exposure_path with sourceRef, targetRef and hopRefs indexing interned.entities, "
+                "relationshipRefs indexing interned.relationships, and either hopEvidenceRefs indexing interned.hop_evidence "
+                "or hopEvidenceExtraRefs (receipt i is the path's hop_evidence[i] plus the keys of interned.objects[ref]). "
+                "objectRefs maps whole fields (evidenceDimensions, evidence, provenance) to interned.objects. Each field "
+                "named in derived equals the path's own field: nodeIds=hops, summary=summary, "
+                "reachabilityBasis=reachability_basis, findings=finding_ids, edgeIds[i]={edges[i]}:{hops[i]}:{hops[i+1]}."
+            ),
+            "properties": {
+                "sourceRef": {"type": "integer", "minimum": 0},
+                "targetRef": {"type": "integer", "minimum": 0},
+                "hopRefs": _INDEX_LIST,
+                "relationshipRefs": _INDEX_LIST,
+                "hopEvidenceRefs": _INDEX_LIST,
+                "hopEvidenceExtraRefs": _INDEX_LIST,
+                "objectRefs": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+                "derived": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["nodeIds", "summary", "reachabilityBasis", "findings", "edgeIds"]},
+                },
+            },
+            "additionalProperties": True,
+        },
+    },
+}
+
 _ATTACK_PATHS_OPENAPI_RESPONSE: dict[str, Any] = {
-    "description": "Ranked attack-path queue with embedded ExposurePath payloads.",
+    "description": "Ranked attack-path queue with embedded ExposurePath payloads (interned once per page with view=compact).",
     "content": {
         "application/json": {
             "schema": {
@@ -336,7 +376,21 @@ _ATTACK_PATHS_OPENAPI_RESPONSE: dict[str, Any] = {
                     "edges": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
                     "attack_paths": {
                         "type": "array",
-                        "items": _ATTACK_PATH_ITEM_OPENAPI_SCHEMA,
+                        "items": _QUEUE_ATTACK_PATH_ITEM_OPENAPI_SCHEMA,
+                    },
+                    "view": {"type": "string", "enum": ["compact"], "description": "Present only with view=compact."},
+                    "interned": {
+                        "type": "object",
+                        "description": (
+                            "view=compact: each distinct hop entity, hop receipt, relationship and repeated evidence object "
+                            "on the page, once."
+                        ),
+                        "properties": {
+                            "entities": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                            "hop_evidence": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                            "relationships": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                            "objects": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                        },
                     },
                     "stats": {
                         "type": "object",
