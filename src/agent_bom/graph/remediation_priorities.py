@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -58,46 +60,107 @@ def _guidance(graph: UnifiedGraph, asset_id: str, finding_id: str) -> dict[str, 
     }
 
 
-def _collect(
-    graph: UnifiedGraph,
-    paths: list[AttackPath],
-    limitations: set[str],
-) -> tuple[dict[str, _Candidate], set[str]]:
-    # Only a recorded, direct affected-asset relationship can bind guidance to
-    # an asset. Co-occurrence elsewhere in a path must not imply applicability.
-    bound = {(edge.source, edge.target) for edge in graph.edges if edge.relationship == RelationshipType.VULNERABLE_TO}
+@dataclass(frozen=True, slots=True)
+class PathBinding:
+    """What one ranked path contributes to the priorities, read off the graph once.
+
+    Persistence records it for the snapshot's best-ranked paths, so an
+    unfocused fix-first read aggregates without hydrating their hop nodes.
+    ``candidates`` holds ``(guidance details, finding severity)`` in hop order.
+    """
+
+    path_id: str = ""
+    over_hop_budget: bool = False
+    nodes_missing: bool = False
+    excluded: bool = False
+    unknown_reachability: bool = False
+    candidates: tuple[tuple[dict[str, Any], str], ...] = ()
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "i": self.path_id,
+                "h": self.over_hop_budget,
+                "m": self.nodes_missing,
+                "x": self.excluded,
+                "u": self.unknown_reachability,
+                "c": [[details, severity] for details, severity in self.candidates],
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    @classmethod
+    def from_json(cls, raw: str) -> PathBinding:
+        data = json.loads(raw)
+        return cls(
+            path_id=str(data["i"]),
+            over_hop_budget=bool(data["h"]),
+            nodes_missing=bool(data["m"]),
+            excluded=bool(data["x"]),
+            unknown_reachability=bool(data["u"]),
+            candidates=tuple((dict(details), str(severity)) for details, severity in data["c"]),
+        )
+
+
+def bound_finding_pairs(graph: UnifiedGraph) -> set[tuple[str, str]]:
+    """Asset -> finding pairs with a recorded direct relationship.
+
+    Only such a relationship can bind guidance to an asset; co-occurrence
+    elsewhere in a path must not imply applicability.
+    """
+    return {(edge.source, edge.target) for edge in graph.edges if edge.relationship == RelationshipType.VULNERABLE_TO}
+
+
+def path_binding(graph: UnifiedGraph, path: AttackPath, bound: set[tuple[str, str]]) -> PathBinding:
+    if len(path.hops) > MAX_HOPS:
+        return PathBinding(over_hop_budget=True)
+    path_id = exposure_path_id(path)
+    if any(hop not in graph.nodes for hop in path.hops):
+        return PathBinding(path_id=path_id, nodes_missing=True)
+    if path_family(path) == PATH_FAMILY_TRACE or path.reachability == "unlikely":
+        return PathBinding(path_id=path_id, excluded=True)
+    candidates: list[tuple[dict[str, Any], str]] = []
+    for asset_id, finding_id in zip(path.hops, path.hops[1:]):
+        if (asset_id, finding_id) not in bound or graph.nodes[finding_id].entity_type not in _FINDINGS:
+            continue
+        guidance = _guidance(graph, asset_id, finding_id)
+        if guidance is not None:
+            candidates.append((guidance, str(graph.nodes[finding_id].severity or "").lower()))
+    return PathBinding(
+        path_id=path_id,
+        unknown_reachability=path.reachability not in {"confirmed", "likely"},
+        candidates=tuple(candidates),
+    )
+
+
+def _collect(bindings: Iterable[PathBinding], limitations: set[str]) -> tuple[dict[str, _Candidate], set[str]]:
     candidates: dict[str, _Candidate] = {}
     assessed: set[str] = set()
-    for path in paths[:MAX_PATHS]:
-        if len(path.hops) > MAX_HOPS:
+    for binding in bindings:
+        if binding.over_hop_budget:
             limitations.add("hop_budget")
             continue
-        path_id = exposure_path_id(path)
+        path_id = binding.path_id
         if path_id in assessed:
             continue
         assessed.add(path_id)
-        if any(hop not in graph.nodes for hop in path.hops):
+        if binding.nodes_missing:
             limitations.add("path_nodes_unavailable")
             continue
-        if path_family(path) == PATH_FAMILY_TRACE or path.reachability == "unlikely":
+        if binding.excluded:
             continue
-        for asset_id, finding_id in zip(path.hops, path.hops[1:]):
-            if (asset_id, finding_id) not in bound or graph.nodes[finding_id].entity_type not in _FINDINGS:
-                continue
-            guidance = _guidance(graph, asset_id, finding_id)
-            if guidance is None:
-                continue
+        for guidance, severity in binding.candidates:
             if guidance["id"] not in candidates and len(candidates) >= MAX_CANDIDATES:
                 limitations.add("candidate_budget")
                 continue
             candidate = candidates.setdefault(guidance["id"], _Candidate(guidance))
             candidate.paths.add(path_id)
-            severity = str(graph.nodes[finding_id].severity or "").lower()
             if severity == "critical":
                 candidate.critical.add(path_id)
             elif severity == "high":
                 candidate.high.add(path_id)
-            if path.reachability not in {"confirmed", "likely"}:
+            if binding.unknown_reachability:
                 candidate.unknown.add(path_id)
     return candidates, assessed
 
@@ -137,33 +200,48 @@ def _rank(candidates: dict[str, _Candidate], assessed: set[str]) -> tuple[list[d
     return rows, covered
 
 
-def remediation_priorities(graph: UnifiedGraph, paths: list[AttackPath], *, population: tuple[int, int] | None = None) -> dict[str, Any]:
-    """Greedy marginal coverage over a bounded recorded path population.
-
-    Coverage means that a path touches a directly bound finding with recorded
-    guidance. It is neither a counterfactual path removal nor an effectiveness
-    prediction. Alternate paths and uncollected evidence remain unverified.
-
-    ``population`` is ``(path count, distinct exposure ids)`` of the whole
-    ranked population when ``paths`` holds only its first ``MAX_PATHS``.
-    """
-    path_count, exposure_ids = population if population is not None else (len(paths), None)
+def graph_limitations(graph: UnifiedGraph) -> set[str]:
+    """Limitations that come from the snapshot rather than from the assessed paths."""
     limitations: set[str] = set()
-    if path_count > MAX_PATHS:
-        limitations.add("path_budget")
     if graph.completeness.truncated or graph.completeness.depth_limited:
         limitations.add(graph.completeness.reason or "graph_incomplete")
     for status in graph.analysis_status.values():
         if str(getattr(status.status, "value", status.status)) != "complete":
             limitations.add("analysis_incomplete")
-    candidates, assessed = _collect(graph, paths, limitations)
+    return limitations
+
+
+def remediation_priorities(graph: UnifiedGraph, paths: list[AttackPath]) -> dict[str, Any]:
+    """Greedy marginal coverage over a bounded recorded path population.
+
+    Coverage means that a path touches a directly bound finding with recorded
+    guidance. It is neither a counterfactual path removal nor an effectiveness
+    prediction. Alternate paths and uncollected evidence remain unverified.
+    """
+    bound = bound_finding_pairs(graph)
+    return priorities_from_bindings(
+        [path_binding(graph, path, bound) for path in paths[:MAX_PATHS]],
+        path_count=len(paths),
+        exposure_ids=len({exposure_path_id(path) for path in paths}),
+        limitations=graph_limitations(graph),
+    )
+
+
+def priorities_from_bindings(
+    bindings: Iterable[PathBinding], *, path_count: int, exposure_ids: int, limitations: set[str]
+) -> dict[str, Any]:
+    """The priorities from the first ``MAX_PATHS`` ranked paths' bindings and whole-population totals."""
+    limitations = set(limitations)
+    if path_count > MAX_PATHS:
+        limitations.add("path_budget")
+    candidates, assessed = _collect(bindings, limitations)
     recommendations, covered = _rank(candidates, assessed)
     return {
         "schema_version": "graph-remediation-priorities.v1",
         "coverage_basis": "recorded_paths_touching_selected_findings",
         "source_coverage": "not_assessed",
         "method": "greedy_marginal_critical_then_high_then_all_path_coverage",
-        "total_paths": exposure_ids if exposure_ids is not None else len({exposure_path_id(path) for path in paths}),
+        "total_paths": exposure_ids,
         "assessed_paths": len(assessed),
         "candidate_count": len(candidates),
         "covered_paths": len(covered),

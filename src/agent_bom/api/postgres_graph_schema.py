@@ -225,6 +225,7 @@ _GRAPH_TABLES_MIGRATION_DDL: tuple[str, ...] = (
     "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS fix_first_rank INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS presentation_index INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS target_crown_jewel INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS remediation_binding TEXT NOT NULL DEFAULT ''",
     "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_fix_first ON graph_attack_paths(tenant_id, scan_id, fix_first_rank)",
     "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_presentation "
     "ON graph_attack_paths(tenant_id, scan_id, presentation_index, fix_first_rank)",

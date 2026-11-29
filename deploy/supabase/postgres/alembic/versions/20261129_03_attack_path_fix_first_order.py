@@ -1,4 +1,4 @@
-"""Store each attack path's fix-first rank, presentation group and crown-jewel target.
+"""Store each attack path's fix-first rank, presentation group, crown-jewel target and remediation binding.
 
 The fix-first view ranked and grouped every stored path of a snapshot on each
 uncached request, which needed every path's hop nodes and so the whole
@@ -29,6 +29,7 @@ _INDEXES = (
 def upgrade() -> None:
     for column in ("fix_first_rank", "presentation_index", "target_crown_jewel"):
         op.execute(f"ALTER TABLE public.graph_attack_paths ADD COLUMN IF NOT EXISTS {column} INTEGER NOT NULL DEFAULT 0")
+    op.execute("ALTER TABLE public.graph_attack_paths ADD COLUMN IF NOT EXISTS remediation_binding TEXT NOT NULL DEFAULT ''")
     op.execute("""
         UPDATE control_plane_schema_versions SET version=13,updated_at=now()
         WHERE component='graph' AND version=12
@@ -42,6 +43,6 @@ def downgrade() -> None:
     with op.get_context().autocommit_block():
         for name, _columns, _predicate in _INDEXES:
             op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS public.{name}")
-    for column in ("target_crown_jewel", "presentation_index", "fix_first_rank"):
+    for column in ("remediation_binding", "target_crown_jewel", "presentation_index", "fix_first_rank"):
         op.execute(f"ALTER TABLE public.graph_attack_paths DROP COLUMN IF EXISTS {column}")
     op.execute("UPDATE control_plane_schema_versions SET version=12,updated_at=now() WHERE component='graph' AND version=13")

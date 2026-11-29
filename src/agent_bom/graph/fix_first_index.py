@@ -9,7 +9,9 @@ whole graph in memory anyway, so it records per path:
 * ``fix_first_rank``: position in that ranking (stable over stored order);
 * ``presentation_index``: position of the path's presentation group, groups
   ordered by their best-ranked member;
-* ``target_crown_jewel``: whether the path ends at a crown jewel.
+* ``target_crown_jewel``: whether the path ends at a crown jewel;
+* ``remediation_binding``: for the ``MAX_PATHS`` best-ranked paths, what the
+  path contributes to remediation priorities (:class:`PathBinding`).
 
 The snapshot's paths status records the totals the view reports over all
 paths (presentation groups, distinct exposure ids) and how many crown-jewel
@@ -28,9 +30,10 @@ from agent_bom.graph.container import AttackPath, UnifiedGraph
 from agent_bom.graph.exposure import exposure_path_id
 from agent_bom.graph.path_presentation import _path_semantic_key
 from agent_bom.graph.path_ranking import path_rank_tuple
+from agent_bom.graph.remediation_priorities import MAX_PATHS, bound_finding_pairs, path_binding
 
 # Bump when rank, grouping or the crown-jewel facts can change for the same snapshot.
-FIX_FIRST_INDEX_VERSION = 1
+FIX_FIRST_INDEX_VERSION = 2
 FIX_FIRST_OBSERVED_KEY = "fix_first_index"
 CROWN_JEWEL_NODES_KEY = "crown_jewel_nodes"
 PRESENTATION_GROUPS_KEY = "presentation_groups"
@@ -42,6 +45,7 @@ class FixFirstOrder:
     rank: list[int]
     presentation_index: list[int]
     target_crown_jewel: list[bool]
+    remediation_binding: list[str]
     crown_jewel_nodes: int
     presentation_groups: int
     exposure_paths: int
@@ -66,10 +70,15 @@ def fix_first_order(graph: UnifiedGraph, paths: Sequence[AttackPath]) -> FixFirs
         rank[index] = position
         presentation_index[index] = groups.setdefault(_path_semantic_key(graph, paths[index]), len(groups))
     jewel_ids = {node_id for node_id, node in graph.nodes.items() if _is_crown_jewel(node)}
+    bound = bound_finding_pairs(graph)
+    bindings = [""] * len(paths)
+    for index in ranked[:MAX_PATHS]:
+        bindings[index] = path_binding(graph, paths[index], bound).to_json()
     return FixFirstOrder(
         rank,
         presentation_index,
         [path.target in jewel_ids for path in paths],
+        bindings,
         crown_jewel_nodes=len(jewel_ids),
         presentation_groups=len(groups),
         exposure_paths=len({exposure_path_id(path) for path in paths}),
@@ -81,8 +90,8 @@ class StoredFixFirstIndex:
     """What an unfocused fix-first read needs from one snapshot, read through its indexes.
 
     ``group_paths`` holds every path of the first presentation groups as
-    ``(presentation_index, path)`` in rank order; ``head`` the best-ranked
-    paths; ``jewel_paths`` every path ending at a crown jewel, in stored order.
+    ``(presentation_index, path)`` in rank order; ``remediation_bindings``
+    the recorded bindings of the best-ranked paths, in rank order; ``jewel_paths`` every path ending at a crown jewel, in stored order.
     """
 
     scan_id: str
@@ -94,7 +103,7 @@ class StoredFixFirstIndex:
     presentation_groups: int
     exposure_paths: int
     group_paths: list[tuple[int, AttackPath]]
-    head: list[AttackPath]
+    remediation_bindings: list[str]
     jewel_paths: list[AttackPath]
 
 

@@ -1,11 +1,12 @@
 """The unfocused fix-first view answered from the snapshot's fix-first index.
 
 Reads the counts recorded at persist, the paths of the first presentation
-groups, the remediation head and the crown-jewel paths, then hydrates only the
-nodes and edges those paths touch: their hop nodes, every edge incident to a
-card hop (risk signals and exposure relationships read one-hop neighbours),
-and the bound finding edges between remediation hops. Cards, remediation and
-campaigns are then computed by the same functions as a whole-snapshot read.
+groups, the remediation bindings recorded for the best-ranked paths and the
+crown-jewel paths, then hydrates only the nodes and edges the card and
+crown-jewel paths touch: their hop nodes and every edge incident to a card hop
+(risk signals and exposure relationships read one-hop neighbours). Cards,
+remediation and campaigns are then computed by the same functions as a
+whole-snapshot read.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from agent_bom.api.routes.graph_routes.payloads import _ensure_attack_campaigns,
 from agent_bom.graph import AttackPath, RelationshipType, UnifiedEdge, UnifiedGraph
 from agent_bom.graph.analysis import analysis_status_map_from_dict
 from agent_bom.graph.fix_first_index import StoredFixFirstIndex
-from agent_bom.graph.remediation_priorities import MAX_PATHS, remediation_priorities
+from agent_bom.graph.remediation_priorities import MAX_PATHS, PathBinding, graph_limitations, priorities_from_bindings
 
 # Node ids bound per hydration statement.
 _ID_CHUNK = 2_000
@@ -53,20 +54,13 @@ def _subgraph(store: Any, index: StoredFixFirstIndex, tenant_id: str, card_paths
     incident += _edges(store, tenant_id, scan_id, card_hops, direction="in", relationships=None)
     if len(incident) >= CARD_EDGE_BUDGET:
         return None
-    head_hops = _path_nodes(index.head)
-    head_pairs = {pair for path in index.head for pair in zip(path.hops, path.hops[1:])}
-    bound = [
-        edge
-        for edge in _edges(store, tenant_id, scan_id, head_hops, direction="out", relationships={RelationshipType.VULNERABLE_TO.value})
-        if (edge.source, edge.target) in head_pairs
-    ]
-    node_ids = card_hops | head_hops | _path_nodes(index.jewel_paths) | {node for edge in incident for node in (edge.source, edge.target)}
+    node_ids = card_hops | _path_nodes(index.jewel_paths) | {node for edge in incident for node in (edge.source, edge.target)}
     graph = UnifiedGraph(scan_id=scan_id, tenant_id=tenant_id, created_at=index.created_at)
     for chunk in _chunks(node_ids):
         for node in store.nodes_by_ids(tenant_id=tenant_id, scan_id=scan_id, node_ids=chunk):
             graph.add_node(node)
     # A whole-snapshot load adds every edge between loaded nodes in (source, target, relationship) order.
-    unique = {(edge.source, edge.target, _rel(edge)): edge for edge in (*incident, *bound)}
+    unique = {(edge.source, edge.target, _rel(edge)): edge for edge in incident}
     for key in sorted(unique):
         edge = unique[key]
         if edge.source in graph.nodes and edge.target in graph.nodes:
@@ -103,7 +97,12 @@ def fix_first_index_payload(store: Any, *, tenant_id: str, scan_id: str, limit: 
     return fix_first_view_payload(
         graph,
         groups=groups,
-        remediation=remediation_priorities(graph, index.head, population=(index.total_paths, index.exposure_paths)),
+        remediation=priorities_from_bindings(
+            (PathBinding.from_json(raw) for raw in index.remediation_bindings),
+            path_count=index.total_paths,
+            exposure_ids=index.exposure_paths,
+            limitations=graph_limitations(graph),
+        ),
         total_paths=index.total_paths,
         matched_paths=index.total_paths,
         presentation_total=index.presentation_groups,

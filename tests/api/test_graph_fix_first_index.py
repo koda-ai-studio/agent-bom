@@ -98,6 +98,14 @@ def _no_full_load(store: SQLiteGraphStore, monkeypatch: pytest.MonkeyPatch) -> N
         raise AssertionError("an unfocused fix-first read must not load the whole snapshot")
 
     monkeypatch.setattr(store, "load_graph", refuse)
+    edges = store.edges_for_node_ids
+
+    def card_edges_only(*args: Any, **kwargs: Any) -> Any:
+        # Remediation priorities come from bindings recorded at persist, not from hydrating the ranked head.
+        assert not kwargs.get("relationships"), "remediation must not re-read finding edges of the ranked head"
+        return edges(*args, **kwargs)
+
+    monkeypatch.setattr(store, "edges_for_node_ids", card_edges_only)
 
 
 @pytest.mark.parametrize("limit", [1, 3, 8, 25])

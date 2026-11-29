@@ -452,7 +452,7 @@ def test_current_estate_path_indexes_follow_the_resolved_generation(estate, read
     page = getattr(current_store, reader)(**args)
     assert page is not None, "the index must read the current projection, not the backing scan store"
     assert page.scan_id == generation
-    paths = page.head if reader == "snapshot_fix_first_index" else page.paths
+    paths = page.remediation_bindings if reader == "snapshot_fix_first_index" else page.paths
     assert len(paths) == (2 if reader == "snapshot_cross_vendor_page" else 4)
     historical = getattr(current_store, reader)(**{**args, "scan_id": scan})
     assert historical is not None and historical.scan_id == scan

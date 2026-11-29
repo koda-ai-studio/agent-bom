@@ -622,6 +622,7 @@ CREATE TABLE IF NOT EXISTS graph_attack_paths (
     fix_first_rank      INTEGER NOT NULL DEFAULT 0,
     presentation_index  INTEGER NOT NULL DEFAULT 0,
     target_crown_jewel  INTEGER NOT NULL DEFAULT 0,
+    remediation_binding TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (tenant_id, scan_id, path_key)
 );
 

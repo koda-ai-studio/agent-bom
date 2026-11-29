@@ -67,6 +67,7 @@ SNAPSHOT_PATH_COLUMNS = (
     "fix_first_rank",
     "presentation_index",
     "target_crown_jewel",
+    "remediation_binding",
 )
 
 
@@ -91,6 +92,7 @@ class SnapshotPath:
     fix_first_rank: int = 0
     presentation_index: int = 0
     target_crown_jewel: bool = False
+    remediation_binding: str = ""
 
 
 def path_identity(path: AttackPath) -> str:
@@ -172,6 +174,7 @@ def _materialize(graph: UnifiedGraph) -> tuple[list[SnapshotPath], FixFirstOrder
                 fix_first_rank=fix_first.rank[rank_index],
                 presentation_index=fix_first.presentation_index[rank_index],
                 target_crown_jewel=fix_first.target_crown_jewel[rank_index],
+                remediation_binding=fix_first.remediation_binding[rank_index],
             )
         )
     return rows, fix_first
@@ -255,6 +258,7 @@ def snapshot_path_rows(rows: Iterable[SnapshotPath], *, tenant: str, scan: str, 
             row.fix_first_rank,
             row.presentation_index,
             int(row.target_crown_jewel),
+            row.remediation_binding,
         )
 
 

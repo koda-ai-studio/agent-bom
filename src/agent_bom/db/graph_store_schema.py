@@ -322,6 +322,7 @@ CREATE TABLE IF NOT EXISTS graph_attack_paths (
     fix_first_rank      INTEGER NOT NULL DEFAULT 0,
     presentation_index  INTEGER NOT NULL DEFAULT 0,
     target_crown_jewel  INTEGER NOT NULL DEFAULT 0,
+    remediation_binding TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (tenant_id, scan_id, path_key)
 );
 CREATE INDEX IF NOT EXISTS idx_gap_rank ON graph_attack_paths(tenant_id, scan_id, rank_index);
@@ -605,5 +606,7 @@ def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
     for column in ("fix_first_rank", "presentation_index", "target_crown_jewel"):
         if column not in columns:
             conn.execute(f"ALTER TABLE graph_attack_paths ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")  # nosec B608 - fixed names
+    if "remediation_binding" not in columns:
+        conn.execute("ALTER TABLE graph_attack_paths ADD COLUMN remediation_binding TEXT NOT NULL DEFAULT ''")
     for statement in FIX_FIRST_INDEX_DDL:
         conn.execute(statement)

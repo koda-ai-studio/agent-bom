@@ -127,7 +127,10 @@ def stored_fix_first_index(conn: Any, *, tenant_id: str, scan_id: str, groups: i
         f"SELECT presentation_index, path_json {scope} AND presentation_index < {ph} ORDER BY fix_first_rank",  # nosec B608
         (*key, groups),
     ).fetchall()
-    head_rows = conn.execute(f"SELECT path_json {scope} ORDER BY fix_first_rank LIMIT {ph}", (*key, head)).fetchall()  # nosec B608
+    binding_rows = conn.execute(
+        f"SELECT remediation_binding {scope} AND fix_first_rank < {ph} ORDER BY fix_first_rank",  # nosec B608 - placeholders only
+        (*key, head),
+    ).fetchall()
     observed = paths_status.get("observed") or {}
     return StoredFixFirstIndex(
         scan_id=scan_id,
@@ -139,7 +142,7 @@ def stored_fix_first_index(conn: Any, *, tenant_id: str, scan_id: str, groups: i
         presentation_groups=facts[PRESENTATION_GROUPS_KEY],
         exposure_paths=facts[EXPOSURE_PATHS_KEY],
         group_paths=[(int(item[0]), path_from_json(item[1])) for item in group_rows],
-        head=[path_from_json(item[0]) for item in head_rows],
+        remediation_bindings=[str(item[0]) for item in binding_rows],
         jewel_paths=jewel_paths,
     )
 
