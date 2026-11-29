@@ -5,6 +5,7 @@ GRAPH_READS = frozenset(
         "load_graph",
         "load_rollup_graph",
         "stored_drill_down",
+        "stored_node_aggregates",
         "load_cluster_rows",
         "iter_nodes",
         "iter_edges",

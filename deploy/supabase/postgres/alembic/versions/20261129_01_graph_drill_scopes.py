@@ -45,6 +45,7 @@ def upgrade() -> None:
             direct_child_count INTEGER NOT NULL,
             is_container INTEGER NOT NULL,
             aggregate TEXT NOT NULL,
+            disclosure TEXT NOT NULL DEFAULT '{}',
             PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
         )
     """)
@@ -52,6 +53,7 @@ def upgrade() -> None:
         "CREATE INDEX IF NOT EXISTS idx_pg_graph_drill_children_rank "
         "ON graph_drill_children(tenant_id, scan_id, parent_id, worst_severity_rank DESC, descendant_count DESC, child_id)"
     )
+    op.execute("CREATE INDEX IF NOT EXISTS idx_pg_graph_drill_children_child ON graph_drill_children(tenant_id, scan_id, child_id)")
     for table in _TABLES:
         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")

@@ -58,6 +58,16 @@ def generate_drill_estate(*, tenant: str = TENANT, accounts: int = 3, apps: int 
         owned = f"owned-{a}"
         _add(graph, owned, EntityType.CLOUD_RESOURCE, severity="high", attributes={"publicly_accessible": True, "account_id": acct})
         _link(graph, acct, owned, RelationshipType.OWNS)
+        # One finding under the owned resource: a scope whose disclosure names its sole finding.
+        _add(
+            graph,
+            f"owned-mis-{a}",
+            EntityType.MISCONFIGURATION,
+            label=f"public bucket {a}",
+            severity="high",
+            attributes={"finding_id": f"o-{a}"},
+        )
+        _link(graph, owned, f"owned-mis-{a}", RelationshipType.CONTAINS)
         for p in range(apps):
             app = f"app-{a}-{p}"
             _add(graph, app, EntityType.APPLICATION, attributes={"environment": "prod"})
@@ -279,3 +289,59 @@ def _filters(**kwargs):
     from agent_bom.graph.rollup import RollupFilters
 
     return RollupFilters(**kwargs)
+
+
+class TestNodeAggregates:
+    def test_every_stored_child_disclosure_equals_scope_index(self, tmp_path):
+        graph = generate_drill_estate()
+        index = ScopeIndex(_reference(_store(tmp_path, graph)))
+        children = [child for scope in materialize_drill_scopes(graph) for child in scope.children]
+        assert any(child.disclosure["sole_finding"] for child in children), "fixture must exercise a sole finding"
+        for child in children:
+            assert child.disclosure == index.disclosure(child.child_id), child.child_id
+
+    @pytest.fixture
+    def client_store(self, tmp_path):
+        from starlette.testclient import TestClient
+
+        from agent_bom.api import stores as api_stores
+        from agent_bom.api.server import app
+        from agent_bom.api.stores import set_graph_store
+
+        store = _store(tmp_path, generate_drill_estate(tenant="default"))
+        original = api_stores._graph_store
+        set_graph_store(store)
+        try:
+            yield TestClient(app), store
+        finally:
+            set_graph_store(original)
+
+    def _get(self, client, ids):
+        response = client.get("/v1/graph/node-aggregates", params={"scan_id": SCAN, "node_id": ids})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def _load_path(self, client, store, monkeypatch, ids):
+        with monkeypatch.context() as patch:
+            patch.setattr(type(store), "stored_node_aggregates", lambda self, **kwargs: None)
+            return self._get(client, ids)
+
+    @pytest.mark.parametrize("ids", [["acct-0"], ["acct-2", "acct-0", "acct-1"], ["app-1-2", "app-1-0"], ["owned-0"]])
+    def test_stored_siblings_answer_without_a_load_and_match_the_load_path(self, client_store, monkeypatch, ids):
+        client, store = client_store
+        expected = self._load_path(client, store, monkeypatch, ids)
+        calls = TestRollupEndpoint._spy_loads(None, store, monkeypatch)
+        assert self._get(client, ids) == expected
+        assert calls == [], calls
+
+    @pytest.mark.parametrize("ids", [["org-0", "acct-0"], ["acct-0", "app-1-0"], ["org-0"], ["acct-0", "missing"]])
+    def test_anything_but_stored_siblings_keeps_the_load_path(self, client_store, monkeypatch, ids):
+        client, store = client_store
+        assert store.stored_node_aggregates(tenant_id="default", scan_id=SCAN, node_ids=ids) is None
+        assert self._get(client, ids) == self._load_path(client, store, monkeypatch, ids)
+
+    def test_a_suppression_under_the_parent_scope_keeps_the_load_path(self, client_store):
+        _client, store = client_store
+        kwargs = {"tenant_id": "default", "scan_id": SCAN, "node_ids": ["acct-1"]}
+        assert store.stored_node_aggregates(**kwargs, suppressed_finding_ids=frozenset({"zzz-not-here"})) is not None
+        assert store.stored_node_aggregates(**kwargs, suppressed_finding_ids=frozenset({"f-0"})) is None

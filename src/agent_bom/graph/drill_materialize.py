@@ -31,6 +31,7 @@ from agent_bom.graph.container import UnifiedGraph
 from agent_bom.graph.node import UnifiedNode
 from agent_bom.graph.rollup import _aggregate, _container_for, _containment_flags, _contains_children, _node_facts
 from agent_bom.graph.rollup_edges import descendants
+from agent_bom.graph.rollup_node import ScopeIndex
 from agent_bom.graph.types import RelationshipType
 
 #: A scope whose cross-child relationship rows exceed this keeps the load path.
@@ -47,6 +48,8 @@ class DrillChild:
     direct_child_count: int
     is_container: bool
     aggregate: dict[str, Any]
+    #: ``ScopeIndex.disclosure`` with no exclusions: what ``/graph/node-aggregates`` reports for the child.
+    disclosure: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -118,10 +121,23 @@ class _Materializer:
         flags = _containment_flags(graph)
         self.children = _contains_children(graph, flags)
         self.facts = _node_facts(graph)
+        self.index = ScopeIndex(graph)
+        self.index._children, self.index._facts = self.children, self.facts
         self.out_edges: dict[str, list[int]] = defaultdict(list)
         for index, (edge, contained) in enumerate(zip(graph.edges, flags)):
             if not contained and edge.source in graph.nodes and edge.target in graph.nodes:
                 self.out_edges[edge.source].append(index)
+
+    def _disclosure(self, node_id: str, below: list[str]) -> dict[str, Any]:
+        """The disclosure the node-aggregates route computes, without keeping its per-scope caches."""
+        index = self.index
+        index._descendants[node_id] = below
+        try:
+            return index.disclosure(node_id)
+        finally:
+            index._descendants.pop(node_id, None)
+            index._descendant_sets.pop(node_id, None)
+            index._groups.pop(node_id, None)
 
     def scope(self, parent_id: str, child_descendants: dict[str, list[str]]) -> DrillScope | None:
         graph = self.graph
@@ -148,6 +164,7 @@ class _Materializer:
                     direct_child_count=len(direct),
                     is_container=_container_for(graph.nodes[child_id], self.children),
                     aggregate=agg.to_dict(),
+                    disclosure=self._disclosure(child_id, below),
                 )
             )
         if any(count > 1 for count in members.values()) or any(count > 1 for count in occurrences.values()):

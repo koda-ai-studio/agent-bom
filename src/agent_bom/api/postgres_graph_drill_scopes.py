@@ -14,7 +14,7 @@ from typing import Any
 from agent_bom.db.graph_drill_scopes import child_row_values, drill_page, scope_row_values
 from agent_bom.db.graph_store import normalize_graph_tenant_id
 from agent_bom.graph.drill_materialize import DrillScope
-from agent_bom.graph.drill_stored import drill_payload_from_page
+from agent_bom.graph.drill_stored import drill_payload_from_page, sibling_parent, stored_node_aggregate_rows
 from agent_bom.graph.node import UnifiedNode
 
 from .postgres_common import _tenant_connection
@@ -46,11 +46,13 @@ DRILL_SCOPE_PG_DDL: tuple[str, ...] = (
                     direct_child_count INTEGER NOT NULL,
                     is_container INTEGER NOT NULL,
                     aggregate TEXT NOT NULL,
+                    disclosure TEXT NOT NULL DEFAULT '{}',
                     PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
                 )
                 """,
     "CREATE INDEX IF NOT EXISTS idx_pg_graph_drill_children_rank "
     "ON graph_drill_children(tenant_id, scan_id, parent_id, worst_severity_rank DESC, descendant_count DESC, child_id)",
+    "CREATE INDEX IF NOT EXISTS idx_pg_graph_drill_children_child ON graph_drill_children(tenant_id, scan_id, child_id)",
 )
 
 _NODE_SELECT = """SELECT id, entity_type, label, category_uid, class_uid, type_uid,
@@ -72,8 +74,8 @@ def write_drill_scopes_pg(conn: Any, scopes: Sequence[DrillScope] | None, *, ten
         conn,
         """INSERT INTO graph_drill_children (
                tenant_id, scan_id, parent_id, child_id, worst_severity_rank, descendant_count,
-               direct_child_count, is_container, aggregate
-           ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+               direct_child_count, is_container, aggregate, disclosure
+           ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         ((tenant, scan, *row) for row in child_row_values(scopes)),
         batch_size=batch_size,
     )
@@ -133,6 +135,34 @@ class PostgresDrillScopesMixin(PostgresGraphTraversalMixin):
             return drill_payload_from_page(
                 page, fetch, node_id=node_id, scan_id=scan, tenant_id=tenant, created_at=str(snapshot[0]), offset=offset, limit=limit
             )
+
+    def stored_node_aggregates(
+        self, *, tenant_id: str = "", scan_id: str = "", node_ids: list[str], suppressed_finding_ids: frozenset[str] = frozenset()
+    ) -> list[dict[str, Any]] | None:
+        """``/graph/node-aggregates`` rows when every node is a stored child of one scope; None means take the load path."""
+        tenant = normalize_graph_tenant_id(tenant_id)
+        scan = scan_id or self.latest_snapshot_id(tenant_id=tenant)
+        if not scan or not node_ids:
+            return None
+        with _tenant_connection(self._pool, repeatable_read=True) as conn:
+            rows = conn.execute(
+                "SELECT parent_id, child_id, aggregate, disclosure FROM graph_drill_children "
+                "WHERE tenant_id = %s AND scan_id = %s AND child_id = ANY(%s)",
+                (tenant, scan, list(node_ids)),
+            ).fetchall()
+            parent = sibling_parent(node_ids, rows)
+            if parent is None:
+                return None
+            if suppressed_finding_ids:
+                head = conn.execute(
+                    "SELECT finding_ids FROM graph_drill_scopes WHERE tenant_id = %s AND scan_id = %s AND parent_id = %s",
+                    (tenant, scan, parent),
+                ).fetchone()
+                if head is None or not suppressed_finding_ids.isdisjoint(json.loads(head[0])):
+                    return None
+            node_rows = conn.execute(_NODE_SELECT, (tenant, scan, sorted(node_ids))).fetchall()
+            nodes = {row[0]: self._node_from_row(row) for row in node_rows}
+            return stored_node_aggregate_rows(node_ids, rows, parent, nodes)
 
 
 __all__ = ["DRILL_SCOPE_PG_DDL", "DRILL_SCOPE_PG_TABLES", "PostgresDrillScopesMixin", "write_drill_scopes_pg"]

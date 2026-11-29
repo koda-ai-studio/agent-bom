@@ -650,11 +650,13 @@ CREATE TABLE IF NOT EXISTS graph_drill_children (
     direct_child_count  INTEGER NOT NULL,
     is_container        INTEGER NOT NULL,
     aggregate           TEXT NOT NULL,
+    disclosure          TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_pg_graph_drill_children_rank
     ON graph_drill_children(tenant_id, scan_id, parent_id, worst_severity_rank DESC, descendant_count DESC, child_id);
+CREATE INDEX IF NOT EXISTS idx_pg_graph_drill_children_child ON graph_drill_children(tenant_id, scan_id, child_id);
 
 -- Source node ids replaced by asset canonicalization, per tenant and snapshot.
 CREATE TABLE IF NOT EXISTS graph_node_aliases (

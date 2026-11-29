@@ -7,6 +7,7 @@ payload is the one ``drill_down`` returns over the full snapshot.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -169,4 +170,44 @@ def drill_payload_from_page(
     )
 
 
-__all__ = ["CONTEXT_LINK_KEYS", "context_link_ids", "drill_payload_from_page", "stored_drill_payload"]
+def sibling_parent(node_ids: Sequence[str], rows: Sequence[Sequence[Any]]) -> str | None:
+    """A stored scope listing every named node as a direct child, from ``(parent_id, child_id, ...)`` rows.
+
+    Children of one stored scope have disjoint subtrees, so no named node lies
+    under another and each one's disclosure excludes nothing, as on the load path.
+    """
+    parents: dict[str, set[str]] = {}
+    for row in rows:
+        parents.setdefault(str(row[1]), set()).add(str(row[0]))
+    if not node_ids or any(node_id not in parents for node_id in node_ids):
+        return None
+    shared = set.intersection(*(parents[node_id] for node_id in node_ids))
+    return min(shared) if shared else None
+
+
+def stored_node_aggregate_rows(
+    node_ids: Sequence[str], rows: Sequence[Sequence[Any]], parent_id: str, nodes: dict[str, UnifiedNode]
+) -> list[dict[str, Any]] | None:
+    """``/graph/node-aggregates`` rows from ``(parent_id, child_id, aggregate, disclosure)`` rows under *parent_id*."""
+    stored = {str(row[1]): row for row in rows if str(row[0]) == parent_id}
+    if any(node_id not in nodes or node_id not in stored for node_id in node_ids):
+        return None
+    return [
+        {
+            "node_id": node_id,
+            "semantic_layer": semantic_layer(nodes[node_id]),
+            "aggregate": json.loads(stored[node_id][2]),
+            "finding_disclosure": json.loads(stored[node_id][3]),
+        }
+        for node_id in node_ids
+    ]
+
+
+__all__ = [
+    "CONTEXT_LINK_KEYS",
+    "context_link_ids",
+    "drill_payload_from_page",
+    "sibling_parent",
+    "stored_drill_payload",
+    "stored_node_aggregate_rows",
+]

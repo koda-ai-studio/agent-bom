@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any
 
 from agent_bom.api.graph_store_base import SQLiteGraphStoreBase
 from agent_bom.db import graph_store as sqlite_graph_store
 from agent_bom.db.graph_drill_scopes import read_drill_page
-from agent_bom.graph.drill_stored import drill_payload_from_page
+from agent_bom.graph.drill_stored import drill_payload_from_page, sibling_parent, stored_node_aggregate_rows
 from agent_bom.graph.node import UnifiedNode
 
 _NODE_COLUMNS = """id, entity_type, label, category_uid, class_uid, type_uid,
@@ -66,6 +67,41 @@ class SQLiteDrillScopesMixin(SQLiteGraphStoreBase):
                 offset=offset,
                 limit=limit,
             )
+        finally:
+            conn.close()
+
+    def stored_node_aggregates(
+        self, *, tenant_id: str = "", scan_id: str = "", node_ids: list[str], suppressed_finding_ids: frozenset[str] = frozenset()
+    ) -> list[dict[str, Any]] | None:
+        """``/graph/node-aggregates`` rows when every node is a stored child of one scope; None means take the load path."""
+        tenant = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        conn = self._open_ro_conn() if node_ids else None
+        if conn is None:
+            return None
+        try:
+            conn.execute("BEGIN")
+            scan, _created_at = sqlite_graph_store._resolve_snapshot(conn, tenant_id=tenant, scan_id=scan_id)
+            marks = ",".join("?" for _ in node_ids)
+            try:
+                rows = conn.execute(
+                    f"SELECT parent_id, child_id, aggregate, disclosure FROM graph_drill_children "  # nosec B608 - placeholders only
+                    f"WHERE tenant_id = ? AND scan_id = ? AND child_id IN ({marks})",
+                    (tenant, scan, *node_ids),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                return None
+            parent = sibling_parent(node_ids, rows)
+            if parent is None:
+                return None
+            if suppressed_finding_ids:
+                (finding_ids,) = conn.execute(
+                    "SELECT finding_ids FROM graph_drill_scopes WHERE tenant_id = ? AND scan_id = ? AND parent_id = ?",
+                    (tenant, scan, parent),
+                ).fetchone()
+                if not suppressed_finding_ids.isdisjoint(json.loads(finding_ids)):
+                    return None
+            nodes = self._drill_nodes(conn, tenant=tenant, scan=scan, node_ids=set(node_ids))
+            return stored_node_aggregate_rows(node_ids, rows, parent, nodes)
         finally:
             conn.close()
 

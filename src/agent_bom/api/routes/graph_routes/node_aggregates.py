@@ -42,6 +42,11 @@ def _scope_index_for(store, loaded: list[tuple[str, ScopeIndex]], *, tenant: str
 
 
 def _aggregates(store, *, tenant: str, scan_id: str, node_ids: list[str], suppressed: frozenset[str]) -> tuple[list[dict], list[str]]:
+    # Siblings of one stored drill scope are answered from the snapshot's stored rows, without loading a subtree.
+    reader = getattr(store, "stored_node_aggregates", None)
+    stored = reader(tenant_id=tenant, scan_id=scan_id, node_ids=node_ids, suppressed_finding_ids=suppressed) if callable(reader) else None
+    if stored is not None:
+        return stored, []
     rows: list[dict] = []
     missing: list[str] = []
     loaded: list[tuple[str, ScopeIndex]] = []

@@ -141,3 +141,28 @@ def _visible_scope_rows(store, scan: str) -> int | None:
 
     with _tenant_connection(store._pool) as conn:
         return int(conn.execute("SELECT COUNT(*) FROM graph_drill_scopes WHERE scan_id = %s", (scan,)).fetchone()[0])
+
+
+def test_stored_sibling_node_aggregates_equal_scope_index(store):
+    from agent_bom.graph.rollup_node import ScopeIndex
+    from agent_bom.graph.semantic_layer import semantic_layer
+
+    tenant, scan = _ids()
+    full = _saved(store, generate_drill_estate(tenant=tenant), tenant, scan)
+    index = ScopeIndex(full)
+    ids = ["acct-2", "acct-0", "acct-1"]
+    expected = [
+        {
+            "node_id": node_id,
+            "semantic_layer": semantic_layer(full.nodes[node_id]),
+            "aggregate": index.aggregate(node_id).to_dict(),
+            "finding_disclosure": index.disclosure(node_id),
+        }
+        for node_id in ids
+    ]
+    with tenant_scope(tenant):
+        assert store.stored_node_aggregates(tenant_id=tenant, scan_id=scan, node_ids=ids) == expected
+        assert store.stored_node_aggregates(tenant_id=tenant, scan_id=scan, node_ids=["org-0", "acct-0"]) is None
+        assert store.stored_node_aggregates(tenant_id=tenant, scan_id=scan, node_ids=ids, suppressed_finding_ids=frozenset({"f-0"})) is None
+    with tenant_scope(f"{tenant}-other"):
+        assert store.stored_node_aggregates(tenant_id=f"{tenant}-other", scan_id=scan, node_ids=ids) is None

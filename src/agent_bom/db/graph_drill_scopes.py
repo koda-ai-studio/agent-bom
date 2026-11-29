@@ -38,12 +38,15 @@ CREATE TABLE IF NOT EXISTS graph_drill_children (
     direct_child_count  INTEGER NOT NULL,
     is_container        INTEGER NOT NULL,
     aggregate           TEXT NOT NULL,
+    disclosure          TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
 );
 -- drill_down's ranking, so a page is an index range rather than a sort of every child.
 CREATE INDEX IF NOT EXISTS idx_gdc_rank ON graph_drill_children(
     tenant_id, scan_id, parent_id, worst_severity_rank DESC, descendant_count DESC, child_id
 );
+-- A named node's own stored roll-up, whichever stored scope lists it.
+CREATE INDEX IF NOT EXISTS idx_gdc_child ON graph_drill_children(tenant_id, scan_id, child_id);
 """
 
 
@@ -57,8 +60,8 @@ def write_drill_scopes(conn: sqlite3.Connection, scopes: Sequence[DrillScope] | 
     conn.executemany(
         """INSERT INTO graph_drill_children (
                tenant_id, scan_id, parent_id, child_id, worst_severity_rank, descendant_count,
-               direct_child_count, is_container, aggregate
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               direct_child_count, is_container, aggregate, disclosure
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         ((tenant, scan, *row) for row in child_row_values(scopes)),
     )
 
@@ -120,7 +123,7 @@ def scope_row_values(scope: DrillScope) -> tuple[Any, ...]:
 
 
 def child_row_values(scopes: Sequence[DrillScope]) -> Iterator[tuple[Any, ...]]:
-    """``(parent_id, child_id, rank, descendants, direct children, is_container, aggregate)`` per child row."""
+    """``(parent_id, child_id, rank, descendants, direct children, is_container, aggregate, disclosure)`` per child row."""
     for scope in scopes:
         for child in scope.children:
             yield (
@@ -131,6 +134,7 @@ def child_row_values(scopes: Sequence[DrillScope]) -> Iterator[tuple[Any, ...]]:
                 child.direct_child_count,
                 int(child.is_container),
                 json.dumps(child.aggregate),
+                json.dumps(child.disclosure),
             )
 
 
