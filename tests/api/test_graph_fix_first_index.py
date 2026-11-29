@@ -22,6 +22,7 @@ from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.routes.graph_routes import views
 from agent_bom.api.routes.graph_routes.payloads import _fix_first_graph_view_payload
 from agent_bom.api.server import app
+from agent_bom.api.store import InMemoryJobStore
 from agent_bom.api.stores import set_graph_store
 from agent_bom.cloud.runtime_graph_evidence import _enrich_loaded_graph_runtime_evidence
 from agent_bom.demo_estate.enterprise_composition import build_demo_estate
@@ -72,6 +73,8 @@ def served(saved_store, monkeypatch):
     monkeypatch.setattr(views, "read_cache_get", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(views, "read_cache_put", lambda *_args, **_kwargs: None)
     original = api_stores._graph_store
+    # Reads go through the current-estate view built from the job store; isolate it from other tests' jobs.
+    monkeypatch.setattr(api_stores, "_store", InMemoryJobStore())
     set_graph_store(store)
     try:
         yield name, path, store

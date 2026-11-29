@@ -16,6 +16,7 @@ from starlette.testclient import TestClient
 from agent_bom.api import stores as api_stores
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.server import app
+from agent_bom.api.store import InMemoryJobStore
 from agent_bom.api.stores import set_graph_store
 from tests.test_graph_drill_scopes import SCAN, generate_drill_estate
 
@@ -23,10 +24,13 @@ pytestmark = pytest.mark.graph_contract("warn")
 
 
 @pytest.fixture
-def served(tmp_path):
+def served(tmp_path, monkeypatch):
     db = tmp_path / "graph.db"
     store = SQLiteGraphStore(db)
     store.save_graph(generate_drill_estate(tenant="default"))
+    # Reads go through the current-estate view built from the job store; a job another test left behind
+    # would point them at a projection instead of this snapshot.
+    monkeypatch.setattr(api_stores, "_store", InMemoryJobStore())
     original = api_stores._graph_store
     set_graph_store(store)
     try:

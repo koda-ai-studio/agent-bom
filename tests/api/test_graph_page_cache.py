@@ -18,6 +18,7 @@ from agent_bom.api import stores as api_stores
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.routes.graph_routes import page_cache
 from agent_bom.api.server import app
+from agent_bom.api.store import InMemoryJobStore
 from agent_bom.api.stores import set_graph_store
 from agent_bom.graph import EntityType, UnifiedNode
 from tests.test_graph_drill_scopes import SCAN, generate_drill_estate
@@ -48,6 +49,8 @@ def served(tmp_path, monkeypatch):
     store.save_graph(generate_drill_estate(tenant="tenant-a", accounts=3))
     store.save_graph(generate_drill_estate(tenant="tenant-b", accounts=1))
     original = api_stores._graph_store
+    # Reads go through the current-estate view built from the job store; isolate it from other tests' jobs.
+    monkeypatch.setattr(api_stores, "_store", InMemoryJobStore())
     set_graph_store(store)
     page_cache.clear()
     calls: list[str] = []
