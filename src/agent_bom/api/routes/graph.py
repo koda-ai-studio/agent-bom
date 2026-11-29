@@ -65,7 +65,6 @@ from agent_bom.api.graph_presentation import _first_href_for_agent as _first_hre
 from agent_bom.api.graph_presentation import _fix_first_card_for_path as _fix_first_card_for_path
 from agent_bom.api.graph_presentation import _identity_finding_ids_for_path as _identity_finding_ids_for_path
 from agent_bom.api.graph_presentation import _next_actions_for_path as _next_actions_for_path
-from agent_bom.api.graph_presentation import _node_ids_for_types as _node_ids_for_types
 from agent_bom.api.graph_presentation import _node_labels_for_types as _node_labels_for_types
 from agent_bom.api.graph_presentation import _path_identity as _path_identity
 from agent_bom.api.graph_presentation import _path_matches_focus as _path_matches_focus
@@ -118,6 +117,7 @@ from agent_bom.graph.path_derivation import _derived_attack_paths as _derived_at
 from agent_bom.graph.path_derivation import _derived_governance_attack_paths as _derived_governance_attack_paths
 from agent_bom.graph.path_derivation import _derived_toxic_combination_paths as _derived_toxic_combination_paths
 from agent_bom.graph.path_derivation import _fusion_signals_for_path as _fusion_signals_for_path
+from agent_bom.graph.path_presentation import _node_ids_for_types as _node_ids_for_types
 from agent_bom.security import sanitize_error
 
 logger = logging.getLogger(__name__)

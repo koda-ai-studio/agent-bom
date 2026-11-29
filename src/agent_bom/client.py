@@ -17,6 +17,7 @@ from agent_bom.connectors.graph_client import GraphClientMixin
 from agent_bom.core.json_types import JsonObject as JsonObject
 from agent_bom.core.json_types import JsonValue as JsonValue
 from agent_bom.core.json_types import QueryValue as QueryValue
+from agent_bom.core.path_page_compact import expand_compact_attack_path_page as expand_compact_attack_path_page
 
 
 class AgentBomApiError(RuntimeError):
@@ -949,3 +950,14 @@ class AgentBomClient(GraphClientMixin, EndpointClientMixin, GovernanceClientMixi
         if self.tenant_id:
             headers["x-agent-bom-tenant-id"] = self.tenant_id
         return headers
+
+
+# The public client surface, including re-exports SDK users import from here.
+__all__ = [
+    "AgentBomApiError",
+    "AgentBomClient",
+    "JsonObject",
+    "JsonValue",
+    "QueryValue",
+    "expand_compact_attack_path_page",
+]
