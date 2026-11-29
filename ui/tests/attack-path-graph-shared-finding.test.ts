@@ -96,6 +96,12 @@ describe("attack path card for an agent -> role -> data path that shares its age
     const seen = model.nodes.map(node => `${node.label}\u0000${node.typeLabel}`);
     expect(new Set(seen).size).toBe(seen.length);
   });
+
+  it("reads every branch left to right in its own hop order", () => {
+    const x = (id: string) => layout.positions.get(id)!.x;
+    const backwards = model.edges.filter(edge => !edge.onPath && x(edge.target) < x(edge.source)).map(edge => `${edge.source} -> ${edge.target}`);
+    expect(backwards).toEqual([]);
+  });
 });
 
 it("on a phone, a branch server's packages follow the server, not the last hop", () => {
