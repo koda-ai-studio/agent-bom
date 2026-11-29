@@ -253,3 +253,38 @@ def test_card_neighbours_are_probed_by_key_not_hydrated(tmp_path, monkeypatch):
     hops = {hop for card in payload["cards"] for hop in card["attack_path"]["hops"]}
     assert probed and not probed & hydrated
     assert hops <= hydrated
+
+
+class _RecordingConnection:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self.statements: list[tuple[str, Any]] = []
+
+    def execute(self, sql: str, params: Any = ()) -> Any:
+        self.statements.append((sql, params))
+        return self.conn.execute(sql, params)
+
+
+@pytest.mark.parametrize("estate", sorted(_ESTATES))
+def test_index_reads_are_ranges_not_walks_of_every_stored_path(tmp_path, estate):
+    """Each path read is bounded by its own key: a walk of every stored path probes every table row (seconds cold at 10^6)."""
+    from agent_bom.db.graph_stored_path_reads import stored_fix_first_index
+
+    path = tmp_path / "graph.db"
+    SQLiteGraphStore(path).save_graph(_ESTATES[estate]())
+    conn = _RecordingConnection(sqlite3.connect(path))
+    try:
+        found = stored_fix_first_index(conn, tenant_id="default", scan_id=SCAN, groups=10, head=50, jewel_limit=20_000, ph="?")
+        assert found is not None and found.group_paths
+        walks = []
+        for sql, params in conn.statements:
+            if "graph_attack_paths" not in sql:
+                continue
+            for row in conn.conn.execute("EXPLAIN QUERY PLAN " + sql, params):
+                detail = str(row[3])
+                # The crown-jewel index is partial: its whole range holds only crown-jewel paths.
+                if "graph_attack_paths" in detail and "idx_gap_crown_jewel" not in detail and "scan_id=?)" in detail:
+                    walks.append(f"{sql} -> {detail}")
+    finally:
+        conn.conn.close()
+    assert not walks, walks
