@@ -840,6 +840,8 @@ def main() -> int:
 
         graphs = _snapshots(payload["scanner_evidence"], _source_evidence()[1], payload["runtime_control"])
         asyncio.run(write_session(args.output_dir, payload, [graph.to_dict() for graph in graphs]))
+        # A local session leaves the committed proof alone; only a plain run regenerates it.
+        return 0
     rendered = _render(payload)
     rendered_digest = f"sha256:{hashlib.sha256(rendered.encode('utf-8')).hexdigest()}\n"
     if args.check:

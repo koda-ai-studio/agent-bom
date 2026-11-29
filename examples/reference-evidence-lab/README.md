@@ -58,6 +58,7 @@ inputs for Pillow 9.0.0 before and 10.0.1 after the change, with source IDs,
 input hashes, timestamps, and explicit remaining evidence gaps. The pinned
 CVE-2023-4863 advisory disappears on rescan. This does not install a package,
 change a deployment, prove exploitability, or qualify live cloud access.
-Existing session evidence is never overwritten. Use the saved scan and graph
+Existing session evidence is never overwritten, and a session run leaves the
+committed `generated/` proof untouched. Use the saved scan and graph
 records with a tenant-authenticated local control plane to inspect the same
 component before and after remediation.
