@@ -42,8 +42,9 @@ from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.api.models import JobStatus
 from agent_bom.api.neptune_graph import NeptuneGraphStore
-from agent_bom.core.background_yield import yielding
+from agent_bom.core.background_yield import in_background, yielding
 from agent_bom.core.estate_read_boundary import inside_estate_read_boundary
+from agent_bom.db.graph_write_admission import graph_writer_patience
 from agent_bom.demo_estate.boot_seed import SEEDING_CODE, SEEDING_MESSAGE, SEEDING_RETRY_AFTER_SECONDS, demo_estate_seeding
 from agent_bom.graph import UnifiedGraph
 from agent_bom.graph.adjacency_page import CURRENT_ESTATE_SCAN_PREFIX
@@ -58,6 +59,8 @@ _PROJECTION_FORMAT = 6
 _UNPINNED_READ_ATTEMPTS = 3
 # How long a promotion waits for the tenant's running reads to drain before it leaves retirement to the next one.
 _PROMOTION_IDLE_WAIT_SECONDS = 2.0
+# A background rebuild pauses inside its write, so a sibling rebuild may wait past the 10 s request bound.
+_BACKGROUND_WRITE_WAIT_SECONDS = 600.0
 
 
 def _format_tag() -> str:
@@ -549,29 +552,30 @@ class CurrentGraphStore:
         annotate_agent_context(graph)
         graph.analysis_status = merge_analysis_statuses(source_statuses)
         indexes = snapshot_index_kwargs(self._projection_store, graph)
-        try:
-            self._projection_store.save_graph_streaming(
-                tenant_id=tenant,
-                scan_id=identity,
-                # A background rebuild steps aside for requests while it writes, as it does while it loads.
-                nodes=yielding(graph.nodes.values()),
-                edges=yielding(graph.edges),
-                attack_paths=graph.attack_paths,
-                interaction_risks=graph.interaction_risks,
-                # A bound hit while analysing any source still bounds the view.
-                analysis_status=graph.analysis_status,
-                **indexes,
-                created_at=graph.created_at,
-                snapshot_kind="correlation",
-                correlation_id=identity,
-                evidence_manifest_sha256="sha256:" + _digest(revisions),
-                write_generation=identity.removeprefix(CURRENT_PREFIX),
-            )
-            self._stamp_read_revision(tenant, identity)
-        except ValueError:
-            # Concurrent workers may commit this identical immutable projection.
-            if not self._projection_store.snapshot_identity(tenant_id=tenant, scan_id=identity)[1]:
-                raise
+        with graph_writer_patience(_BACKGROUND_WRITE_WAIT_SECONDS if in_background() else 0.0):
+            try:
+                self._projection_store.save_graph_streaming(
+                    tenant_id=tenant,
+                    scan_id=identity,
+                    # A background rebuild steps aside for requests while it writes, as it does while it loads.
+                    nodes=yielding(graph.nodes.values()),
+                    edges=yielding(graph.edges),
+                    attack_paths=graph.attack_paths,
+                    interaction_risks=graph.interaction_risks,
+                    # A bound hit while analysing any source still bounds the view.
+                    analysis_status=graph.analysis_status,
+                    **indexes,
+                    created_at=graph.created_at,
+                    snapshot_kind="correlation",
+                    correlation_id=identity,
+                    evidence_manifest_sha256="sha256:" + _digest(revisions),
+                    write_generation=identity.removeprefix(CURRENT_PREFIX),
+                )
+                self._stamp_read_revision(tenant, identity)
+            except ValueError:
+                # Concurrent workers may commit this identical immutable projection.
+                if not self._projection_store.snapshot_identity(tenant_id=tenant, scan_id=identity)[1]:
+                    raise
 
 
 _wrapper_guard = threading.Lock()
