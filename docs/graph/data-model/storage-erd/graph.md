@@ -5,7 +5,7 @@
 
 Storage tables in this domain. Back to the [storage ERD](../storage-erd.md).
 
-26 tables.
+27 tables.
 
 Scratch tables are temporary SQLite build/correlation workspaces, not durable evidence stores.
 
@@ -116,6 +116,9 @@ erDiagram
     text tenant_id PK
     text correlation_id
   }
+  graph_tenant_backfill {
+    text table_name PK
+  }
   interaction_risks {
     text pattern PK
     text agents PK
@@ -221,7 +224,8 @@ Same column name in several tables here, but no table owns it, so no join is dra
 | `graph_node_search` | Postgres | 8 |  | persistent |
 | `graph_nodes` | Postgres, SQLite | 18 |  | persistent |
 | `graph_scenarios` | Postgres, SQLite | 12 |  | persistent |
-| `graph_snapshots` | Postgres, SQLite | 15 |  | persistent |
+| `graph_snapshots` | Postgres, SQLite | 17 |  | persistent |
+| `graph_tenant_backfill` | SQLite | 1 |  | persistent |
 | `interaction_risks` | Postgres, SQLite | 7 |  | persistent |
 | `merged_nodes` | SQLite | 4 |  | scratch |
 | `node_groups` | SQLite | 2 |  | scratch |

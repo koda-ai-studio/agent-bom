@@ -643,6 +643,9 @@ in on the first read after the build is promoted.
 Graph reads on a cold start (no promoted generation for the tenant) wait for
 read-your-writes, up to `AGENT_BOM_CURRENT_GRAPH_BUILD_WAIT_MS` (default
 2,000 ms), and past that return a retryable 503 `current_estate_building`.
+A tenant with no completed scan has an empty current estate; it is written in
+the API process, never in the rebuild child, so its first read does not wait
+for a child process to start.
 Reads that name a `scan_id` are exact reads of that recorded scan and are never
 answered from a projection. Explicit stale generation continuations still fail
 with 409, and neither generations nor promotion stamps cross tenant boundaries.
@@ -708,6 +711,14 @@ first read instead; the start-up log line counts prepared, skipped and failed
 tenants without naming them or carrying source errors. The warm-up never blocks
 start-up or the event loop and does not run while the demo estate is seeding.
 `AGENT_BOM_CURRENT_GRAPH_PREWARM=0` turns it off.
+
+Where current-estate rebuilds run in a child process (pushes ingest in children,
+see `AGENT_BOM_PUSH_INGEST_ISOLATION`) and the job store holds a completed scan,
+start-up also starts that rebuild child on a daemon thread, whether or not the
+prewarm is on. It holds about 200 MiB idle (the first push started it before),
+and a rebuild before any push in the process no longer pays its 3 s start
+inside a read's wait. A warm-up that fails is logged by exception type only;
+the first rebuild then starts the child.
 
 While the warm-up runs, `/readyz` answers 503
 `{"status": "not_ready", "reason": "current_graph_prewarming"}`, so the chart's

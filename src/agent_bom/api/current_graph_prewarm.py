@@ -26,7 +26,7 @@ import time
 from collections.abc import Callable
 from typing import Any, cast
 
-from agent_bom.api import stores
+from agent_bom.api import rebuild_child_warm, stores
 from agent_bom.api.background_exit import register_exit_wait
 from agent_bom.api.models import JobStatus
 from agent_bom.api.tenant_worker import run_tenant_bound
@@ -143,7 +143,11 @@ def _run() -> None:
 
 
 def start_current_graph_prewarm() -> threading.Thread | None:
-    """Start the warm-up on a daemon thread; None when disabled or a thread cannot start."""
+    """Start the warm-up on a daemon thread; None when disabled or a thread cannot start.
+
+    The rebuild child's warm-up starts either way: it serves every tenant's first rebuild, not only prewarmed ones.
+    """
+    rebuild_child_warm.start_in_background()
     if not _enabled():
         _LAST_RUN.clear()
         _LAST_RUN.update(status="disabled")

@@ -64,6 +64,11 @@ def remember_queue_total(tenant: str, generation: str, ranked: Any, stats: dict[
         _remember((tenant, ranked.scan_id, generation, "derived"), entry)
 
 
+def index_backed(tenant: str, scan_id: str, generation: str | None) -> bool:
+    """Whether this process answered the page's path count from the snapshot's stored index (not process state)."""
+    return bool(generation) and _cached((tenant, scan_id, str(generation), "index")) is not None
+
+
 async def with_queue_path_count(
     stats: dict[str, Any],
     graph_store: Any,
@@ -139,4 +144,4 @@ def with_attack_paths_summary(payload: dict[str, Any]) -> dict[str, Any]:
     return {**payload, "stats": {**stats, "attack_paths": summary}}
 
 
-__all__ = ["clear", "node_page_stats", "remember_queue_total", "with_attack_paths_summary", "with_queue_path_count"]
+__all__ = ["clear", "index_backed", "node_page_stats", "remember_queue_total", "with_attack_paths_summary", "with_queue_path_count"]

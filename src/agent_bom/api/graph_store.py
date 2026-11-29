@@ -10,6 +10,8 @@ import json
 import sqlite3
 import time
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from agent_bom.api.graph_store_support import _node_sort_key as _node_sort_key
@@ -33,6 +35,7 @@ from agent_bom.api.graph_store_support import (
     SQLITE_INVENTORY_SEARCH_CLAUSE,
     empty_snapshot_stats,
     revision_cached_stats,
+    sqlite_member_edge_total,
     sqlite_relationship_rows,
 )
 from agent_bom.api.graph_store_support import _assert_offset_within_cap as _assert_offset_within_cap
@@ -53,6 +56,7 @@ from agent_bom.graph.completeness import COMPLIANCE_NODE_BUDGET, graph_completen
 from agent_bom.graph.node_roles import INVENTORY_FACET_NAMES, SQLITE_ROLE_SQL, role_facet_sql
 from agent_bom.graph.ports import GraphStoreProtocol as GraphStoreProtocol
 from agent_bom.graph.severity_floor import FINDING_SEVERITY_SQLITE, severity_floor_sql
+from agent_bom.graph.stats_breakdown import filtered_counts, stored_breakdown
 
 
 def containment_drilldown_graph(
@@ -144,6 +148,20 @@ def containment_drilldown_graph(
 # Without sqlite_stat1 some SQLite versions rank the single-column idx_ge_scan
 # above the 5-column adjacency indexes and read the whole snapshot per hop.
 _FRONTIER_SEEK_INDEX = {"source_id": "idx_ge_adjacency_out", "target_id": "idx_ge_adjacency_in"}
+
+
+def _inventory_cursor_clause(cursor: str | None) -> tuple[str, list[Any]]:
+    """The keyset predicate after an inventory cursor (severity, risk, label, id order) and its parameters."""
+    if not cursor:
+        return "", []
+    severity_id, risk_score, label, node_id = decode_graph_cursor(cursor)
+    clause = """
+                    AND (severity_id < ?
+                      OR (severity_id = ? AND risk_score < ?)
+                      OR (severity_id = ? AND risk_score = ? AND label > ?)
+                      OR (severity_id = ? AND risk_score = ? AND label = ? AND id > ?))
+                """
+    return clause, [severity_id, severity_id, risk_score, severity_id, risk_score, label, severity_id, risk_score, label, node_id]
 
 
 class SQLiteGraphStore(SQLiteGraphPagesMixin):
@@ -500,24 +518,21 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
         # subquery, so read the stored values and only fall back to the live queries when the snapshot row is missing or the cached
         # breakdown was never populated (older snapshots). Any active entity-type or severity filter narrows the set, so the recompute
         # path still runs.
-        total_nodes, node_types, severity_counts, stored_edge_count = SQLiteGraphStore._node_breakdowns(
-            conn, tenant_id, effective_scan_id, where_sql, params, filters_active=bool(entity_types) or bool(min_severity_rank)
-        )
-        if stored_edge_count is not None:
-            total_edges = stored_edge_count
-        else:
-            total_edges = conn.execute(
-                f"""
-                SELECT COUNT(*)
-                FROM graph_edges
-                WHERE tenant_id = ? AND scan_id = ?
-                  AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.source_id AND {where_sql})
-                  AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.target_id AND {where_sql})
-                """,  # nosec B608 - where_sql is built from static clause fragments
-                [tenant_id, effective_scan_id, *params, *params],
-            ).fetchone()[0]
+        # An entity-type filter alone is a sum over the per-type breakdown stored with the snapshot.
         filtered = bool(entity_types) or bool(min_severity_rank)
-        rel_rows = sqlite_relationship_rows(conn, tenant_id, effective_scan_id, where_sql, params, filtered=filtered)
+        breakdown = stored_breakdown(conn, tenant_id, effective_scan_id) if entity_types and not min_severity_rank else None
+        if breakdown is not None:
+            total_nodes, node_types, severity_counts, total_edges, rel_rows = filtered_counts(breakdown, set(entity_types or ()))
+        else:
+            total_nodes, node_types, severity_counts, stored_edge_count = SQLiteGraphStore._node_breakdowns(
+                conn, tenant_id, effective_scan_id, where_sql, params, filters_active=filtered
+            )
+            total_edges = (
+                stored_edge_count
+                if stored_edge_count is not None
+                else sqlite_member_edge_total(conn, tenant_id, effective_scan_id, where_sql, params)
+            )
+            rel_rows = sqlite_relationship_rows(conn, tenant_id, effective_scan_id, where_sql, params, filtered=filtered)
         attack_row = conn.execute(
             "SELECT COUNT(*), COALESCE(MAX(composite_risk), 0.0) FROM attack_paths WHERE tenant_id = ? AND scan_id = ?",
             (tenant_id, effective_scan_id),
@@ -603,22 +618,21 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
         cursor: str | None = None,
         offset: int = 0,
         limit: int = 50,
+        connection: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         """Query exact inventory rows and whole-query facets in native SQL.
 
         The snapshot is resolved once and every count, facet, row, relationship, and finding summary is evaluated
         against that immutable tenant-scoped snapshot. Facets are self-excluding: each bucket honors every active
-        filter except its own dimension.
+        filter except its own dimension. ``connection`` runs it inside the caller's open transaction instead.
         """
         tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
         _assert_offset_within_cap(offset, cursor)
-        conn = self._open_ro_conn()
-        if conn is None:
-            return self._empty_inventory_result(scan_id="")
-        try:
-            # Keep facets, page rows and related evidence in one read snapshot,
-            # including when a collector replaces the same scan concurrently.
-            conn.execute("BEGIN")
+        # Keep facets, page rows and related evidence in one read snapshot,
+        # including when a collector replaces the same scan concurrently.
+        with self._inventory_conn(connection) as conn:
+            if conn is None:
+                return self._empty_inventory_result(scan_id="")
             effective_scan_id, created_at = sqlite_graph_store._resolve_snapshot(conn, tenant_id=tenant_id, scan_id=scan_id)
             if not effective_scan_id:
                 return self._empty_inventory_result(scan_id="")
@@ -754,19 +768,8 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
             for buckets in facets.values():
                 buckets.sort(key=lambda bucket: (-int(bucket["count"]), "" if bucket["value"] is None else str(bucket["value"])))
 
-            row_params = [*cte_params, *where_params]
-            cursor_clause = ""
-            if cursor:
-                severity_id, risk_score, label, node_id = decode_graph_cursor(cursor)
-                cursor_clause = """
-                    AND (severity_id < ?
-                      OR (severity_id = ? AND risk_score < ?)
-                      OR (severity_id = ? AND risk_score = ? AND label > ?)
-                      OR (severity_id = ? AND risk_score = ? AND label = ? AND id > ?))
-                """
-                row_params.extend(
-                    [severity_id, severity_id, risk_score, severity_id, risk_score, label, severity_id, risk_score, label, node_id]
-                )
+            cursor_clause, cursor_params = _inventory_cursor_clause(cursor)
+            row_params = [*cte_params, *where_params, *cursor_params]
             rows = conn.execute(
                 inventory_cte()
                 + f"""
@@ -809,8 +812,26 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
                 "relationship_counts": relationship_counts,
                 "finding_count": finding_count,
             }
+
+    @contextmanager
+    def _inventory_conn(self, connection: sqlite3.Connection | None) -> Iterator[sqlite3.Connection | None]:
+        """The caller's open transaction, or a read connection in its own snapshot, closed afterwards."""
+        if connection is not None:
+            yield connection
+            return
+        conn = self._open_ro_conn()
+        if conn is None:
+            yield None
+            return
+        try:
+            conn.execute("BEGIN")
+            yield conn
         finally:
             conn.close()
+
+    def _query_inventory_on(self, conn: sqlite3.Connection, **kwargs: Any) -> dict[str, Any]:
+        """``query_inventory`` inside the caller's open transaction on ``conn``."""
+        return self.query_inventory(connection=conn, **kwargs)
 
     def search_nodes(
         self,

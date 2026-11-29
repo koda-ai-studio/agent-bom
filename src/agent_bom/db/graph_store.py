@@ -84,6 +84,7 @@ from agent_bom.db.graph_store_write import (
     _write_snapshot_row,
     write_nodes_and_aliases,
 )
+from agent_bom.db.graph_tenant_backfill import _backfill_empty_tenant_ids as _backfill_empty_tenant_ids
 from agent_bom.db.graph_write_admission import graph_writer_admission
 from agent_bom.graph import (
     AttackPath,
@@ -126,42 +127,6 @@ __all__ = ["DEFAULT_GRAPH_TENANT_ID", "GRAPH_SNAPSHOT_KINDS", "_CREATE_TABLES", 
 # ═══════════════════════════════════════════════════════════════════════════
 # Connection helpers
 # ═══════════════════════════════════════════════════════════════════════════
-
-
-def _backfill_empty_tenant_ids(conn: sqlite3.Connection, table_keys: dict[str, tuple[str, ...]] | None = None) -> None:
-    """Move legacy ``tenant_id = ''`` rows into the default graph tenant.
-
-    When a default-tenant row already exists for the same graph key, keep the
-    explicit default row and drop the duplicate legacy row before updating.
-    """
-
-    specs = table_keys or _GRAPH_TENANT_TABLE_KEYS
-    for table, key_columns in specs.items():
-        table_exists = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'virtual') AND name = ?",
-            (table,),
-        ).fetchone()
-        if table_exists is None:
-            continue
-        if key_columns:
-            key_match = " AND ".join(f"existing.{column} = {table}.{column}" for column in key_columns)
-            conn.execute(
-                f"""
-                DELETE FROM {table}
-                WHERE tenant_id = ''
-                  AND EXISTS (
-                    SELECT 1
-                    FROM {table} existing
-                    WHERE existing.tenant_id = ?
-                      AND {key_match}
-                  )
-                """,  # nosec B608 - table/key names are static internal schema metadata
-                (DEFAULT_GRAPH_TENANT_ID,),
-            )
-        conn.execute(
-            f"UPDATE {table} SET tenant_id = ? WHERE tenant_id = ''",  # nosec B608 - table names are static internal schema metadata
-            (DEFAULT_GRAPH_TENANT_ID,),
-        )
 
 
 def default_graph_db_path() -> Path:

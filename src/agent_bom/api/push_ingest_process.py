@@ -32,7 +32,7 @@ from concurrent.futures.process import BrokenProcessPool
 from typing import Any
 
 from agent_bom.api import stores
-from agent_bom.api.current_graph_materialize import register_child_runner
+from agent_bom.api.current_graph_materialize import register_child_runner, register_child_warmer
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.storage_schema import postgres_deployment_configured
 from agent_bom.api.store import SQLiteJobStore
@@ -157,7 +157,16 @@ def _rebuild_in_child_where_isolated(entry: Callable[..., Any], *args: Any) -> A
     return run_rebuild_child(entry, *args) if process_isolation_enabled() else None
 
 
+def _warm_rebuild_child_where_isolated() -> bool:
+    """Start the rebuild child where rebuilds run in it; one idle child, the one the first push would start."""
+    if not process_isolation_enabled():
+        return False
+    _warm_rebuild_child()
+    return True
+
+
 register_child_runner(_rebuild_in_child_where_isolated)
+register_child_warmer(_warm_rebuild_child_where_isolated)
 
 
 def pool_workers() -> dict[str, Any]:

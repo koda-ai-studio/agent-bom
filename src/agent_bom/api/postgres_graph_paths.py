@@ -20,6 +20,7 @@ from agent_bom.graph.snapshot_paths import (
     StoredQueuePage,
     path_from_json,
     stored_path_count,
+    stored_path_summary,
     stored_paths_current,
 )
 from agent_bom.graph.snapshot_vendor_paths import CROSSING_SQL, StoredCrossVendorPage, ordered_pairs, vendor_filter_sql
@@ -99,8 +100,12 @@ class PostgresGraphPathsMixin(PostgresDrillScopesMixin):
         key = (tenant_id, effective_scan_id)
         with _tenant_connection(self._pool) as conn:
             row = conn.execute("SELECT analysis_status FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s", key).fetchone()
-            if row is None or not stored_paths_current(_decode_json_object(row[0], field="graph snapshot analysis status")):
+            status = _decode_json_object(row[0], field="graph snapshot analysis status") if row is not None else {}
+            if row is None or not stored_paths_current(status):
                 return None
+            stamped = stored_path_summary(status)
+            if stamped is not None:
+                return stamped
             summary = conn.execute(
                 "SELECT COUNT(*), COALESCE(MAX(composite_risk), 0.0) FROM graph_attack_paths WHERE tenant_id = %s AND scan_id = %s", key
             ).fetchone()

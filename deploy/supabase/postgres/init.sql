@@ -645,6 +645,10 @@ CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_crown_jewel
 ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT;
 -- Filtered attack-path queue: per-facet path counts written with the path rows, and the KEV facet.
 ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS path_facet_counts TEXT;
+-- Per-entity-type node, severity and edge counts: type-filtered snapshot_stats (NULL: computed live).
+ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS stats_breakdown TEXT;
+-- The unfiltered inventory summary's counts, recorded by the transaction that writes the snapshot.
+ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS inventory_summary TEXT;
 ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS is_kev INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_facets
     ON graph_attack_paths(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type);

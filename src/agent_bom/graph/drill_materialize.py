@@ -51,6 +51,7 @@ from agent_bom.graph.rollup_aggregate import _histogram, orphan_summary
 from agent_bom.graph.rollup_edges import descendants
 from agent_bom.graph.rollup_issues import ISSUE_SEVERITY_BASIS
 from agent_bom.graph.rollup_node import ScopeIndex
+from agent_bom.graph.stats_breakdown import stats_breakdown
 from agent_bom.graph.types import RelationshipType
 
 #: Disjoint scope: more cross-child relationship rows than this keeps the load path.
@@ -115,6 +116,8 @@ class DrillIndex(list[DrillScope]):
         self.contributions: list[tuple[int, int, str]] = []
         #: Edges per relationship among the snapshot's own nodes: the unfiltered ``snapshot_stats`` breakdown.
         self.relationship_counts: dict[str, int] | None = None
+        #: Per-entity-type node, severity and edge counts: type-filtered ``snapshot_stats`` (JSON).
+        self.stats_breakdown: str | None = None
 
 
 def _finding_ids(node: UnifiedNode) -> Iterable[str]:
@@ -390,6 +393,7 @@ def materialize_drill_scopes(graph: UnifiedGraph, *, budget: int | None = None) 
             index = materializer.run()
             del materializer
     index.relationship_counts = relationship_counts(graph)
+    index.stats_breakdown = stats_breakdown(graph)
     return index
 
 

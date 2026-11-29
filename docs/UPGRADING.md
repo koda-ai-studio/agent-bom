@@ -88,7 +88,7 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
 - **Railway.** Railway stops reading `railway.json` on 2026-12-01. Migrate the
   OAuth MCP service (`railway config migrate`) or set its Dockerfile path to
   `deploy/docker/Dockerfile.sse` before then.
-- **Persistence.** Apply Postgres migrations through `20261129_03`.
+- **Persistence.** Apply Postgres migrations through `20261129_04`.
   `20261111_01` drops six unused indexes `CONCURRENTLY` (its downgrade
   recreates them); `20261112_01` raises a bounded `agent_bom_app` connection
   limit (1 to 99) to 100. A limit of 0, a role you locked on purpose, is kept
@@ -109,6 +109,14 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
   schema version to 13, which the API now requires. SQLite stores add them on
   open. Snapshots written before the upgrade keep answering the fix-first view
   from a whole-snapshot read until their next scan writes the new order.
+  `20261129_04` adds two nullable `graph_snapshots` columns: `stats_breakdown`
+  (per-entity-type node, finding-severity and edge counts, which answer
+  type-filtered snapshot stats such as the graph page's canvas read) and
+  `inventory_summary` (the unfiltered inventory summary's counts, recorded by the
+  transaction that writes the snapshot). It moves the graph
+  schema version to 14, which the API now requires. SQLite stores add the
+  columns on open. Snapshots written before the upgrade keep the live queries
+  until their next scan.
 
 ## Earlier changes from 0.113.2
 

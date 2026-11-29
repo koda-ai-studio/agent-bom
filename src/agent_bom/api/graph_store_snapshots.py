@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -14,6 +15,7 @@ from agent_bom.api.graph_store_support import (
     _CREATE_PRESET_TABLE_SQLITE,
 )
 from agent_bom.api.graph_store_traversal import SQLiteGraphTraversalMixin
+from agent_bom.api.inventory_summary_stamp import read_inventory_summary, stamp_in_transaction
 from agent_bom.api.storage.sqlite_graph_search import ensure_search_index
 from agent_bom.db import graph_store as sqlite_graph_store
 from agent_bom.db.graph_cluster_rows import load_cluster_rows
@@ -96,6 +98,7 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
             ensure_search_index(conn)
             sqlite_graph_store.save_graph(conn, graph, apply_retention=self._apply_retention)
             sqlite_graph_store._backfill_empty_tenant_ids(conn, _API_GRAPH_TENANT_TABLE_KEYS)
+            self._stamp_in_transaction(conn, graph.tenant_id, graph.scan_id)
             conn.commit()
             if not checkpoint_wal(conn):
                 retry_checkpoint(self._db_path)
@@ -146,10 +149,31 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
                 apply_retention=self._apply_retention,
             )
             sqlite_graph_store._backfill_empty_tenant_ids(conn, _API_GRAPH_TENANT_TABLE_KEYS)
+            self._stamp_in_transaction(conn, tenant_id, scan_id)
             conn.commit()
             if not checkpoint_wal(conn):
                 retry_checkpoint(self._db_path)
             return counts
+
+    def _stamp_in_transaction(self, conn: sqlite3.Connection, tenant_id: str, scan_id: str) -> None:
+        tenant = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        stamp_in_transaction(self, conn, tenant_id=tenant, scan_id=scan_id or "", marker="?")
+
+    def stored_inventory_summary(self, *, tenant_id: str = "", scan_id: str = "") -> dict[str, Any] | None:
+        """The unfiltered inventory counts recorded with the snapshot, or None."""
+        tenant = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        conn = self._open_ro_conn()
+        if conn is None:
+            return None
+        try:
+            effective_scan_id, _created_at = sqlite_graph_store._resolve_snapshot(conn, tenant_id=tenant, scan_id=scan_id)
+            if not effective_scan_id:
+                return None
+            return read_inventory_summary(conn, tenant_id=tenant, scan_id=effective_scan_id, marker="?")
+        except sqlite3.OperationalError:
+            return None
+        finally:
+            conn.close()
 
     def iter_nodes(
         self,

@@ -79,7 +79,16 @@ from agent_bom.api.graph_store import containment_drilldown_graph as containment
 from agent_bom.api.neptune_graph import NeptuneGraphStore
 from agent_bom.api.read_models._base import documented
 from agent_bom.api.read_models.graph import GraphNodeNeighborsResponse, GraphPageResponse, GraphPathsResponse, GraphRollupResponse
-from agent_bom.api.routes.graph_routes import _runtime, agent_architecture, node_aggregates, reads, schema_routes, vendor_paths, views
+from agent_bom.api.routes.graph_routes import (
+    _runtime,
+    agent_architecture,
+    node_aggregates,
+    page_cache,
+    reads,
+    schema_routes,
+    vendor_paths,
+    views,
+)
 from agent_bom.api.routes.graph_routes._admission import _GraphAdmissionRoute
 from agent_bom.api.routes.graph_routes._runtime import _get_graph_store_or_503 as _get_graph_store_or_503
 from agent_bom.api.routes.graph_routes._runtime import _graph_compute_call as _graph_compute_call
@@ -258,9 +267,7 @@ async def get_graph(
 
     et_set = _parse_entity_type_filter(entity_types)
 
-    min_rank = 0
-    if min_severity:
-        min_rank = SEVERITY_RANK.get(min_severity.lower(), 0)
+    min_rank = SEVERITY_RANK.get(min_severity.lower(), 0) if min_severity else 0
 
     if relationships or static_only or dynamic_only:
         # This branch materializes the whole snapshot. Bound it: at 200k nodes an uncapped load measured ~783 MB and 8.3s, and several of
@@ -300,6 +307,8 @@ async def get_graph(
             payload["snapshot_generation"] = identity[1]
         return await _runtime._graph_compute_call(_encoded_graph_response, payload, projection)
 
+    if (cache := page_cache.lookup(request, graph_store, tenant=tenant, identity=identity))[1] is not None:
+        return cache[1]
     try:
         effective_scan_id, created_at, paged_nodes, total, next_cursor = await _runtime._graph_store_call(
             graph_store.page_nodes,
@@ -329,10 +338,11 @@ async def get_graph(
     )
     nodes_by_id = {node.id: node for node in [*paged_nodes, *attack_path_nodes, *context.nodes]}
     snapshot_stats = await node_page_stats(graph_store, effective_scan_id, tenant, et_set, min_rank, identity)
-
     if identity is not None:
         await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=bool(nodes_by_id))
-    return await _runtime._graph_compute_call(
+    return await page_cache.encoded(
+        request,
+        cache[0],
         _encode_node_page,
         snapshot_stats=snapshot_stats,
         total=total,

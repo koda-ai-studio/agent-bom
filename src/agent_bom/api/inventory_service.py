@@ -20,6 +20,7 @@ import asyncio
 from typing import Any, Awaitable, Callable, Optional
 
 from agent_bom.api.graph_store import MAX_NODE_PAGE_OFFSET
+from agent_bom.api.inventory_summary_stamp import stamped_result
 from agent_bom.domain.display_names import agent_display_name
 from agent_bom.graph import SEVERITY_RANK, EntityType
 from agent_bom.graph.adjacency_page import SnapshotGenerationMismatchError
@@ -285,7 +286,10 @@ async def build_summary(
     """
     # Use the same bounded query and validation as the drilldown. Type facets
     # are self-excluding, so apply the selected types to the summary buckets.
-    result = await build_asset_list(
+    # Without filters, the counts stamped for the snapshot's revision answer instead.
+    if unfiltered := not any((value or "").strip() for value in (type, search, environment, provider, source, severity, min_severity)):
+        check_filter_lengths(scan_id=scan_id)
+    result = (await stamped_result(store, tenant_id, scan_id, store_call) if unfiltered else None) or await build_asset_list(
         store=store,
         tenant_id=tenant_id,
         scan_id=scan_id,

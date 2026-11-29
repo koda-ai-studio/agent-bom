@@ -12,12 +12,14 @@ from agent_bom.api.graph_store import (
     encode_graph_cursor,
 )
 from agent_bom.api.graph_store_support import revision_cached_stats
+from agent_bom.api.inventory_summary_stamp import read_inventory_summary
 from agent_bom.db.graph_drill_scopes import stored_relationship_counts
 from agent_bom.db.graph_revision import read_snapshot_identity
 from agent_bom.db.graph_store import normalize_graph_tenant_id
 from agent_bom.graph.analysis import analysis_status_map_from_dict, analysis_status_map_to_dict
 from agent_bom.graph.node_roles import INVENTORY_FACET_NAMES, POSTGRES_ROLE_SQL, role_facet_sql
 from agent_bom.graph.severity_floor import finding_severity_count_sql, severity_floor_sql
+from agent_bom.graph.stats_breakdown import filtered_counts, stored_breakdown
 
 from .postgres_common import _tenant_connection
 from .postgres_graph_query import PostgresGraphQueryMixin
@@ -329,7 +331,13 @@ def _edge_breakdowns(
 
 
 def _live_snapshot_stats(
-    conn: Any, tenant_id: str, effective_scan_id: str, where_sql: str, params: list[Any], filters_active: bool
+    conn: Any,
+    tenant_id: str,
+    effective_scan_id: str,
+    where_sql: str,
+    params: list[Any],
+    filters_active: bool,
+    type_filter: set[str] | None = None,
 ) -> dict[str, Any]:
     analysis_row = conn.execute(
         "SELECT analysis_status FROM graph_snapshots WHERE scan_id = %s AND tenant_id = %s",
@@ -351,16 +359,21 @@ def _live_snapshot_stats(
     stored: tuple[int | None, int | None, dict[str, int] | None, dict[str, int] | None] = (None, None, None, None)
     if not filters_active:
         stored = _stored_snapshot_counts(conn, tenant_id=tenant_id, scan_id=effective_scan_id)
-    total_nodes, node_types, severity_counts = _node_breakdowns(conn, where_sql=where_sql, params=params, stored=stored)
-    total_edges, rel_rows = _edge_breakdowns(
-        conn,
-        tenant_id=tenant_id,
-        scan_id=effective_scan_id,
-        where_sql=where_sql,
-        params=params,
-        stored_edge_count=stored[1],
-        filters_active=filters_active,
-    )
+    # An entity-type filter alone is a sum over the per-type breakdown stored with the snapshot.
+    breakdown = stored_breakdown(conn, tenant_id, effective_scan_id, marker="%s") if type_filter else None
+    if breakdown is not None:
+        total_nodes, node_types, severity_counts, total_edges, rel_rows = filtered_counts(breakdown, set(type_filter or ()))
+    else:
+        total_nodes, node_types, severity_counts = _node_breakdowns(conn, where_sql=where_sql, params=params, stored=stored)
+        total_edges, rel_rows = _edge_breakdowns(
+            conn,
+            tenant_id=tenant_id,
+            scan_id=effective_scan_id,
+            where_sql=where_sql,
+            params=params,
+            stored_edge_count=stored[1],
+            filters_active=filters_active,
+        )
     attack_row = conn.execute(
         "SELECT COUNT(*), COALESCE(MAX(composite_risk), 0.0) FROM attack_paths WHERE tenant_id = %s AND scan_id = %s",
         (tenant_id, effective_scan_id),
@@ -411,9 +424,24 @@ class PostgresGraphInventoryMixin(PostgresGraphQueryMixin):
                 (tuple(sorted(entity_types or ())), min_severity_rank),
                 lambda: read_snapshot_identity(conn, tenant_id, effective_scan_id, True, "%s")[1],
                 lambda: _live_snapshot_stats(
-                    conn, tenant_id, effective_scan_id, where_sql, params, bool(entity_types) or bool(min_severity_rank)
+                    conn,
+                    tenant_id,
+                    effective_scan_id,
+                    where_sql,
+                    params,
+                    bool(entity_types) or bool(min_severity_rank),
+                    set(entity_types) if entity_types and not min_severity_rank else None,
                 ),
             )
+
+    def stored_inventory_summary(self, *, tenant_id: str = "", scan_id: str = "") -> dict[str, Any] | None:
+        """The unfiltered inventory counts stamped for the snapshot's current revision, or None."""
+        tenant_id = normalize_graph_tenant_id(tenant_id)
+        effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
+        if not effective_scan_id:
+            return None
+        with _tenant_connection(self._pool) as conn:
+            return read_inventory_summary(conn, tenant_id=tenant_id, scan_id=effective_scan_id, marker="%s")
 
     def query_inventory(
         self,
@@ -438,59 +466,95 @@ class PostgresGraphInventoryMixin(PostgresGraphQueryMixin):
         # Resolve the snapshot and every projection under one MVCC view so a
         # concurrent replacement cannot mix facets, rows and finding context.
         with _tenant_connection(self._pool, repeatable_read=True) as conn:
-            snapshot_row = self._inventory_snapshot_row(conn, tenant_id=tenant_id, scan_id=scan_id)
-            if snapshot_row is None:
-                return self._empty_inventory_result(scan_id="")
-            effective_scan_id = str(snapshot_row[0])
-            asset_types = sorted(asset_entity_types)
-            finding_types = sorted(_FINDING_ENTITY_TYPE_VALUES)
-            finding_marks = ",".join("%s" for _ in finding_types)
-            cte = _inventory_cte(finding_marks=finding_marks, asset_marks=",".join("%s" for _ in asset_types))
-            scope = [tenant_id, effective_scan_id]
-            cte_params: list[Any] = [*scope, *finding_types, *scope, *finding_types, *scope, *asset_types]
-            normalized = {
-                "environment": environment.strip().lower(),
-                "provider": provider.strip().lower(),
-                "source": source.strip().lower(),
-                "severity": severity.strip().lower(),
-            }
-            filters: dict[str, Any] = {
-                "entity_types": entity_types,
-                "search": search,
-                "normalized": normalized,
-                "min_severity_rank": min_severity_rank,
-            }
-            where_sql, where_params = _inventory_where(**filters)
-            facets, total = _inventory_facets(conn, cte=cte, cte_params=cte_params, filters=filters)
-            rows = _inventory_rows(
-                conn, cte=cte, row_params=[*cte_params, *where_params], where_sql=where_sql, cursor=cursor, offset=offset, limit=limit
-            )
-            has_more = len(rows) > limit or (not cursor and offset + limit < total)
-            nodes = [self._node_from_row(row) for row in rows[:limit]]
-            next_cursor = encode_graph_cursor(nodes[-1]) if has_more and nodes else None
-
-            finding_summaries, relationship_counts = self._inventory_page_context(
+            return self._query_inventory_on(
                 conn,
                 tenant_id=tenant_id,
-                scan_id=effective_scan_id,
-                node_ids={node.id for node in nodes},
-                finding_types=finding_types,
+                scan_id=scan_id,
+                asset_entity_types=asset_entity_types,
+                entity_types=entity_types,
+                search=search,
+                environment=environment,
+                provider=provider,
+                source=source,
+                severity=severity,
+                min_severity_rank=min_severity_rank,
+                cursor=cursor,
+                offset=offset,
+                limit=limit,
             )
-            finding_count_row = conn.execute(
-                f"SELECT COUNT(*) FROM graph_nodes WHERE tenant_id = %s AND scan_id = %s AND entity_type IN ({finding_marks})",  # nosec B608 - placeholders only
-                [tenant_id, effective_scan_id, *finding_types],
-            ).fetchone()
-            return {
-                "scan_id": effective_scan_id,
-                "created_at": str(snapshot_row[1]),
-                "nodes": nodes,
-                "total": total,
-                "next_cursor": next_cursor,
-                "facets": facets,
-                "finding_summaries": finding_summaries,
-                "relationship_counts": relationship_counts,
-                "finding_count": int((finding_count_row[0] if finding_count_row else 0) or 0),
-            }
+
+    def _query_inventory_on(
+        self,
+        conn: Any,
+        *,
+        tenant_id: str,
+        scan_id: str,
+        asset_entity_types: set[str],
+        entity_types: set[str] | None = None,
+        search: str = "",
+        environment: str = "",
+        provider: str = "",
+        source: str = "",
+        severity: str = "",
+        min_severity_rank: int = 0,
+        cursor: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """``query_inventory`` on an open connection, inside the caller's transaction."""
+        snapshot_row = self._inventory_snapshot_row(conn, tenant_id=tenant_id, scan_id=scan_id)
+        if snapshot_row is None:
+            return self._empty_inventory_result(scan_id="")
+        effective_scan_id = str(snapshot_row[0])
+        asset_types = sorted(asset_entity_types)
+        finding_types = sorted(_FINDING_ENTITY_TYPE_VALUES)
+        finding_marks = ",".join("%s" for _ in finding_types)
+        cte = _inventory_cte(finding_marks=finding_marks, asset_marks=",".join("%s" for _ in asset_types))
+        scope = [tenant_id, effective_scan_id]
+        cte_params: list[Any] = [*scope, *finding_types, *scope, *finding_types, *scope, *asset_types]
+        normalized = {
+            "environment": environment.strip().lower(),
+            "provider": provider.strip().lower(),
+            "source": source.strip().lower(),
+            "severity": severity.strip().lower(),
+        }
+        filters: dict[str, Any] = {
+            "entity_types": entity_types,
+            "search": search,
+            "normalized": normalized,
+            "min_severity_rank": min_severity_rank,
+        }
+        where_sql, where_params = _inventory_where(**filters)
+        facets, total = _inventory_facets(conn, cte=cte, cte_params=cte_params, filters=filters)
+        rows = _inventory_rows(
+            conn, cte=cte, row_params=[*cte_params, *where_params], where_sql=where_sql, cursor=cursor, offset=offset, limit=limit
+        )
+        has_more = len(rows) > limit or (not cursor and offset + limit < total)
+        nodes = [self._node_from_row(row) for row in rows[:limit]]
+        next_cursor = encode_graph_cursor(nodes[-1]) if has_more and nodes else None
+
+        finding_summaries, relationship_counts = self._inventory_page_context(
+            conn,
+            tenant_id=tenant_id,
+            scan_id=effective_scan_id,
+            node_ids={node.id for node in nodes},
+            finding_types=finding_types,
+        )
+        finding_count_row = conn.execute(
+            f"SELECT COUNT(*) FROM graph_nodes WHERE tenant_id = %s AND scan_id = %s AND entity_type IN ({finding_marks})",  # nosec B608 - placeholders only
+            [tenant_id, effective_scan_id, *finding_types],
+        ).fetchone()
+        return {
+            "scan_id": effective_scan_id,
+            "created_at": str(snapshot_row[1]),
+            "nodes": nodes,
+            "total": total,
+            "next_cursor": next_cursor,
+            "facets": facets,
+            "finding_summaries": finding_summaries,
+            "relationship_counts": relationship_counts,
+            "finding_count": int((finding_count_row[0] if finding_count_row else 0) or 0),
+        }
 
     @staticmethod
     def _inventory_snapshot_row(conn: Any, *, tenant_id: str, scan_id: str) -> Any:

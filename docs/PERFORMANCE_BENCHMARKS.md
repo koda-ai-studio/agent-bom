@@ -621,19 +621,31 @@ re-measured on that seed with `--reuse`):
 
 | Request | 10^5 before | 10^5 after | 10^6 before | 10^6 after |
 |---|---:|---:|---:|---:|
-| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 3.1–6.2 s / 337–349 MiB (warm 23 ms) |
+| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 0.14 s / 330 MiB (warm 20 ms; 0.65 s from a cold page cache) |
 | `impact_hub_cve` warm p95 (5,000 affected at 10^6) | 190 ms | 73 ms | 3.5 s | 415 ms |
 | `impact_hot_package` warm p95 (1,561 affected at 10^6) | 86 ms | 22 ms | 2.8 s | 114 ms |
 | `traverse_reverse_from_cve` warm p95 | 130 ms | 93 ms | 210 ms | 212 ms |
 | `neighbors_hot_package` warm p95 | 37 ms | 27 ms | 231 ms | 151 ms |
 
-The 10^6 `fix_first_view` cold range is from two fresh seeds of the integrated
-branch (3.1 s and 6.2 s; the same request from the investigation page took
-1.8–2.2 s), each the first touch of a 4.3 GB file after seeding. A run that
-reused a seed and its warmer page cache measured 1.4 s. The cold read is no
-longer a whole-snapshot load, but it still misses the 2 s target on a cold
-cache. The remaining cost has not been profiled cold; the likely part is random
-row reads for the card hops' incident edges (a hub CVE has 5,000). On PostgreSQL 16, a reverse walk over a 5,000-dependent
+Before the presentation-range read below, two fresh 10^6 seeds measured 3.1 s
+and 6.2 s for the first uncached `fix_first_view`. Profiled per statement on a
+cold page cache (an APFS clone of the seeded file, which shares its blocks but
+not its cached pages, read by a fresh process), 6.2 s of that was one
+statement: the groups read, `presentation_index < ? ORDER BY fix_first_rank`.
+SQLite served it by walking the rank index over all 447,304 stored paths and
+probing every table row for `presentation_index`, to avoid sorting ten rows
+(1.1 s even warm). Card hydration, the suspected cost, took 0.36 s for 2,931
+incident edges plus 0.18 s probing 2,837 neighbour keys. The read is now
+ordered as `idx_gap_presentation` stores it and put back in rank order in
+Python: 1 ms cold, and the 10^6 response is byte-identical (197,574 bytes).
+A fresh 10^6 seed then measured 139 ms for the first request (the harness's
+second request on a just-written file); the same read on a cold page cache
+takes 0.65 s. A process's first SQLite graph open also spent 1.9 s cold
+scanning the full-text node index for legacy blank-tenant rows, charged to
+whichever request came first (`rollup_top`, 1.4 s). The database now records
+that its search rows were moved and later opens skip the scan: first open
+1,933 → 8 ms on a cold page cache, and `rollup_top` 1,408 → 190 ms cold on a
+fresh 10^6 seed (`fix_first_view` 161 ms in that run). On PostgreSQL 16, a reverse walk over a 5,000-dependent
 hub takes 0.33 s, from 1.4 s.
 
 Recording the order adds one ranking and grouping pass to each snapshot save.
@@ -692,6 +704,57 @@ committing at load 23 (the harness now waits up to 300 s).
 
 Only SQLite was measured. The harness does not yet start a private Postgres
 cluster, so the Postgres traversal and ingest numbers are still open.
+
+### Canvas and inventory summary from write-time counts (2026-11-29)
+
+The roll-up page's first call is `GET /v1/graph?view=canvas` with an
+`entity_types` filter of 21 types and `limit=50`. With a filter,
+`snapshot_stats` skipped every stored count: it grouped the filtered nodes
+twice and counted every edge of the snapshot with two membership lookups each.
+The node page also counted and maxed every stored attack path (447,304 at
+10^6). Both were cached per process only. Snapshot writes now store
+per-entity-type node, finding-severity and edge counts, and the highest stored
+path risk beside the path count, so a type filter is a sum. The unfiltered
+`/v1/inventory/summary` (the investigation page's first call) ran the
+inventory facet query over every asset with a finding roll-up over every edge;
+the save now runs it once inside its own transaction, before commit, and stores
+the result on the snapshot row.
+
+Fresh seed, cold page cache, same machine, SQLite, `--warm-reps 2`:
+
+| 10^6 connected estate | Before | After |
+|---|---:|---:|
+| Browser: canvas call (`view=canvas`, 21 types, `limit=50`) | 15.3 s | 1.47 s |
+| Browser: roll-up page settled | 22.0 s | 1.7 s |
+| Browser: `/v1/inventory/summary` | 6.4–8.1 s | < 0.2 s (not in the 3 slowest calls) |
+| Browser: investigation page settled | 10.6 s | 2.5 s |
+| API: `canvas_view` (unfiltered, `limit=500`) cold / warm p50 | 4.4 s / 328 ms | 1.1 s / 270 ms |
+| Seed: save incl. path derivation / peak RSS | 432 s / 4,211 MiB | 402 s / 4,567 MiB |
+
+At 10^5 the summary took 570–600 ms in the browser before its change and
+left the three slowest calls after it (investigation settled 0.9 s, roll-up
+0.5 s). The canvas payload is unchanged (780 KB for `limit=500`).
+
+The ingest workload's readers ask for the unfiltered canvas page
+(`limit=500`), which these counts do not change: at 10^5 during 12 pushes its
+p50 / p95 were 633 ms / 2.08 s (before: 548 ms / 2.11 s). That page is row
+decode, serialization and compression (about 280 ms idle for an 800-agent
+tenant: 3.3 MB of JSON, 195 KB gzip). Repeated node pages are now served from
+a per-process cache of the gzip body, keyed by tenant, the snapshot's paging
+revision, the query string, the caller's role and the current-estate coverage
+(64 MiB per process; pages whose path count is not backed by the stored path
+index are not cached):
+
+| 10^5, 12 pushes, 3 readers | No cache | Cache, run 1 | Cache, run 2 |
+|---|---:|---:|---:|
+| Canvas reads p50 / p95 | 633 ms / 2.08 s | 30 ms / 631 ms | 34 ms / 947 ms |
+| Canvas reads completed | 266 | 911 | 721 |
+| Commit p50 / p95 | 41.4 / 49.4 s | 49.1 / 74.8 s | 41.1 / 52.3 s |
+| Canvas 503s while the current view seeds | 2 | 2 | 2 |
+
+Run 1 shared the machine with other jobs (load average 5-8); run 2 shows
+commit times back at the uncached level. An idle 800-agent canvas page is
+served in 19-28 ms from the cache against about 280 ms computed.
 
 ---
 

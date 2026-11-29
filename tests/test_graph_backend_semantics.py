@@ -238,13 +238,25 @@ def _method_and_helper_source(cls: type, name: str) -> str:
     seen: set[str] = set()
     while queue:
         for node in ast.walk(ast.parse(textwrap.dedent(queue.pop()))):
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)) or node.func.id in seen:
+            if not isinstance(node, ast.Call):
                 continue
-            seen.add(node.func.id)
-            helper = getattr(module, node.func.id, None)
-            if inspect.isfunction(helper) and helper.__module__ == module.__name__:
-                parts.append(inspect.getsource(helper))
-                queue.append(parts[-1])
+            if isinstance(node.func, ast.Name) and node.func.id not in seen:
+                # A module-level helper next to the method.
+                seen.add(node.func.id)
+                helper = getattr(module, node.func.id, None)
+                if inspect.isfunction(helper) and helper.__module__ == module.__name__:
+                    parts.append(inspect.getsource(helper))
+                    queue.append(parts[-1])
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == "self":
+                # A method of the same store the method delegates to (``self._query_on(conn, ...)``).
+                key = f"self.{node.func.attr}"
+                if key in seen:
+                    continue
+                seen.add(key)
+                bound = getattr(cls, node.func.attr, None)
+                if inspect.isfunction(bound) and bound.__module__.startswith("agent_bom."):
+                    parts.append(inspect.getsource(bound))
+                    queue.append(parts[-1])
     return "\n".join(parts)
 
 

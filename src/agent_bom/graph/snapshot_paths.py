@@ -42,6 +42,7 @@ logger = logging.getLogger(__name__)
 # Bump whenever derived paths, their order/fields, or the stored queue rank/facets can change for the same snapshot.
 DERIVATION_VERSION = 7
 PATHS_ANALYSIS_KEY = "paths"
+MAX_RISK_KEY = "max_composite_risk"
 
 SNAPSHOT_PATH_COLUMNS = (
     "tenant_id",
@@ -180,9 +181,16 @@ def _materialize(graph: UnifiedGraph) -> tuple[list[SnapshotPath], FixFirstOrder
     return rows, fix_first
 
 
-def paths_analysis_status(count: int, *, fix_first: FixFirstOrder | None = None) -> GraphAnalysisStatus:
-    """Complete path index; ``fix_first`` also records that its rows carry the fix-first order."""
+def paths_analysis_status(
+    count: int, *, fix_first: FixFirstOrder | None = None, max_composite_risk: float | None = None
+) -> GraphAnalysisStatus:
+    """Complete path index; ``fix_first`` also records that its rows carry the fix-first order.
+
+    ``max_composite_risk`` is the highest stored row's risk, so the node page's path summary needs no aggregate.
+    """
     observed: dict[str, Any] = {"version": DERIVATION_VERSION, "count": count}
+    if max_composite_risk is not None:
+        observed[MAX_RISK_KEY] = max_composite_risk
     if fix_first is not None:
         observed.update(fix_first.observed())
     return GraphAnalysisStatus(status=GraphAnalysisState.COMPLETE, observed=observed)
@@ -202,6 +210,19 @@ def stored_path_count(analysis_status: Mapping[str, Any] | None) -> int | None:
     return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
 
 
+def stored_path_summary(analysis_status: Mapping[str, Any] | None) -> tuple[int, float] | None:
+    """``(rows, highest composite risk)`` stamped when a current index was written; None when it must be aggregated."""
+    if not stored_paths_current(analysis_status):
+        return None
+    count = stored_path_count(analysis_status)
+    status = (analysis_status or {}).get(PATHS_ANALYSIS_KEY)
+    observed = status.observed if isinstance(status, GraphAnalysisStatus) else (status or {}).get("observed") or {}
+    top = observed.get(MAX_RISK_KEY)
+    if count is None or isinstance(top, bool) or not isinstance(top, (int, float)):
+        return None
+    return count, float(top)
+
+
 def failed_paths_analysis_status() -> GraphAnalysisStatus:
     return GraphAnalysisStatus(status=GraphAnalysisState.FAILED, reason_codes=("analysis_error",))
 
@@ -214,7 +235,8 @@ def prepare_snapshot_paths(graph: UnifiedGraph) -> list[SnapshotPath]:
         logger.warning("snapshot path materialization failed: analysis_error")
         graph.analysis_status[PATHS_ANALYSIS_KEY] = failed_paths_analysis_status()
         return []
-    graph.analysis_status[PATHS_ANALYSIS_KEY] = paths_analysis_status(len(rows), fix_first=fix_first)
+    top = max((float(row.path.composite_risk or 0.0) for row in rows), default=0.0)
+    graph.analysis_status[PATHS_ANALYSIS_KEY] = paths_analysis_status(len(rows), fix_first=fix_first, max_composite_risk=top)
     return rows
 
 
@@ -324,6 +346,8 @@ def resolve_snapshot_attack_paths(graph: UnifiedGraph, graph_store: Any) -> list
 
 
 __all__ = [
+    "MAX_RISK_KEY",
+    "stored_path_summary",
     "DERIVATION_VERSION",
     "PATHS_ANALYSIS_KEY",
     "SNAPSHOT_PATH_COLUMNS",

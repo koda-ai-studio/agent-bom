@@ -129,10 +129,16 @@ def stored_fix_first_index(
             (*key, jewel_limit),
         ).fetchall()
         jewel_paths = [path_from_json(item[0]) for item in jewel_rows]
-    group_rows = conn.execute(
-        f"SELECT presentation_index, path_json {scope} AND presentation_index < {ph} ORDER BY fix_first_rank",  # nosec B608
-        (*key, groups),
-    ).fetchall()
+    # Ordered as the presentation index stores them, so the read is that index's range; ordered by rank alone,
+    # SQLite walks the rank index over every stored path and probes each row (seconds cold at 10^6 nodes).
+    group_rows = sorted(
+        conn.execute(
+            f"SELECT fix_first_rank, presentation_index, path_json {scope} AND presentation_index < {ph} "  # nosec B608
+            "ORDER BY presentation_index, fix_first_rank",
+            (*key, groups),
+        ).fetchall(),
+        key=lambda item: int(item[0]),
+    )
     binding_rows = conn.execute(
         f"SELECT remediation_binding {scope} AND fix_first_rank < {ph} ORDER BY fix_first_rank",  # nosec B608 - placeholders only
         (*key, head),
@@ -148,7 +154,7 @@ def stored_fix_first_index(
         presentation_groups=facts[PRESENTATION_GROUPS_KEY],
         exposure_paths=facts[EXPOSURE_PATHS_KEY],
         crown_jewel_paths=facts[CROWN_JEWEL_PATHS_KEY],
-        group_paths=[(int(item[0]), path_from_json(item[1])) for item in group_rows],
+        group_paths=[(int(item[1]), path_from_json(item[2])) for item in group_rows],
         remediation_bindings=[str(item[0]) for item in binding_rows],
         jewel_paths=jewel_paths,
     )

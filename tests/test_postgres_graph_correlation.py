@@ -294,8 +294,8 @@ def test_postgres_graph_requires_its_schema_marker(monkeypatch) -> None:
 
     postgres_graph.PostgresGraphStore(pool=_Pool(_Conn()))
 
-    # 12 adds the drill-scope tables, 13 the fix-first path columns the readers select.
-    assert required == [("graph", 13)]
+    # 12 adds the drill-scope tables, 13 the fix-first path columns the readers select, 14 the stats breakdown.
+    assert required == [("graph", 14)]
 
 
 def test_postgres_correlation_rejects_idempotency_key_reuse_for_different_request(monkeypatch) -> None:
