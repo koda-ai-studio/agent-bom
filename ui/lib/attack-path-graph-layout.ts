@@ -54,6 +54,16 @@ function rankColumns(model: AttackPathGraphModel): Map<string, number> {
     columns.set(id, previous);
     placed.add(id);
   }
+  // A drawn connected path reads in its own hop order: each of its cards one column after the hop before it.
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const node of model.nodes) {
+      if (placed.has(node.id) || !node.branchAfter || !placed.has(node.branchAfter)) continue;
+      columns.set(node.id, columns.get(node.branchAfter)! + 1);
+      placed.add(node.id);
+      grew = true;
+    }
+  }
   for (let frontier = [...placed]; frontier.length;) {
     const next: string[] = [];
     for (const edge of model.edges) for (const [from, to] of [[edge.source, edge.target], [edge.target, edge.source]] as const) {

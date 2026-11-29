@@ -41,6 +41,8 @@ export type PathGraphNode = {
   isKev?: boolean | undefined;
   findings: PathGraphFinding[];
   markers: NodeContextMarker[];
+  /** The hop before this card on the drawn connected path that brings it in; branches read in their own hop order. */
+  branchAfter?: string | undefined;
   /** Collapsed sibling groups only. */
   count?: number;
   parentId?: string;
@@ -268,9 +270,11 @@ export function buildAttackPathGraphModel(
     drawnPaths.push(candidate);
     for (const id of candidate.hops) visibleIds.add(id);
   }
+  const branchAfter = new Map<string, string>();
   for (const { other, hops } of drawnPaths) {
     hops.forEach(id => draft.nodes.add(id));
     addPathEdges(draft, hops, other, graph.edges, false);
+    hops.forEach((id, index) => { if (index > 0 && !selectedHops.has(id) && !branchAfter.has(id)) branchAfter.set(id, hops[index - 1]!); });
   }
   for (const node of options.context?.nodes ?? []) if (!FINDING_ENTITY_TYPES.has(node.entity_type)) draft.nodes.add(node.id);
   for (const edge of options.context?.edges ?? []) if (draft.nodes.has(edge.source) && draft.nodes.has(edge.target) && !draft.edges.has(edge.id)) draft.edges.set(edge.id, edge);
@@ -334,7 +338,7 @@ export function buildAttackPathGraphModel(
     return {
       id, kind: "entity", label: node.entity_type === "agent" ? formatInventoryAgentLabel(node.label || id) : node.label || id, entityType: node.entity_type, dimensions: node.dimensions, semanticLayer: recordSemanticLayer(node), typeLabel: assetTypeLabel(node),
       role: index < 0 ? "branch" : index === 0 && lastIndex > 0 ? "entry" : index === lastIndex ? "target" : "path",
-      semanticOwner: contextOwners.get(id), imageSubrow: contextOwners.has(id) && images.owners.has(id), evidenceSources: images.sources.get(id),
+      branchAfter: branchAfter.get(id), semanticOwner: contextOwners.get(id), imageSubrow: contextOwners.has(id) && images.owners.has(id), evidenceSources: images.sources.get(id),
       aggregate: options.nodeAggregates?.get(id)?.aggregate,
       findingDisclosure: options.nodeAggregates?.get(id)?.finding_disclosure,
       isKev: FINDING_ENTITY_TYPES.has(node.entity_type) && node.attributes?.is_kev === true,
@@ -367,7 +371,7 @@ export function buildAttackPathGraphModel(
       // A host drawn before what it hosts reads as "hosts"; on the selected path the arrow always follows the hops.
       const order = (id: string) => pathNodeIds.indexOf(id);
       const inverse = edge.relationship === "hosted_on" && nodes.get(edge.target)?.entity_type === "container"
-        && !(base.onPath && order(edge.source) < order(edge.target));
+        && !(base.onPath && order(edge.source) < order(edge.target)) && branchAfter.get(edge.target) !== edge.source;
       edges.push({ id: edge.id, source: inverse ? edge.target : edge.source, target: inverse ? edge.source : edge.target, ...base,
         ...(inverse ? {relationship: "hosts", relationshipLabel: "Hosts"} : {}) });
       continue;
