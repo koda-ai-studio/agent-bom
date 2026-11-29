@@ -143,7 +143,9 @@ def materialize(
     """Assemble ``identity`` for ``store`` (a current-estate wrapper), in the rebuild child where pushes ingest in children."""
     graph_store = store._graph_store
     runner = _child_runner
-    if runner is not None and type(graph_store) is SQLiteGraphStore:
+    # With no source snapshot there is nothing to load or derive; the first child build after start spawns an interpreter.
+    has_sources = any(source_generation for _scan, source_generation in revisions)
+    if runner is not None and has_sources and type(graph_store) is SQLiteGraphStore:
         status = runner(
             materialize_in_child,
             str(graph_store._db_path),
