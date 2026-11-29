@@ -34,6 +34,7 @@ from agent_bom.api import current_graph_pg_copy_child
 from agent_bom.api.graph_store_support import _CREATE_PRESET_TABLE_SQLITE
 from agent_bom.api.read_gauge import CopyThrottle
 from agent_bom.db import graph_store as sqlite_graph_store
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_search import ensure_search_index
 from agent_bom.db.graph_revision import revision_tokens
 from agent_bom.db.graph_store_write import _check_snapshot_writable, _clear_snapshot_rows, checkpoint_wal
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 BATCH_ROWS = 2000
 # Copied as they are apart from the projection's scan id.
 _VERBATIM_TABLES = ("graph_nodes", "graph_edges", "graph_node_aliases", "graph_node_search", "interaction_risks")
-_COPIED_TABLES = frozenset((*_VERBATIM_TABLES, "attack_paths", "graph_attack_paths"))
+_COPIED_TABLES = frozenset((*_VERBATIM_TABLES, "attack_paths", "graph_attack_paths", *DRILL_SCOPE_TABLES))
 
 # A node stored without its generated identity gets a legacy one a rewrite would derive.
 _UNRECORDED_IDENTITY = (
@@ -196,6 +197,8 @@ def _copy(
     )
     path_overrides = {"scan_id": identity, "snapshot_generation": generation, "computed_at": created_at}
     _copy_table(pg, conn, "graph_attack_paths", overrides=path_overrides, tenant=tenant, source_scan=source_scan, throttle=throttle)
+    for table in DRILL_SCOPE_TABLES:
+        _copy_table(pg, conn, table, overrides={"scan_id": identity}, tenant=tenant, source_scan=source_scan, throttle=throttle)
     return True
 
 

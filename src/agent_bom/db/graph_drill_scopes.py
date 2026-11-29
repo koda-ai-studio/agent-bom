@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from agent_bom.graph.drill_materialize import DrillChild, DrillScope
@@ -52,28 +52,14 @@ def write_drill_scopes(conn: sqlite3.Connection, scopes: Sequence[DrillScope] | 
         return
     conn.executemany(
         "INSERT INTO graph_drill_scopes (tenant_id, scan_id, parent_id, child_count, edges, finding_ids) VALUES (?, ?, ?, ?, ?, ?)",
-        ((tenant, scan, scope.parent_id, len(scope.children), json.dumps(scope.edges), json.dumps(scope.finding_ids)) for scope in scopes),
+        ((tenant, scan, *scope_row_values(scope)) for scope in scopes),
     )
     conn.executemany(
         """INSERT INTO graph_drill_children (
                tenant_id, scan_id, parent_id, child_id, worst_severity_rank, descendant_count,
                direct_child_count, is_container, aggregate
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            (
-                tenant,
-                scan,
-                scope.parent_id,
-                child.child_id,
-                child.worst_severity_rank,
-                child.descendant_count,
-                child.direct_child_count,
-                int(child.is_container),
-                json.dumps(child.aggregate),
-            )
-            for scope in scopes
-            for child in scope.children
-        ),
+        ((tenant, scan, *row) for row in child_row_values(scopes)),
     )
 
 
@@ -109,12 +95,17 @@ def read_drill_page(
            LIMIT ? OFFSET ?""",
         (tenant, scan, parent_id, -1 if limit is None else limit, max(0, offset)),
     ).fetchall()
+    return drill_page(head, rows)
+
+
+def drill_page(head: Sequence[Any], rows: Sequence[Sequence[Any]]) -> dict[str, Any]:
+    """Decode a scope row ``(child_count, edges)`` and its ranked child rows; shared by both backends."""
     children = [
         DrillChild(
-            child_id=row[0],
-            worst_severity_rank=row[1],
-            descendant_count=row[2],
-            direct_child_count=row[3],
+            child_id=str(row[0]),
+            worst_severity_rank=int(row[1]),
+            descendant_count=int(row[2]),
+            direct_child_count=int(row[3]),
             is_container=bool(row[4]),
             aggregate=json.loads(row[5]),
         )
@@ -123,4 +114,32 @@ def read_drill_page(
     return {"total": int(head[0]), "children": children, "edges": json.loads(head[1])}
 
 
-__all__ = ["DRILL_SCOPE_DDL", "DRILL_SCOPE_TABLES", "read_drill_page", "write_drill_scopes"]
+def scope_row_values(scope: DrillScope) -> tuple[Any, ...]:
+    """``(parent_id, child_count, edges, finding_ids)`` for one scope row."""
+    return (scope.parent_id, len(scope.children), json.dumps(scope.edges), json.dumps(scope.finding_ids))
+
+
+def child_row_values(scopes: Sequence[DrillScope]) -> Iterator[tuple[Any, ...]]:
+    """``(parent_id, child_id, rank, descendants, direct children, is_container, aggregate)`` per child row."""
+    for scope in scopes:
+        for child in scope.children:
+            yield (
+                scope.parent_id,
+                child.child_id,
+                child.worst_severity_rank,
+                child.descendant_count,
+                child.direct_child_count,
+                int(child.is_container),
+                json.dumps(child.aggregate),
+            )
+
+
+__all__ = [
+    "DRILL_SCOPE_DDL",
+    "DRILL_SCOPE_TABLES",
+    "child_row_values",
+    "drill_page",
+    "read_drill_page",
+    "scope_row_values",
+    "write_drill_scopes",
+]

@@ -230,6 +230,8 @@ def postgres_purge_tables():
 
 def postgres_delete_snapshot_tables() -> tuple[str, ...]:
     return (
+        "graph_drill_children",
+        "graph_drill_scopes",
         "graph_node_search",
         "graph_attack_paths",
         "attack_paths",

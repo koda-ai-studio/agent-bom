@@ -8,7 +8,7 @@ from typing import Any
 from agent_bom.api.graph_store_base import SQLiteGraphStoreBase
 from agent_bom.db import graph_store as sqlite_graph_store
 from agent_bom.db.graph_drill_scopes import read_drill_page
-from agent_bom.graph.drill_stored import context_link_ids, stored_drill_payload
+from agent_bom.graph.drill_stored import drill_payload_from_page
 from agent_bom.graph.node import UnifiedNode
 
 _NODE_COLUMNS = """id, entity_type, label, category_uid, class_uid, type_uid,
@@ -56,22 +56,13 @@ class SQLiteDrillScopesMixin(SQLiteGraphStoreBase):
                 )
             except sqlite3.OperationalError:
                 return None  # a store not yet migrated has no scopes
-            if page is None:
-                return None
-            nodes = self._drill_nodes(conn, tenant=tenant, scan=scan, node_ids={node_id, *(child.child_id for child in page["children"])})
-            if node_id not in nodes or any(child.child_id not in nodes for child in page["children"]):
-                return None
-            linked = context_link_ids(list(nodes.values())) - set(nodes)
-            nodes.update(self._drill_nodes(conn, tenant=tenant, scan=scan, node_ids=linked))
-            return stored_drill_payload(
+            return drill_payload_from_page(
+                page,
+                lambda ids: self._drill_nodes(conn, tenant=tenant, scan=scan, node_ids=ids),
+                node_id=node_id,
                 scan_id=scan,
                 tenant_id=tenant,
                 created_at=created_at,
-                parent=nodes[node_id],
-                page=page["children"],
-                nodes=nodes,
-                total=page["total"],
-                edges=page["edges"],
                 offset=offset,
                 limit=limit,
             )

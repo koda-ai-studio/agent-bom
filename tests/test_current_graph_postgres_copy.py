@@ -42,6 +42,8 @@ _TABLES = (
     "graph_attack_paths",
     "interaction_risks",
     "graph_snapshots",
+    "graph_drill_scopes",
+    "graph_drill_children",
 )
 _JSON_SNAPSHOT_COLUMNS = {"risk_summary", "node_type_counts", "analysis_status"}
 
@@ -148,8 +150,11 @@ def test_copied_postgres_projection_matches_the_load_and_rewrite_projection(
     migrated_fresh_database,  # noqa: F811
     agents,
 ) -> None:
+    from agent_bom import config
     from agent_bom.api import current_graph_pg_copy
 
+    # Small enough that the estate has stored drill scopes for the copy to carry.
+    monkeypatch.setattr(config, "GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET", 6)
     jobs = _seed(tmp_path, agents)
     calls = _spy(monkeypatch)
     copied_store, copied_identity = _build(jobs, tmp_path / "copied", monkeypatch)
@@ -169,6 +174,8 @@ def test_copied_postgres_projection_matches_the_load_and_rewrite_projection(
         "graph_attack_paths",
         "interaction_risks",
         "graph_snapshots",
+        "graph_drill_scopes",
+        "graph_drill_children",
     ):
         assert copied[table], table
     for table in _TABLES:

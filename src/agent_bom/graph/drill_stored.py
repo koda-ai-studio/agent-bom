@@ -7,7 +7,7 @@ payload is the one ``drill_down`` returns over the full snapshot.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from agent_bom.graph.completeness import graph_completeness
@@ -134,4 +134,39 @@ def stored_drill_payload(
     }
 
 
-__all__ = ["CONTEXT_LINK_KEYS", "context_link_ids", "stored_drill_payload"]
+def drill_payload_from_page(
+    page: dict[str, Any] | None,
+    fetch_nodes: Callable[[set[str]], dict[str, UnifiedNode]],
+    *,
+    node_id: str,
+    scan_id: str,
+    tenant_id: str,
+    created_at: str,
+    offset: int,
+    limit: int | None,
+) -> dict[str, Any] | None:
+    """A stored page plus the node rows it names, or None when any row is missing (take the load path)."""
+    if page is None:
+        return None
+    children: Sequence[DrillChild] = page["children"]
+    nodes = fetch_nodes({node_id, *(child.child_id for child in children)})
+    if node_id not in nodes or any(child.child_id not in nodes for child in children):
+        return None
+    linked = context_link_ids(list(nodes.values())) - set(nodes)
+    if linked:
+        nodes.update(fetch_nodes(linked))
+    return stored_drill_payload(
+        scan_id=scan_id,
+        tenant_id=tenant_id,
+        created_at=created_at,
+        parent=nodes[node_id],
+        page=children,
+        nodes=nodes,
+        total=page["total"],
+        edges=page["edges"],
+        offset=offset,
+        limit=limit,
+    )
+
+
+__all__ = ["CONTEXT_LINK_KEYS", "context_link_ids", "drill_payload_from_page", "stored_drill_payload"]

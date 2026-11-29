@@ -19,11 +19,11 @@ from agent_bom.graph.snapshot_vendor_paths import CROSSING_SQL, StoredCrossVendo
 from .postgres_common import (
     _tenant_connection,
 )
+from .postgres_graph_drill_scopes import PostgresDrillScopesMixin
 from .postgres_graph_support import (
     _decode_json_array,
     _decode_json_object,
 )
-from .postgres_graph_traversal import PostgresGraphTraversalMixin
 
 
 def attack_path_from_pg_row(row: Any) -> AttackPath:
@@ -47,7 +47,7 @@ def attack_path_from_pg_row(row: Any) -> AttackPath:
     )
 
 
-class PostgresGraphPathsMixin(PostgresGraphTraversalMixin):
+class PostgresGraphPathsMixin(PostgresDrillScopesMixin):
     """Read materialised attack paths, incident edge pages and node context."""
 
     stores_snapshot_paths = True

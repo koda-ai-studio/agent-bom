@@ -629,6 +629,33 @@ CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_queue ON graph_attack_paths
 CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_vendor
     ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank);
 
+-- Large-scope drill-down roll-ups stored with each snapshot (one row per scope, one per direct child).
+CREATE TABLE IF NOT EXISTS graph_drill_scopes (
+    tenant_id   TEXT NOT NULL DEFAULT 'default',
+    scan_id     TEXT NOT NULL,
+    parent_id   TEXT NOT NULL,
+    child_count INTEGER NOT NULL,
+    edges       TEXT NOT NULL DEFAULT '[]',
+    finding_ids TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (tenant_id, scan_id, parent_id)
+);
+
+CREATE TABLE IF NOT EXISTS graph_drill_children (
+    tenant_id           TEXT NOT NULL DEFAULT 'default',
+    scan_id             TEXT NOT NULL,
+    parent_id           TEXT NOT NULL,
+    child_id            TEXT COLLATE "C" NOT NULL,
+    worst_severity_rank INTEGER NOT NULL,
+    descendant_count    INTEGER NOT NULL,
+    direct_child_count  INTEGER NOT NULL,
+    is_container        INTEGER NOT NULL,
+    aggregate           TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pg_graph_drill_children_rank
+    ON graph_drill_children(tenant_id, scan_id, parent_id, worst_severity_rank DESC, descendant_count DESC, child_id);
+
 -- Source node ids replaced by asset canonicalization, per tenant and snapshot.
 CREATE TABLE IF NOT EXISTS graph_node_aliases (
     tenant_id        TEXT NOT NULL DEFAULT 'default',
@@ -1301,6 +1328,42 @@ BEGIN
           AND policyname = 'graph_attack_paths_tenant_isolation'
     ) THEN
         CREATE POLICY graph_attack_paths_tenant_isolation ON graph_attack_paths
+            USING (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant())
+            WITH CHECK (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant());
+    END IF;
+END
+$$;
+
+ALTER TABLE graph_drill_scopes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE graph_drill_scopes FORCE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'graph_drill_scopes'
+          AND policyname = 'graph_drill_scopes_tenant_isolation'
+    ) THEN
+        CREATE POLICY graph_drill_scopes_tenant_isolation ON graph_drill_scopes
+            USING (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant())
+            WITH CHECK (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant());
+    END IF;
+END
+$$;
+
+ALTER TABLE graph_drill_children ENABLE ROW LEVEL SECURITY;
+ALTER TABLE graph_drill_children FORCE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'graph_drill_children'
+          AND policyname = 'graph_drill_children_tenant_isolation'
+    ) THEN
+        CREATE POLICY graph_drill_children_tenant_isolation ON graph_drill_children
             USING (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant())
             WITH CHECK (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant());
     END IF;

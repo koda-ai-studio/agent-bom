@@ -7,7 +7,6 @@ and tests import or patch."""
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import time
@@ -22,6 +21,7 @@ from agent_bom.api.graph_store import (
     _assert_offset_within_cap,
     _escape_like_query,
 )
+from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.api.postgres_graph_analyze import refresh_graph_statistics
 from agent_bom.api.storage_schema import ensure_postgres_schema_version
 from agent_bom.config import POSTGRES_GRAPH_SEARCH_TIMEOUT_MS, POSTGRES_STATEMENT_TIMEOUT_MS
@@ -30,14 +30,15 @@ from agent_bom.db.graph_store import (
     normalize_graph_tenant_id,
 )
 from agent_bom.db.graph_store_schema import ATTACK_PATH_ORDER, ATTACK_PATH_SELECT
-from agent_bom.graph.analysis import GraphAnalysisStatus, analysis_status_map_from_dict, analysis_status_map_to_dict
+from agent_bom.graph.analysis import GraphAnalysisStatus, analysis_status_map_from_dict
 from agent_bom.graph.completeness import (
     COMPLIANCE_NODE_BUDGET,
     graph_completeness,
 )
+from agent_bom.graph.drill_materialize import DrillScope
 from agent_bom.graph.observation_scope import comparable_observation_sql
 from agent_bom.graph.severity_floor import severity_floor_sql
-from agent_bom.graph.snapshot_paths import SnapshotPath, prepare_snapshot_paths
+from agent_bom.graph.snapshot_paths import SnapshotPath
 
 from .postgres_common import (
     _apply_tenant_session,
@@ -84,7 +85,8 @@ from .postgres_graph_write import (
     _edge_rows,
     _interaction_risk_rows,
     _reserve_snapshot,
-    _write_snapshot_paths,
+    _snapshot_row,
+    _write_indexes,
     write_edges,
     write_nodes_and_aliases,
 )
@@ -200,6 +202,8 @@ class PostgresGraphStore(
             _ensure_tenant_rls(conn, "graph_correlation_runs", "tenant_id")
             _ensure_tenant_rls(conn, "attack_paths", "tenant_id")
             _ensure_tenant_rls(conn, "graph_attack_paths", "tenant_id")
+            _ensure_tenant_rls(conn, "graph_drill_scopes", "tenant_id")
+            _ensure_tenant_rls(conn, "graph_drill_children", "tenant_id")
             _ensure_tenant_rls(conn, "interaction_risks", "tenant_id")
             _ensure_tenant_rls(conn, "graph_filter_presets", "tenant_id")
             _ensure_tenant_rls(conn, "graph_node_search", "tenant_id")
@@ -237,7 +241,7 @@ class PostgresGraphStore(
             interaction_risks=graph.interaction_risks,
             analysis_status=graph.analysis_status,
             created_at=graph.created_at,
-            snapshot_paths=prepare_snapshot_paths(graph),
+            **snapshot_index_kwargs(self, graph),
         )
 
     def save_graph_streaming(
@@ -259,6 +263,7 @@ class PostgresGraphStore(
         correlation_completed_at: str = "",
         correlation_execution_owner: str = "",
         snapshot_paths: Sequence[SnapshotPath] | None = None,
+        drill_scopes: Sequence[DrillScope] | None = None,
     ) -> dict[str, int]:
         """Persist a snapshot from node/edge iterables without materialising a graph.
 
@@ -290,24 +295,14 @@ class PostgresGraphStore(
             edge_count = edge_counter[0]
 
             tokens = revision_tokens(write_generation)
-            conn.execute(
-                _SNAPSHOT_UPSERT_SQL,
-                (
-                    scan,
-                    tenant,
-                    now,
-                    node_count,
-                    edge_count,
-                    json.dumps(dict(severity_counts)),
-                    json.dumps(dict(type_counts)),
-                    json.dumps(analysis_status_map_to_dict(analysis_status or {})),
-                    snapshot_kind,
-                    correlation_id or None,
-                    evidence_manifest_sha256,
-                    *tokens,
-                ),
+            counted = (node_count, edge_count, severity_counts, type_counts)
+            row = _snapshot_row(
+                scan, tenant, now, counted, analysis_status, snapshot_kind, correlation_id, evidence_manifest_sha256, tokens
             )
-            _write_snapshot_paths(conn, snapshot_paths, scan=scan, tenant=tenant, generation=tokens[0], now=now, batch_size=batch_size)
+            conn.execute(_SNAPSHOT_UPSERT_SQL, row)
+            _write_indexes(
+                conn, snapshot_paths, drill_scopes, scan=scan, tenant=tenant, generation=tokens[0], now=now, batch_size=batch_size
+            )
             if correlation_result_manifest is not None:
                 _complete_correlation_in_write(
                     conn,

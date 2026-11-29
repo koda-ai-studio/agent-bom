@@ -110,6 +110,8 @@ class PostgresGraphSnapshotsMixin(PostgresGraphStoreBase):
         total = 0
         with _tenant_connection(self._pool) as conn:
             for table in (
+                "graph_drill_children",
+                "graph_drill_scopes",
                 "graph_node_search",
                 "graph_attack_paths",
                 "attack_paths",
@@ -144,6 +146,8 @@ class PostgresGraphSnapshotsMixin(PostgresGraphStoreBase):
                 if not expected_generation or row is None or row[0] != expected_generation:
                     return 0
             for table in (
+                "graph_drill_children",
+                "graph_drill_scopes",
                 "graph_node_search",
                 "graph_attack_paths",
                 "attack_paths",
