@@ -42,6 +42,7 @@ from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.api.models import JobStatus
 from agent_bom.api.neptune_graph import NeptuneGraphStore
+from agent_bom.core.background_yield import yielding
 from agent_bom.core.estate_read_boundary import inside_estate_read_boundary
 from agent_bom.demo_estate.boot_seed import SEEDING_CODE, SEEDING_MESSAGE, SEEDING_RETRY_AFTER_SECONDS, demo_estate_seeding
 from agent_bom.graph import UnifiedGraph
@@ -552,8 +553,9 @@ class CurrentGraphStore:
             self._projection_store.save_graph_streaming(
                 tenant_id=tenant,
                 scan_id=identity,
-                nodes=graph.nodes.values(),
-                edges=graph.edges,
+                # A background rebuild steps aside for requests while it writes, as it does while it loads.
+                nodes=yielding(graph.nodes.values()),
+                edges=yielding(graph.edges),
                 attack_paths=graph.attack_paths,
                 interaction_risks=graph.interaction_risks,
                 # A bound hit while analysing any source still bounds the view.
