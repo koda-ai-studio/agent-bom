@@ -7,7 +7,7 @@ Every table agent-bom creates, read from the DDL in the code: the Postgres contr
 
 ## Overview
 
-170 tables in 10 domains. 18 declared foreign keys; 40 logical joins derived from shared key-column names. Arrows count relations that cross domains.
+175 tables in 10 domains. 18 declared foreign keys; 45 logical joins derived from shared key-column names. Arrows count relations that cross domains.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
   scans["Scans, jobs and reports<br/>15 tables"]
   inventory["Inventory and assets<br/>16 tables"]
   findings["Findings, triage and VEX<br/>28 tables"]
-  graph["Graph nodes, edges, snapshots and attack paths<br/>21 tables"]
+  graph["Graph nodes, edges, snapshots and attack paths<br/>26 tables"]
   runtime["Runtime, gateway and traces<br/>18 tables"]
   compliance["Compliance, audit and evidence<br/>14 tables"]
   connectors["Connectors, delivery and schedules<br/>16 tables"]
@@ -37,7 +37,7 @@ flowchart LR
 | Scans, jobs and reports | 15 | [storage-erd/scans.md](storage-erd/scans.md) |
 | Inventory and assets | 16 | [storage-erd/inventory.md](storage-erd/inventory.md) |
 | Findings, triage and VEX | 28 | [storage-erd/findings.md](storage-erd/findings.md) |
-| Graph nodes, edges, snapshots and attack paths | 21 | [storage-erd/graph.md](storage-erd/graph.md) |
+| Graph nodes, edges, snapshots and attack paths | 26 | [storage-erd/graph.md](storage-erd/graph.md) |
 | Runtime, gateway and traces | 18 | [storage-erd/runtime.md](storage-erd/runtime.md) |
 | Compliance, audit and evidence | 14 | [storage-erd/compliance.md](storage-erd/compliance.md) |
 | Connectors, delivery and schedules | 16 | [storage-erd/connectors.md](storage-erd/connectors.md) |
@@ -156,6 +156,11 @@ Excluded:
 | `graph_build_workspace_edges` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres | `workspace_id`, `tenant_id`, `edge_key` | `workspace_id`, `tenant_id`, `edge_key` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20260720_03_graph_build_workspace.py`, `deploy/supabase/postgres/init.sql` |
 | `graph_build_workspace_nodes` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres | `workspace_id`, `tenant_id`, `node_id` | `workspace_id`, `tenant_id`, `node_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20260720_03_graph_build_workspace.py`, `deploy/supabase/postgres/init.sql` |
 | `graph_correlation_runs` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `correlation_id`, `tenant_id` | `correlation_id`, `tenant_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20260830_01_graph_correlations.py`, `deploy/supabase/postgres/init.sql`, `api/postgres_graph_schema.py` (+1) |
+| `graph_drill_children` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `tenant_id`, `scan_id`, `parent_id`, `child_id` | `tenant_id`, `scan_id`, `parent_id`, `child_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20261129_01_graph_drill_scopes.py`, `deploy/supabase/postgres/init.sql`, `api/postgres_graph_drill_scopes.py` (+1) |
+| `graph_drill_contributions` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `tenant_id`, `scan_id`, `finding_position`, `holder_position`, `issue_key` | `tenant_id`, `scan_id`, `finding_position`, `holder_position`, `issue_key` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20261129_01_graph_drill_scopes.py`, `deploy/supabase/postgres/init.sql`, `api/postgres_graph_drill_scopes.py` (+1) |
+| `graph_drill_finding_ids` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `tenant_id`, `scan_id`, `finding_id`, `position` | `tenant_id`, `scan_id`, `finding_id`, `position` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20261129_01_graph_drill_scopes.py`, `deploy/supabase/postgres/init.sql`, `api/postgres_graph_drill_scopes.py` (+1) |
+| `graph_drill_findings` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `tenant_id`, `scan_id`, `position` | `tenant_id`, `scan_id`, `position` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20261129_01_graph_drill_scopes.py`, `deploy/supabase/postgres/init.sql`, `api/postgres_graph_drill_scopes.py` (+1) |
+| `graph_drill_scopes` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `tenant_id`, `scan_id`, `parent_id` | `tenant_id`, `scan_id`, `parent_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20261129_01_graph_drill_scopes.py`, `deploy/supabase/postgres/init.sql`, `api/postgres_graph_drill_scopes.py` (+1) |
 | `graph_edges` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `source_id`, `target_id`, `relationship`, `scan_id`, `tenant_id` | `source_id`, `target_id`, `relationship`, `scan_id`, `tenant_id` | `tenant_id` | persistent | `deploy/supabase/postgres/init.sql`, `api/postgres_graph_schema.py`, `db/graph_store_schema.py` |
 | `graph_filter_presets` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres | `name`, `tenant_id` | `name`, `tenant_id` | `tenant_id` | persistent | `deploy/supabase/postgres/init.sql`, `api/graph_store_support.py`, `api/postgres_graph_schema.py` |
 | `graph_node_aliases` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `tenant_id`, `alias_id` | `tenant_id`, `alias_id`, `canonical_id`, `scan_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20261014_01_graph_node_aliases.py`, `deploy/supabase/postgres/init.sql`, `api/postgres_graph_aliases.py` (+1) |
