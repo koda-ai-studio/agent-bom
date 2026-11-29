@@ -21,6 +21,7 @@ runs the whole-graph campaign engine, which an indexed read cannot reproduce.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -62,15 +63,21 @@ class FixFirstOrder:
         }
 
 
+def _digest(key: str) -> bytes:
+    return hashlib.blake2b(key.encode("utf-8"), digest_size=16).digest()
+
+
 def fix_first_order(graph: UnifiedGraph, paths: Sequence[AttackPath]) -> FixFirstOrder:
     """The view's ranking and grouping over ``paths`` (in stored order), with crown-jewel facts."""
     ranked = sorted(range(len(paths)), key=lambda index: path_rank_tuple(graph, paths[index]), reverse=True)
     rank = [0] * len(paths)
     presentation_index = [0] * len(paths)
-    groups: dict[str, int] = {}
+    # Groups and exposure ids are counted by 16-byte digests: holding every key string of a 10^6-node
+    # estate's paths at once cost several hundred MiB during the save.
+    groups: dict[bytes, int] = {}
     for position, index in enumerate(ranked):
         rank[index] = position
-        presentation_index[index] = groups.setdefault(_path_semantic_key(graph, paths[index]), len(groups))
+        presentation_index[index] = groups.setdefault(_digest(_path_semantic_key(graph, paths[index])), len(groups))
     jewel_ids = {node_id for node_id, node in graph.nodes.items() if _is_crown_jewel(node)}
     bound = bound_finding_pairs(graph)
     bindings = [""] * len(paths)
@@ -83,7 +90,7 @@ def fix_first_order(graph: UnifiedGraph, paths: Sequence[AttackPath]) -> FixFirs
         bindings,
         crown_jewel_nodes=len(jewel_ids),
         presentation_groups=len(groups),
-        exposure_paths=len({exposure_path_id(path) for path in paths}),
+        exposure_paths=len({_digest(exposure_path_id(path)) for path in paths}),
     )
 
 
