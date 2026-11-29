@@ -149,10 +149,25 @@ function portraitPathLayout(model: AttackPathGraphModel): AttackPathLayout {
   const lanes = new Map<string, number>();
   const spine = model.pathNodeIds.filter(id => model.nodes.some(node => node.id === id));
   const spineSet = new Set(spine), groups = new Map<string, string[]>();
-  for (const node of model.nodes) {
-    if (spineSet.has(node.id)) continue;
-    const owner = node.semanticOwner && spineSet.has(node.semanticOwner) ? node.semanticOwner
-      : spine.find(id => model.edges.some(edge => edge.source === id && edge.target === node.id || edge.target === id && edge.source === node.id)) ?? spine.at(-1) ?? "";
+  const touches = (a: string, b: string) => model.edges.some(edge => edge.source === a && edge.target === b || edge.target === a && edge.source === b);
+  // A branch card joins the group of the card it hangs off: a path card it touches, else a branch card already placed,
+  // so a branch server's packages follow the server instead of collecting after the last hop.
+  const ownerOf = new Map<string, string>();
+  const pending = model.nodes.filter(node => !spineSet.has(node.id));
+  for (const node of pending) {
+    const owner = node.semanticOwner && spineSet.has(node.semanticOwner) ? node.semanticOwner : spine.find(id => touches(id, node.id));
+    if (owner) ownerOf.set(node.id, owner);
+  }
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const node of pending) {
+      if (ownerOf.has(node.id)) continue;
+      const via = pending.find(other => ownerOf.has(other.id) && touches(other.id, node.id));
+      if (via) { ownerOf.set(node.id, ownerOf.get(via.id)!); grew = true; }
+    }
+  }
+  for (const node of pending) {
+    const owner = ownerOf.get(node.id) ?? spine.at(-1) ?? "";
     groups.set(owner, [...(groups.get(owner) ?? []), node.id]);
   }
   let y = 0;

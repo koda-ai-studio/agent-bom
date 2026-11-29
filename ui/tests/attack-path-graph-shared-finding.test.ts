@@ -97,3 +97,15 @@ describe("attack path card for an agent -> role -> data path that shares its age
     expect(new Set(seen).size).toBe(seen.length);
   });
 });
+
+it("on a phone, a branch server's packages follow the server, not the last hop", () => {
+  const path = pathFrom(entryId("Data Pipeline"));
+  const model = buildAttackPathGraphModel(demo as unknown as UnifiedGraphData, path);
+  const phone = layoutAttackPathGraph(model, "TB");
+  const server = model.nodes.find(node => node.label === "warehouse-server")!;
+  const cve = phone.positions.get(path.hops.at(-1)!)!;
+  for (const pkg of model.nodes.filter(node => node.role === "branch" && node.entityType === "package")) {
+    expect(phone.positions.get(pkg.id)!.y, pkg.label).toBeGreaterThan(phone.positions.get(server.id)!.y);
+    expect(phone.positions.get(pkg.id)!.y, pkg.label).toBeLessThan(cve.y);
+  }
+});

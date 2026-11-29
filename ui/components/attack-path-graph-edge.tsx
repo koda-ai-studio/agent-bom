@@ -36,6 +36,18 @@ export function sideArcPath(source: { x: number; y: number }, target: { x: numbe
   return `M${source.x},${source.y} C${source.x + reach},${source.y} ${target.x + reach},${target.y} ${target.x},${target.y}`;
 }
 
+/** Out of the source, along a trunk at `trunkX`, into the target: straight runs and rounded turns, all cubic segments so it
+ * keeps the graph's curve grammar. */
+export function combPath(source: { x: number; y: number }, trunkX: number, target: { x: number; y: number }): string {
+  const r = Math.min(10, Math.abs(target.y - source.y) / 2, Math.abs(trunkX - source.x), Math.abs(target.x - trunkX));
+  const dir = Math.sign(target.y - source.y) || 1;
+  const line = (x: number, y: number, fx: number, fy: number) => `C${fx + (x - fx) / 3},${fy + (y - fy) / 3} ${fx + 2 * (x - fx) / 3},${fy + 2 * (y - fy) / 3} ${x},${y}`;
+  const a = { x: trunkX - r, y: source.y }, b = { x: trunkX, y: source.y + dir * r };
+  const c = { x: trunkX, y: target.y - dir * r }, d = { x: trunkX + r, y: target.y };
+  return [`M${source.x},${source.y}`, line(a.x, a.y, source.x, source.y), `C${trunkX},${source.y} ${trunkX},${source.y} ${b.x},${b.y}`,
+    line(c.x, c.y, b.x, b.y), `C${trunkX},${target.y} ${trunkX},${target.y} ${d.x},${d.y}`, line(target.x, target.y, d.x, d.y)].join(" ");
+}
+
 export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
   const { id, data } = props;
   const edges = useStore(state => state.edges);
@@ -56,10 +68,11 @@ export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
   // A branch to a later column in another lane changes lane once, between the caption columns: down into its own lane, or up
   // into the path, instead of riding the path line or looping round the card before it.
   const drop = direction === "LR" && !edge.onPath && props.targetX - props.sourceX > 40 && Math.abs(props.targetY - props.sourceY) > 40;
-  // Lines fanning to several lanes turn at staggered points (a farther lane turns later), so they nest instead of sharing a trunk.
-  const bend = props.sourceX + (0.35 + 0.45 * Math.min(1, Math.abs(props.targetY - props.sourceY) / 600)) * (props.targetX - props.sourceX);
+  // Lines fanning out of one card share one trunk midway in the gap between the columns, clear of every caption, and turn
+  // into each lane: a comb, not a bundle of near-parallel curves.
+  const bend = (props.sourceX + props.targetX) / 2;
   const curve = direction === "TB" ? compactEdgeCurve(props)
-    : drop ? { path: `M${props.sourceX},${props.sourceY} C${bend},${props.sourceY} ${bend},${props.targetY} ${props.targetX},${props.targetY}`,
+    : drop ? { path: combPath({ x: props.sourceX, y: props.sourceY }, bend, { x: props.targetX, y: props.targetY }),
       mid: { x: (props.sourceX + props.targetX) / 2, y: (props.sourceY + props.targetY) / 2 } }
     : sideArc ? { path: sideArcPath({ x: props.sourceX, y: props.sourceY }, { x: props.targetX, y: props.targetY }),
       mid: { x: props.sourceX + 0.75 * Math.max(80, Math.abs(props.targetY - props.sourceY) * 0.35), y: (props.sourceY + props.targetY) / 2 } } : null;
