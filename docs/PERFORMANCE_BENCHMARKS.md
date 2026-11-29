@@ -723,13 +723,26 @@ At 10^5 the summary took 570–600 ms in the browser before its change and
 left the three slowest calls after it (investigation settled 0.9 s, roll-up
 0.5 s). The canvas payload is unchanged (780 KB for `limit=500`).
 
-Not addressed: the ingest workload's readers ask for the unfiltered canvas
-page (`limit=500`; about 7.6 MB for a busy ingest tenant), which these counts
-do not change. At 10^5 during 12 pushes its p50 / p95 were 633 ms / 2.08 s
-(before: 548 ms / 2.11 s), still over the 2 s budget, with the same two 503s.
-That page is dominated by row decode, serialization and compression. Commit
-p50 was 41.4 s (before: 36.6 s); a save now also runs the unfiltered inventory
-query, and this run did not separate that from load noise.
+The ingest workload's readers ask for the unfiltered canvas page
+(`limit=500`), which these counts do not change: at 10^5 during 12 pushes its
+p50 / p95 were 633 ms / 2.08 s (before: 548 ms / 2.11 s). That page is row
+decode, serialization and compression (about 280 ms idle for an 800-agent
+tenant: 3.3 MB of JSON, 195 KB gzip). Repeated node pages are now served from
+a per-process cache of the gzip body, keyed by tenant, the snapshot's paging
+revision, the query string, the caller's role and the current-estate coverage
+(64 MiB per process; pages whose path count is not backed by the stored path
+index are not cached):
+
+| 10^5, 12 pushes, 3 readers | No cache | Cache, run 1 | Cache, run 2 |
+|---|---:|---:|---:|
+| Canvas reads p50 / p95 | 633 ms / 2.08 s | 30 ms / 631 ms | 34 ms / 947 ms |
+| Canvas reads completed | 266 | 911 | 721 |
+| Commit p50 / p95 | 41.4 / 49.4 s | 49.1 / 74.8 s | 41.1 / 52.3 s |
+| Canvas 503s while the current view seeds | 2 | 2 | 2 |
+
+Run 1 shared the machine with other jobs (load average 5-8); run 2 shows
+commit times back at the uncached level. An idle 800-agent canvas page is
+served in 19-28 ms from the cache against about 280 ms computed.
 
 ---
 
