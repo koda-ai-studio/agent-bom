@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 export interface DetailTab<T extends string> {
   key: T;
@@ -14,7 +14,8 @@ export function DetailTabs<T extends string>({
   onChange,
   ariaLabel,
   idPrefix,
-  className = "mb-4 flex flex-wrap gap-1 border-b border-outline",
+  className,
+  scroll = false,
 }: {
   tabs: readonly DetailTab<T>[];
   value: T;
@@ -23,11 +24,17 @@ export function DetailTabs<T extends string>({
   /** Links each tab to its panel (`${idPrefix}-panel`) and names it `${idPrefix}-tab-${key}`. */
   idPrefix?: string | undefined;
   className?: string | undefined;
+  /** One row that scrolls sideways on narrow screens instead of wrapping. */
+  scroll?: boolean;
 }) {
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
+  const activeIndex = tabs.findIndex((entry) => entry.key === value);
+  useEffect(() => {
+    if (scroll) tabButtons.current[activeIndex]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [scroll, activeIndex]);
   return (
     <div
-      className={className}
+      className={className ?? (scroll ? "flex gap-0.5 overflow-x-auto border-b border-outline [scrollbar-width:thin]" : "mb-4 flex flex-wrap gap-1 border-b border-outline")}
       role="tablist"
       aria-label={ariaLabel}
     >
@@ -56,7 +63,7 @@ export function DetailTabs<T extends string>({
               onChange(next.key);
               tabButtons.current[nextIndex]?.focus();
             }}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 ${scroll ? "px-2.5" : "px-3"} py-2 text-sm font-medium transition-colors ${
               active
                 ? "border-emerald-500 text-foreground"
                 : "border-transparent text-ink-tertiary hover:text-ink-secondary"

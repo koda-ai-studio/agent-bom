@@ -45,6 +45,16 @@ describe("agent drawer blast radius", () => {
     expect(held.getAttribute("title")).toContain("impact (unknown)");
   });
 
+  it("links the findings past the top four to the agent's full detail", async () => {
+    getAgentDetail.mockResolvedValue({
+      blast_radius: Array.from({ length: 6 }, (_, i) => blast(`CVE-2024-000${i}`, "high", [])),
+    });
+    render(<AgentBlastSummary agentName="cursor" moreHref="/agents?name=cursor" />);
+    const link = await screen.findByRole("link", { name: "View all 6 findings in full detail" });
+    expect(link).toHaveAttribute("href", "/agents?name=cursor");
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+  });
+
   it("says when there is no blast radius instead of showing zeroes", async () => {
     getAgentDetail.mockResolvedValue({ blast_radius: [] });
     render(<AgentBlastSummary agentName="cursor" />);
