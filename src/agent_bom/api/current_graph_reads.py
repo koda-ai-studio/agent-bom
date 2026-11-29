@@ -29,6 +29,7 @@ GRAPH_READS = frozenset(
         "snapshot_kev_page",
         "snapshot_path_summary",
         "snapshot_cross_vendor_page",
+        "snapshot_fix_first_index",
         "incident_edges_page",
         "node_context",
         "resolve_node_aliases",
