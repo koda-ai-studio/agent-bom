@@ -55,6 +55,21 @@ class PostgresGraphTraversalMixin(PostgresGraphSnapshotsMixin):
             dimensions=NodeDimensions.from_dict(_decode_json_object(row[15], field="node dimensions")),
         )
 
+    def existing_node_ids(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> set[str]:
+        """Which of *node_ids* are nodes of the snapshot, from the node key alone (no row decode)."""
+        tenant_id = normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return set()
+        effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
+        if not effective_scan_id:
+            return set()
+        with _tenant_connection(self._pool) as conn:
+            rows = conn.execute(
+                "SELECT id FROM graph_nodes WHERE tenant_id = %s AND scan_id = %s AND id = ANY(%s)",
+                (tenant_id, effective_scan_id, sorted(node_ids)),
+            ).fetchall()
+        return {str(row[0]) for row in rows}
+
     def nodes_by_ids(
         self,
         *,

@@ -15,12 +15,14 @@ from collections.abc import Iterable
 from typing import Any
 
 from agent_bom.api.routes.graph_routes.payloads import _ensure_attack_campaigns, fix_first_view_payload
-from agent_bom.graph import AttackPath, RelationshipType, UnifiedEdge, UnifiedGraph
+from agent_bom.graph import AttackPath, EntityType, RelationshipType, UnifiedEdge, UnifiedGraph, UnifiedNode
 from agent_bom.graph.analysis import analysis_status_map_from_dict
 from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.fix_first_index import StoredFixFirstIndex
 from agent_bom.graph.remediation_priorities import MAX_PATHS, PathBinding, graph_limitations, priorities_from_bindings
 
+# Relationships whose neighbour's attributes a card's risk signals read (``_fusion_signals_for_path``).
+_ATTRIBUTE_SIGNAL_RELATIONSHIPS = frozenset({RelationshipType.AUTHENTICATES_AS.value, RelationshipType.STORES.value})
 # Node ids bound per hydration statement.
 _ID_CHUNK = 2_000
 # Edges incident to the card hops; a snapshot past this answers from a whole load instead.
@@ -57,11 +59,24 @@ def _subgraph(store: Any, index: StoredFixFirstIndex, tenant_id: str, card_paths
     incident += _edges(store, tenant_id, scan_id, card_hops, direction="in", relationships=None)
     if len(incident) >= CARD_EDGE_BUDGET:
         return None
-    node_ids = card_hops | _path_nodes(index.jewel_paths) | {node for edge in incident for node in (edge.source, edge.target)}
+    # Cards read node rows only for path hops and for the neighbours whose attributes a risk signal reads.
+    # Every other neighbour only has to exist (a whole-snapshot load keeps an edge between two nodes).
+    read_ids = card_hops | _path_nodes(index.jewel_paths)
+    read_ids |= {node for edge in incident if _rel(edge) in _ATTRIBUTE_SIGNAL_RELATIONSHIPS for node in (edge.source, edge.target)}
+    neighbour_ids = {node for edge in incident for node in (edge.source, edge.target)} - read_ids
     graph = UnifiedGraph(scan_id=scan_id, tenant_id=tenant_id, created_at=index.created_at)
-    for chunk in _chunks(node_ids):
+    for chunk in _chunks(read_ids):
         for node in store.nodes_by_ids(tenant_id=tenant_id, scan_id=scan_id, node_ids=chunk):
             graph.add_node(node)
+    present = getattr(store, "existing_node_ids", None)
+    for chunk in _chunks(neighbour_ids):
+        if present is None:
+            for node in store.nodes_by_ids(tenant_id=tenant_id, scan_id=scan_id, node_ids=chunk):
+                graph.add_node(node)
+            continue
+        for node_id in sorted(present(tenant_id=tenant_id, scan_id=scan_id, node_ids=chunk)):
+            # Never serialized: a stand-in so the edge is kept and the neighbour test sees a node.
+            graph.add_node(UnifiedNode(id=node_id, entity_type=EntityType.RESOURCE, label=node_id))
     # A whole-snapshot load adds every edge between loaded nodes in (source, target, relationship) order.
     unique = {(edge.source, edge.target, _rel(edge)): edge for edge in incident}
     for key in sorted(unique):

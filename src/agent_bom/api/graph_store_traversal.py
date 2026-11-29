@@ -105,6 +105,26 @@ class SQLiteGraphTraversalMixin(SQLiteSnapshotPathsMixin):
         )
         return conn.execute(sql, params).fetchall()
 
+    def existing_node_ids(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> set[str]:
+        """Which of *node_ids* are nodes of the snapshot, from the node key alone (no row decode)."""
+        tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return set()
+        conn = self._open_ro_conn()
+        if conn is None:
+            return set()
+        try:
+            effective_scan_id, _created_at = sqlite_graph_store._resolve_snapshot(conn, tenant_id=tenant_id, scan_id=scan_id)
+            if not effective_scan_id:
+                return set()
+            rows = conn.execute(
+                f"SELECT id FROM graph_nodes WHERE id IN ({','.join('?' for _ in node_ids)}) AND scan_id = ? AND tenant_id = ?",  # nosec B608
+                [*sorted(node_ids), effective_scan_id, tenant_id],
+            ).fetchall()
+            return {str(row[0]) for row in rows}
+        finally:
+            conn.close()
+
     def nodes_by_ids(
         self,
         *,

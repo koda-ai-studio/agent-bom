@@ -227,3 +227,29 @@ def test_remediation_bindings_are_read_from_a_covering_index(tmp_path):
     finally:
         conn.close()
     assert "COVERING INDEX idx_gap_fix_first_binding" in plan, plan
+
+
+def test_card_neighbours_are_probed_by_key_not_hydrated(tmp_path, monkeypatch):
+    from agent_bom.api.fix_first_index_view import fix_first_index_payload
+
+    store = SQLiteGraphStore(tmp_path / "graph.db")
+    store.save_graph(_connected_graph())
+    hydrated: set[str] = set()
+    probed: set[str] = set()
+    nodes_by_ids, existing = store.nodes_by_ids, store.existing_node_ids
+
+    def record_rows(**kwargs: Any) -> Any:
+        hydrated.update(kwargs["node_ids"])
+        return nodes_by_ids(**kwargs)
+
+    def record_keys(**kwargs: Any) -> Any:
+        probed.update(kwargs["node_ids"])
+        return existing(**kwargs)
+
+    monkeypatch.setattr(store, "nodes_by_ids", record_rows)
+    monkeypatch.setattr(store, "existing_node_ids", record_keys)
+    payload = fix_first_index_payload(store, tenant_id="default", scan_id=SCAN, limit=8, enrich=_enrich_loaded_graph_runtime_evidence)
+    assert payload is not None
+    hops = {hop for card in payload["cards"] for hop in card["attack_path"]["hops"]}
+    assert probed and not probed & hydrated
+    assert hops <= hydrated
