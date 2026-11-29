@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS graph_drill_scopes (
     child_count INTEGER NOT NULL,
     edges       TEXT NOT NULL DEFAULT '[]',
     finding_ids TEXT NOT NULL DEFAULT '[]',
+    overlap     INTEGER NOT NULL DEFAULT 0,
+    edge_blob   BLOB,
     PRIMARY KEY (tenant_id, scan_id, parent_id)
 );
 CREATE TABLE IF NOT EXISTS graph_drill_children (
@@ -39,6 +41,9 @@ CREATE TABLE IF NOT EXISTS graph_drill_children (
     is_container        INTEGER NOT NULL,
     aggregate           TEXT NOT NULL,
     disclosure          TEXT NOT NULL DEFAULT '{}',
+    node_index          INTEGER NOT NULL DEFAULT -1,
+    members             BLOB,
+    occurrences         BLOB,
     PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
 );
 -- drill_down's ranking, so a page is an index range rather than a sort of every child.
@@ -54,14 +59,15 @@ def write_drill_scopes(conn: sqlite3.Connection, scopes: Sequence[DrillScope] | 
     if not scopes:
         return
     conn.executemany(
-        "INSERT INTO graph_drill_scopes (tenant_id, scan_id, parent_id, child_count, edges, finding_ids) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO graph_drill_scopes (tenant_id, scan_id, parent_id, child_count, edges, finding_ids, overlap, edge_blob) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         ((tenant, scan, *scope_row_values(scope)) for scope in scopes),
     )
     conn.executemany(
         """INSERT INTO graph_drill_children (
                tenant_id, scan_id, parent_id, child_id, worst_severity_rank, descendant_count,
-               direct_child_count, is_container, aggregate, disclosure
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               direct_child_count, is_container, aggregate, disclosure, node_index, members, occurrences
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         ((tenant, scan, *row) for row in child_row_values(scopes)),
     )
 
@@ -78,7 +84,7 @@ def read_drill_page(
 ) -> dict[str, Any] | None:
     """One ranked page of a stored scope, or None when the scope must take the load path."""
     head = conn.execute(
-        "SELECT child_count, edges FROM graph_drill_scopes WHERE tenant_id = ? AND scan_id = ? AND parent_id = ?",
+        "SELECT child_count, edges, overlap, edge_blob FROM graph_drill_scopes WHERE tenant_id = ? AND scan_id = ? AND parent_id = ?",
         (tenant, scan, parent_id),
     ).fetchone()
     if head is None:
@@ -91,18 +97,26 @@ def read_drill_page(
         if not suppressed.isdisjoint(json.loads(finding_ids)):
             return None
     rows = conn.execute(
-        """SELECT child_id, worst_severity_rank, descendant_count, direct_child_count, is_container, aggregate
-           FROM graph_drill_children
-           WHERE tenant_id = ? AND scan_id = ? AND parent_id = ?
-           ORDER BY worst_severity_rank DESC, descendant_count DESC, child_id
-           LIMIT ? OFFSET ?""",
+        _PAGE_SQL,
         (tenant, scan, parent_id, -1 if limit is None else limit, max(0, offset)),
     ).fetchall()
     return drill_page(head, rows)
 
 
+#: The child columns a page reads, in ``drill_page`` order; shared by both backends.
+DRILL_CHILD_COLUMNS = (
+    "child_id, worst_severity_rank, descendant_count, direct_child_count, is_container, aggregate, node_index, members, occurrences"
+)
+
+
+_PAGE_SQL = (
+    f"SELECT {DRILL_CHILD_COLUMNS} FROM graph_drill_children WHERE tenant_id = ? AND scan_id = ? AND parent_id = ? "  # nosec B608 - static columns
+    "ORDER BY worst_severity_rank DESC, descendant_count DESC, child_id LIMIT ? OFFSET ?"
+)
+
+
 def drill_page(head: Sequence[Any], rows: Sequence[Sequence[Any]]) -> dict[str, Any]:
-    """Decode a scope row ``(child_count, edges)`` and its ranked child rows; shared by both backends."""
+    """Decode a scope row ``(child_count, edges, overlap, edge_blob)`` and its ranked child rows; shared by both backends."""
     children = [
         DrillChild(
             child_id=str(row[0]),
@@ -111,19 +125,31 @@ def drill_page(head: Sequence[Any], rows: Sequence[Sequence[Any]]) -> dict[str, 
             direct_child_count=int(row[3]),
             is_container=bool(row[4]),
             aggregate=json.loads(row[5]),
+            node_index=int(row[6]),
+            members=bytes(row[7] or b""),
+            occurrences=bytes(row[8] or b""),
         )
         for row in rows
     ]
-    return {"total": int(head[0]), "children": children, "edges": json.loads(head[1])}
+    overlap = bool(head[2])
+    edges = json.loads(head[1])
+    return {
+        "total": int(head[0]),
+        "children": children,
+        "edges": [] if overlap else edges,
+        "overlap": {"vocabulary": edges, "edge_blob": bytes(head[3] or b"")} if overlap else None,
+    }
 
 
 def scope_row_values(scope: DrillScope) -> tuple[Any, ...]:
-    """``(parent_id, child_count, edges, finding_ids)`` for one scope row."""
-    return (scope.parent_id, len(scope.children), json.dumps(scope.edges), json.dumps(scope.finding_ids))
+    """``(parent_id, child_count, edges, finding_ids, overlap, edge_blob)`` for one scope row."""
+    edges = scope.vocabulary if scope.overlap else scope.edges
+    blob = scope.edge_blob if scope.overlap else None
+    return (scope.parent_id, len(scope.children), json.dumps(edges), json.dumps(scope.finding_ids), int(scope.overlap), blob)
 
 
 def child_row_values(scopes: Sequence[DrillScope]) -> Iterator[tuple[Any, ...]]:
-    """``(parent_id, child_id, rank, descendants, direct children, is_container, aggregate, disclosure)`` per child row."""
+    """One child row's values after ``(tenant_id, scan_id)``, in ``graph_drill_children`` column order."""
     for scope in scopes:
         for child in scope.children:
             yield (
@@ -135,6 +161,9 @@ def child_row_values(scopes: Sequence[DrillScope]) -> Iterator[tuple[Any, ...]]:
                 int(child.is_container),
                 json.dumps(child.aggregate),
                 json.dumps(child.disclosure),
+                child.node_index,
+                child.members or None,
+                child.occurrences or None,
             )
 
 

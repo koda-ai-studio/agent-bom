@@ -14,6 +14,7 @@ from typing import Any
 from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.container import UnifiedGraph
 from agent_bom.graph.drill_materialize import DrillChild
+from agent_bom.graph.drill_overlap import edge_rows, reconciliation_counts
 from agent_bom.graph.node import UnifiedNode
 from agent_bom.graph.path_derivation import _node_type_value
 from agent_bom.graph.provider_inheritance import provider_fields
@@ -75,6 +76,16 @@ def _edges(page_ids: set[str], stored: Sequence[dict[str, Any]], rows: list[dict
     return shown, edge_count_metadata(lookup, returned=len(shown), source_total=len(kept))
 
 
+def _overlap_edges(
+    page: Sequence[DrillChild], rows: list[dict[str, Any]], overlap: dict[str, Any], lookup: UnifiedGraph
+) -> tuple[list, dict]:
+    entries = [(child.child_id, child.node_index, child.members) for child in page]
+    shown, source_total, connections = edge_rows(entries, overlap["edge_blob"], overlap["vocabulary"])
+    for row in rows:
+        row["connections"] = connections.get(row["id"]) or _connections(0, 0)
+    return shown, edge_count_metadata(lookup, returned=len(shown), source_total=source_total)
+
+
 def stored_drill_payload(
     *,
     scan_id: str,
@@ -87,6 +98,7 @@ def stored_drill_payload(
     edges: Sequence[dict[str, Any]],
     offset: int,
     limit: int | None,
+    overlap: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """``drill_down(graph, parent.id)`` with no filters, built from a stored page (children disjoint by construction)."""
     offset = max(0, offset)
@@ -95,17 +107,16 @@ def stored_drill_payload(
         lookup.add_node(node)
     rows = [_row(child, nodes[child.child_id], lookup) for child in page]
     page_cut = len(rows) < total
-    relationship_edges, edge_meta = _edges({row["id"] for row in rows}, edges, rows, lookup)
-    descendants = sum(child.descendant_count for child in page)
-    occurrences = sum(int(child.aggregate.get("finding_occurrence_count", 0)) for child in page)
-    reconciliation = reconciliation_metadata(
-        lookup,
-        distinct=descendants,
-        memberships=descendants,
-        shared=0,
-        distinct_occurrences=occurrences,
-        occurrence_memberships=occurrences,
-    )
+    if overlap is None:
+        relationship_edges, edge_meta = _edges({row["id"] for row in rows}, edges, rows, lookup)
+        descendants = sum(child.descendant_count for child in page)
+        occurrences = sum(int(child.aggregate.get("finding_occurrence_count", 0)) for child in page)
+        totals = {"distinct": descendants, "memberships": descendants, "shared": 0}
+        totals |= {"distinct_occurrences": occurrences, "occurrence_memberships": occurrences}
+    else:
+        relationship_edges, edge_meta = _overlap_edges(page, rows, overlap, lookup)
+        totals = reconciliation_counts([child.members for child in page], [child.occurrences for child in page])
+    reconciliation = reconciliation_metadata(lookup, **totals)
     return {
         "scan_id": scan_id,
         "tenant_id": tenant_id,
@@ -167,6 +178,7 @@ def drill_payload_from_page(
         edges=page["edges"],
         offset=offset,
         limit=limit,
+        overlap=page.get("overlap"),
     )
 
 

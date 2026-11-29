@@ -166,3 +166,16 @@ def test_stored_sibling_node_aggregates_equal_scope_index(store):
         assert store.stored_node_aggregates(tenant_id=tenant, scan_id=scan, node_ids=ids, suppressed_finding_ids=frozenset({"f-0"})) is None
     with tenant_scope(f"{tenant}-other"):
         assert store.stored_node_aggregates(tenant_id=f"{tenant}-other", scan_id=scan, node_ids=ids) is None
+
+
+def test_overlapping_children_reconcile_each_page_on_both_stores(store):
+    tenant, scan = _ids()
+    graph = generate_drill_estate(tenant=tenant)
+    graph.add_edge(UnifiedEdge(source="app-0-0", target="res-0-1-0", relationship=RelationshipType.CONTAINS))
+    graph.add_edge(UnifiedEdge(source="res-0-2-3", target="res-0-1-0", relationship=RelationshipType.USES))
+    full = _saved(store, graph, tenant, scan)
+    assert drill_down(full, "acct-0")["aggregate_count_metadata"]["shared_descendants"] > 0
+    with tenant_scope(tenant):
+        for offset, limit in [*PAGES, (1, 1)]:
+            stored = store.stored_drill_down(tenant_id=tenant, scan_id=scan, node_id="acct-0", offset=offset, limit=limit)
+            assert stored == drill_down(full, "acct-0", offset=offset, limit=limit), (offset, limit)

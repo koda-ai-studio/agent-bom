@@ -31,6 +31,8 @@ def upgrade() -> None:
             child_count INTEGER NOT NULL,
             edges TEXT NOT NULL DEFAULT '[]',
             finding_ids TEXT NOT NULL DEFAULT '[]',
+            overlap INTEGER NOT NULL DEFAULT 0,
+            edge_blob BYTEA,
             PRIMARY KEY (tenant_id, scan_id, parent_id)
         )
     """)
@@ -46,6 +48,9 @@ def upgrade() -> None:
             is_container INTEGER NOT NULL,
             aggregate TEXT NOT NULL,
             disclosure TEXT NOT NULL DEFAULT '{}',
+            node_index INTEGER NOT NULL DEFAULT -1,
+            members BYTEA,
+            occurrences BYTEA,
             PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
         )
     """)

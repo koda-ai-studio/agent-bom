@@ -162,14 +162,29 @@ def test_benchmark_estate_scopes_match_or_keep_the_load_path(tmp_path):
             assert stored is None, node_id
 
 
-def test_a_scope_whose_children_share_a_descendant_keeps_the_load_path(tmp_path):
+def test_a_scope_whose_children_overlap_reconciles_each_page_exactly(tmp_path):
+    """Shared descendants change a page's reconciliation and first-owner edges; every page must still match."""
     graph = generate_drill_estate()
-    _link(graph, "app-0-0", "res-0-1-0", RelationshipType.CONTAINS)  # res-0-1-0 now under two apps of acct-0
+    # res-0-1-0 (and its findings) now also sit under app-0-0, and app-0-2 shares a package with app-0-1.
+    _link(graph, "app-0-0", "res-0-1-0", RelationshipType.CONTAINS)
+    _link(graph, "app-0-2", "pkg-0-1-1", RelationshipType.CONTAINS)
+    _link(graph, "res-0-2-3", "res-0-1-0", RelationshipType.USES)
     store = _store(tmp_path, graph)
-    stored_ids = {scope.parent_id for scope in materialize_drill_scopes(graph)}
-    assert "acct-0" not in stored_ids
-    assert "acct-1" in stored_ids
-    assert store.stored_drill_down(tenant_id=TENANT, scan_id=SCAN, node_id="acct-0") is None
+    full = _reference(store)
+    stored = {scope.parent_id: scope for scope in materialize_drill_scopes(graph)}
+    assert stored["acct-0"].overlap and not stored["acct-1"].overlap
+    for parent in ("acct-0", "org-0"):
+        for offset, limit in [*PAGES, (1, 1), (2, 1)]:
+            answer = store.stored_drill_down(tenant_id=TENANT, scan_id=SCAN, node_id=parent, offset=offset, limit=limit)
+            assert answer == drill_down(full, parent, offset=offset, limit=limit), (parent, offset, limit)
+    whole = drill_down(full, "acct-0")
+    assert whole["aggregate_count_metadata"]["shared_descendants"] > 0, "fixture must overlap"
+    # Siblings never contain one another (a parent above a sibling is dropped), so none excludes another.
+    index = ScopeIndex(full)
+    expected = [(nid, index.aggregate(nid).to_dict(), index.disclosure(nid)) for nid in ("app-0-0", "app-0-2", "app-0-1")]
+    rows = store.stored_node_aggregates(tenant_id=TENANT, scan_id=SCAN, node_ids=["app-0-0", "app-0-2", "app-0-1"])
+    assert [(row["node_id"], row["aggregate"], row["finding_disclosure"]) for row in rows] == expected
+    assert whole["edges"], "fixture must draw a relationship between overlapping children"
 
 
 def test_small_scopes_and_unknown_nodes_are_not_stored(tmp_path):

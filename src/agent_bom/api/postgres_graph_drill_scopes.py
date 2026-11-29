@@ -11,7 +11,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-from agent_bom.db.graph_drill_scopes import child_row_values, drill_page, scope_row_values
+from agent_bom.db.graph_drill_scopes import DRILL_CHILD_COLUMNS, child_row_values, drill_page, scope_row_values
 from agent_bom.db.graph_store import normalize_graph_tenant_id
 from agent_bom.graph.drill_materialize import DrillScope
 from agent_bom.graph.drill_stored import drill_payload_from_page, sibling_parent, stored_node_aggregate_rows
@@ -32,6 +32,8 @@ DRILL_SCOPE_PG_DDL: tuple[str, ...] = (
                     child_count INTEGER NOT NULL,
                     edges TEXT NOT NULL DEFAULT '[]',
                     finding_ids TEXT NOT NULL DEFAULT '[]',
+                    overlap INTEGER NOT NULL DEFAULT 0,
+                    edge_blob BYTEA,
                     PRIMARY KEY (tenant_id, scan_id, parent_id)
                 )
                 """,
@@ -47,6 +49,9 @@ DRILL_SCOPE_PG_DDL: tuple[str, ...] = (
                     is_container INTEGER NOT NULL,
                     aggregate TEXT NOT NULL,
                     disclosure TEXT NOT NULL DEFAULT '{}',
+                    node_index INTEGER NOT NULL DEFAULT -1,
+                    members BYTEA,
+                    occurrences BYTEA,
                     PRIMARY KEY (tenant_id, scan_id, parent_id, child_id)
                 )
                 """,
@@ -61,12 +66,19 @@ _NODE_SELECT = """SELECT id, entity_type, label, category_uid, class_uid, type_u
 FROM graph_nodes WHERE tenant_id = %s AND scan_id = %s AND id = ANY(%s)"""
 
 
+_PAGE_SQL = (
+    f"SELECT {DRILL_CHILD_COLUMNS} FROM graph_drill_children WHERE tenant_id = %s AND scan_id = %s AND parent_id = %s "  # nosec B608 - static columns
+    "ORDER BY worst_severity_rank DESC, descendant_count DESC, child_id LIMIT %s OFFSET %s"
+)
+
+
 def write_drill_scopes_pg(conn: Any, scopes: Sequence[DrillScope] | None, *, tenant: str, scan: str, batch_size: int) -> None:
     if not scopes:
         return
     _execute_many_batched(
         conn,
-        "INSERT INTO graph_drill_scopes (tenant_id, scan_id, parent_id, child_count, edges, finding_ids) VALUES (%s, %s, %s, %s, %s, %s)",
+        "INSERT INTO graph_drill_scopes (tenant_id, scan_id, parent_id, child_count, edges, finding_ids, overlap, edge_blob) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
         ((tenant, scan, *scope_row_values(scope)) for scope in scopes),
         batch_size=batch_size,
     )
@@ -74,8 +86,8 @@ def write_drill_scopes_pg(conn: Any, scopes: Sequence[DrillScope] | None, *, ten
         conn,
         """INSERT INTO graph_drill_children (
                tenant_id, scan_id, parent_id, child_id, worst_severity_rank, descendant_count,
-               direct_child_count, is_container, aggregate, disclosure
-           ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+               direct_child_count, is_container, aggregate, disclosure, node_index, members, occurrences
+           ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         ((tenant, scan, *row) for row in child_row_values(scopes)),
         batch_size=batch_size,
     )
@@ -83,17 +95,14 @@ def write_drill_scopes_pg(conn: Any, scopes: Sequence[DrillScope] | None, *, ten
 
 def _read_page(conn: Any, *, tenant: str, scan: str, parent_id: str, offset: int, limit: int | None, suppressed: frozenset[str]) -> Any:
     head = conn.execute(
-        "SELECT child_count, edges, finding_ids FROM graph_drill_scopes WHERE tenant_id = %s AND scan_id = %s AND parent_id = %s",
+        "SELECT child_count, edges, overlap, edge_blob, finding_ids FROM graph_drill_scopes "
+        "WHERE tenant_id = %s AND scan_id = %s AND parent_id = %s",
         (tenant, scan, parent_id),
     ).fetchone()
-    if head is None or (suppressed and not suppressed.isdisjoint(json.loads(head[2]))):
+    if head is None or (suppressed and not suppressed.isdisjoint(json.loads(head[4]))):
         return None
     rows = conn.execute(
-        """SELECT child_id, worst_severity_rank, descendant_count, direct_child_count, is_container, aggregate
-           FROM graph_drill_children
-           WHERE tenant_id = %s AND scan_id = %s AND parent_id = %s
-           ORDER BY worst_severity_rank DESC, descendant_count DESC, child_id
-           LIMIT %s OFFSET %s""",
+        _PAGE_SQL,
         (tenant, scan, parent_id, limit, max(0, offset)),
     ).fetchall()
     return drill_page(head, rows)
