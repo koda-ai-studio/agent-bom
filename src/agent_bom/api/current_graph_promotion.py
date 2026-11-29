@@ -12,6 +12,7 @@ import os
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from agent_bom.graph.adjacency_page import CURRENT_ESTATE_SCAN_PREFIX
 
@@ -37,3 +38,23 @@ def promoted_id(epoch: str, format_tag: str) -> str:
     if len(parts) == 3 and parts[1] == format_tag and parts[2].startswith(CURRENT_ESTATE_SCAN_PREFIX):
         return parts[2]
     return ""
+
+
+def coverage_entry(reasons: list[str]) -> dict[str, Any]:
+    """A promoted generation's coverage receipt."""
+    return {
+        "status": "partial" if reasons else "unknown",
+        "reason_codes": reasons,
+        "reason": "Incomplete collection or graph evidence; available prior evidence is retained for affected targets."
+        if reasons
+        else "Recorded inventory does not establish source collection or assessment coverage.",
+    }
+
+
+def evict_projection(store: Any, tenant: str, identity: str) -> None:
+    """Delete an evicted tenant's projection only when none of its reads is running; never wait for one."""
+    with store._lock_for(tenant).exclusive_when_idle(0) as exclusive:
+        if exclusive and identity not in store._pins:
+            store._projection_store.delete_snapshot(tenant_id=tenant, scan_id=identity)
+            with store._state_lock:
+                store._coverage.pop(identity, None)

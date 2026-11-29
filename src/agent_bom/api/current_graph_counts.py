@@ -25,7 +25,7 @@ def count_current_nodes(
         if not summaries and store._graph_store.snapshot_identity(tenant_id=tenant, for_paging=True)[0]:
             scan, _, _, count, _ = store._graph_store.page_nodes(tenant_id=tenant, entity_types={entity_type}, limit=1)
             return scan, count
-        with store._lock.shared():
+        with store._lock_for(tenant).shared():
             if live := store._cached_live_id(tenant, fingerprint):
                 _, _, _, count, _ = store._projection_store.page_nodes(tenant_id=tenant, scan_id=live, entity_types={entity_type}, limit=1)
                 read_once((f"current-graph:{id(store)}", tenant), lambda: store._pin(live))

@@ -31,8 +31,8 @@ from agent_bom.api.current_graph_builds import await_current_build, current_view
 from agent_bom.api.current_graph_builds import build_wait_seconds as _build_wait_seconds
 from agent_bom.api.current_graph_builds import generation_rotating as _generation_rotating
 from agent_bom.api.current_graph_counts import count_current_nodes
-from agent_bom.api.current_graph_lock import ProjectionLock as _ProjectionLock
-from agent_bom.api.current_graph_promotion import promoted_id, read_stamp, write_stamp
+from agent_bom.api.current_graph_lock import TenantProjectionLocks
+from agent_bom.api.current_graph_promotion import coverage_entry, evict_projection, promoted_id, read_stamp, write_stamp
 from agent_bom.api.current_graph_reads import GRAPH_READS as _READS
 from agent_bom.api.current_graph_reads import STORED_PAYLOADS
 from agent_bom.api.file_lock import exclusive_file_lock
@@ -55,6 +55,8 @@ _PROJECTION_FORMAT = 6
 # Restarts of an unpinned read whose generation another worker retired between
 # resolve and read. In-process readers are pinned and never need one.
 _UNPINNED_READ_ATTEMPTS = 3
+# How long a promotion waits for the tenant's running reads to drain before it leaves retirement to the next one.
+_PROMOTION_IDLE_WAIT_SECONDS = 2.0
 
 
 def _format_tag() -> str:
@@ -148,7 +150,7 @@ class CurrentGraphStore:
         # Age retention would delete a projection whose evidence predates the window right after it
         # is built, leaving no generation to serve; superseded generations are retired below instead.
         self._projection_store = SQLiteGraphStore(self._cache_path, apply_retention=False)
-        self._lock = _ProjectionLock()
+        self._lock_for = TenantProjectionLocks()
         self._coverage: dict[str, dict[str, Any]] = {}
         self._cache: dict[str, tuple[str, tuple[tuple[str, str], ...], str]] = {}
         self._held_promotion_locks = threading.local()
@@ -226,7 +228,7 @@ class CurrentGraphStore:
         tenant = str(kwargs.get("tenant_id") or "default")
         for _ in range(_UNPINNED_READ_ATTEMPTS):
             identity = self._resolved_id(tenant)
-            with self._lock.shared():
+            with self._lock_for(tenant).shared():
                 if self._live(tenant, identity):
                     yield {**kwargs, "scan_id": identity}
                     return
@@ -293,7 +295,7 @@ class CurrentGraphStore:
     def _current_id(self, tenant: str) -> str:
         for _ in range(_UNPINNED_READ_ATTEMPTS):
             identity = self._resolved_id(tenant)
-            with self._lock.shared():
+            with self._lock_for(tenant).shared():
                 if self._live(tenant, identity):
                     return identity
             self._forget_resolved(tenant)
@@ -380,13 +382,10 @@ class CurrentGraphStore:
                 threading.Event().wait(0.02)
 
     @contextmanager
-    def _promoting(self) -> Iterator[bool]:
-        """Exclude readers for retirement; a thread mid-read cannot wait for itself, so it skips retiring."""
-        if self._lock.reading_here():
-            yield False
-            return
-        with self._lock.exclusive():
-            yield True
+    def _promoting(self, tenant: str) -> Iterator[bool]:
+        """Exclude the tenant's readers for retirement once they drain (see ``exclusive_when_idle``); never queue new reads."""
+        with self._lock_for(tenant).exclusive_when_idle(_PROMOTION_IDLE_WAIT_SECONDS) as exclusive:
+            yield exclusive
 
     def _promotion_epoch(self, tenant: str) -> str:
         """The tenant's promotion stamp, shared by every worker using this projection cache."""
@@ -410,7 +409,7 @@ class CurrentGraphStore:
         evidence = self._evidence_state(tenant, request_scoped=False)
         if not evidence[0]:
             return True
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if self._cached_live_id(tenant, evidence[3]):
                 return True
         return bool(await_current_build(self, tenant, seconds=seconds, prepared=(epoch, *evidence)))
@@ -424,7 +423,7 @@ class CurrentGraphStore:
         self._check_count_evidence(tenant, evidence[3])
         if not evidence[0] and self._graph_store.snapshot_identity(tenant_id=tenant, for_paging=True)[0]:
             return ""  # Legacy graph-only stores retain their explicit latest view.
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if live := self._cached_live_id(tenant, evidence[3]):
                 return self._pin(live)
             cached = self._cache.get(tenant)
@@ -443,7 +442,7 @@ class CurrentGraphStore:
         with self._building(tenant, wait=not previous) as building:
             if building:
                 return self._build_and_promote(tenant, epoch, *evidence)
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if self._live(tenant, previous):
                 return self._pin(previous)
         with self._building(tenant, wait=True):
@@ -453,7 +452,7 @@ class CurrentGraphStore:
         self, tenant: str, epoch: str, summaries: list[dict[str, Any]], evidence_revision: Any, jobs: list[Any] | None, fingerprint: str
     ) -> str:
         """Build outside the reader lock, then promote and retire under it. Callers hold ``_building``."""
-        with self._lock.shared():
+        with self._lock_for(tenant).shared():
             if live := self._cached_live_id(tenant, fingerprint):
                 return self._pin(live)
         # Another resolver promoted a generation after this one read its
@@ -463,7 +462,7 @@ class CurrentGraphStore:
             fresh = self._evidence_state(tenant, request_scoped=False)
             if fresh[3] != fingerprint:
                 summaries, evidence_revision, jobs, fingerprint = fresh
-                with self._lock.shared():
+                with self._lock_for(tenant).shared():
                     if live := self._cached_live_id(tenant, fingerprint):
                         return self._pin(live)
         cached = self._cache.get(tenant)
@@ -486,26 +485,20 @@ class CurrentGraphStore:
         # Evidence that lands during assembly belongs to the next generation:
         # this one is a whole view of the evidence read above, and the next
         # read's fingerprint no longer matches it, so it rebuilds.
-        with self._promoting() as exclusive:
+        with self._promoting(tenant) as exclusive:
             if exclusive and (not cached or cached[2] != identity):
                 self._retire_other_generations(tenant, identity)
-            if tenant not in self._cache and len(self._cache) >= 128:
-                evicted_tenant = next(iter(self._cache))
-                _, _, evicted_id = self._cache.pop(evicted_tenant)
-                if exclusive and evicted_id not in self._pins:
-                    self._projection_store.delete_snapshot(tenant_id=evicted_tenant, scan_id=evicted_id)
-                    self._coverage.pop(evicted_id, None)
-            reasons = sorted(coverage_reasons)
-            if len(self._coverage) >= 256:
-                self._coverage.pop(next(iter(self._coverage)))
-            self._coverage[identity] = {
-                "status": "partial" if reasons else "unknown",
-                "reason_codes": reasons,
-                "reason": "Incomplete collection or graph evidence; available prior evidence is retained for affected targets."
-                if reasons
-                else "Recorded inventory does not establish source collection or assessment coverage.",
-            }
-            self._cache[tenant] = fingerprint, revisions, identity
+            with self._state_lock:
+                full = tenant not in self._cache and len(self._cache) >= 128
+                evicted = (oldest := next(iter(self._cache)), self._cache.pop(oldest)[2]) if full else None
+            if evicted is not None:
+                evict_projection(self, *evicted)
+            coverage = coverage_entry(sorted(coverage_reasons))
+            with self._state_lock:
+                if len(self._coverage) >= 256:
+                    self._coverage.pop(next(iter(self._coverage)))
+                self._coverage[identity] = coverage
+                self._cache[tenant] = fingerprint, revisions, identity
             self._stamp_promotion(tenant, identity)
             return self._pin(identity)
 
