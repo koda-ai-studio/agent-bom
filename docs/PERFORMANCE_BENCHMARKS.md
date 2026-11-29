@@ -621,17 +621,20 @@ re-measured on that seed with `--reuse`):
 
 | Request | 10^5 before | 10^5 after | 10^6 before | 10^6 after |
 |---|---:|---:|---:|---:|
-| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 1.4 s / 349 MiB |
+| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 3.1–6.2 s / 337–349 MiB (warm 23 ms) |
 | `impact_hub_cve` warm p95 (5,000 affected at 10^6) | 190 ms | 73 ms | 3.5 s | 415 ms |
 | `impact_hot_package` warm p95 (1,561 affected at 10^6) | 86 ms | 22 ms | 2.8 s | 114 ms |
 | `traverse_reverse_from_cve` warm p95 | 130 ms | 93 ms | 210 ms | 212 ms |
 | `neighbors_hot_package` warm p95 | 37 ms | 27 ms | 231 ms | 151 ms |
 
-The `--reuse` run charged the one-time build of the new SQLite index to the
-first request of the run (`rollup_top`, 8.6 s); on the fresh seed before that
-index, `fix_first_view` took 6.6 s cold, mostly reading bindings stored after
-`path_json`. On PostgreSQL 16, a reverse walk over a 5,000-dependent hub takes
-0.33 s, from 1.4 s.
+The 10^6 `fix_first_view` cold range is from two fresh seeds of the integrated
+branch (3.1 s and 6.2 s; the same request from the investigation page took
+1.8–2.2 s), each the first touch of a 4.3 GB file after seeding. A run that
+reused a seed and its warmer page cache measured 1.4 s. The cold read is no
+longer a whole-snapshot load, but it still misses the 2 s target on a cold
+cache. The remaining cost has not been profiled cold; the likely part is random
+row reads for the card hops' incident edges (a hub CVE has 5,000). On PostgreSQL 16, a reverse walk over a 5,000-dependent
+hub takes 0.33 s, from 1.4 s.
 
 Recording the order adds one ranking and grouping pass to each snapshot save.
 Seed-child peak RSS on the same seed and machine at 3×10^5 nodes (134,742
