@@ -324,6 +324,7 @@ CREATE TABLE IF NOT EXISTS graph_attack_paths (
 CREATE INDEX IF NOT EXISTS idx_gap_rank ON graph_attack_paths(tenant_id, scan_id, rank_index);
 CREATE INDEX IF NOT EXISTS idx_gap_source ON graph_attack_paths(tenant_id, scan_id, source_node, rank_index);
 CREATE INDEX IF NOT EXISTS idx_gap_queue ON graph_attack_paths(tenant_id, scan_id, queue_rank);
+CREATE INDEX IF NOT EXISTS idx_gap_target ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count);
 
 -- ── Interaction risks (per scan) ──
 CREATE TABLE IF NOT EXISTS interaction_risks (
@@ -589,3 +590,4 @@ def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_gap_kev ON graph_attack_paths"
         "(tenant_id, scan_id, is_kev, queue_rank, severity_rank, has_credential, source_type)"
     )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_gap_target ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count)")

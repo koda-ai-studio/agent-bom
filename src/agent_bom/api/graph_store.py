@@ -43,6 +43,7 @@ from agent_bom.api.graph_store_support import _typed_containment_subtree as _typ
 from agent_bom.api.graph_store_support import _unsupported_traversal_errors as _unsupported_traversal_errors
 from agent_bom.api.graph_store_support import decode_graph_cursor as decode_graph_cursor
 from agent_bom.api.graph_store_support import encode_graph_cursor as encode_graph_cursor
+from agent_bom.api.graph_walk_batch import FrontierRowBatcher, walk_step
 from agent_bom.api.storage.sqlite_graph_search import scoped_search_expression
 from agent_bom.db import graph_store as sqlite_graph_store
 from agent_bom.db.graph_revision import read_snapshot_identity
@@ -261,29 +262,24 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
         depth_limited = False
         edge_count = 0
 
-        def _neighbors(node_id: str) -> list[str]:
-            found: list[str] = []
-            for row in self._filtered_edge_rows(
+        batcher = FrontierRowBatcher(
+            lambda frontier: self._filtered_edge_rows(
                 conn,
                 tenant_id=tenant_id,
                 scan_id=effective_scan_id,
-                frontier={node_id},
+                frontier=frontier,
                 traversable_only=traversable_only,
                 relationship_types=relationship_types,
                 static_only=static_only,
                 dynamic_only=dynamic_only,
-            ):
-                edge = self._edge_from_row(row)
-                if direction in {"forward", "both"}:
-                    if edge.source == node_id:
-                        found.append(edge.target)
-                    elif edge.is_bidirectional and edge.target == node_id:
-                        found.append(edge.source)
-                if direction in {"reverse", "both"}:
-                    if edge.target == node_id:
-                        found.append(edge.source)
-                    elif edge.is_bidirectional and edge.source == node_id:
-                        found.append(edge.target)
+            )
+        )
+
+        def _neighbors(position: int) -> list[str]:
+            node_id = queue[position][0]
+            found: list[str] = []
+            for row in batcher.rows_for(queue, position):
+                found.extend(walk_step(row, node_id, direction))
             return found
 
         queue: list[tuple[str, int]] = []
@@ -303,35 +299,17 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
             current, depth = queue[index]
             index += 1
             if depth >= max_depth:
-                # Frontier node: only a *demonstrably* unwalked neighbour makes this an incomplete answer. Costs one edge lookup per
-                # frontier node, and only until the first one that leaves work behind.
-                if not depth_limited and any(neighbor not in visited for neighbor in _neighbors(current)):
+                # Frontier node: only a *demonstrably* unwalked neighbour makes this an incomplete answer. Checked per
+                # frontier node only until the first one that leaves work behind.
+                if not depth_limited and any(neighbor not in visited for neighbor in _neighbors(index - 1)):
                     depth_limited = True
                 continue
-            for row in self._filtered_edge_rows(
-                conn,
-                tenant_id=tenant_id,
-                scan_id=effective_scan_id,
-                frontier={current},
-                traversable_only=traversable_only,
-                relationship_types=relationship_types,
-                static_only=static_only,
-                dynamic_only=dynamic_only,
-            ):
-                edge = self._edge_from_row(row)
-                candidates: list[str] = []
-                if direction in {"forward", "both"}:
-                    if edge.source == current:
-                        candidates.append(edge.target)
-                    elif edge.is_bidirectional and edge.target == current:
-                        candidates.append(edge.source)
-                if direction in {"reverse", "both"}:
-                    if edge.target == current:
-                        candidates.append(edge.source)
-                    elif edge.is_bidirectional and edge.source == current:
-                        candidates.append(edge.target)
+            for row in batcher.rows_for(queue, index - 1):
+                # Decided on the raw columns: only an edge the walk follows is decoded.
+                candidates = walk_step(row, current, direction)
                 if not candidates:
                     continue
+                edge = self._edge_from_row(row)
 
                 edge_count += 1
                 if edge_count > max_edges:

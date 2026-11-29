@@ -221,6 +221,7 @@ _GRAPH_TABLES_MIGRATION_DDL: tuple[str, ...] = (
     "ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS target_vendor TEXT NOT NULL DEFAULT ''",
     "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_vendor "
     "ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank)",
+    "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_target ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count)",
     """
                 CREATE TABLE IF NOT EXISTS graph_filter_presets (
                     name TEXT NOT NULL,

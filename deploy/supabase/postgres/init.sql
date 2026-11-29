@@ -628,6 +628,8 @@ CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_source
 CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_queue ON graph_attack_paths(tenant_id, scan_id, queue_rank);
 CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_vendor
     ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank);
+CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_target
+    ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count);
 
 -- snapshot_stats' unfiltered relationship breakdown, stored at write time (NULL: computed live).
 ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT;
