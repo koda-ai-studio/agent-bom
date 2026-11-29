@@ -173,10 +173,7 @@ function AttackPathCanvas({ graph, attackPath, narrow, context, onNodeSelect, on
       </ReactFlow>
     </div>
     </div>
-    {model.connectedPathCount > 0 && <p className="border-t border-outline bg-surface px-3 pt-2 text-xs text-ink-secondary">
-      Branches show {model.connectedPathCount - model.omittedConnectedPaths} other recorded {model.connectedPathCount - model.omittedConnectedPaths === 1 ? "path that shares" : "paths that share"} a node or relationship with this path
-      {model.omittedConnectedPaths > 0 ? `; ${model.omittedConnectedPaths} lower-risk connected ${model.omittedConnectedPaths === 1 ? "path is" : "paths are"} not drawn` : ""}.
-    </p>}
+    <PathCaption model={model} />
     <AttackPathGraphLegend model={model} />
   </>;
 }
@@ -186,6 +183,18 @@ function AttackPathCanvas({ graph, attackPath, narrow, context, onNodeSelect, on
  * recorded paths that touch it branch off the shared node, and findings are
  * badges on the asset they affect rather than the last hop.
  */
+function PathCaption({ model }: { model: AttackPathGraphModel }) {
+  const drawn = model.connectedPathCount - model.omittedConnectedPaths;
+  const finding = model.nodes.find(node => node.id === model.pathNodeIds.at(-1))?.label;
+  const parts = [
+    drawn > 0 ? `Branches show ${drawn} other recorded ${drawn === 1 ? "path that shares" : "paths that share"} an asset with this path` : "",
+    model.omittedConnectedPaths > 0 ? `${model.omittedConnectedPaths} lower-risk connected ${model.omittedConnectedPaths === 1 ? "path is" : "paths are"} not drawn` : "",
+    model.sameFindingPaths > 0 && finding ? `${model.sameFindingPaths} other ${model.sameFindingPaths === 1 ? "path reaches" : "paths reach"} ${finding} through other assets` : "",
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return <p data-path-caption className="border-t border-outline bg-surface px-3 pt-2 text-xs text-ink-secondary">{parts.join("; ")}.</p>;
+}
+
 export function AttackPathGraph(props: AttackPathGraphProps) {
   return (
     <div data-testid="attack-path-graph" className="overflow-hidden rounded-b-2xl">

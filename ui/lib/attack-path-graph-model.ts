@@ -63,6 +63,8 @@ export type AttackPathGraphModel = {
   /** Other recorded paths in this snapshot that share a node or edge with the selected one. */
   connectedPathCount: number;
   omittedConnectedPaths: number;
+  /** Other recorded paths that reach the same finding through none of this path's assets: counted, not drawn. */
+  sameFindingPaths: number;
 };
 
 export function typeLabel(entityType: string): string {
@@ -126,10 +128,14 @@ function addPathEdges(draft: Draft, hops: string[], path: AttackPath, edges: Uni
   }
 }
 
-/** Other recorded paths that share a node with the selected path or are one recorded edge away. */
-function connectedPaths(graph: UnifiedGraphData, selected: AttackPath, selectedHops: Set<string>, nodes: Map<string, UnifiedNode>) {
+/** Other recorded paths that share an asset with the selected path or are one recorded edge from one. Meeting only at
+ * a finding is not a branch: the same CVE in another workload is a count, or every path to a common CVE would be drawn. */
+function connectedPaths(graph: UnifiedGraphData, selected: AttackPath, selectedNodes: Set<string>, nodes: Map<string, UnifiedNode>) {
+  const isFinding = (id: string) => FINDING_ENTITY_TYPES.has(nodes.get(id)?.entity_type ?? "");
+  const selectedHops = new Set([...selectedNodes].filter(id => !isFinding(id)));
   const adjacency = new Map<string, Set<string>>();
   for (const edge of graph.edges) {
+    if (isFinding(edge.source) || isFinding(edge.target)) continue;
     for (const [a, b] of [[edge.source, edge.target], [edge.target, edge.source]] as const) {
       if (!adjacency.has(a)) adjacency.set(a, new Set());
       adjacency.get(a)!.add(b);
@@ -141,7 +147,7 @@ function connectedPaths(graph: UnifiedGraphData, selected: AttackPath, selectedH
     .map(other => ({ other, hops: assetHops(other, nodes) }))
     // A route into the selected entry is another entry choice, not a downstream branch.
     .filter(({ hops }) => hops.indexOf(selected.hops[0]!) <= 0)
-    .filter(({ hops }) => hops.some(id => selectedHops.has(id) || [...(adjacency.get(id) ?? [])].some(next => selectedHops.has(next))))
+    .filter(({ hops }) => hops.some(id => !isFinding(id) && (selectedHops.has(id) || [...(adjacency.get(id) ?? [])].some(next => selectedHops.has(next)))))
     .sort((a, b) => (b.other.composite_risk ?? 0) - (a.other.composite_risk ?? 0));
 }
 
@@ -183,6 +189,20 @@ function descendants(root: string, parents: Map<string, string>): Set<string> {
     for (const [child, parent] of parents) if (out.has(parent) && !out.has(child)) { out.add(child); grew = true; }
   }
   return out;
+}
+
+/** Per-workload copies of one package share a name; when two drawn cards would read the same, each names its owner. */
+function disambiguateTwins(cards: PathGraphNode[], graph: UnifiedGraphData, nodes: Map<string, UnifiedNode>) {
+  const byName = new Map<string, PathGraphNode[]>();
+  for (const card of cards) byName.set(`${card.label}\u0000${card.typeLabel}`, [...(byName.get(`${card.label}\u0000${card.typeLabel}`) ?? []), card]);
+  for (const twins of byName.values()) {
+    if (twins.length < 2) continue;
+    for (const card of twins) {
+      const owner = graph.edges.find(edge => edge.target === card.id && ["contains", "depends_on", "runs"].includes(edge.relationship));
+      const ownerLabel = owner ? nodes.get(owner.source)?.label : undefined;
+      card.typeLabel = `${card.typeLabel} · ${ownerLabel ? `in ${ownerLabel}` : card.id.split(":").at(-1)}`;
+    }
+  }
 }
 
 function withContext(graph: UnifiedGraphData, context: { nodes: UnifiedNode[]; edges: UnifiedEdge[] }): UnifiedGraphData {
@@ -235,6 +255,10 @@ export function buildAttackPathGraphModel(
 
 
   const connected = connectedPaths(graph, path, selectedHops, nodes);
+  const connectedKeys = new Set(connected.map(item => pathKey(item.other)));
+  const findingHops = pathNodeIds.filter(id => FINDING_ENTITY_TYPES.has(nodes.get(id)!.entity_type));
+  const sameFindingPaths = (graph.attack_paths ?? []).filter(other => pathKey(other) !== pathKey(path) && !connectedKeys.has(pathKey(other))
+    && other.hops.some(id => findingHops.includes(id))).length;
   const drawnPaths: typeof connected = [];
   const visibleIds = new Set(draft.nodes);
   for (const candidate of connected) {
@@ -318,6 +342,7 @@ export function buildAttackPathGraphModel(
       markers: nodeContextMarkers(node.attributes ?? {}),
     };
   });
+  disambiguateTwins(entityNodes, graph, nodes);
   for (const group of collapsed) {
     const members = groups.get(group.id)!;
     group.findings = [...new Map(members.flatMap(id => findingsFor(id, graph, nodes, drawnFindings)).map(finding => [finding.id, finding])).values()]
@@ -339,7 +364,10 @@ export function buildAttackPathGraphModel(
       bidirectional: edge.direction === "bidirectional",
     };
     if (!sourceGroup && !targetGroup) {
-      const inverse = edge.relationship === "hosted_on" && nodes.get(edge.target)?.entity_type === "container";
+      // A host drawn before what it hosts reads as "hosts"; on the selected path the arrow always follows the hops.
+      const order = (id: string) => pathNodeIds.indexOf(id);
+      const inverse = edge.relationship === "hosted_on" && nodes.get(edge.target)?.entity_type === "container"
+        && !(base.onPath && order(edge.source) < order(edge.target));
       edges.push({ id: edge.id, source: inverse ? edge.target : edge.source, target: inverse ? edge.source : edge.target, ...base,
         ...(inverse ? {relationship: "hosts", relationshipLabel: "Hosts"} : {}) });
       continue;
@@ -376,6 +404,7 @@ export function buildAttackPathGraphModel(
     pathNodeIds,
     connectedPathCount: connected.length,
     omittedConnectedPaths: Math.max(0, connected.length - drawnPaths.length),
+    sameFindingPaths,
   };
 }
 

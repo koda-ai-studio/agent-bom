@@ -79,7 +79,7 @@ import { semanticGraphLayout, SEMANTIC_ROW_GAP } from "@/lib/graph-semantic-layo
 import { hopColumnLayout } from "@/lib/graph-hop-columns";
 import { layoutAttackPathGraph } from "@/lib/attack-path-graph-layout";
 
-it("keeps a vertical mobile spine and symmetric desktop sibling lanes", () => {
+it("keeps a vertical mobile spine and stacks desktop siblings below the path, nearest first", () => {
   const { graph, selected } = branchingFixture();
   const model = buildAttackPathGraphModel(graph, selected);
   const desktop = layoutAttackPathGraph(model, "LR"), mobile = layoutAttackPathGraph(model, "TB");
@@ -88,7 +88,8 @@ it("keeps a vertical mobile spine and symmetric desktop sibling lanes", () => {
   expect(new Set(model.pathNodeIds.map(id => mobile.positions.get(id)!.x)).size).toBe(1);
   const branches = ["a", "b"].map(id => ({ ...model.nodes[0]!, id, role: "branch" as const, semanticLayer: "mcp_server" }));
   const paired = layoutAttackPathGraph({ ...model, nodes: [...model.nodes.filter(n => model.pathNodeIds.includes(n.id)), ...branches], edges: [] }, "LR");
-  expect(paired.lanes.get("a")).toBe(-paired.lanes.get("b")!);
+  // A sibling above the path is cut off when the camera opens on the path, so every sibling lane is below it.
+  expect([paired.lanes.get("a"), paired.lanes.get("b")]).toEqual([1, 2]);
 });
 
 it("retains backend columns even when a selected spine traverses them in reverse", () => {

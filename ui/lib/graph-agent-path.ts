@@ -90,7 +90,7 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
   const model: AttackPathGraphModel = {
     nodes: nodes.map(node => ({ id: node.id, kind: "entity", role: primary.includes(node.id) ? "path" : "branch", label: node.data.label, typeLabel: "", entityType: node.data.entityType ?? node.data.nodeType, findings: [], markers: [] })),
     edges: edges.map(edge => ({ id: edge.id, source: edge.source, target: edge.target, relationship: String(edge.data?.relationship), relationshipLabel: "", evidence: "inferred", onPath: false, bidirectional: false })),
-    pathNodeIds: primary, connectedPathCount: 0, omittedConnectedPaths: 0,
+    pathNodeIds: primary, connectedPathCount: 0, omittedConnectedPaths: 0, sameFindingPaths: 0,
   };
   const layout = layoutAttackPathGraph(model, "LR", columns, { lanes: branchLanes, rankGap: 64 });
   const pathPairs = new Set(primary.slice(1).map((id, index) => `${primary[index]}\0${id}`));

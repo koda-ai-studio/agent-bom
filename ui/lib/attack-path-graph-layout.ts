@@ -64,8 +64,15 @@ function rankColumns(model: AttackPathGraphModel): Map<string, number> {
     }
     frontier = next;
   }
+  const layerOf = new Map(model.nodes.map(node => [node.id, node.semanticLayer]));
   for (let pass = 0; pass < model.nodes.length; pass++) for (const node of model.nodes) {
-    if (node.semanticOwner && columns.has(node.semanticOwner)) columns.set(node.id, columns.get(node.semanticOwner)!);
+    if (!node.semanticOwner || !columns.has(node.semanticOwner)) continue;
+    // A path hop's contents that sit in the layer of the hop after it (an image's other packages) line up under that hop,
+    // so each link is one short forward curve rather than a bundle of arcs down the owner's side.
+    const hop = model.pathNodeIds.indexOf(node.semanticOwner);
+    const next = hop >= 0 ? model.pathNodeIds[hop + 1] : undefined;
+    const sibling = next && layerOf.get(next) && layerOf.get(next) === node.semanticLayer && columns.has(next);
+    columns.set(node.id, sibling ? columns.get(next)! : columns.get(node.semanticOwner)!);
   }
   return columns;
 }
@@ -97,7 +104,8 @@ function assignLanes(model: AttackPathGraphModel, columns: Map<string, number>):
       return { id, key: Math.max(mean, 0.5) };
     });
     keyed.sort((a, b) => a.key - b.key || a.id.localeCompare(b.id));
-    keyed.forEach((item, index) => lanes.set(item.id, (Math.floor(index / 2) + 1) * (index % 2 ? -1 : 1)));
+    // Branches stack below the path, so the first frame opens on the path with nothing cut off above it.
+    keyed.forEach((item, index) => lanes.set(item.id, index + 1));
   }
   for (let pass = 0; pass < model.nodes.length; pass++) for (const node of model.nodes) {
     if (!node.semanticOwner || lanes.has(node.id) || !lanes.has(node.semanticOwner)) continue;
@@ -119,10 +127,18 @@ function besideBranchOwners(model: AttackPathGraphModel, columns: Map<string, nu
     const owner = node.semanticOwner;
     if (!owner || path.has(node.id) || path.has(owner) || !columns.has(owner) || !lanes.has(owner)) continue;
     const column = Math.min(...[...existing].filter(value => value > columns.get(owner)!)), lane = lanes.get(owner)!;
-    if (!Number.isFinite(column) || model.nodes.some(other => other.id !== node.id && columns.get(other.id) === column && lanes.get(other.id) === lane)) continue;
+    if (!Number.isFinite(column)) continue;
+    const occupant = model.nodes.find(other => other.id !== node.id && columns.get(other.id) === column && lanes.get(other.id) === lane);
+    // A path hop's extra package can move down a lane; a branch card beside its owner keeps its link one short line.
+    if (occupant && !(occupant.semanticOwner && path.has(occupant.semanticOwner))) continue;
     if (model.edges.some(edge => (edge.source === node.id || edge.target === node.id) && edge.source !== owner && edge.target !== owner)) continue;
     columns.set(node.id, column);
     lanes.set(node.id, lane);
+    if (occupant) {
+      let free = lane + 1;
+      while (model.nodes.some(other => columns.get(other.id) === column && lanes.get(other.id) === free)) free++;
+      lanes.set(occupant.id, free);
+    }
   }
 }
 

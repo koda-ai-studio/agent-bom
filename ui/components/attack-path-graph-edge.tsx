@@ -53,9 +53,11 @@ export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
     nodeId => nodes.find(node => node.id === nodeId)?.position.x);
   // A phone column draws one smooth curve between the two handles; routing around obstacles there looped past the column.
   const sideArc = direction === "LR" && props.sourcePosition === Position.Right && props.targetPosition === Position.Right && Math.abs(props.sourceX - props.targetX) < 1;
-  // A branch into a lower lane of a later column drops once, between the caption columns, instead of riding the path line.
-  const drop = direction === "LR" && !edge.onPath && props.targetX - props.sourceX > 40 && props.targetY - props.sourceY > 40;
-  const bend = props.sourceX + 0.7 * (props.targetX - props.sourceX);
+  // A branch to a later column in another lane changes lane once, between the caption columns: down into its own lane, or up
+  // into the path, instead of riding the path line or looping round the card before it.
+  const drop = direction === "LR" && !edge.onPath && props.targetX - props.sourceX > 40 && Math.abs(props.targetY - props.sourceY) > 40;
+  // Lines fanning to several lanes turn at staggered points (a farther lane turns later), so they nest instead of sharing a trunk.
+  const bend = props.sourceX + (0.35 + 0.45 * Math.min(1, Math.abs(props.targetY - props.sourceY) / 600)) * (props.targetX - props.sourceX);
   const curve = direction === "TB" ? compactEdgeCurve(props)
     : drop ? { path: `M${props.sourceX},${props.sourceY} C${bend},${props.sourceY} ${bend},${props.targetY} ${props.targetX},${props.targetY}`,
       mid: { x: (props.sourceX + props.targetX) / 2, y: (props.sourceY + props.targetY) / 2 } }
