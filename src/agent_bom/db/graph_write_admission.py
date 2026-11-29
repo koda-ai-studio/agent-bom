@@ -132,8 +132,17 @@ def graph_writer_admission(db_path: str | Path, *, timeout: float = 10.0) -> Ite
 PROCESS_LOCK_ENV = "AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK"
 
 
+_shared_across_processes = False
+
+
+def share_writer_lock_across_processes() -> None:
+    """From now on this process's graph writers also take the cross-process lock (it started writer children)."""
+    global _shared_across_processes  # noqa: PLW0603
+    _shared_across_processes = True
+
+
 def _process_lock_enabled() -> bool:
-    return env_bool(PROCESS_LOCK_ENV, False, on_invalid="default")
+    return _shared_across_processes or env_bool(PROCESS_LOCK_ENV, False, on_invalid="default")
 
 
 def _admission_timed_out() -> sqlite3.OperationalError:

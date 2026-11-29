@@ -32,10 +32,12 @@ from concurrent.futures.process import BrokenProcessPool
 from typing import Any
 
 from agent_bom.api import stores
+from agent_bom.api.current_graph_materialize import register_child_runner
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.storage_schema import postgres_deployment_configured
 from agent_bom.api.store import SQLiteJobStore
 from agent_bom.core.settings import env_int, env_raw
+from agent_bom.db.graph_write_admission import share_writer_lock_across_processes
 
 ISOLATION_ENV = "AGENT_BOM_PUSH_INGEST_ISOLATION"
 CHILD_TIMEOUT_ENV = "AGENT_BOM_PUSH_INGEST_CHILD_TIMEOUT_SECONDS"
@@ -71,30 +73,34 @@ def process_isolation_enabled() -> bool:
     return graph is None or type(graph) is SQLiteGraphStore
 
 
-_pool: ProcessPoolExecutor | None = None
+INGEST_POOL = "ingest"
+REBUILD_POOL = "rebuild"
+_pools: dict[str, ProcessPoolExecutor] = {}
 _pool_lock = threading.Lock()
 
 
-def _get_pool(workers: int) -> ProcessPoolExecutor:
-    global _pool  # noqa: PLW0603
+def _get_pool(workers: int, name: str = INGEST_POOL) -> ProcessPoolExecutor:
     with _pool_lock:
-        if _pool is None:
+        pool = _pools.get(name)
+        if pool is None:
+            # Children write the graph and projection files; from now on this process takes the same lock.
+            share_writer_lock_across_processes()
             recycle = env_int(CHILD_RECYCLE_ENV, 20, minimum=1, maximum=10_000, on_invalid="default")
-            _pool = ProcessPoolExecutor(
+            pool = _pools[name] = ProcessPoolExecutor(
                 max_workers=workers,
                 mp_context=multiprocessing.get_context("spawn"),
                 # A process boundary, so the child's set-up is imported by name (push_ingest_child).
                 initializer=functools.partial(importlib.import_module, "agent_bom.api.push_ingest_child"),
                 max_tasks_per_child=recycle,
             )
-        return _pool
+        return pool
 
 
 def _discard_pool(pool: ProcessPoolExecutor, *, kill: bool) -> None:
-    global _pool  # noqa: PLW0603
     with _pool_lock:
-        if _pool is pool:
-            _pool = None
+        for name, held in list(_pools.items()):
+            if held is pool:
+                del _pools[name]
     if kill:
         for process in list(getattr(pool, "_processes", {}).values()):
             process.kill()
@@ -103,9 +109,22 @@ def _discard_pool(pool: ProcessPoolExecutor, *, kill: bool) -> None:
 
 def shutdown_pool() -> None:
     with _pool_lock:
-        pool = _pool
-    if pool is not None:
+        pools = list(_pools.values())
+    for pool in pools:
         _discard_pool(pool, kill=True)
+
+
+def _run(pool: ProcessPoolExecutor, what: str, timeout: float, entry: Callable[..., Any], *args: Any) -> Any:
+    try:
+        return pool.submit(entry, *args).result(timeout=timeout)
+    except FutureTimeoutError as exc:
+        _discard_pool(pool, kill=True)
+        raise ChildIngestError(f"{what} child exceeded {timeout:.0f} s") from exc
+    except BrokenProcessPool as exc:
+        _discard_pool(pool, kill=True)
+        raise ChildIngestError(f"{what} child exited") from exc
+    except Exception as exc:  # noqa: BLE001 - any child failure becomes the caller's recorded failure
+        raise ChildIngestError(f"{what} child failed: {type(exc).__name__}") from exc
 
 
 def run_ingest_child(
@@ -116,25 +135,37 @@ def run_ingest_child(
     A child that dies, times out or raises is a :class:`ChildIngestError`; a
     timed-out child is killed so it cannot commit after its job was failed.
     """
-    pool = _get_pool(workers)
-    try:
-        future = pool.submit(entry, job_id, tenant_id, generation, preexisted)
-        return bool(future.result(timeout=timeout))
-    except FutureTimeoutError as exc:
-        _discard_pool(pool, kill=True)
-        raise ChildIngestError(f"push ingest child exceeded {timeout:.0f} s") from exc
-    except BrokenProcessPool as exc:
-        _discard_pool(pool, kill=True)
-        raise ChildIngestError("push ingest child exited") from exc
-    except Exception as exc:  # noqa: BLE001 - any child failure becomes the job's recorded failure
-        raise ChildIngestError(f"push ingest child failed: {type(exc).__name__}") from exc
+    _warm_rebuild_child()
+    return bool(_run(_get_pool(workers), "push ingest", timeout, entry, job_id, tenant_id, generation, preexisted))
+
+
+def _warm_rebuild_child() -> None:
+    """Start the rebuild child with the first push, so the first rebuild does not also pay its start-up."""
+    with _pool_lock:
+        if REBUILD_POOL in _pools:
+            return
+    _get_pool(1, REBUILD_POOL).submit(os.getpid)
+
+
+def run_rebuild_child(entry: Callable[..., Any], *args: Any) -> Any:
+    """Run a current-estate rebuild ``entry(*args)`` in the one rebuild child; failures raise :class:`ChildIngestError`."""
+    return _run(_get_pool(1, REBUILD_POOL), "current-estate rebuild", child_timeout_seconds(), entry, *args)
+
+
+def _rebuild_in_child_where_isolated(entry: Callable[..., Any], *args: Any) -> Any:
+    """The current-estate rebuild's runner: the rebuild child where pushes ingest in children, else None."""
+    return run_rebuild_child(entry, *args) if process_isolation_enabled() else None
+
+
+register_child_runner(_rebuild_in_child_where_isolated)
 
 
 def pool_workers() -> dict[str, Any]:
-    """Live child pids, for diagnostics and tests."""
+    """Live child pids per pool, for diagnostics and tests; ``pids`` lists every pool's."""
     with _pool_lock:
-        pool = _pool
-    return {"pids": sorted(getattr(pool, "_processes", {}) or {}) if pool else []}
+        pools = dict(_pools)
+    by_pool = {name: sorted(getattr(pool, "_processes", {}) or {}) for name, pool in pools.items()}
+    return {"pids": sorted(pid for pids in by_pool.values() for pid in pids), "pools": by_pool}
 
 
 __all__ = [
@@ -144,5 +175,6 @@ __all__ = [
     "pool_workers",
     "process_isolation_enabled",
     "run_ingest_child",
+    "run_rebuild_child",
     "shutdown_pool",
 ]

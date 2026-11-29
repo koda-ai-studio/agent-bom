@@ -32,6 +32,8 @@ from agent_bom.api.current_graph_builds import build_wait_seconds as _build_wait
 from agent_bom.api.current_graph_builds import generation_rotating as _generation_rotating
 from agent_bom.api.current_graph_counts import count_current_nodes
 from agent_bom.api.current_graph_lock import TenantProjectionLocks
+from agent_bom.api.current_graph_materialize import EvidenceMovedError as _EvidenceMovedError
+from agent_bom.api.current_graph_materialize import materialize
 from agent_bom.api.current_graph_promotion import coverage_entry, evict_projection, promoted_id, read_stamp, write_stamp
 from agent_bom.api.current_graph_reads import GRAPH_READS as _READS
 from agent_bom.api.current_graph_reads import STORED_PAYLOADS
@@ -39,17 +41,11 @@ from agent_bom.api.file_lock import exclusive_file_lock
 from agent_bom.api.finding_read_context import cached_read, forget_read, on_scope_exit, read_once
 from agent_bom.api.findings_current import _finding_snapshot_jobs, scan_collection_incomplete_reasons, scan_evidence_authority_key
 from agent_bom.api.graph_store import SQLiteGraphStore
-from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.api.models import JobStatus
 from agent_bom.api.neptune_graph import NeptuneGraphStore
-from agent_bom.core.background_yield import in_background, yielding
 from agent_bom.core.estate_read_boundary import inside_estate_read_boundary
-from agent_bom.db.graph_write_admission import graph_writer_patience
 from agent_bom.demo_estate.boot_seed import SEEDING_CODE, SEEDING_MESSAGE, SEEDING_RETRY_AFTER_SECONDS, demo_estate_seeding
-from agent_bom.graph import UnifiedGraph
 from agent_bom.graph.adjacency_page import CURRENT_ESTATE_SCAN_PREFIX
-from agent_bom.graph.agent_context import annotate_agent_context
-from agent_bom.graph.analysis import GraphAnalysisStatus, merge_analysis_statuses
 from agent_bom.storage.projection_cache import open_durable_projection, postgres_locator, sqlite_locator, sweep_sibling_projections
 
 CURRENT_PREFIX = CURRENT_ESTATE_SCAN_PREFIX
@@ -59,8 +55,6 @@ _PROJECTION_FORMAT = 6
 _UNPINNED_READ_ATTEMPTS = 3
 # How long a promotion waits for the tenant's running reads to drain before it leaves retirement to the next one.
 _PROMOTION_IDLE_WAIT_SECONDS = 2.0
-# A background rebuild pauses inside its write, so a sibling rebuild may wait past the 10 s request bound.
-_BACKGROUND_WRITE_WAIT_SECONDS = 600.0
 
 
 def _format_tag() -> str:
@@ -83,10 +77,6 @@ def _refuse_current_read_while_seeding(tenant_id: str | None = None) -> None:
     """Refuse a caller's read of the current estate; the seed's own reads run outside any boundary."""
     if inside_estate_read_boundary() and demo_estate_seeding(tenant_id):
         raise seeding_refusal()
-
-
-class _EvidenceMovedError(Exception):
-    """A source snapshot was replaced while the projection was assembled; rebuild from fresh evidence."""
 
 
 def _digest(value: Any) -> str:
@@ -530,52 +520,16 @@ class CurrentGraphStore:
         created_at = max((scan_evidence_authority_key(job)[0] for job in selected), default="")
         if current_graph_copy.materialized_by_copy(self, tenant, identity, created_at, revisions, _digest(revisions)):
             return
-        graph = UnifiedGraph(scan_id=identity, tenant_id=tenant, created_at=created_at)
-        source_statuses: list[dict[str, GraphAnalysisStatus]] = []
-        for scan, generation in revisions:
-            if not generation:
-                continue
-            source = self._graph_store.load_graph(tenant_id=tenant, scan_id=scan)
-            if source.tenant_id != tenant:
-                raise ValueError("Current estate source tenant mismatch")
-            for node in source.nodes.values():
-                graph.add_node(node)
-            for edge in source.edges:
-                graph.add_edge(edge)
-            graph.attack_paths.extend(source.attack_paths)
-            graph.interaction_risks.extend(source.interaction_risks)
-            # Source index receipts describe their own rows. Build a new index
-            # for the combined projection rather than inheriting those receipts.
-            source_statuses.append({name: entry for name, entry in source.analysis_status.items() if name != "paths"})
-        if self._revisions(tenant, (scan for scan, _ in revisions)) != revisions:
-            raise _EvidenceMovedError
-        annotate_agent_context(graph)
-        graph.analysis_status = merge_analysis_statuses(source_statuses)
-        indexes = snapshot_index_kwargs(self._projection_store, graph)
-        with graph_writer_patience(_BACKGROUND_WRITE_WAIT_SECONDS if in_background() else 0.0):
-            try:
-                self._projection_store.save_graph_streaming(
-                    tenant_id=tenant,
-                    scan_id=identity,
-                    # A background rebuild steps aside for requests while it writes, as it does while it loads.
-                    nodes=yielding(graph.nodes.values()),
-                    edges=yielding(graph.edges),
-                    attack_paths=graph.attack_paths,
-                    interaction_risks=graph.interaction_risks,
-                    # A bound hit while analysing any source still bounds the view.
-                    analysis_status=graph.analysis_status,
-                    **indexes,
-                    created_at=graph.created_at,
-                    snapshot_kind="correlation",
-                    correlation_id=identity,
-                    evidence_manifest_sha256="sha256:" + _digest(revisions),
-                    write_generation=identity.removeprefix(CURRENT_PREFIX),
-                )
-                self._stamp_read_revision(tenant, identity)
-            except ValueError:
-                # Concurrent workers may commit this identical immutable projection.
-                if not self._projection_store.snapshot_identity(tenant_id=tenant, scan_id=identity)[1]:
-                    raise
+        generation = identity.removeprefix(CURRENT_PREFIX)
+        materialize(
+            self,
+            tenant=tenant,
+            identity=identity,
+            created_at=created_at,
+            revisions=revisions,
+            digest=_digest(revisions),
+            generation=generation,
+        )
 
 
 _wrapper_guard = threading.Lock()

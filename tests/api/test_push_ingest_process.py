@@ -142,7 +142,7 @@ def test_a_hung_child_is_killed_and_its_job_failed(sqlite_estate, monkeypatch: p
     client = TestClient(app, raise_server_exceptions=False)
     receipt = client.post("/v1/results/push", json=_payload("child-hang"), headers=ASYNC).json()
     assert _wait_status(client, receipt["status_url"], {"stored", "failed"}, timeout=60) == "failed"
-    assert push_ingest_process.pool_workers()["pids"] == []
+    assert push_ingest_process.pool_workers()["pools"].get("ingest", []) == []
 
 
 _DYING_PARENT = """
@@ -179,3 +179,40 @@ def test_children_exit_when_the_api_process_dies(sqlite_estate, tmp_path) -> Non
     while time.monotonic() < deadline and alive():
         time.sleep(0.2)
     assert not alive()
+
+
+def _projection_contents(store, identity: str):  # noqa: ANN001, ANN202
+    graph = store._projection_store.load_graph(tenant_id="default", scan_id=identity)
+    edges = {(e.source, e.target, str(getattr(e.relationship, "value", e.relationship))) for e in graph.edges}
+    return set(graph.nodes), edges, len(graph.attack_paths)
+
+
+def test_the_current_estate_rebuild_runs_in_a_child_and_matches_an_in_process_rebuild(sqlite_estate, tmp_path, monkeypatch) -> None:
+    from agent_bom.api.current_graph import CurrentGraphStore
+
+    rebuilt_in_child: list[str] = []
+    real_rebuild = push_ingest_process.run_rebuild_child
+
+    def recording(entry, *args):  # noqa: ANN001, ANN202
+        rebuilt_in_child.append(args[3])
+        return real_rebuild(entry, *args)
+
+    monkeypatch.setattr(push_ingest_process, "run_rebuild_child", recording)
+    client = TestClient(app, raise_server_exceptions=False)
+    for key, source in (("rebuild-1", "laptop-a"), ("rebuild-2", "laptop-b")):
+        receipt = client.post("/v1/results/push", json=_payload(key, source=source), headers=ASYNC).json()
+        assert _wait_status(client, receipt["status_url"], {"stored", "failed"}) == "stored"
+    # The process's own current-estate wrapper: one per projection file.
+    from agent_bom.api.current_graph_builds import wait_for_current_builds
+
+    in_child = stores._get_graph_store()
+    assert wait_for_current_builds(60)
+    child_identity = in_child._current_id("default")
+    assert child_identity in rebuilt_in_child, "the refresh did not run in the rebuild child"
+
+    monkeypatch.setenv("AGENT_BOM_PUSH_INGEST_ISOLATION", "thread")
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path / "other-state"))
+    in_process = CurrentGraphStore(SQLiteGraphStore(os.environ["AGENT_BOM_GRAPH_DB"]), sqlite_estate)
+    process_identity = in_process._current_id("default")
+    assert child_identity == process_identity, "the same evidence must name the same projection"
+    assert _projection_contents(in_child, child_identity) == _projection_contents(in_process, process_identity)
