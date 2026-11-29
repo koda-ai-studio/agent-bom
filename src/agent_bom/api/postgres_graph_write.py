@@ -138,6 +138,9 @@ _COMPLETE_CORRELATION_SQL = """
 _SNAPSHOT_REPLACE_TABLES = (
     "graph_drill_children",
     "graph_drill_scopes",
+    "graph_drill_finding_ids",
+    "graph_drill_findings",
+    "graph_drill_contributions",
     "graph_node_search",
     "graph_attack_paths",
     "attack_paths",

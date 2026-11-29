@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from agent_bom.api.graph_store import SQLiteGraphStore
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_TABLES
 from agent_bom.graph.container import UnifiedGraph
 from agent_bom.graph.drill_materialize import materialize_drill_scopes
 from agent_bom.graph.edge import UnifiedEdge
@@ -244,7 +245,7 @@ class TestSnapshotLifecycle:
         import sqlite3
 
         with sqlite3.connect(tmp_path / "graph.db") as conn:
-            for table in ("graph_drill_scopes", "graph_drill_children"):
+            for table in DRILL_SCOPE_TABLES:
                 assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table  # nosec B608 - static
 
 
@@ -355,8 +356,13 @@ class TestNodeAggregates:
         assert store.stored_node_aggregates(tenant_id="default", scan_id=SCAN, node_ids=ids) is None
         assert self._get(client, ids) == self._load_path(client, store, monkeypatch, ids)
 
-    def test_a_suppression_under_the_parent_scope_keeps_the_load_path(self, client_store):
+    def test_a_suppression_under_a_requested_node_keeps_the_load_path(self, client_store):
         _client, store = client_store
-        kwargs = {"tenant_id": "default", "scan_id": SCAN, "node_ids": ["acct-1"]}
-        assert store.stored_node_aggregates(**kwargs, suppressed_finding_ids=frozenset({"zzz-not-here"})) is not None
-        assert store.stored_node_aggregates(**kwargs, suppressed_finding_ids=frozenset({"f-0"})) is None
+        suppressed = frozenset({"f-0"})  # under acct-0 only
+        kwargs = {"tenant_id": "default", "scan_id": SCAN, "suppressed_finding_ids": suppressed}
+        assert store.stored_node_aggregates(**kwargs, node_ids=["acct-0"]) is None
+        assert store.stored_node_aggregates(**kwargs, node_ids=["acct-1", "acct-0"]) is None
+        rows = store.stored_node_aggregates(**kwargs, node_ids=["acct-1"])
+        index = ScopeIndex(_reference(store, "default"), suppressed)
+        assert rows[0]["aggregate"] == index.aggregate("acct-1").to_dict()
+        assert rows[0]["finding_disclosure"] == index.disclosure("acct-1")

@@ -122,7 +122,7 @@ def test_scopes_are_tenant_isolated_and_deleted_with_their_snapshot(store):
     full_b = _saved(store, generate_drill_estate(tenant=tenant_b, accounts=2), tenant_b, scan)
     with tenant_scope(tenant_b):
         assert store.stored_drill_down(tenant_id=tenant_b, scan_id=scan, node_id="org-0")["summary"]["direct_child_count"] == 2
-        assert _visible_scope_rows(store, scan) in (None, len(materialize_drill_scopes(full_b)))
+        assert _visible_scope_rows(store, scan) in (None, len(materialize_drill_scopes(full_b)) + 1)  # + the top level
     with tenant_scope(tenant_a):
         assert store.stored_drill_down(tenant_id=tenant_a, scan_id=scan, node_id="org-0")["summary"]["direct_child_count"] == 3
         store.delete_snapshot(tenant_id=tenant_a, scan_id=scan)
@@ -179,3 +179,26 @@ def test_overlapping_children_reconcile_each_page_on_both_stores(store):
         for offset, limit in [*PAGES, (1, 1)]:
             stored = store.stored_drill_down(tenant_id=tenant, scan_id=scan, node_id="acct-0", offset=offset, limit=limit)
             assert stored == drill_down(full, "acct-0", offset=offset, limit=limit), (offset, limit)
+
+
+def test_top_level_and_scope_findings_equal_the_load_path_on_both_stores(store):
+    from agent_bom.graph.rollup import rollup_view
+    from agent_bom.graph.rollup_node import ScopeIndex
+
+    tenant, scan = _ids()
+    graph = generate_drill_estate(tenant=tenant)
+    graph.add_edge(UnifiedEdge(source="app-0-0", target="res-0-1-0", relationship=RelationshipType.CONTAINS))
+    graph.add_node(UnifiedNode(id="orphan", entity_type=EntityType.AGENT, label="orphan", severity="high"))
+    full = _saved(store, graph, tenant, scan)
+    index = ScopeIndex(full)
+    with tenant_scope(tenant):
+        for offset, limit in [*PAGES, (1, 1)]:
+            assert store.stored_top_level(tenant_id=tenant, scan_id=scan, offset=offset, limit=limit) == rollup_view(
+                full, offset=offset, limit=limit
+            ), (offset, limit)
+        for parent in ("org-0", "acct-0", "acct-1"):
+            assert store.stored_scope_findings(tenant_id=tenant, scan_id=scan, node_id=parent) == index.findings(parent), parent
+        excluded = ("acct-0", "acct-2")
+        assert store.stored_scope_findings(tenant_id=tenant, scan_id=scan, node_id="org-0", exclude_node_ids=excluded) == index.findings(
+            "org-0", excluded
+        )

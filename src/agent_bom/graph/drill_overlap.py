@@ -9,8 +9,8 @@ snapshot stores each child's descendant and occurrence sets and the scope's
 non-containment edges as packed integers. This module recomputes both parts
 for one page exactly as ``drill_down`` does, reading only the page's children.
 
-Integers are positions in the snapshot's node order and in a per-snapshot
-occurrence-key table; only identity matters, so neither table is stored.
+Integers are node positions (rank in id order) and indexes into a per-snapshot
+occurrence-key table; neither table is stored.
 """
 
 from __future__ import annotations

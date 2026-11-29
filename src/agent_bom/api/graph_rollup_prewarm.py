@@ -144,8 +144,19 @@ def prewarm_rollup(store: Any, *, tenant_id: str) -> int:
         warmed += 1
         return payload
 
-    graph = load_rollup_source(store, tenant_id=tenant_id, scan_id=scan_id, node=None, mode="rollup")
-    first = [view(graph, limit=limit) for limit in FIRST_VIEW_LIMITS][0]
+    top_reader = getattr(store, "stored_top_level", None)
+    stored_tops = [
+        top_reader(tenant_id=tenant_id, scan_id=scan_id, offset=0, limit=limit, suppressed_finding_ids=suppressed)
+        if callable(top_reader)
+        else None
+        for limit in FIRST_VIEW_LIMITS
+    ]
+    graph = (
+        None
+        if all(top is not None for top in stored_tops)
+        else load_rollup_source(store, tenant_id=tenant_id, scan_id=scan_id, node=None, mode="rollup")
+    )
+    first = [view(graph, limit=limit, stored=top) for limit, top in zip(FIRST_VIEW_LIMITS, stored_tops)][0]
     del graph
 
     items = first.get("top_level") or []

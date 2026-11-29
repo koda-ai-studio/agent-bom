@@ -36,19 +36,20 @@ async def with_current_coverage(payload: dict, store: Any, tenant: str) -> dict:
 async def stored_drill(
     graph_store: Any, tenant: str, scan_id: str, node: str | None, *, mode: str, filtered: bool, offset: int, limit: int | None
 ) -> tuple[dict[str, Any] | None, frozenset[str]]:
-    """A drill-down answered from the snapshot's write-time scope rows, and the occurrences suppressed now.
+    """A drill-down or top-level roll-up answered from the snapshot's write-time scope rows, and the occurrences suppressed now.
 
-    ``None`` sends the read down the load path: no node, a filter or attack-path
-    mode (stored rows are unfiltered roll-up aggregates), a store or snapshot
-    without stored scopes, a scope below the drill budget, or a suppression
-    naming a finding under the scope (stored aggregates are unsuppressed).
+    ``None`` sends the read down the load path: a filter or attack-path mode
+    (stored rows are unfiltered roll-up aggregates), a store or snapshot without
+    stored scopes, a scope below the drill budget, or a suppression naming a
+    finding inside the scope (stored aggregates are unsuppressed).
     """
     suppressed = await _runtime._graph_store_call(suppressed_finding_ids, tenant)
-    reader = getattr(graph_store, "stored_drill_down", None)
-    if not node or mode != "rollup" or filtered or not callable(reader):
+    reader = getattr(graph_store, "stored_drill_down" if node else "stored_top_level", None)
+    if mode != "rollup" or filtered or not callable(reader):
         return None, suppressed
+    scoped = {"node_id": node} if node else {}
     payload = await _runtime._graph_store_call(
-        reader, tenant_id=tenant, scan_id=scan_id, node_id=node, offset=offset, limit=limit, suppressed_finding_ids=suppressed
+        reader, tenant_id=tenant, scan_id=scan_id, offset=offset, limit=limit, suppressed_finding_ids=suppressed, **scoped
     )
     return payload, suppressed
 

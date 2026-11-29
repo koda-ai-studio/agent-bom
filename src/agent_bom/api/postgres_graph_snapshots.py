@@ -112,6 +112,9 @@ class PostgresGraphSnapshotsMixin(PostgresGraphStoreBase):
             for table in (
                 "graph_drill_children",
                 "graph_drill_scopes",
+                "graph_drill_finding_ids",
+                "graph_drill_findings",
+                "graph_drill_contributions",
                 "graph_node_search",
                 "graph_attack_paths",
                 "attack_paths",
@@ -148,6 +151,9 @@ class PostgresGraphSnapshotsMixin(PostgresGraphStoreBase):
             for table in (
                 "graph_drill_children",
                 "graph_drill_scopes",
+                "graph_drill_finding_ids",
+                "graph_drill_findings",
+                "graph_drill_contributions",
                 "graph_node_search",
                 "graph_attack_paths",
                 "attack_paths",

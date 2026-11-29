@@ -6,6 +6,8 @@ GRAPH_READS = frozenset(
         "load_rollup_graph",
         "stored_drill_down",
         "stored_node_aggregates",
+        "stored_scope_findings",
+        "stored_top_level",
         "load_cluster_rows",
         "iter_nodes",
         "iter_edges",
@@ -33,3 +35,6 @@ GRAPH_READS = frozenset(
         "evidence_manifest",
     }
 )
+
+#: Stored roll-up payloads: the route labels them like any roll-up, so the wrapper adds no snapshot-stats fields.
+STORED_PAYLOADS = frozenset({"stored_drill_down", "stored_top_level"})

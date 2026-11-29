@@ -1,80 +1,117 @@
 """Drill-down answers for large scopes, computed once when a snapshot is written.
 
-``drill_down`` into a scope whose subtree is larger than the drill budget
-otherwise loads the whole snapshot (a cold org-sized drill at ~400k nodes took
-~17 s). The per-child roll-up for those scopes is fixed by the snapshot, so it
-is computed here with the very same ``_aggregate`` call ``drill_down`` makes,
-and stored beside the snapshot.
+``drill_down`` into a scope whose subtree is larger than the drill budget, the
+top-level ``rollup_view`` and ``/graph/scope-findings`` otherwise load the whole
+snapshot (a cold org drill at 10^6 connected nodes took ~60 s). The answers'
+inputs are fixed by the snapshot, so they are computed here with the same calls
+the read paths make, and stored beside the snapshot.
 
-Every child's roll-up depends only on its own subtree, so it is stored as is.
-The page-dependent parts of a drill depend on whether children overlap:
+Every child's roll-up and disclosure depend only on its own subtree and are
+stored as JSON. Each child also stores its descendant positions (and, where
+children share descendants, its occurrence positions), packed with
+:mod:`agent_bom.graph.drill_overlap`, so the page-dependent parts of a drill
+(reconciliation and first-owner relationship rows) are recomputed exactly
+from a page's children. Children with pairwise disjoint subtrees keep stored
+relationship rows instead (at most ``MAX_SCOPE_EDGE_ROWS``).
 
-* children with pairwise disjoint subtrees and occurrences: reconciliation is
-  a sum and each descendant has one owner whatever the page, so the scope
-  stores its cross-child relationship rows (at most ``MAX_SCOPE_EDGE_ROWS``);
-* overlapping children (a package several workloads ship): each child also
-  stores its descendant and occurrence sets, and the scope its non-containment
-  edges, packed (:mod:`agent_bom.graph.drill_overlap`), so a page's
-  reconciliation and first-owner relationship rows are recomputed exactly from
-  that page's children (at most ``MAX_SCOPE_EDGES`` edges).
+The top level is stored as a virtual scope (parent ``""``): roots and the shown
+orphans, ranked by ``rollup_view``'s key, with its summary and orphan summary.
 
-Stored aggregates are unsuppressed. Each scope also records every finding id
-under it; a reader holding a suppression that names one of them must not use
-the stored rows. Any scope not materialized keeps today's read path.
+Per snapshot, the index also keeps every node's finding ids by position (a
+suppression naming any of a scope's ids sends the read down the load path, so
+the unsuppressed stored answers are never served under it) and each finding's
+issue-key contributions by holder, from which scope findings are rebuilt.
 """
 
 from __future__ import annotations
 
+import json
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from agent_bom import config
+from agent_bom.core.severity import SEVERITY_RANK
 from agent_bom.graph.container import UnifiedGraph
 from agent_bom.graph.drill_overlap import pack
 from agent_bom.graph.node import UnifiedNode
-from agent_bom.graph.rollup import _aggregate, _container_for, _containment_flags, _contains_children, _node_facts
+from agent_bom.graph.rollup import (
+    _MAX_TOP_LEVEL_ORPHANS,
+    _aggregate,
+    _container_for,
+    _containment_flags,
+    _contains_children,
+    _contains_parents,
+    _node_facts,
+    _roots,
+)
+from agent_bom.graph.rollup_aggregate import _histogram, orphan_summary
 from agent_bom.graph.rollup_edges import descendants
+from agent_bom.graph.rollup_issues import ISSUE_SEVERITY_BASIS
 from agent_bom.graph.rollup_node import ScopeIndex
 from agent_bom.graph.types import RelationshipType
 
-#: A scope whose cross-child relationship rows exceed this keeps the load path.
+#: Disjoint scope: more cross-child relationship rows than this keeps the load path.
 MAX_SCOPE_EDGE_ROWS = 50_000
-#: An overlapping scope with more non-containment edges under it keeps the load path.
+#: Any scope: more non-containment edges under it than this keeps the load path.
 MAX_SCOPE_EDGES = 2_000_000
+#: The parent id of the stored top level.
+TOP_LEVEL = ""
 
 
 @dataclass(frozen=True, slots=True)
 class DrillChild:
-    """One direct child's roll-up entry fields that do not need the node row."""
+    """One entry of a stored scope: ranking fields, its roll-up and disclosure (JSON) and packed positions."""
 
     child_id: str
     worst_severity_rank: int
     descendant_count: int
     direct_child_count: int
     is_container: bool
-    aggregate: dict[str, Any]
-    #: ``ScopeIndex.disclosure`` with no exclusions: what ``/graph/node-aggregates`` reports for the child.
-    disclosure: dict[str, Any] = field(default_factory=dict)
-    #: Overlapping scopes only: the child's node position and packed descendant / occurrence positions.
+    aggregate_json: str
+    disclosure_json: str = "{}"
     node_index: int = -1
     members: bytes = b""
     occurrences: bytes = b""
 
+    @property
+    def aggregate(self) -> dict[str, Any]:
+        return json.loads(self.aggregate_json)
+
+    @property
+    def disclosure(self) -> dict[str, Any]:
+        """``ScopeIndex.disclosure`` with no exclusions: what ``/graph/node-aggregates`` reports for the child."""
+        return json.loads(self.disclosure_json)
+
 
 @dataclass(slots=True)
 class DrillScope:
-    """One large scope: its ranked-ready children, cross-child edge rows and finding ids."""
+    """One large scope: its ranked-ready children and the page-independent parts of its answer."""
 
     parent_id: str
+    parent_index: int = -1
     children: list[DrillChild] = field(default_factory=list)
     edges: list[dict[str, Any]] = field(default_factory=list)
-    finding_ids: list[str] = field(default_factory=list)
-    #: Overlapping scopes: packed (source, target, relationship, direction) positions and their vocabulary.
     overlap: bool = False
     edge_blob: bytes = b""
     vocabulary: dict[str, list[str]] = field(default_factory=dict)
+    #: The stored top level only: ``rollup_view``'s summary and orphan summary.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+class DrillIndex(list[DrillScope]):
+    """The stored drill scopes, plus the top level and the per-snapshot finding rows."""
+
+    def __init__(self, scopes: Iterable[DrillScope] = ()) -> None:
+        super().__init__(scopes)
+        self.top: DrillScope | None = None
+        #: ``(position, finding_id)`` for every finding id a suppression could name.
+        self.finding_ids: list[tuple[int, str]] = []
+        #: ``(position, node_id, label, severity)`` for every open finding node.
+        self.findings: list[tuple[int, str, str, str]] = []
+        #: ``(finding position, holder position or -1 for the whole node, issue key or "")``.
+        self.contributions: list[tuple[int, int, str]] = []
 
 
 def _finding_ids(node: UnifiedNode) -> Iterable[str]:
@@ -91,6 +128,10 @@ def _finding_ids(node: UnifiedNode) -> Iterable[str]:
                 yield from (fid for fid in ids if isinstance(fid, str))
 
 
+def _relationship(edge: Any) -> str:
+    return edge.relationship.value if isinstance(edge.relationship, RelationshipType) else str(edge.relationship)
+
+
 def _edge_rows(graph: UnifiedGraph, owner: dict[str, str], out_edges: dict[str, list[int]]) -> list[dict[str, Any]]:
     """``cross_container_edge_rows`` over every child, before ordering and the presentation cap."""
     aggregated: dict[tuple[str, str], dict[str, Any]] = {}
@@ -100,7 +141,7 @@ def _edge_rows(graph: UnifiedGraph, owner: dict[str, str], out_edges: dict[str, 
             target_container = owner.get(edge.target)
             if not target_container or target_container == source_container:
                 continue
-            relationship = edge.relationship.value if isinstance(edge.relationship, RelationshipType) else str(edge.relationship)
+            relationship = _relationship(edge)
             entry = aggregated.setdefault(
                 (source_container, target_container),
                 {
@@ -136,145 +177,201 @@ class _Materializer:
         flags = _containment_flags(graph)
         self.children = _contains_children(graph, flags)
         self.facts = _node_facts(graph)
+        # Positions follow node id order, the order a full snapshot load yields, so first-in-graph-order
+        # choices (an issue group's label and tie-broken severity) match the load path's.
+        self.position = {node_id: index for index, node_id in enumerate(sorted(graph.nodes))}
         self.index = ScopeIndex(graph)
-        self.index._children, self.index._facts = self.children, self.facts
-        self.position: dict[str, int] = {}
-        self.occurrence_ids: dict[str, int] = {}
-        self.vocabulary: dict[str, dict[str, int]] = {"relationships": {}, "directions": {}}
+        self.index._children, self.index._facts, self.index._position = self.children, self.facts, self.position
         self.out_edges: dict[str, list[int]] = defaultdict(list)
         for index, (edge, contained) in enumerate(zip(graph.edges, flags)):
             if not contained and edge.source in graph.nodes and edge.target in graph.nodes:
                 self.out_edges[edge.source].append(index)
+        del flags
+        self.occurrence_ids: dict[str, int] = {}
+        self.vocabulary: dict[str, dict[str, int]] = {"relationships": {}, "directions": {}}
 
-    def _disclosure(self, node_id: str, below: list[str]) -> dict[str, Any]:
+    def _disclosure(self, node_id: str, below: list[str]) -> str:
         """The disclosure the node-aggregates route computes, without keeping its per-scope caches."""
         index = self.index
         index._descendants[node_id] = below
         try:
-            return index.disclosure(node_id)
+            return json.dumps(index.disclosure(node_id))
         finally:
             index._descendants.pop(node_id, None)
             index._descendant_sets.pop(node_id, None)
             index._groups.pop(node_id, None)
 
-    def scope(self, parent_id: str, child_descendants: dict[str, list[str]]) -> DrillScope | None:
-        graph = self.graph
-        members: Counter[str] = Counter()
-        occurrences: Counter[str] = Counter()
-        rows: list[DrillChild] = []
-        owner: dict[str, str] = {}
-        child_occurrences: dict[str, Counter[str]] = {}
-        for child_id in self.children.get(parent_id, []):
-            if child_id not in graph.nodes:
-                continue
-            below = child_descendants[child_id]
-            own = child_occurrences[child_id] = Counter()
-            agg = _aggregate(below, graph, facts=self.facts, scope_root=child_id, occurrence_memberships=own)
-            occurrences.update(own)
-            members.update(below)
-            members[child_id] += 1
-            owner[child_id] = child_id
-            for descendant in below:
-                owner.setdefault(descendant, child_id)
-            direct = self.children.get(child_id, [])
-            rows.append(
-                DrillChild(
-                    child_id=child_id,
-                    worst_severity_rank=agg.worst_severity_rank,
-                    descendant_count=agg.descendant_count,
-                    direct_child_count=len(direct),
-                    is_container=_container_for(graph.nodes[child_id], self.children),
-                    aggregate=agg.to_dict(),
-                    disclosure=self._disclosure(child_id, below),
-                )
-            )
-        finding_ids = sorted({fid for nid in owner for fid in _finding_ids(graph.nodes[nid])})
-        if any(count > 1 for count in members.values()) or any(count > 1 for count in occurrences.values()):
-            return self._overlap_scope(parent_id, rows, owner, child_descendants, child_occurrences, finding_ids)
-        edges = _edge_rows(graph, owner, self.out_edges)
-        if len(edges) > MAX_SCOPE_EDGE_ROWS:
-            return None
-        return DrillScope(parent_id=parent_id, children=rows, edges=edges, finding_ids=finding_ids)
-
-    def _positions(self) -> dict[str, int]:
-        if not self.position:
-            self.position = {node_id: index for index, node_id in enumerate(self.graph.nodes)}
-        return self.position
-
-    def _occurrence(self, key: str) -> int:
-        return self.occurrence_ids.setdefault(key, len(self.occurrence_ids))
-
     def _code(self, kind: str, value: str) -> int:
         codes = self.vocabulary[kind]
         return codes.setdefault(value, len(codes))
 
-    def _overlap_scope(
+    def _entry(self, entry_id: str, below: list[str], occurrences: Counter[str], rank: int | None, is_container: bool | None) -> DrillChild:
+        """One entry's stored row; its occurrence keys are tallied into *occurrences*."""
+        graph = self.graph
+        agg = _aggregate(below, graph, facts=self.facts, scope_root=entry_id, occurrence_memberships=occurrences)
+        return DrillChild(
+            child_id=entry_id,
+            worst_severity_rank=agg.worst_severity_rank if rank is None else max(agg.worst_severity_rank, rank),
+            descendant_count=agg.descendant_count,
+            direct_child_count=len(self.children.get(entry_id, [])),
+            is_container=_container_for(graph.nodes[entry_id], self.children) if is_container is None else is_container,
+            aggregate_json=json.dumps(agg.to_dict()),
+            disclosure_json=self._disclosure(entry_id, below),
+            node_index=self.position[entry_id],
+            members=pack(sorted(self.position[node_id] for node_id in below)),
+        )
+
+    def scope(
         self,
         parent_id: str,
-        rows: list[DrillChild],
-        owner: dict[str, str],
-        child_descendants: dict[str, list[str]],
-        child_occurrences: dict[str, Counter[str]],
-        finding_ids: list[str],
+        entries: list[tuple[str, list[str]]],
+        *,
+        ranks: dict[str, int] | None = None,
+        containers: frozenset[str] | None = None,
+        force_overlap: bool = False,
     ) -> DrillScope | None:
-        """Children share descendants: store each one's sets and the scope's edges for page-time reconciliation."""
-        position = self._positions()
-        quads: list[int] = []
-        for node_id in owner:
-            for index in self.out_edges.get(node_id, ()):
-                edge = self.graph.edges[index]
-                if edge.target not in owner:
-                    continue
-                relationship = edge.relationship.value if isinstance(edge.relationship, RelationshipType) else str(edge.relationship)
-                quads.extend(
-                    (
-                        position[node_id],
-                        position[edge.target],
-                        self._code("relationships", relationship),
-                        self._code("directions", edge.direction),
-                    )
-                )
+        """Rows for *entries* (``(id, descendants)`` in any order); ``None`` when the scope must keep the load path."""
+        members: Counter[str] = Counter()
+        occurrences: dict[str, Counter[str]] = {}
+        rows: list[DrillChild] = []
+        owner: dict[str, str] = {}
+        for entry_id, below in entries:
+            own = occurrences[entry_id] = Counter()
+            rank = None if ranks is None else ranks[entry_id]
+            rows.append(self._entry(entry_id, below, own, rank, None if containers is None else entry_id in containers))
+            members.update(below)
+            members[entry_id] += 1
+            owner[entry_id] = entry_id
+            for descendant in below:
+                owner.setdefault(descendant, entry_id)
+        shared_occurrences = Counter(key for own in occurrences.values() for key in own)
+        parent_index = self.position.get(parent_id, -1)
+        if not force_overlap and all(count == 1 for count in members.values()) and all(c == 1 for c in shared_occurrences.values()):
+            edges = _edge_rows(self.graph, owner, self.out_edges)
+            if len(edges) > MAX_SCOPE_EDGE_ROWS:
+                return None
+            return DrillScope(parent_id=parent_id, parent_index=parent_index, children=rows, edges=edges)
+        quads = list(self._quads(owner))
         if len(quads) // 4 > MAX_SCOPE_EDGES:
             return None
+        ids = self.occurrence_ids
         children = [
-            replace(
-                child,
-                node_index=position[child.child_id],
-                members=pack(sorted(position[node_id] for node_id in child_descendants[child.child_id])),
-                occurrences=pack(sorted(self._occurrence(key) for key in child_occurrences[child.child_id])),
-            )
-            for child in rows
+            _with_occurrences(child, pack(sorted(ids.setdefault(key, len(ids)) for key in occurrences[child.child_id]))) for child in rows
         ]
         vocabulary = {kind: sorted(codes, key=codes.__getitem__) for kind, codes in self.vocabulary.items()}
         return DrillScope(
-            parent_id=parent_id, children=children, finding_ids=finding_ids, overlap=True, edge_blob=pack(quads), vocabulary=vocabulary
+            parent_id=parent_id, parent_index=parent_index, children=children, overlap=True, edge_blob=pack(quads), vocabulary=vocabulary
         )
 
-    def run(self) -> list[DrillScope]:
-        scopes: list[DrillScope] = []
+    def _quads(self, owner: dict[str, str]) -> Iterator[int]:
+        position = self.position
+        for node_id in owner:
+            for index in self.out_edges.get(node_id, ()):
+                edge = self.graph.edges[index]
+                if edge.target in owner:
+                    yield position[node_id]
+                    yield position[edge.target]
+                    yield self._code("relationships", _relationship(edge))
+                    yield self._code("directions", edge.direction)
+
+    def run(self) -> DrillIndex:
+        index = DrillIndex()
         parents: set[str] = {kid for kids in self.children.values() for kid in kids}
-        pending = [(nid, descendants(nid, self.children)) for nid in sorted(self.children) if nid not in parents]
+        # Depth-first, one scope's descendant lists at a time: a big child is re-walked when it is reached
+        # rather than holding every pending sibling's list (peak memory bounded by one path, not one level).
+        pending = [nid for nid in sorted(self.children) if nid not in parents]
         visited: set[str] = set()
         while pending:
-            parent_id, below = pending.pop()
-            if parent_id in visited or len(below) <= self.budget:
+            parent_id = pending.pop()
+            if parent_id in visited:
                 continue
+            if len(descendants(parent_id, self.children)) <= self.budget:
+                continue
+            entries = [(kid, descendants(kid, self.children)) for kid in self.children.get(parent_id, [])]
             visited.add(parent_id)
-            child_descendants = {kid: descendants(kid, self.children) for kid in self.children.get(parent_id, [])}
-            scope = self.scope(parent_id, child_descendants)
+            scope = self.scope(parent_id, entries)
             if scope is not None:
-                scopes.append(scope)
-            pending.extend((kid, kid_below) for kid, kid_below in child_descendants.items() if len(kid_below) > self.budget)
-        return scopes
+                index.append(scope)
+            pending.extend(kid for kid, below in entries if len(below) > self.budget)
+            del entries
+        index.top = self._top_level()
+        self._finding_rows(index)
+        return index
+
+    def _top_level(self) -> DrillScope | None:
+        """``rollup_view`` with no filters, as a virtual scope."""
+        graph, children = self.graph, self.children
+        root_ids = [nid for nid in _roots(graph, children, _contains_parents(children)) if nid in graph.nodes]
+        rolled_up: set[str] = set()
+        entries: list[tuple[str, list[str]]] = []
+        for root_id in root_ids:
+            below = descendants(root_id, children)
+            rolled_up.add(root_id)
+            rolled_up.update(below)
+            entries.append((root_id, below))
+        orphan_ids = [nid for nid in sorted(graph.nodes) if nid not in rolled_up]
+        del rolled_up
+
+        def orphan_rank(nid: str) -> tuple[int, float, str]:
+            node = graph.nodes[nid]
+            return (-SEVERITY_RANK.get((node.severity or "").lower(), 0), -float(node.risk_score or 0.0), nid)
+
+        ranked = sorted(orphan_ids, key=orphan_rank)
+        shown, truncated = ranked[:_MAX_TOP_LEVEL_ORPHANS], ranked[_MAX_TOP_LEVEL_ORPHANS:]
+        entries.extend((nid, descendants(nid, children)) for nid in shown)
+        ranks = {nid: SEVERITY_RANK.get((graph.nodes[nid].severity or "").lower(), 0) for nid, _below in entries}
+        scope = self.scope(TOP_LEVEL, entries, ranks=ranks, containers=frozenset(root_ids), force_overlap=True)
+        if scope is None:
+            return None
+        orphan_agg = _aggregate(orphan_ids, graph, facts=self.facts)
+        estate_agg = _aggregate(list(graph.nodes), graph, facts=self.facts)
+        scope.extra = {
+            "orphan_summary": orphan_summary(graph, orphan_agg, total=len(orphan_ids), shown=len(shown), truncated_ids=truncated),
+            "summary": {
+                "total_nodes": len(graph.nodes),
+                "total_edges": len(graph.edges),
+                "container_count": len(root_ids),
+                "orphan_count": len(orphan_ids),
+                "orphan_shown_count": len(shown),
+                "orphan_truncated_count": len(truncated),
+                "issue_severity_counts": _histogram(estate_agg.severity_counts),
+                "issue_count": estate_agg.issue_count,
+                "finding_occurrence_count": estate_agg.finding_occurrence_count,
+                "severity_basis": ISSUE_SEVERITY_BASIS,
+            },
+        }
+        return scope
+
+    def _finding_rows(self, index: DrillIndex) -> None:
+        graph, position = self.graph, self.position
+        for node_id, node in graph.nodes.items():
+            index.finding_ids.extend((position[node_id], fid) for fid in sorted(set(_finding_ids(node))))
+        for node_id, fact in self.facts.items():
+            finding = fact[5]
+            if finding is None:
+                continue
+            here = position[node_id]
+            node = graph.nodes[node_id]
+            index.findings.append((here, node_id, node.label, node.severity))
+            index.contributions.extend((here, -1, key) for key in finding.issues)
+            for holder in finding.holders:
+                if holder not in position:
+                    continue  # never inside a scope: the whole-node keys apply, as when it is absent
+                keys = finding.by_holder.get(holder, ((), ()))[0]
+                index.contributions.extend((here, position[holder], key) for key in keys or ("",))
 
 
-def materialize_drill_scopes(graph: UnifiedGraph, *, budget: int | None = None) -> list[DrillScope]:
-    """Every scope above the drill budget whose drill-down the stored rows reproduce exactly."""
+def _with_occurrences(child: DrillChild, occurrences: bytes) -> DrillChild:
+    return replace(child, occurrences=occurrences)
+
+
+def materialize_drill_scopes(graph: UnifiedGraph, *, budget: int | None = None) -> DrillIndex:
+    """Every scope above the drill budget, the top level and the finding rows; empty for a small graph."""
     if budget is None:
         budget = config.GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET
     if len(graph.nodes) <= budget:
-        return []
+        return DrillIndex()
     return _Materializer(graph, budget).run()
 
 
-__all__ = ["MAX_SCOPE_EDGE_ROWS", "DrillChild", "DrillScope", "materialize_drill_scopes"]
+__all__ = ["MAX_SCOPE_EDGES", "MAX_SCOPE_EDGE_ROWS", "TOP_LEVEL", "DrillChild", "DrillIndex", "DrillScope", "materialize_drill_scopes"]

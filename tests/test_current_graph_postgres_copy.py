@@ -43,6 +43,9 @@ _TABLES = (
     "interaction_risks",
     "graph_snapshots",
     "graph_drill_scopes",
+    "graph_drill_finding_ids",
+    "graph_drill_findings",
+    "graph_drill_contributions",
     "graph_drill_children",
 )
 _JSON_SNAPSHOT_COLUMNS = {"risk_summary", "node_type_counts", "analysis_status"}
@@ -175,6 +178,8 @@ def test_copied_postgres_projection_matches_the_load_and_rewrite_projection(
         "interaction_risks",
         "graph_snapshots",
         "graph_drill_scopes",
+        "graph_drill_findings",
+        "graph_drill_contributions",
         "graph_drill_children",
     ):
         assert copied[table], table

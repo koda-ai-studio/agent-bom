@@ -237,6 +237,9 @@ def test_streaming_serializes_and_replaces_same_snapshot(monkeypatch):
     assert conn.deleted_tables == [
         "graph_drill_children",
         "graph_drill_scopes",
+        "graph_drill_finding_ids",
+        "graph_drill_findings",
+        "graph_drill_contributions",
         "graph_node_search",
         "graph_attack_paths",
         "attack_paths",

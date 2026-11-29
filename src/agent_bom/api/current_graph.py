@@ -34,6 +34,7 @@ from agent_bom.api.current_graph_counts import count_current_nodes
 from agent_bom.api.current_graph_lock import ProjectionLock as _ProjectionLock
 from agent_bom.api.current_graph_promotion import promoted_id, read_stamp, write_stamp
 from agent_bom.api.current_graph_reads import GRAPH_READS as _READS
+from agent_bom.api.current_graph_reads import STORED_PAYLOADS
 from agent_bom.api.file_lock import exclusive_file_lock
 from agent_bom.api.finding_read_context import cached_read, forget_read, on_scope_exit, read_once
 from agent_bom.api.findings_current import _finding_snapshot_jobs, scan_collection_incomplete_reasons, scan_evidence_authority_key
@@ -186,8 +187,7 @@ class CurrentGraphStore:
             projected = str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX)
             reader = getattr(self._projection_store, name) if projected else method
             result = reader(*args, **kwargs)
-            # A stored drill is a roll-up payload, which the route labels like any other.
-            if isinstance(result, dict) and name != "stored_drill_down" and str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX):
+            if isinstance(result, dict) and name not in STORED_PAYLOADS and str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX):
                 result = {
                     **result,
                     "evidence_scope": "current_estate",

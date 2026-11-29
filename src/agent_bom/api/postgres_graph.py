@@ -50,6 +50,7 @@ from .postgres_common import (
 )
 from .postgres_graph_aliases import PostgresGraphAliasMixin
 from .postgres_graph_correlation import PostgresGraphCorrelationMixin
+from .postgres_graph_drill_scopes import DRILL_SCOPE_PG_TABLES
 from .postgres_graph_history import PostgresGraphHistoryMixin
 from .postgres_graph_inventory import PostgresGraphInventoryMixin
 from .postgres_graph_path_identity import backfill_attack_path_keys, ensure_attack_path_identity_key
@@ -202,8 +203,8 @@ class PostgresGraphStore(
             _ensure_tenant_rls(conn, "graph_correlation_runs", "tenant_id")
             _ensure_tenant_rls(conn, "attack_paths", "tenant_id")
             _ensure_tenant_rls(conn, "graph_attack_paths", "tenant_id")
-            _ensure_tenant_rls(conn, "graph_drill_scopes", "tenant_id")
-            _ensure_tenant_rls(conn, "graph_drill_children", "tenant_id")
+            for drill_table in DRILL_SCOPE_PG_TABLES:
+                _ensure_tenant_rls(conn, drill_table, "tenant_id")
             _ensure_tenant_rls(conn, "interaction_risks", "tenant_id")
             _ensure_tenant_rls(conn, "graph_filter_presets", "tenant_id")
             _ensure_tenant_rls(conn, "graph_node_search", "tenant_id")
