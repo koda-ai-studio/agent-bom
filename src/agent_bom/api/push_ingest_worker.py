@@ -8,8 +8,12 @@ synchronous push path makes, only invoked from the worker.
 
 from __future__ import annotations
 
+import threading
 import uuid
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from time import monotonic
 from typing import Any
 
 from agent_bom.api.graph_persistence import persist_graph_snapshot
@@ -23,7 +27,7 @@ from agent_bom.api.push_evidence import normalize_pushed_report
 from agent_bom.api.stores import _get_graph_store, _get_store
 from agent_bom.api.trend_comparison import push_scope_id
 from agent_bom.api.trend_recording import record_scan_trend_best_effort
-from agent_bom.core.settings import env_float
+from agent_bom.core.settings import env_float, env_int
 from agent_bom.db.graph_write_admission import graph_writer_patience
 from agent_bom.security import sanitize_error, sanitize_text
 
@@ -120,6 +124,55 @@ def writer_wait_seconds() -> float:
     return env_float(WRITER_WAIT_ENV, 600.0, minimum=10.0, maximum=3600.0, on_invalid="default")
 
 
+CONCURRENCY_ENV = "AGENT_BOM_PUSH_INGEST_CONCURRENCY"
+
+
+def ingest_concurrency() -> int:
+    """How many admitted pushes one API process normalizes and builds at once (default 1).
+
+    A build is CPU-bound Python on the API process's GIL, and every build ends
+    in the single graph writer anyway. Several at once bought no throughput:
+    they made each reader that returns from SQLite wait for the interpreter
+    behind them, once per row it fetched.
+    """
+    return env_int(CONCURRENCY_ENV, 1, minimum=1, maximum=16, on_invalid="default")
+
+
+class IngestTurnTimeoutError(TimeoutError):
+    """An admitted push waited longer than its writer wait for a turn to ingest."""
+
+
+_TURNS = threading.Condition()
+_turn_queue: deque[object] = deque()
+_turns_held = 0
+
+
+@contextmanager
+def ingest_turn(timeout: float) -> Iterator[None]:
+    """Hold one of :func:`ingest_concurrency` ingest turns, granted in arrival order."""
+    global _turns_held  # noqa: PLW0603
+    ticket = object()
+    deadline = monotonic() + timeout
+    with _TURNS:
+        _turn_queue.append(ticket)
+        try:
+            while _turns_held >= ingest_concurrency() or _turn_queue[0] is not ticket:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise IngestTurnTimeoutError("Push ingest turn timed out")
+                _TURNS.wait(remaining)
+        finally:
+            _turn_queue.remove(ticket)
+            _TURNS.notify_all()
+        _turns_held += 1
+    try:
+        yield
+    finally:
+        with _TURNS:
+            _turns_held -= 1
+            _TURNS.notify_all()
+
+
 def admitted_push_result(body: PushPayload) -> dict[str, Any]:
     """What the request path stores: the validated payload, normalized later by the worker.
 
@@ -148,11 +201,23 @@ def _normalized_result(job: ScanJob) -> dict:
 def run_push_ingest(job: ScanJob) -> None:
     """Persist one admitted push: graph projection, then the terminal job row.
 
-    Re-reads the durable row first so a redelivered or reclaimed dispatch never
-    re-runs an ingest another worker already finished.
+    Admitted pushes take turns (:func:`ingest_turn`). Re-reads the durable row
+    once it has its turn, so a redelivered or reclaimed dispatch never re-runs an
+    ingest another worker already finished.
     """
 
     store = _get_store()
+    try:
+        with ingest_turn(writer_wait_seconds()):
+            _ingest_admitted_push(store, job)
+    except IngestTurnTimeoutError:
+        current = read_job_riding_out_blips(store, job)
+        if current is not None and is_push_ingest_job(current):
+            _logger.error("Admitted push waited past %s for its ingest turn", WRITER_WAIT_ENV)
+            _record_ingest_failure(store, current, {}, graph_scan_id=current.job_id, generation="", preexisted=True)
+
+
+def _ingest_admitted_push(store: Any, job: ScanJob) -> None:
     current = read_job_riding_out_blips(store, job)
     if current is None or not is_push_ingest_job(current):
         return

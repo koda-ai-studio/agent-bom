@@ -551,6 +551,14 @@ An accepted asynchronous push waits behind other graph writers for up to
 before its job is marked `failed`. Request-path writes keep their 10-second
 wait.
 
+One API process normalizes and builds `AGENT_BOM_PUSH_INGEST_CONCURRENCY`
+accepted pushes at a time (default `1`, range 1–16); the rest wait their turn,
+in arrival order, within the same writer wait. A build is CPU-bound Python on
+the process's interpreter lock, and every build ends at the single graph
+writer, so builds side by side did not commit pushes any faster: they slowed
+the graph and findings reads served beside them. Scale ingest out with
+`worker` replicas (below) rather than raising this.
+
 For clustered deployments, run ingest and scans on dedicated workers with
 `AGENT_BOM_API_ROLE`: `api` replicas serve HTTP and only enqueue, `worker`
 replicas drain the queue, and `all` (the default) does both. A `worker` without

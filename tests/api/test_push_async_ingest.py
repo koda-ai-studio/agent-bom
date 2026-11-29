@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -387,3 +388,45 @@ def test_admitted_push_waits_out_a_busy_graph_writer_queue(monkeypatch: pytest.M
     _wait_for(lambda: client.get(body["status_url"]).json().get("status") == "stored")
     assert seen == [expected]
     assert admission_timeout(10.0) == 10.0
+
+
+def test_admitted_pushes_take_turns_building_their_graphs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Concurrent admitted pushes build one at a time, and every one still commits.
+
+    A build is CPU-bound Python on the API process's GIL; several at once only
+    queue for the single graph writer afterwards while readers wait on the GIL.
+    """
+    monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_CONCURRENCY", raising=False)
+    active = 0
+    peak = 0
+    guard = threading.Lock()
+
+    def _persist(job, report, **_kwargs) -> None:  # noqa: ANN001
+        nonlocal active, peak
+        with guard:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.15)
+        with guard:
+            active -= 1
+        report["graph_persistence"] = {"status": "persisted", "scan_id": job.job_id, "nodes": 1, "edges": 0}
+
+    monkeypatch.setattr(push_ingest_worker, "_persist_push_graph", _persist)
+    workers = ThreadPoolExecutor(max_workers=3)
+    monkeypatch.setattr(pipeline, "_executor", workers)
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        receipts = [client.post("/v1/results/push", json=_payload(f"turns-{n}"), headers=ASYNC).json() for n in range(3)]
+        _wait_for(lambda: all(client.get(r["status_url"]).json().get("status") == "stored" for r in receipts))
+    finally:
+        workers.shutdown(wait=True)
+    assert peak == 1
+
+
+def test_push_ingest_concurrency_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_CONCURRENCY", raising=False)
+    assert push_ingest_worker.ingest_concurrency() == 1
+    monkeypatch.setenv("AGENT_BOM_PUSH_INGEST_CONCURRENCY", "3")
+    assert push_ingest_worker.ingest_concurrency() == 3
+    monkeypatch.setenv("AGENT_BOM_PUSH_INGEST_CONCURRENCY", "nonsense")
+    assert push_ingest_worker.ingest_concurrency() == 1
