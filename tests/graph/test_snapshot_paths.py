@@ -12,6 +12,7 @@ from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.graph import AttackPath, EntityType, RelationshipType, UnifiedEdge, UnifiedGraph, UnifiedNode
 from agent_bom.graph.analysis import GraphAnalysisState, GraphAnalysisStatus
 from agent_bom.graph.builder import build_unified_graph_from_report
+from agent_bom.graph.fix_first_index import fix_first_index_facts
 from agent_bom.graph.path_derivation import _derived_attack_paths
 from agent_bom.graph.snapshot_paths import (
     DERIVATION_VERSION,
@@ -138,7 +139,10 @@ def _assert_equivalent(store: SQLiteGraphStore, report: dict[str, Any], *, tenan
     assert stored is not None
     derived = _derived_attack_paths(store.load_graph(tenant_id=tenant, scan_id=scan_id))
     assert _dicts(stored.paths) == _dicts(derived)
-    assert loaded.analysis_status[PATHS_ANALYSIS_KEY].observed == {"version": DERIVATION_VERSION, "count": len(derived)}
+    observed = loaded.analysis_status[PATHS_ANALYSIS_KEY].observed
+    assert {key: observed[key] for key in ("version", "count")} == {"version": DERIVATION_VERSION, "count": len(derived)}
+    facts = fix_first_index_facts(observed)
+    assert facts is not None and 0 < facts["presentation_groups"] <= len(derived) and facts["exposure_paths"] <= len(derived)
     return stored.paths
 
 

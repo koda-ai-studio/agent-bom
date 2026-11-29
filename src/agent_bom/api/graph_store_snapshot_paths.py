@@ -8,6 +8,8 @@ from typing import Any
 
 from agent_bom.api.graph_store_drill_scopes import SQLiteDrillScopesMixin
 from agent_bom.db import graph_store as sqlite_graph_store
+from agent_bom.db.graph_stored_path_reads import stored_fix_first_index
+from agent_bom.graph.fix_first_index import StoredFixFirstIndex
 from agent_bom.graph.snapshot_path_facets import StoredKevSlice, decode_facet_counts, kev_page_rows, queue_page_rows
 from agent_bom.graph.snapshot_paths import (
     StoredPathSet,
@@ -60,6 +62,21 @@ class SQLiteSnapshotPathsMixin(SQLiteDrillScopesMixin):
                 params.extend(sorted(source_ids))
             rows = conn.execute(sql + " ORDER BY rank_index", params).fetchall()  # nosec B608 - placeholders only
             return StoredPathSet(effective_scan_id, str(row["created_at"]), [path_from_json(item["path_json"]) for item in rows])
+        except sqlite3.OperationalError:
+            return None
+        finally:
+            conn.close()
+
+    def snapshot_fix_first_index(self, *, tenant_id: str = "", scan_id: str = "", groups: int, head: int) -> StoredFixFirstIndex | None:
+        """The fix-first view's indexed reads, or ``None`` when the snapshot cannot answer from its index."""
+        tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        conn = self._open_ro_conn()
+        if conn is None:
+            return None
+        try:
+            effective_scan_id = scan_id or sqlite_graph_store.latest_snapshot_id(conn, tenant_id=tenant_id)
+            conn.execute("BEGIN")
+            return stored_fix_first_index(conn, tenant_id=tenant_id, scan_id=effective_scan_id, groups=groups, head=head, ph="?")
         except sqlite3.OperationalError:
             return None
         finally:

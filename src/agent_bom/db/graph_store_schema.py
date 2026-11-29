@@ -319,6 +319,9 @@ CREATE TABLE IF NOT EXISTS graph_attack_paths (
     target_vendor       TEXT NOT NULL DEFAULT '',
     path_json           TEXT NOT NULL,
     computed_at         TEXT NOT NULL,
+    fix_first_rank      INTEGER NOT NULL DEFAULT 0,
+    presentation_index  INTEGER NOT NULL DEFAULT 0,
+    target_crown_jewel  INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tenant_id, scan_id, path_key)
 );
 CREATE INDEX IF NOT EXISTS idx_gap_rank ON graph_attack_paths(tenant_id, scan_id, rank_index);
@@ -567,6 +570,14 @@ def _digest_payload(payload: Any) -> str:
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
+# The fix-first view's indexed reads: ranked head, top presentation groups, crown-jewel paths.
+FIX_FIRST_INDEX_DDL = (
+    "CREATE INDEX IF NOT EXISTS idx_gap_fix_first ON graph_attack_paths(tenant_id, scan_id, fix_first_rank)",
+    "CREATE INDEX IF NOT EXISTS idx_gap_presentation ON graph_attack_paths(tenant_id, scan_id, presentation_index, fix_first_rank)",
+    "CREATE INDEX IF NOT EXISTS idx_gap_crown_jewel ON graph_attack_paths(tenant_id, scan_id, rank_index) WHERE target_crown_jewel = 1",
+)
+
+
 def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
     """Bring both attack-path tables of an existing store to the current schema."""
     upgrade_attack_path_identity(conn)
@@ -591,3 +602,8 @@ def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
         "(tenant_id, scan_id, is_kev, queue_rank, severity_rank, has_credential, source_type)"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_gap_target ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count)")
+    for column in ("fix_first_rank", "presentation_index", "target_crown_jewel"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE graph_attack_paths ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")  # nosec B608 - fixed names
+    for statement in FIX_FIRST_INDEX_DDL:
+        conn.execute(statement)

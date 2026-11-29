@@ -385,7 +385,8 @@ def test_current_estate_does_not_inherit_source_stored_path_state(estate):
     projected = current("path-tenant")
     page = stores._get_graph_store().snapshot_attack_paths(tenant_id="path-tenant", scan_id=projected.scan_id)
     assert page is not None
-    assert projected.analysis_status["paths"].observed == {"version": DERIVATION_VERSION, "count": len(page.paths)}
+    observed = projected.analysis_status["paths"].observed
+    assert {key: observed[key] for key in ("version", "count")} == {"version": DERIVATION_VERSION, "count": len(page.paths)}
 
 
 def test_merged_analysis_status_ranks_failure_above_limits():

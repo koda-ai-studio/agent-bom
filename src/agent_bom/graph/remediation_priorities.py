@@ -137,15 +137,19 @@ def _rank(candidates: dict[str, _Candidate], assessed: set[str]) -> tuple[list[d
     return rows, covered
 
 
-def remediation_priorities(graph: UnifiedGraph, paths: list[AttackPath]) -> dict[str, Any]:
+def remediation_priorities(graph: UnifiedGraph, paths: list[AttackPath], *, population: tuple[int, int] | None = None) -> dict[str, Any]:
     """Greedy marginal coverage over a bounded recorded path population.
 
     Coverage means that a path touches a directly bound finding with recorded
     guidance. It is neither a counterfactual path removal nor an effectiveness
     prediction. Alternate paths and uncollected evidence remain unverified.
+
+    ``population`` is ``(path count, distinct exposure ids)`` of the whole
+    ranked population when ``paths`` holds only its first ``MAX_PATHS``.
     """
+    path_count, exposure_ids = population if population is not None else (len(paths), None)
     limitations: set[str] = set()
-    if len(paths) > MAX_PATHS:
+    if path_count > MAX_PATHS:
         limitations.add("path_budget")
     if graph.completeness.truncated or graph.completeness.depth_limited:
         limitations.add(graph.completeness.reason or "graph_incomplete")
@@ -159,7 +163,7 @@ def remediation_priorities(graph: UnifiedGraph, paths: list[AttackPath]) -> dict
         "coverage_basis": "recorded_paths_touching_selected_findings",
         "source_coverage": "not_assessed",
         "method": "greedy_marginal_critical_then_high_then_all_path_coverage",
-        "total_paths": len({exposure_path_id(path) for path in paths}),
+        "total_paths": exposure_ids if exposure_ids is not None else len({exposure_path_id(path) for path in paths}),
         "assessed_paths": len(assessed),
         "candidate_count": len(candidates),
         "covered_paths": len(covered),

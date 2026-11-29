@@ -28,6 +28,7 @@ from agent_bom.graph.attack_path_queue import path_population
 from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.interaction_risk_ids import interaction_risk_agent_ids
 from agent_bom.graph.path_derivation import _build_edge_lookup, _derived_attack_paths
+from agent_bom.graph.path_ranking import criticality_rank_meta, path_rank_tuple
 from agent_bom.graph.remediation_priorities import remediation_priorities
 from agent_bom.graph.scope import GraphScopeKind, select_observed_scope
 from agent_bom.graph.semantic_layer import node_payload, node_payloads
@@ -198,8 +199,6 @@ def _overlay_filter_and_respond(
 def _fix_first_graph_view_payload(
     graph: UnifiedGraph, *, cve: str, package: str, agent: str, limit: int, graph_store: Any = None
 ) -> dict[str, Any]:
-    from agent_bom.graph.path_ranking import criticality_rank_meta, path_rank_tuple
-
     available_paths = resolve_snapshot_attack_paths(graph, graph_store)
     _ensure_attack_campaigns(graph, available_paths)
     ranked_paths = sorted(
@@ -218,9 +217,39 @@ def _fix_first_graph_view_payload(
         else:
             presentation_paths[existing][1].append(path)
 
+    return fix_first_view_payload(
+        graph,
+        groups=presentation_paths[:limit],
+        remediation=remediation_priorities(graph, ranked_paths),
+        total_paths=len(available_paths),
+        matched_paths=len(ranked_paths),
+        presentation_total=len(presentation_paths),
+        node_count=len(graph.nodes),
+        edge_count=len(graph.edges),
+        focus={"cve": cve, "package": package, "agent": agent},
+    )
+
+
+def fix_first_view_payload(
+    graph: UnifiedGraph,
+    *,
+    groups: list[tuple[AttackPath, list[AttackPath]]],
+    remediation: dict[str, Any],
+    total_paths: int,
+    matched_paths: int,
+    presentation_total: int,
+    node_count: int,
+    edge_count: int,
+    focus: dict[str, str],
+) -> dict[str, Any]:
+    """The fix-first response from the returned presentation groups and the whole-population totals.
+
+    ``graph`` must hold every node and edge the returned cards touch and the
+    campaigns the view reports; the totals describe every stored path.
+    """
     cards = []
     edge_lookup = _build_edge_lookup(graph.edges)
-    for index, (path, occurrence_paths) in enumerate(presentation_paths[:limit]):
+    for index, (path, occurrence_paths) in enumerate(groups):
         card = _fix_first_card_for_path(
             graph,
             path,
@@ -238,30 +267,26 @@ def _fix_first_graph_view_payload(
         "tenant_id": graph.tenant_id,
         "created_at": graph.created_at,
         "cards": cards,
-        "remediation_priorities": remediation_priorities(graph, ranked_paths),
+        "remediation_priorities": remediation,
         "attack_campaigns": campaigns,
         "summary": {
-            "total_paths": len(available_paths),
-            "matched_paths": len(ranked_paths),
-            "presentation_paths": len(presentation_paths),
-            "collapsed_occurrences": len(ranked_paths) - len(presentation_paths),
+            "total_paths": total_paths,
+            "matched_paths": matched_paths,
+            "presentation_paths": presentation_total,
+            "collapsed_occurrences": matched_paths - presentation_total,
             "returned_paths": len(cards),
             "highest_risk": cards[0]["attack_path"]["composite_risk"] if cards else 0.0,
             "covered_findings": len(covered_findings),
             "campaign_count": len(getattr(graph, "attack_campaigns", [])),
-            "node_count": len(graph.nodes),
-            "edge_count": len(graph.edges),
+            "node_count": node_count,
+            "edge_count": edge_count,
         },
-        "focus": {
-            "cve": cve,
-            "package": package,
-            "agent": agent,
-        },
+        "focus": dict(focus),
         "completeness": graph_completeness(
             returned=len(cards),
-            total=len(presentation_paths),
-            truncated=len(presentation_paths) > len(cards),
-            reason="path_card_limit" if len(presentation_paths) > len(cards) else "",
+            total=presentation_total,
+            truncated=presentation_total > len(cards),
+            reason="path_card_limit" if presentation_total > len(cards) else "",
         ),
     }
 

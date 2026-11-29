@@ -8,11 +8,12 @@ from agent_bom.db.graph_store import (
     normalize_graph_tenant_id,
 )
 from agent_bom.db.graph_store_schema import ATTACK_PATH_ORDER, ATTACK_PATH_SELECT
-from agent_bom.db.graph_stored_path_reads import stored_longest_path_to, stored_paths_for_sources, stored_paths_page
+from agent_bom.db.graph_stored_path_reads import stored_fix_first_index, stored_longest_path_to, stored_paths_for_sources, stored_paths_page
 from agent_bom.graph import AttackPath, technique_mappings_from_json
 from agent_bom.graph.completeness import (
     graph_completeness,
 )
+from agent_bom.graph.fix_first_index import StoredFixFirstIndex
 from agent_bom.graph.snapshot_path_facets import StoredKevSlice, decode_facet_counts, kev_page_rows, queue_page_rows
 from agent_bom.graph.snapshot_paths import (
     StoredPathSet,
@@ -221,6 +222,15 @@ class PostgresGraphPathsMixin(PostgresDrillScopesMixin):
             int(snapshot_total),
             ordered_pairs([tuple(item) for item in pairs]),
         )
+
+    def snapshot_fix_first_index(self, *, tenant_id: str = "", scan_id: str = "", groups: int, head: int) -> StoredFixFirstIndex | None:
+        """The fix-first view's indexed reads, or ``None`` when the snapshot cannot answer from its index."""
+        tenant_id = normalize_graph_tenant_id(tenant_id)
+        effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
+        if not effective_scan_id:
+            return None
+        with _tenant_connection(self._pool) as conn:
+            return stored_fix_first_index(conn, tenant_id=tenant_id, scan_id=effective_scan_id, groups=groups, head=head, ph="%s")
 
     def longest_path_to(self, *, tenant_id: str = "", scan_id: str = "", node_id: str) -> int:
         """Edges on the longest materialized attack path ending at *node_id*; 0 when none does."""

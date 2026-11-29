@@ -619,6 +619,9 @@ CREATE TABLE IF NOT EXISTS graph_attack_paths (
     target_vendor       TEXT NOT NULL DEFAULT '',
     path_json           TEXT NOT NULL,
     computed_at         TEXT NOT NULL,
+    fix_first_rank      INTEGER NOT NULL DEFAULT 0,
+    presentation_index  INTEGER NOT NULL DEFAULT 0,
+    target_crown_jewel  INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tenant_id, scan_id, path_key)
 );
 
@@ -630,6 +633,12 @@ CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_vendor
     ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank);
 CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_target
     ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count);
+CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_fix_first
+    ON graph_attack_paths(tenant_id, scan_id, fix_first_rank);
+CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_presentation
+    ON graph_attack_paths(tenant_id, scan_id, presentation_index, fix_first_rank);
+CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_crown_jewel
+    ON graph_attack_paths(tenant_id, scan_id, rank_index) WHERE target_crown_jewel = 1;
 
 -- snapshot_stats' unfiltered relationship breakdown, stored at write time (NULL: computed live).
 ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT;

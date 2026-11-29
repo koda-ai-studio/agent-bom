@@ -36,6 +36,7 @@ from agent_bom.api.routes.graph_routes import _runtime, path_count
 from agent_bom.api.routes.graph_routes._admission import _GraphAdmissionRoute
 from agent_bom.api.routes.graph_routes.consequences import router as consequence_router
 from agent_bom.api.routes.graph_routes.control_focus import control_occurrences
+from agent_bom.api.routes.graph_routes.fix_first_read import fix_first_view
 from agent_bom.api.routes.graph_routes.focus import PathFocusQuery, focused_queue_page
 from agent_bom.api.routes.graph_routes.kev_queue import kev_queue_page
 from agent_bom.api.routes.graph_routes.params import (
@@ -46,7 +47,6 @@ from agent_bom.api.routes.graph_routes.params import (
 )
 from agent_bom.api.routes.graph_routes.path_cursor import path_continuation, path_cursor_scope, path_page_cursors
 from agent_bom.api.routes.graph_routes.payloads import (
-    _fix_first_graph_view_payload,
     _governance_graph_payload,
     _scoped_graph_response,
     _serialize_attack_path_queue,
@@ -173,17 +173,10 @@ async def get_fix_first_graph_view(
             await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=True)
         return cached
 
-    graph = await _runtime._load_graph_for_investigation(
-        graph_store,
-        scan_id=requested_scan_id,
-        tenant_id=tenant,
-    )
-    payload = await _runtime._graph_compute_call(
-        _fix_first_graph_view_payload, graph, cve=cve, package=package, agent=agent, limit=limit, graph_store=graph_store
-    )
+    payload, has_rows = await fix_first_view(graph_store, tenant, requested_scan_id, cve=cve, package=package, agent=agent, limit=limit)
     payload["snapshot_generation"] = identity[1] if identity is not None else None
     if identity is not None:
-        await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=bool(graph.nodes))
+        await _runtime._graph_store_call(verify_generation, graph_store, tenant=tenant, identity=identity, has_rows=has_rows)
     else:
         payload["remediation_priorities"]["complete"] = False
         payload["remediation_priorities"]["limitations"].append("snapshot_generation_unavailable")

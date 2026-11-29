@@ -10,7 +10,7 @@
       ]
     }
   ],
-  "artifact_sha256": "sha256:e5aaba4142381c52914d0a1d3f26e9de2d1720a416fe36a2142e8f68690cbd45",
+  "artifact_sha256": "sha256:26d91fd0ccd35af20fc45c20168a74a9466a068c51b85082fa8b69108b038276",
   "capture_fixture": {
     "fix_first": {
       "attack_campaigns": [
@@ -4706,6 +4706,10 @@
           "limits": {},
           "observed": {
             "count": 5,
+            "crown_jewel_nodes": 1,
+            "exposure_paths": 5,
+            "fix_first_index": 1,
+            "presentation_groups": 5,
             "version": 7
           },
           "reason_codes": [],
@@ -7023,6 +7027,10 @@
             "limits": {},
             "observed": {
               "count": 5,
+              "crown_jewel_nodes": 1,
+              "exposure_paths": 5,
+              "fix_first_index": 1,
+              "presentation_groups": 5,
               "version": 7
             },
             "reason_codes": [],
@@ -7150,7 +7158,7 @@
       {
         "age_hours": 0.016667,
         "created_at": "2026-08-30T04:05:00+00:00",
-        "digest": "sha256:d3d2aaddc80ccd99dcd5d424281381321a762e1db9ad4498a3715aec0ccd1fc9",
+        "digest": "sha256:bbceb38774dcda514a69b9a52ca4f33da6448450d4e65616084ec3fd9f78db2b",
         "edge_count": 2,
         "freshness": "fresh",
         "node_count": 3,
@@ -7159,7 +7167,7 @@
           "algorithm": "hmac-sha256",
           "key_id": "reference-lab-v1",
           "schema_version": "agent-bom.correlation-receipt-signature/v1",
-          "value": "sha256:2ad0b1431a13700e14b4f59d2212070259de9fa07f92d3230f312b1fc4d2f9c2"
+          "value": "sha256:197a59c10722bc38df844121a4e1ffc86156e4995153717c1287e0be45f52940"
         },
         "source_kinds": [
           "identity_model"
@@ -7168,7 +7176,7 @@
       {
         "age_hours": 0.083333,
         "created_at": "2026-08-30T04:01:00+00:00",
-        "digest": "sha256:9dc29a843a0e7d2e79d96d4ec8d71a0ca5f2594a825175479e90c9bb41170b4a",
+        "digest": "sha256:038bf78f804642482f542d2a807e9853df4ec5b18dfce89832985d8c9698d9b3",
         "edge_count": 2,
         "freshness": "fresh",
         "node_count": 3,
@@ -7177,7 +7185,7 @@
           "algorithm": "hmac-sha256",
           "key_id": "reference-lab-v1",
           "schema_version": "agent-bom.correlation-receipt-signature/v1",
-          "value": "sha256:43e4745846c8b998d5e39be74bfb01ccfe54655c09a5c9bc7528e2d933f2ad30"
+          "value": "sha256:fa1fe87e4af4d918c53e3419c81381f34fe4f8607b3729db5414db8ccc720344"
         },
         "source_kinds": [
           "bundled_advisory_scanner",
@@ -7187,7 +7195,7 @@
       {
         "age_hours": 0.066667,
         "created_at": "2026-08-30T04:02:00+00:00",
-        "digest": "sha256:39ea436bdca644f5c1e9ab865736f24eac63a4aae82ed4bafdc5e96ab0957d16",
+        "digest": "sha256:0a646a783e345db9b0ad5a31a3f2a53a12c1b00dbe9d7171ccfe83da0f9ea1c9",
         "edge_count": 2,
         "freshness": "fresh",
         "node_count": 3,
@@ -7196,7 +7204,7 @@
           "algorithm": "hmac-sha256",
           "key_id": "reference-lab-v1",
           "schema_version": "agent-bom.correlation-receipt-signature/v1",
-          "value": "sha256:040fc501fed83f4b3c518bd37cfcb0d0cf1b1d593f186933757584317a2f8682"
+          "value": "sha256:53edcc4e9650210b67245f44d6a1797046d4b517f22ed0fa7823b413e75ff65d"
         },
         "source_kinds": [
           "kubernetes_iac"
@@ -7205,7 +7213,7 @@
       {
         "age_hours": 0.05,
         "created_at": "2026-08-30T04:03:00+00:00",
-        "digest": "sha256:14681da11e19679daa156b764fad3cd223f6e41fcedeba8884fd635dabee5653",
+        "digest": "sha256:fd63d82e03a7ab9ceca90a6742ea30693aae38613473f58a8b524a8c8660bf4f",
         "edge_count": 3,
         "freshness": "fresh",
         "node_count": 4,
@@ -7214,7 +7222,7 @@
           "algorithm": "hmac-sha256",
           "key_id": "reference-lab-v1",
           "schema_version": "agent-bom.correlation-receipt-signature/v1",
-          "value": "sha256:e93e576bd64a29156d186bf49b9ab304d013eacf41849c7dfac5db6dca72c9ab"
+          "value": "sha256:85f0b047802358ee0aa3d6dc04765bf398733a061dc64e38b4b55d4139552e3e"
         },
         "source_kinds": [
           "mcp_config",
@@ -7224,7 +7232,7 @@
       {
         "age_hours": 0.1,
         "created_at": "2026-08-30T04:00:00+00:00",
-        "digest": "sha256:0b41a02ca5fc737144f757660853b14f1d2887e27458ba0d12ff839ca853c781",
+        "digest": "sha256:8c2e40ef1528246625fd14ab64dcbb10f7793f803143e89c2f6c52bc03eff4ca",
         "edge_count": 1,
         "freshness": "fresh",
         "node_count": 2,
@@ -7233,7 +7241,7 @@
           "algorithm": "hmac-sha256",
           "key_id": "reference-lab-v1",
           "schema_version": "agent-bom.correlation-receipt-signature/v1",
-          "value": "sha256:83d705d2ac8158fec428e436ce627f28e16cf5e845cc6d57fa0de81eb3c57321"
+          "value": "sha256:49f4ae7cc551649b6d0902edd6fab9d6e10f431fb4c43a21090663f86bb36de7"
         },
         "source_kinds": [
           "repository_parser"
@@ -7242,7 +7250,7 @@
       {
         "age_hours": 0.033333,
         "created_at": "2026-08-30T04:04:00+00:00",
-        "digest": "sha256:f89636b58c865bed80a72ccab758f3c867b70c6642f7864d649c012df24501c6",
+        "digest": "sha256:1b878a401a2d71b2828551cd080d487be3719b3d8283a4141deb330c9ebb9a43",
         "edge_count": 1,
         "freshness": "fresh",
         "node_count": 2,
@@ -7251,14 +7259,14 @@
           "algorithm": "hmac-sha256",
           "key_id": "reference-lab-v1",
           "schema_version": "agent-bom.correlation-receipt-signature/v1",
-          "value": "sha256:3edd706eb01f114aeff26fa1fd0b4814013578b3bb6c7e1515d68b5f1aa797ae"
+          "value": "sha256:1f3a88ceb301d6a58f251671851a9c2536a2ce24d8279c860f7d451be61b828c"
         },
         "source_kinds": [
           "gateway_runtime"
         ]
       }
     ],
-    "manifest_sha256": "sha256:c00bf4e853dfe138cb9fcd247b943ac5e8d08aee1f34a577104fee59c624b87c",
+    "manifest_sha256": "sha256:a81e47d0cc4ca5044a7239e9aaf5a5c16d122d5043d74bb67051f02a56b9589d",
     "max_age_hours": 168,
     "name": "Reference evidence lab",
     "output_scan_id": "reference-evidence-correlation-v1",
@@ -7339,6 +7347,10 @@
           "limits": {},
           "observed": {
             "count": 5,
+            "crown_jewel_nodes": 1,
+            "exposure_paths": 5,
+            "fix_first_index": 1,
+            "presentation_groups": 5,
             "version": 7
           },
           "reason_codes": [],
@@ -7373,7 +7385,7 @@
         {
           "age_hours": 0.016667,
           "created_at": "2026-08-30T04:05:00+00:00",
-          "digest": "sha256:d3d2aaddc80ccd99dcd5d424281381321a762e1db9ad4498a3715aec0ccd1fc9",
+          "digest": "sha256:bbceb38774dcda514a69b9a52ca4f33da6448450d4e65616084ec3fd9f78db2b",
           "edge_count": 2,
           "freshness": "fresh",
           "node_count": 3,
@@ -7382,7 +7394,7 @@
             "algorithm": "hmac-sha256",
             "key_id": "reference-lab-v1",
             "schema_version": "agent-bom.correlation-receipt-signature/v1",
-            "value": "sha256:2ad0b1431a13700e14b4f59d2212070259de9fa07f92d3230f312b1fc4d2f9c2"
+            "value": "sha256:197a59c10722bc38df844121a4e1ffc86156e4995153717c1287e0be45f52940"
           },
           "source_kinds": [
             "identity_model"
@@ -7391,7 +7403,7 @@
         {
           "age_hours": 0.083333,
           "created_at": "2026-08-30T04:01:00+00:00",
-          "digest": "sha256:9dc29a843a0e7d2e79d96d4ec8d71a0ca5f2594a825175479e90c9bb41170b4a",
+          "digest": "sha256:038bf78f804642482f542d2a807e9853df4ec5b18dfce89832985d8c9698d9b3",
           "edge_count": 2,
           "freshness": "fresh",
           "node_count": 3,
@@ -7400,7 +7412,7 @@
             "algorithm": "hmac-sha256",
             "key_id": "reference-lab-v1",
             "schema_version": "agent-bom.correlation-receipt-signature/v1",
-            "value": "sha256:43e4745846c8b998d5e39be74bfb01ccfe54655c09a5c9bc7528e2d933f2ad30"
+            "value": "sha256:fa1fe87e4af4d918c53e3419c81381f34fe4f8607b3729db5414db8ccc720344"
           },
           "source_kinds": [
             "bundled_advisory_scanner",
@@ -7410,7 +7422,7 @@
         {
           "age_hours": 0.066667,
           "created_at": "2026-08-30T04:02:00+00:00",
-          "digest": "sha256:39ea436bdca644f5c1e9ab865736f24eac63a4aae82ed4bafdc5e96ab0957d16",
+          "digest": "sha256:0a646a783e345db9b0ad5a31a3f2a53a12c1b00dbe9d7171ccfe83da0f9ea1c9",
           "edge_count": 2,
           "freshness": "fresh",
           "node_count": 3,
@@ -7419,7 +7431,7 @@
             "algorithm": "hmac-sha256",
             "key_id": "reference-lab-v1",
             "schema_version": "agent-bom.correlation-receipt-signature/v1",
-            "value": "sha256:040fc501fed83f4b3c518bd37cfcb0d0cf1b1d593f186933757584317a2f8682"
+            "value": "sha256:53edcc4e9650210b67245f44d6a1797046d4b517f22ed0fa7823b413e75ff65d"
           },
           "source_kinds": [
             "kubernetes_iac"
@@ -7428,7 +7440,7 @@
         {
           "age_hours": 0.05,
           "created_at": "2026-08-30T04:03:00+00:00",
-          "digest": "sha256:14681da11e19679daa156b764fad3cd223f6e41fcedeba8884fd635dabee5653",
+          "digest": "sha256:fd63d82e03a7ab9ceca90a6742ea30693aae38613473f58a8b524a8c8660bf4f",
           "edge_count": 3,
           "freshness": "fresh",
           "node_count": 4,
@@ -7437,7 +7449,7 @@
             "algorithm": "hmac-sha256",
             "key_id": "reference-lab-v1",
             "schema_version": "agent-bom.correlation-receipt-signature/v1",
-            "value": "sha256:e93e576bd64a29156d186bf49b9ab304d013eacf41849c7dfac5db6dca72c9ab"
+            "value": "sha256:85f0b047802358ee0aa3d6dc04765bf398733a061dc64e38b4b55d4139552e3e"
           },
           "source_kinds": [
             "mcp_config",
@@ -7447,7 +7459,7 @@
         {
           "age_hours": 0.1,
           "created_at": "2026-08-30T04:00:00+00:00",
-          "digest": "sha256:0b41a02ca5fc737144f757660853b14f1d2887e27458ba0d12ff839ca853c781",
+          "digest": "sha256:8c2e40ef1528246625fd14ab64dcbb10f7793f803143e89c2f6c52bc03eff4ca",
           "edge_count": 1,
           "freshness": "fresh",
           "node_count": 2,
@@ -7456,7 +7468,7 @@
             "algorithm": "hmac-sha256",
             "key_id": "reference-lab-v1",
             "schema_version": "agent-bom.correlation-receipt-signature/v1",
-            "value": "sha256:83d705d2ac8158fec428e436ce627f28e16cf5e845cc6d57fa0de81eb3c57321"
+            "value": "sha256:49f4ae7cc551649b6d0902edd6fab9d6e10f431fb4c43a21090663f86bb36de7"
           },
           "source_kinds": [
             "repository_parser"
@@ -7465,7 +7477,7 @@
         {
           "age_hours": 0.033333,
           "created_at": "2026-08-30T04:04:00+00:00",
-          "digest": "sha256:f89636b58c865bed80a72ccab758f3c867b70c6642f7864d649c012df24501c6",
+          "digest": "sha256:1b878a401a2d71b2828551cd080d487be3719b3d8283a4141deb330c9ebb9a43",
           "edge_count": 1,
           "freshness": "fresh",
           "node_count": 2,
@@ -7474,7 +7486,7 @@
             "algorithm": "hmac-sha256",
             "key_id": "reference-lab-v1",
             "schema_version": "agent-bom.correlation-receipt-signature/v1",
-            "value": "sha256:3edd706eb01f114aeff26fa1fd0b4814013578b3bb6c7e1515d68b5f1aa797ae"
+            "value": "sha256:1f3a88ceb301d6a58f251671851a9c2536a2ce24d8279c860f7d451be61b828c"
           },
           "source_kinds": [
             "gateway_runtime"

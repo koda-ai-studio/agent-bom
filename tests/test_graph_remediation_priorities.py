@@ -233,12 +233,13 @@ def test_tenant_scope_and_generation_qualify_http_recommendations(tmp_path, monk
     assert response.status_code == 404
 
 
-def test_http_refuses_a_generation_changed_during_recommendation_read(tmp_path, monkeypatch):
+@pytest.mark.parametrize("builder", ["fix_first_index_payload", "_fix_first_graph_view_payload"])
+def test_http_refuses_a_generation_changed_during_recommendation_read(tmp_path, monkeypatch, builder):
     from starlette.testclient import TestClient
 
     from agent_bom.api import stores
     from agent_bom.api.graph_store import SQLiteGraphStore
-    from agent_bom.api.routes.graph_routes import views
+    from agent_bom.api.routes.graph_routes import fix_first_read, views
     from agent_bom.api.server import app
 
     graph, paths = estate()
@@ -248,14 +249,18 @@ def test_http_refuses_a_generation_changed_during_recommendation_read(tmp_path, 
     store.save_graph(graph)
     monkeypatch.setattr(stores, "_graph_store", store)
     monkeypatch.setattr(views, "evidence_generation", lambda *args, **kwargs: None)
-    real = views._fix_first_graph_view_payload
+    real = getattr(fix_first_read, builder)
+    if builder == "_fix_first_graph_view_payload":
+        # The whole-snapshot builder runs only when the indexed one declines.
+        monkeypatch.setattr(fix_first_read, "fix_first_index_payload", lambda *args, **kwargs: None)
 
     def replace_during_read(*args, **kwargs):
         result = real(*args, **kwargs)
+        assert result is not None
         graph.nodes["package:shared"].label = "replacement"
         store.save_graph(graph)
         return result
 
-    monkeypatch.setattr(views, "_fix_first_graph_view_payload", replace_during_read)
+    monkeypatch.setattr(fix_first_read, builder, replace_during_read)
     response = TestClient(app).get("/v1/graph/views/fix-first", params={"scan_id": graph.scan_id})
     assert response.status_code == 409, response.text
