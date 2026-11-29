@@ -551,13 +551,38 @@ An accepted asynchronous push waits behind other graph writers for up to
 before its job is marked `failed`. Request-path writes keep their 10-second
 wait.
 
-One API process normalizes and builds `AGENT_BOM_PUSH_INGEST_CONCURRENCY`
-accepted pushes at a time (default `1`, range 1–16); the rest wait their turn,
-in arrival order, within the same writer wait. A build is CPU-bound Python on
-the process's interpreter lock, and every build ends at the single graph
-writer, so builds side by side did not commit pushes any faster: they slowed
-the graph and findings reads served beside them. Scale ingest out with
-`worker` replicas (below) rather than raising this.
+Building a pushed report into the graph is CPU-bound Python. Run inside the API
+process it holds the interpreter lock beside every request thread, and SQLite
+gives that lock up on each row a reader fetches, so graph and findings reads
+slowed by an order of magnitude while pushes committed. Where every store an
+ingest writes is a SQLite file (`AGENT_BOM_DB` set, no PostgreSQL, Snowflake or
+Neptune), the API therefore normalizes, builds and writes each accepted push in
+a spawned child process:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AGENT_BOM_PUSH_INGEST_ISOLATION` | `process` | `thread` keeps every ingest in the API process |
+| `AGENT_BOM_PUSH_INGEST_CONCURRENCY` | `2` in children, `1` in the API process (1–16) | Accepted pushes ingested at once; the rest wait their turn in arrival order within the writer wait |
+| `AGENT_BOM_PUSH_INGEST_CHILD_TIMEOUT_SECONDS` | `1800` (30–7200) | A child running longer is killed and its job marked `failed` |
+| `AGENT_BOM_PUSH_INGEST_CHILD_MEMORY_MB` | unset | Address-space cap per child where the platform enforces one (Linux) |
+| `AGENT_BOM_PUSH_INGEST_CHILD_RECYCLE_JOBS` | `20` | Jobs a child runs before it is replaced |
+
+Children write one at a time: each holds an advisory lock beside the graph file
+for its write. A child that fails, exits or times out leaves its job `failed`;
+retry the push with the same idempotency key. A child exits on its own when the
+API process dies. Each child holds a graph build in memory, so budget one build
+per concurrent push on top of the API process.
+
+Measured with `scripts/run_connected_scale_qualification.py --workloads ingest`
+on a 100,000-node connected estate (12 concurrent 200-agent pushes across three
+tenants, three readers, one 10-core laptop; medians of 2 runs before, 3 after):
+
+| | In the API process | In children (default) |
+|---|---|---|
+| 12 pushes committed | 414 s (1.75 per minute) | 79 s (9.1 per minute) |
+| Canvas read p95 during commits | 7.6 s | 3.7 s |
+| Findings read p95 during commits | 2.7 s | 0.5 s |
+| Peak memory, children included | about 1.1 GiB | 1.3–1.5 GiB |
 
 For clustered deployments, run ingest and scans on dedicated workers with
 `AGENT_BOM_API_ROLE`: `api` replicas serve HTTP and only enqueue, `worker`

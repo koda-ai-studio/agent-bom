@@ -131,14 +131,16 @@ CONCURRENCY_ENV = "AGENT_BOM_PUSH_INGEST_CONCURRENCY"
 
 
 def ingest_concurrency() -> int:
-    """How many admitted pushes one API process normalizes and builds at once (default 1).
+    """How many admitted pushes one API process ingests at once.
 
-    A build is CPU-bound Python on the API process's GIL, and every build ends
-    in the single graph writer anyway. Several at once bought no throughput:
-    they made each reader that returns from SQLite wait for the interpreter
-    behind them, once per row it fetched.
+    In the API process (``thread`` isolation) the default is 1: a build is
+    CPU-bound Python on the process's interpreter lock and every build ends at
+    the single graph writer, so several side by side made every reader returning
+    from SQLite wait for the interpreter behind them. Children have their own
+    interpreter, so two build while a third push waits; graph writes stay single.
     """
-    return env_int(CONCURRENCY_ENV, 1, minimum=1, maximum=16, on_invalid="default")
+    default = 2 if process_isolation_enabled() else 1
+    return env_int(CONCURRENCY_ENV, default, minimum=1, maximum=16, on_invalid="default")
 
 
 class IngestTurnTimeoutError(TimeoutError):

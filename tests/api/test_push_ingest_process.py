@@ -84,9 +84,13 @@ def _wait_status(client: TestClient, url: str, want: set[str], timeout: float = 
 
 
 def test_eligibility_needs_shared_sqlite_stores(sqlite_estate, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_CONCURRENCY", raising=False)
     assert push_ingest_process.process_isolation_enabled()
+    # Children have their own interpreter: two build while a third push waits (measured; see the sizing guide).
+    assert push_ingest_worker.ingest_concurrency() == 2
     monkeypatch.setenv("AGENT_BOM_PUSH_INGEST_ISOLATION", "thread")
     assert not push_ingest_process.process_isolation_enabled()
+    assert push_ingest_worker.ingest_concurrency() == 1
     monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_ISOLATION")
     set_job_store(InMemoryJobStore())
     assert not push_ingest_process.process_isolation_enabled()
