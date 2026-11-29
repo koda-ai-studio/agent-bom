@@ -289,3 +289,18 @@ def test_a_child_build_writes_the_same_snapshot_indexes_as_an_in_process_build(s
     assert in_child["graph_attack_paths"], "the push must store attack paths"
     assert any(in_child[name] for name in in_child if name.startswith("graph_drill")), "the push must store drill scopes"
     assert in_child == in_process
+
+
+def test_importing_the_child_set_up_changes_nothing_in_this_process() -> None:
+    """Only a pool child runs the set-up; a process that merely imports the module keeps its hooks, env and threads."""
+    import importlib
+    import threading
+
+    from agent_bom.api import graph_commit_hooks
+
+    importlib.import_module("agent_bom.api.graph_rollup_prewarm")
+    hooks, env = dict(graph_commit_hooks._HOOKS), os.environ.get("AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK")
+    importlib.reload(importlib.import_module("agent_bom.api.push_ingest_child"))
+    assert graph_commit_hooks._HOOKS == hooks and hooks
+    assert os.environ.get("AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK") == env
+    assert not any(thread.name == "push-ingest-parent-watch" for thread in threading.enumerate())

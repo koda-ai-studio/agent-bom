@@ -20,7 +20,6 @@ commit warm-ups, push-commit listeners) run there once the child commits.
 
 from __future__ import annotations
 
-import functools
 import importlib
 import multiprocessing
 import os
@@ -89,11 +88,16 @@ def _get_pool(workers: int, name: str = INGEST_POOL) -> ProcessPoolExecutor:
             pool = _pools[name] = ProcessPoolExecutor(
                 max_workers=workers,
                 mp_context=multiprocessing.get_context("spawn"),
-                # A process boundary, so the child's set-up is imported by name (push_ingest_child).
-                initializer=functools.partial(importlib.import_module, "agent_bom.api.push_ingest_child"),
+                # A process boundary: the child imports its set-up by name and runs it (push_ingest_child).
+                initializer=_initialize_child,
                 max_tasks_per_child=recycle,
             )
         return pool
+
+
+def _initialize_child() -> None:
+    """The pool initializer: make the new process an ingest child. Top level, so spawn can pickle it."""
+    importlib.import_module("agent_bom.api.push_ingest_child").initialize()
 
 
 def _discard_pool(pool: ProcessPoolExecutor, *, kill: bool) -> None:
