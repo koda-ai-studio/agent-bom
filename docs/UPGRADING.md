@@ -103,11 +103,12 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
   `20261129_02` adds `idx_pg_graph_attack_paths_target` `CONCURRENTLY` so an
   impact read finds the longest stored path ending at a node by index; SQLite
   graph stores add `idx_gap_target` the next time the API opens them.
-  `20261129_03` adds three integer columns to `graph_attack_paths` (fix-first
-  rank, presentation group, crown-jewel target; graph schema version 13) and
-  three indexes built `CONCURRENTLY`; SQLite stores add them on open. Snapshots written before the
-  upgrade keep answering the fix-first view from a whole-snapshot read until
-  their next scan writes the new order.
+  `20261129_03` adds four columns to `graph_attack_paths` (fix-first rank,
+  presentation group, crown-jewel target and the remediation binding of the
+  best-ranked paths) and three indexes built `CONCURRENTLY`, and moves the graph
+  schema version to 13, which the API now requires. SQLite stores add them on
+  open. Snapshots written before the upgrade keep answering the fix-first view
+  from a whole-snapshot read until their next scan writes the new order.
 
 ## Earlier changes from 0.113.2
 

@@ -607,27 +607,38 @@ estate.
 **Fix-first index and batched walks.** The table above predates two fixes.
 `GET /v1/graph/views/fix-first`, the first call of the investigation page,
 loaded the whole snapshot per uncached request. Persistence now records each
-stored path's fix-first rank, presentation group and crown-jewel target, and an
-unfocused request reads only the first groups, the 5,000 best-ranked paths and
-the nodes and edges they touch (focused requests and snapshots written before
-the change still load the whole snapshot). Impact from a hub walked with one
-edge query per visited node and found its default depth by scanning every
-stored path; the SQLite walk now reads edges for up to 256 queued nodes per
-query and the stored path target is indexed. Same harness, `--warm-reps 2`,
-fresh 10^6 seed at load 4–6 (before: the run above):
+stored path's fix-first rank, presentation group and crown-jewel target, and the
+remediation binding of the 5,000 best-ranked paths. An unfocused request reads
+the first groups, those bindings (a covering index on SQLite), at most 20,000
+crown-jewel paths, and the nodes and edges the card paths touch (focused
+requests and snapshots written before the change still load the whole
+snapshot). Impact from a hub walked with one edge query per visited node and
+found its default depth by scanning every stored path; both stores now read
+edges for up to 256 queued nodes per query and the stored path target is
+indexed. Same harness, `--warm-reps 2`, load 4–7 (before: the run above; after:
+a fresh 10^6 seed with the drill-scope work merged, then `fix_first_view`
+re-measured on that seed with `--reuse`):
 
 | Request | 10^5 before | 10^5 after | 10^6 before | 10^6 after |
 |---|---:|---:|---:|---:|
-| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 9.8 s / 1,178 MiB |
-| `impact_hub_cve` warm p95 (5,000 affected at 10^6) | 190 ms | 73 ms | 3.5 s | 403 ms |
-| `impact_hot_package` warm p95 (1,561 affected at 10^6) | 86 ms | 22 ms | 2.8 s | 117 ms |
-| `traverse_reverse_from_cve` warm p95 | 130 ms | 93 ms | 210 ms | 191 ms |
-| `neighbors_hot_package` warm p95 | 37 ms | 27 ms | 231 ms | 123 ms |
+| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 1.4 s / 349 MiB |
+| `impact_hub_cve` warm p95 (5,000 affected at 10^6) | 190 ms | 73 ms | 3.5 s | 415 ms |
+| `impact_hot_package` warm p95 (1,561 affected at 10^6) | 86 ms | 22 ms | 2.8 s | 114 ms |
+| `traverse_reverse_from_cve` warm p95 | 130 ms | 93 ms | 210 ms | 212 ms |
+| `neighbors_hot_package` warm p95 | 37 ms | 27 ms | 231 ms | 151 ms |
 
-The 9.8 s fix-first cold read at 10^6 is the first touch of a 3.9 GB database
-plus hydrating about 18,500 hop nodes for the remediation head; a second
-uncached read of the same snapshot in-process takes 1.2 s. Recording the order
-adds one ranking and grouping pass over the stored paths to each snapshot save.
+The `--reuse` run charged the one-time build of the new SQLite index to the
+first request of the run (`rollup_top`, 8.6 s); on the fresh seed before that
+index, `fix_first_view` took 6.6 s cold, mostly reading bindings stored after
+`path_json`. On PostgreSQL 16, a reverse walk over a 5,000-dependent hub takes
+0.33 s, from 1.4 s.
+
+Recording the order adds one ranking and grouping pass to each snapshot save.
+Seed-child peak RSS on the same seed and machine at 3×10^5 nodes (134,742
+paths): 1,495 MiB without the pass, 1,607 MiB with it (+7.5%); save time is
+within run-to-run noise. A 10^6 pair measured 2,771 vs 4,960 MiB, but the
+first run spent 72 s in system time against 43 s under memory pressure on a
+shared 16 GiB host, so it is not a like-for-like comparison.
 
 **Concurrent async ingest at 10^5 (SQLite)**: 6 clients and 12 pushes across
 3 tenants, with 3 readers running throughout.
