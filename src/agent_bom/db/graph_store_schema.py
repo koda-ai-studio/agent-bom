@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 from agent_bom.core.settings import env_raw
 from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_DDL, DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_aliases import NODE_ALIASES_DDL
+from agent_bom.db.graph_path_schema import upgrade_fix_first_paths
 from agent_bom.graph import (
     AttackPath,
     EntityType,
@@ -571,15 +572,6 @@ def _digest_payload(payload: Any) -> str:
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
-# Fix-first reads: ranked head (covering remediation_binding, which follows path_json), groups, crown-jewel paths.
-FIX_FIRST_INDEX_DDL = (
-    "DROP INDEX IF EXISTS idx_gap_fix_first",
-    "CREATE INDEX IF NOT EXISTS idx_gap_fix_first_binding ON graph_attack_paths(tenant_id, scan_id, fix_first_rank, remediation_binding)",
-    "CREATE INDEX IF NOT EXISTS idx_gap_presentation ON graph_attack_paths(tenant_id, scan_id, presentation_index, fix_first_rank)",
-    "CREATE INDEX IF NOT EXISTS idx_gap_crown_jewel ON graph_attack_paths(tenant_id, scan_id, rank_index) WHERE target_crown_jewel = 1",
-)
-
-
 def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
     """Bring both attack-path tables of an existing store to the current schema."""
     upgrade_attack_path_identity(conn)
@@ -603,11 +595,4 @@ def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_gap_kev ON graph_attack_paths"
         "(tenant_id, scan_id, is_kev, queue_rank, severity_rank, has_credential, source_type)"
     )
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_gap_target ON graph_attack_paths(tenant_id, scan_id, target_node, hop_count)")
-    for column in ("fix_first_rank", "presentation_index", "target_crown_jewel"):
-        if column not in columns:
-            conn.execute(f"ALTER TABLE graph_attack_paths ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")  # nosec B608 - fixed names
-    if "remediation_binding" not in columns:
-        conn.execute("ALTER TABLE graph_attack_paths ADD COLUMN remediation_binding TEXT NOT NULL DEFAULT ''")
-    for statement in FIX_FIRST_INDEX_DDL:
-        conn.execute(statement)
+    upgrade_fix_first_paths(conn, columns)
