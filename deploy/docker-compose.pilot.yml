@@ -21,6 +21,8 @@
 
 services:
   api:
+    # Docker's default 10 s stop kills the API mid-drain; 60 s matches the Helm grace period (25 s drain budget).
+    stop_grace_period: 60s
     image: agentbom/agent-bom:${AGENT_BOM_IMAGE_TAG:-0.115.6}
     restart: unless-stopped
     command: >

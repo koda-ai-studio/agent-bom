@@ -61,6 +61,15 @@ docker build -f deploy/docker/Dockerfile.sse -t agent-bom-sse .
 docker run -p 8080:8080 agent-bom-sse
 ```
 
+## Stopping the API cleanly
+
+On stop, the API marks itself not ready, finishes in-flight requests and drains
+background work for up to 25 seconds (`AGENT_BOM_SHUTDOWN_DRAIN_SECONDS`). Docker
+kills a container 10 seconds after `docker stop` by default, which cuts that drain
+short. The shipped compose files set `stop_grace_period: 60s` on the API service,
+the same budget as the Helm chart. For `docker run`, pass `--stop-timeout 60`; on
+ECS, set the container's `stopTimeout` to 60.
+
 ## Proxies and custom CA bundles
 
 All maintained agent-bom images accept the standard proxy variables:

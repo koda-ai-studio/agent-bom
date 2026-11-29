@@ -23,6 +23,8 @@
 
 services:
   api:
+    # Docker's default 10 s stop kills the API mid-drain; 60 s matches the Helm grace period (25 s drain budget).
+    stop_grace_period: 60s
     environment:
       - AGENT_BOM_SESSION_COOKIE_SECURE=1
       # One front door adds the client address, and it reaches the API through a

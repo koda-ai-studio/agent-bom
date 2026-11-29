@@ -118,6 +118,8 @@ services:
     restart: "no"
 
   api:
+    # Docker's default 10 s stop kills the API mid-drain; 60 s matches the Helm grace period (25 s drain budget).
+    stop_grace_period: 60s
     build:
       context: ..
       dockerfile: Dockerfile
