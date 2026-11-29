@@ -364,3 +364,26 @@ def test_sqlite_sync_push_interrupted_before_restart_fails_and_the_same_key_reco
     assert retry.status_code == 201, retry.text
     assert retry.json()["job_id"] == job_id
     assert jobs.get(job_id, tenant_id="default").status is JobStatus.DONE
+
+
+@pytest.mark.parametrize(("configured", "expected"), [(None, 600.0), ("45", 45.0)])
+def test_admitted_push_waits_out_a_busy_graph_writer_queue(monkeypatch: pytest.MonkeyPatch, configured, expected) -> None:
+    """An accepted async push queues behind other graph writers instead of failing after the interactive 10 s."""
+    from agent_bom.db.graph_write_admission import admission_timeout
+
+    if configured is None:
+        monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_WRITER_WAIT_SECONDS", raising=False)
+    else:
+        monkeypatch.setenv("AGENT_BOM_PUSH_INGEST_WRITER_WAIT_SECONDS", configured)
+    seen: list[float] = []
+
+    def _persist(job, report, **_kwargs) -> None:  # noqa: ANN001
+        seen.append(admission_timeout(10.0))
+        report["graph_persistence"] = {"status": "persisted", "scan_id": job.job_id, "nodes": 1, "edges": 0}
+
+    monkeypatch.setattr(push_ingest_worker, "_persist_push_graph", _persist)
+    client = TestClient(app, raise_server_exceptions=False)
+    body = client.post("/v1/results/push", json=_payload(f"patience-{configured}"), headers=ASYNC).json()
+    _wait_for(lambda: client.get(body["status_url"]).json().get("status") == "stored")
+    assert seen == [expected]
+    assert admission_timeout(10.0) == 10.0

@@ -1,0 +1,2 @@
+### Fixed
+- An accepted asynchronous push (`Prefer: respond-async`) no longer fails when other pushes are writing the SQLite graph at the same time. The background worker now waits its turn in the graph writer queue for up to `AGENT_BOM_PUSH_INGEST_WRITER_WAIT_SECONDS` (default 600) instead of the 10 seconds a request-path write gets. Before, a burst of concurrent pushes against a 100,000-node estate left 4 of 12 accepted jobs `failed` with a writer-admission timeout.

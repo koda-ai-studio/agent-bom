@@ -177,3 +177,58 @@ def test_api_mutations_wait_before_opening_connections(monkeypatch, tmp_path):
             assert not opened.is_set()
         future.result(timeout=3)
     assert len(store.list_presets(tenant_id="a")) == 1
+
+
+def _hold_writer(path, hold_seconds):
+    from agent_bom.db.graph_write_admission import graph_writer_admission
+
+    entered = Event()
+
+    def owner():
+        with graph_writer_admission(path):
+            entered.set()
+            Event().wait(hold_seconds)
+
+    return entered, owner
+
+
+def test_interactive_writer_still_gives_up_after_its_timeout(tmp_path):
+    import sqlite3
+
+    from agent_bom.db.graph_write_admission import graph_writer_admission
+
+    path = tmp_path / "graph.db"
+    entered, owner = _hold_writer(path, 0.6)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        held = pool.submit(owner)
+        assert entered.wait(5)
+        with pytest.raises(sqlite3.OperationalError, match="admission timed out"):
+            with graph_writer_admission(path, timeout=0.1):
+                pass
+        held.result(timeout=5)
+
+
+def test_background_writer_patience_outlasts_a_long_queue(tmp_path):
+    from agent_bom.db.graph_write_admission import graph_writer_admission, graph_writer_patience
+
+    path = tmp_path / "graph.db"
+    entered, owner = _hold_writer(path, 0.6)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        held = pool.submit(owner)
+        assert entered.wait(5)
+        with graph_writer_patience(5.0):
+            with graph_writer_admission(path, timeout=0.1):
+                admitted = True
+        held.result(timeout=5)
+    assert admitted
+
+
+def test_patience_never_shortens_a_writer_timeout_and_is_scoped(tmp_path):
+    from agent_bom.db.graph_write_admission import admission_timeout, graph_writer_patience
+
+    assert admission_timeout(10.0) == 10.0
+    with graph_writer_patience(0.5):
+        assert admission_timeout(10.0) == 10.0
+    with graph_writer_patience(600.0):
+        assert admission_timeout(10.0) == 600.0
+    assert admission_timeout(10.0) == 10.0

@@ -3,6 +3,11 @@
 SQLite still coordinates separate processes. This queue prevents a hot local
 writer from repeatedly winning connection/bootstrap locks ahead of waiters.
 Initialized WAL readers do not enter this queue.
+
+A request-path writer gives up after its timeout so a caller is never held
+open. A background writer whose work was already accepted (an async push)
+widens that wait with :func:`graph_writer_patience`: failing an admitted job
+because other admitted jobs are writing turns a burst into lost ingests.
 """
 
 from __future__ import annotations
@@ -14,6 +19,7 @@ import time
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from weakref import WeakValueDictionary
 
@@ -62,6 +68,25 @@ class _WriterQueue:
                     self.condition.notify_all()
 
 
+_patience: ContextVar[float | None] = ContextVar("graph_writer_patience", default=None)
+
+
+@contextmanager
+def graph_writer_patience(seconds: float) -> Iterator[None]:
+    """Let graph writers in this context wait up to ``seconds`` for their turn."""
+    token = _patience.set(float(seconds))
+    try:
+        yield
+    finally:
+        _patience.reset(token)
+
+
+def admission_timeout(timeout: float) -> float:
+    """The wait a writer gets: its own timeout, widened (never shortened) by patience."""
+    patience = _patience.get()
+    return timeout if patience is None else max(timeout, patience)
+
+
 _registry_lock = threading.Lock()
 _queues: WeakValueDictionary[str, _WriterQueue] = WeakValueDictionary()
 
@@ -89,5 +114,5 @@ def graph_writer_admission(db_path: str | Path, *, timeout: float = 10.0) -> Ite
         if queue is None:
             queue = _WriterQueue()
             _queues[key] = queue
-    with queue.enter(timeout):
+    with queue.enter(admission_timeout(timeout)):
         yield

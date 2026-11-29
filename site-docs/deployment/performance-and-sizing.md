@@ -546,6 +546,11 @@ report push asynchronous, or `sync` to ignore the header. Pushes that carry
 `endpoint_inventory` always commit synchronously, because their raw inventory
 rows never enter the stored job.
 
+An accepted asynchronous push waits behind other graph writers for up to
+`AGENT_BOM_PUSH_INGEST_WRITER_WAIT_SECONDS` (default `600`, range 10–3600)
+before its job is marked `failed`. Request-path writes keep their 10-second
+wait.
+
 For clustered deployments, run ingest and scans on dedicated workers with
 `AGENT_BOM_API_ROLE`: `api` replicas serve HTTP and only enqueue, `worker`
 replicas drain the queue, and `all` (the default) does both. A `worker` without

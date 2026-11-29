@@ -23,6 +23,8 @@ from agent_bom.api.push_evidence import normalize_pushed_report
 from agent_bom.api.stores import _get_graph_store, _get_store
 from agent_bom.api.trend_comparison import push_scope_id
 from agent_bom.api.trend_recording import record_scan_trend_best_effort
+from agent_bom.core.settings import env_float
+from agent_bom.db.graph_write_admission import graph_writer_patience
 from agent_bom.security import sanitize_error, sanitize_text
 
 INGEST_FAILED_DETAIL = "Pushed result could not be committed"
@@ -110,6 +112,12 @@ def _record_ingest_failure(store: Any, job: ScanJob, result: dict, *, graph_scan
 
 
 ADMITTED_STATE = "admitted"
+WRITER_WAIT_ENV = "AGENT_BOM_PUSH_INGEST_WRITER_WAIT_SECONDS"
+
+
+def writer_wait_seconds() -> float:
+    """How long an admitted push waits behind other graph writers before it fails."""
+    return env_float(WRITER_WAIT_ENV, 600.0, minimum=10.0, maximum=3600.0, on_invalid="default")
 
 
 def admitted_push_result(body: PushPayload) -> dict[str, Any]:
@@ -159,7 +167,9 @@ def run_push_ingest(job: ScanJob) -> None:
     generation = uuid.uuid4().hex
     # Commit hooks start the warm-ups during the graph write; they wait until the
     # job is committed and its current-graph rebuild queued (notify), not beside it.
-    with foreground_graph_work():
+    # The push was already accepted: queue behind the other admitted writers rather
+    # than fail it after the request path's 10 s admission wait.
+    with foreground_graph_work(), graph_writer_patience(writer_wait_seconds()):
         try:
             _persist_push_graph(current, result, write_generation=generation)
             current.status = JobStatus.DONE
