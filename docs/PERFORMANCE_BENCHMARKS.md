@@ -717,8 +717,8 @@ per-entity-type node, finding-severity and edge counts, and the highest stored
 path risk beside the path count, so a type filter is a sum. The unfiltered
 `/v1/inventory/summary` (the investigation page's first call) ran the
 inventory facet query over every asset with a finding roll-up over every edge;
-the store now runs it once after commit and records the result under the read
-revision it describes.
+the save now runs it once inside its own transaction, before commit, and stores
+the result on the snapshot row.
 
 Fresh seed, cold page cache, same machine, SQLite, `--warm-reps 2`:
 

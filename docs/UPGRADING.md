@@ -112,8 +112,8 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
   `20261129_04` adds two nullable `graph_snapshots` columns: `stats_breakdown`
   (per-entity-type node, finding-severity and edge counts, which answer
   type-filtered snapshot stats such as the graph page's canvas read) and
-  `inventory_summary` (the unfiltered inventory summary's counts, stamped after
-  a snapshot commits with the read revision they describe). It moves the graph
+  `inventory_summary` (the unfiltered inventory summary's counts, recorded by the
+  transaction that writes the snapshot). It moves the graph
   schema version to 14, which the API now requires. SQLite stores add the
   columns on open. Snapshots written before the upgrade keep the live queries
   until their next scan.

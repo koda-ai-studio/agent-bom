@@ -5,8 +5,8 @@ grouped the filtered nodes twice and counted every edge of the snapshot with
 two membership lookups each. Persistence now writes the breakdown beside the
 snapshot row, so a type filter is a sum over it. Snapshots written before
 this revision have NULL and keep the live queries. ``inventory_summary``
-holds the unfiltered inventory facets, total and finding count, stamped after
-the snapshot commits with the read revision they describe.
+holds the unfiltered inventory facets, total and finding count, recorded by the
+transaction that writes the snapshot.
 
 Revision ID: 20261129_04
 Revises: 20261129_03

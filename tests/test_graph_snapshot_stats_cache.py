@@ -54,8 +54,8 @@ def test_repeat_stats_read_does_not_rescan_edges(tmp_path: Path, traced: list[st
     store.save_graph(_graph("acme", "scan-1", 5))
 
     first = store.snapshot_stats(tenant_id="acme", scan_id="scan-1", **filters)
-    # An unfiltered read uses the relationship breakdown stored at write time; a filtered one scans once.
-    assert (_edge_scans(traced) > 0) == bool(filters)
+    # Unfiltered and entity-type-filtered reads use the breakdowns stored at write time; a severity floor scans once.
+    assert (_edge_scans(traced) > 0) == ("min_severity_rank" in filters)
     traced.clear()
     second = store.snapshot_stats(tenant_id="acme", scan_id="scan-1", **filters)
 

@@ -21,22 +21,7 @@ def _live(store, tenant: str, scan: str) -> dict:  # noqa: F811
     return {key: result[key] for key in ("scan_id", "created_at", "total", "facets", "finding_count")}
 
 
-def _execute(store, tenant: str, sql: str, params: tuple) -> None:  # noqa: F811
-    from agent_bom.api.graph_store import SQLiteGraphStore
-
-    if isinstance(store, SQLiteGraphStore):
-        import sqlite3
-
-        with sqlite3.connect(store._db_path) as conn:
-            conn.execute(sql, params)
-        return
-    from agent_bom.api.postgres_common import _tenant_connection
-
-    with tenant_scope(tenant), _tenant_connection(store._pool) as conn:
-        conn.execute(sql.replace("?", "%s"), params)
-
-
-def test_the_stamp_equals_the_live_query_per_tenant_and_goes_stale_on_rewrite(store):  # noqa: F811
+def test_the_stamp_equals_the_live_query_per_tenant_and_follows_a_rewrite(store):  # noqa: F811
     tenant, other = f"is-{uuid4().hex[:8]}", f"is-{uuid4().hex[:8]}"
     graph, smaller = generate_drill_estate(tenant=tenant), generate_drill_estate(tenant=other, accounts=1)
     scan = graph.scan_id
@@ -53,9 +38,12 @@ def test_the_stamp_equals_the_live_query_per_tenant_and_goes_stale_on_rewrite(st
             foreign_live = _live(store, other, scan)
         assert stamped == live == latest
         assert foreign == foreign_live and foreign["total"] < stamped["total"]
-        _execute(store, tenant, "UPDATE graph_snapshots SET read_revision = ? WHERE tenant_id = ? AND scan_id = ?", ("moved", tenant, scan))
+        # A rewrite of the same scan records the counts of the rows it wrote, in the same transaction.
         with tenant_scope(tenant):
-            assert store.stored_inventory_summary(tenant_id=tenant, scan_id=scan) is None
+            store.save_graph(generate_drill_estate(tenant=tenant, accounts=2))
+            rewritten = store.stored_inventory_summary(tenant_id=tenant, scan_id=scan)
+            assert rewritten == _live(store, tenant, scan)
+        assert rewritten["total"] < stamped["total"]
     finally:
         with tenant_scope(tenant):
             store.delete_snapshot(tenant_id=tenant, scan_id=scan)

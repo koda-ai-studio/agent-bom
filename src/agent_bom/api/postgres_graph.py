@@ -23,7 +23,7 @@ from agent_bom.api.graph_store import (
 )
 from agent_bom.api.graph_walk_batch import CappedFrontierRows, walk_step
 from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
-from agent_bom.api.inventory_summary_stamp import stamp_inventory_summary
+from agent_bom.api.inventory_summary_stamp import stamp_in_transaction
 from agent_bom.api.postgres_graph_analyze import refresh_graph_statistics
 from agent_bom.api.storage_schema import ensure_postgres_schema_version
 from agent_bom.config import POSTGRES_GRAPH_SEARCH_TIMEOUT_MS, POSTGRES_STATEMENT_TIMEOUT_MS
@@ -330,6 +330,7 @@ class PostgresGraphStore(
                     completed_at=correlation_completed_at or now,
                     execution_owner=correlation_execution_owner,
                 )
+            stamp_in_transaction(self, conn, tenant_id=tenant, scan_id=scan, marker="%s")
             conn.commit()
 
             # Mirror the SQLite backend's age-based retention purge so Postgres
@@ -340,10 +341,6 @@ class PostgresGraphStore(
             # DML-only role: one narrow SECURITY DEFINER call (migration 20261114_01) analyzes the two graph tables.
             refresh_graph_statistics(conn, rows=node_count + edge_count)
 
-        try:
-            stamp_inventory_summary(self, lambda: _tenant_connection(self._pool), tenant_id=tenant, scan_id=scan, marker="%s")
-        except Exception as exc:  # noqa: BLE001 - optional read index; readers keep the live query
-            logger.warning("inventory summary stamp skipped: %s", type(exc).__name__)
         return {"nodes": node_count, "edges": edge_count}
 
     def load_graph(

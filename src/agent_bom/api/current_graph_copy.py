@@ -145,22 +145,12 @@ def _copy(
     _copy_rows(conn, "graph_attack_paths", overrides=path_overrides, tenant=tenant, source_scan=source_scan)
     # Drill scopes and the stored relationship breakdown depend only on the copied nodes and edges; a source written
     # without them leaves the load path.
-    for column in {"relationship_counts", "path_facet_counts", "stats_breakdown"} & set(_columns(conn, "src", "graph_snapshots")):
+    for column in {"relationship_counts", "path_facet_counts", "stats_breakdown", "inventory_summary"} & set(
+        _columns(conn, "src", "graph_snapshots")
+    ):
         conn.execute(
             f"UPDATE main.graph_snapshots SET {column} = "  # nosec B608 - fixed column names
             f"(SELECT {column} FROM src.graph_snapshots WHERE tenant_id = ? AND scan_id = ?) WHERE tenant_id = ? AND scan_id = ?",
-            (tenant, source_scan, tenant, identity),
-        )
-    if "inventory_summary" in set(_columns(conn, "src", "graph_snapshots")):
-        # The copied rows have the source's inventory counts; a stamp current for the source is current for the copy.
-        conn.execute(
-            """
-            UPDATE main.graph_snapshots SET inventory_summary = (
-                SELECT json_set(s.inventory_summary, '$.revision', main.graph_snapshots.read_revision)
-                FROM src.graph_snapshots s
-                WHERE s.tenant_id = ? AND s.scan_id = ? AND json_extract(s.inventory_summary, '$.revision') = s.read_revision
-            ) WHERE tenant_id = ? AND scan_id = ?
-            """,
             (tenant, source_scan, tenant, identity),
         )
     for table in DRILL_SCOPE_TABLES:
@@ -258,18 +248,10 @@ def stamp_read_revision(cache_path: str, tenant: str, identity: str) -> None:
     Identical source generations resolve to the same paging revision across
     workers and restarts, even though each owns its own cache.
     """
-    revision = identity.removeprefix(CURRENT_ESTATE_SCAN_PREFIX)
     with sqlite3.connect(cache_path) as conn:
-        # An inventory stamp current for the written revision describes the same rows under the new one.
         conn.execute(
-            """
-            UPDATE graph_snapshots SET
-                inventory_summary = CASE WHEN json_extract(inventory_summary, '$.revision') = read_revision
-                    THEN json_set(inventory_summary, '$.revision', ?) END,
-                read_revision = ?
-            WHERE tenant_id = ? AND scan_id = ?
-            """,
-            (revision, revision, tenant, identity),
+            "UPDATE graph_snapshots SET read_revision = ? WHERE tenant_id = ? AND scan_id = ?",
+            (identity.removeprefix(CURRENT_ESTATE_SCAN_PREFIX), tenant, identity),
         )
 
 

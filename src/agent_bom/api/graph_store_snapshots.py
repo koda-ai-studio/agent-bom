@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -16,7 +15,7 @@ from agent_bom.api.graph_store_support import (
     _CREATE_PRESET_TABLE_SQLITE,
 )
 from agent_bom.api.graph_store_traversal import SQLiteGraphTraversalMixin
-from agent_bom.api.inventory_summary_stamp import read_inventory_summary, stamp_inventory_summary
+from agent_bom.api.inventory_summary_stamp import read_inventory_summary, stamp_in_transaction
 from agent_bom.api.storage.sqlite_graph_search import ensure_search_index
 from agent_bom.db import graph_store as sqlite_graph_store
 from agent_bom.db.graph_cluster_rows import load_cluster_rows
@@ -34,8 +33,6 @@ from agent_bom.graph import (
 from agent_bom.graph.analysis import GraphAnalysisStatus
 from agent_bom.graph.ports import GraphStoreProtocol as GraphStoreProtocol
 from agent_bom.graph.snapshot_paths import SnapshotPath
-
-logger = logging.getLogger(__name__)
 
 __all__ = ["GraphStoreProtocol", "SQLiteGraphSnapshotMixin"]
 
@@ -101,10 +98,10 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
             ensure_search_index(conn)
             sqlite_graph_store.save_graph(conn, graph, apply_retention=self._apply_retention)
             sqlite_graph_store._backfill_empty_tenant_ids(conn, _API_GRAPH_TENANT_TABLE_KEYS)
+            self._stamp_in_transaction(conn, graph.tenant_id, graph.scan_id)
             conn.commit()
             if not checkpoint_wal(conn):
                 retry_checkpoint(self._db_path)
-        self._stamp_inventory_summary(graph.tenant_id, graph.scan_id)
 
     def save_graph_streaming(
         self,
@@ -152,24 +149,18 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
                 apply_retention=self._apply_retention,
             )
             sqlite_graph_store._backfill_empty_tenant_ids(conn, _API_GRAPH_TENANT_TABLE_KEYS)
+            self._stamp_in_transaction(conn, tenant_id, scan_id)
             conn.commit()
             if not checkpoint_wal(conn):
                 retry_checkpoint(self._db_path)
-        self._stamp_inventory_summary(tenant_id, scan_id)
-        return counts
+            return counts
 
-    def _stamp_inventory_summary(self, tenant_id: str, scan_id: str) -> None:
-        """Record the unfiltered inventory counts of the snapshot just committed; a failure leaves readers on the live query."""
+    def _stamp_in_transaction(self, conn: sqlite3.Connection, tenant_id: str, scan_id: str) -> None:
         tenant = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
-        try:
-            stamp_inventory_summary(
-                self, lambda: sqlite_graph_store.open_graph_db(self._db_path), tenant_id=tenant, scan_id=scan_id or "", marker="?"
-            )
-        except Exception as exc:  # noqa: BLE001 - optional read index
-            logger.warning("inventory summary stamp skipped: %s", type(exc).__name__)
+        stamp_in_transaction(self, conn, tenant_id=tenant, scan_id=scan_id or "", marker="?")
 
     def stored_inventory_summary(self, *, tenant_id: str = "", scan_id: str = "") -> dict[str, Any] | None:
-        """The unfiltered inventory counts stamped for the snapshot's current revision, or None."""
+        """The unfiltered inventory counts recorded with the snapshot, or None."""
         tenant = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
         conn = self._open_ro_conn()
         if conn is None:

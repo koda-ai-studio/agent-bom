@@ -1,68 +1,62 @@
-"""The unfiltered inventory summary's counts, stamped on the snapshot row right after it commits.
+"""The unfiltered inventory summary's counts, recorded on the snapshot row in the transaction that writes it.
 
 ``GET /v1/inventory/summary`` without filters (the investigation page's first
 call) ran the inventory facet query over every asset of the snapshot, with a
 finding roll-up over every edge: 6-8 s at 10^6 nodes on each cold call. The
-counts depend only on the snapshot's rows, so the store that wrote them runs
-that same query once after commit and records the facets, total and finding
-count with the ``read_revision`` it read. A reader uses the stamp only while
-the snapshot row still carries that revision; any rewrite issues a new one, so
-a stale stamp is never served and readers fall back to the live query.
+counts depend only on the snapshot's rows, so the save runs that same query on
+its own connection before it commits and stores the facets, total and finding
+count beside ``relationship_counts`` and ``stats_breakdown``. Every write of a
+snapshot replaces its snapshot row, so the counts can never describe other
+rows. The query runs under a savepoint: if it fails, the save commits without
+counts and readers keep the live query.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
-from agent_bom.db.graph_revision import read_snapshot_identity
 from agent_bom.graph.ocsf import FINDING_ENTITY_TYPES
 from agent_bom.graph.types import EntityType
 
-STAMP_VERSION = 1
+logger = logging.getLogger(__name__)
+
+STAMP_VERSION = 2
 ASSET_TYPE_VALUES: frozenset[str] = frozenset(t.value for t in EntityType) - frozenset(t.value for t in FINDING_ENTITY_TYPES)
-_WRITE = "UPDATE graph_snapshots SET inventory_summary = {m} WHERE tenant_id = {m} AND scan_id = {m} AND read_revision = {m}"
-_READ = "SELECT inventory_summary, read_revision, created_at FROM graph_snapshots WHERE tenant_id = {m} AND scan_id = {m}"
+_WRITE = "UPDATE graph_snapshots SET inventory_summary = {m} WHERE tenant_id = {m} AND scan_id = {m}"
+_READ = "SELECT inventory_summary, created_at FROM graph_snapshots WHERE tenant_id = {m} AND scan_id = {m}"
 
 
-def stamp_inventory_summary(store: Any, conn_factory: Any, *, tenant_id: str, scan_id: str, marker: str) -> bool:
-    """Run the unfiltered inventory query and record its counts under the revision it read; False when it moved."""
-    with conn_factory() as conn:
-        before = read_snapshot_identity(conn, tenant_id, scan_id, True, marker)[1]
-    if not before:
-        return False
-    result = store.query_inventory(tenant_id=tenant_id, scan_id=scan_id, asset_entity_types=set(ASSET_TYPE_VALUES), limit=1)
-    payload = json.dumps(
-        {
+def stamp_in_transaction(store: Any, conn: Any, *, tenant_id: str, scan_id: str, marker: str) -> None:
+    """Record the unfiltered inventory counts of the snapshot this uncommitted transaction wrote."""
+    conn.execute("SAVEPOINT inventory_summary_stamp")
+    try:
+        result = store._query_inventory_on(conn, tenant_id=tenant_id, scan_id=scan_id, asset_entity_types=set(ASSET_TYPE_VALUES), limit=1)
+        payload = {
             "v": STAMP_VERSION,
-            "revision": before,
             "total": int(result.get("total", 0)),
             "facets": result.get("facets", {}),
             "finding_count": int(result.get("finding_count", 0)),
-        },
-        separators=(",", ":"),
-    )
-    with conn_factory() as conn:
-        # Written only while the row still carries the revision read before the query.
-        if read_snapshot_identity(conn, tenant_id, scan_id, True, marker)[1] != before:
-            return False
-        conn.execute(_WRITE.format(m=marker), (payload, tenant_id, scan_id, before))  # nosec B608 - marker is "?" or "%s"
-        if marker == "?":
-            conn.commit()
-    return True
+        }
+        conn.execute(_WRITE.format(m=marker), (json.dumps(payload, separators=(",", ":")), tenant_id, scan_id))  # nosec B608 - marker is "?" or "%s"
+    except Exception as exc:  # noqa: BLE001 - optional read index; the save itself must still commit
+        conn.execute("ROLLBACK TO SAVEPOINT inventory_summary_stamp")
+        logger.warning("inventory summary stamp skipped: %s", type(exc).__name__)
+    conn.execute("RELEASE SAVEPOINT inventory_summary_stamp")
 
 
 def read_inventory_summary(conn: Any, *, tenant_id: str, scan_id: str, marker: str) -> dict[str, Any] | None:
-    """The stamped counts as ``query_inventory`` returns them, or None when the stamp is absent or stale."""
+    """The recorded counts as ``query_inventory`` returns them, or None for a snapshot written without them."""
     row = conn.execute(_READ.format(m=marker), (tenant_id, scan_id)).fetchone()  # nosec B608 - marker is "?" or "%s"
     if row is None or not row[0]:
         return None
     stamp = json.loads(row[0])
-    if not isinstance(stamp, dict) or stamp.get("v") != STAMP_VERSION or stamp.get("revision") != str(row[1]):
+    if not isinstance(stamp, dict) or stamp.get("v") != STAMP_VERSION:
         return None
     return {
         "scan_id": scan_id,
-        "created_at": str(row[2] or ""),
+        "created_at": str(row[1] or ""),
         "total": int(stamp["total"]),
         "facets": stamp["facets"],
         "finding_count": int(stamp["finding_count"]),
@@ -85,4 +79,4 @@ async def stamped_result(store: Any, tenant_id: str, scan_id: str | None, store_
     }
 
 
-__all__ = ["ASSET_TYPE_VALUES", "read_inventory_summary", "stamp_inventory_summary", "stamped_result"]
+__all__ = ["ASSET_TYPE_VALUES", "read_inventory_summary", "stamp_in_transaction", "stamped_result"]

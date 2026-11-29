@@ -105,19 +105,8 @@ def _source_snapshot(pg: Any, *, tenant: str, source_scan: str, expected_revisio
         "relationship_counts": row[6],
         "path_facet_counts": row[7],
         "stats_breakdown": row[8],
-        "inventory_summary": _current_stamp(row[9], row[0]),
+        "inventory_summary": row[9],
     }
-
-
-def _current_stamp(raw: Any, revision: Any) -> dict[str, Any] | None:
-    """The source's inventory summary stamp when it describes the source's committed revision."""
-    stamp = _json_object(raw) if raw else None
-    return stamp if stamp and stamp.get("revision") == str(revision) else None
-
-
-def _rekeyed(stamp: dict[str, Any] | None, revision: str) -> str | None:
-    """The copied rows' inventory counts are the source's: the stamp carries over under the projection's revision."""
-    return json.dumps({**stamp, "revision": revision}, separators=(",", ":")) if stamp else None
 
 
 def _column_types(pg: Any, table: str) -> dict[str, str]:
@@ -213,7 +202,7 @@ def _copy(
             source["relationship_counts"],
             source["path_facet_counts"],
             source["stats_breakdown"],
-            _rekeyed(source["inventory_summary"], read_revision),
+            source["inventory_summary"],
         ),
     )
     path_overrides = {"scan_id": identity, "snapshot_generation": generation, "computed_at": created_at}

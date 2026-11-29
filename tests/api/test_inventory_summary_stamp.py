@@ -86,15 +86,27 @@ def test_a_filtered_summary_keeps_the_live_query(served, monkeypatch, params):
     assert any("finding_links" in statement for statement in statements)
 
 
-def test_a_stamp_for_another_revision_is_never_served(served):
-    _store, db, client = served
-    live = _live(client, db)
-    with sqlite3.connect(db) as conn:
-        stamp = json.loads(conn.execute("SELECT inventory_summary FROM graph_snapshots").fetchone()[0])
-        stamp["total"] = 999_999
-        conn.execute("UPDATE graph_snapshots SET inventory_summary = ?", (json.dumps(stamp),))
-        conn.execute("UPDATE graph_snapshots SET read_revision = 'rewritten'")
-    assert _summary(client) == live
+def test_a_rewrite_records_the_counts_of_the_rows_it_wrote(served, monkeypatch):
+    store, db, client = served
+    before = _summary(client)
+    store.save_graph(generate_drill_estate(tenant="default", accounts=1))
+    statements = _traced(store, monkeypatch)
+    after = _summary(client)
+    assert not any("finding_links" in statement for statement in statements)
+    assert after == _live(client, db)
+    assert after["total_assets"] < before["total_assets"]
+
+
+def test_a_failed_stamp_never_fails_the_save(tmp_path, monkeypatch):
+    store = SQLiteGraphStore(tmp_path / "graph.db")
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("stamp query failed")
+
+    monkeypatch.setattr(store, "_query_inventory_on", broken)
+    store.save_graph(generate_drill_estate(tenant="default"))
+    assert store.stored_inventory_summary(tenant_id="default", scan_id=SCAN) is None
+    assert store.snapshot_stats(tenant_id="default", scan_id=SCAN)["total_nodes"] > 0
 
 
 def test_each_tenant_reads_its_own_stamp(tmp_path):
