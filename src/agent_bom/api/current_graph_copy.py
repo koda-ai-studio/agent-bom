@@ -27,6 +27,7 @@ from typing import Any
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.graph_store_support import _CREATE_PRESET_TABLE_SQLITE
 from agent_bom.db import graph_store as sqlite_graph_store
+from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_search import ensure_search_index
 from agent_bom.db.graph_revision import revision_tokens
 from agent_bom.db.graph_store_write import _check_snapshot_writable, _clear_snapshot_rows, checkpoint_wal
@@ -141,6 +142,10 @@ def _copy(
     )
     path_overrides = {"scan_id": identity, "snapshot_generation": generation, "computed_at": created_at}
     _copy_rows(conn, "graph_attack_paths", overrides=path_overrides, tenant=tenant, source_scan=source_scan)
+    # Drill scopes depend only on the copied nodes and edges; a source written without them leaves the load path.
+    for table in DRILL_SCOPE_TABLES:
+        if conn.execute("SELECT 1 FROM src.sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+            _copy_rows(conn, table, overrides={"scan_id": identity}, tenant=tenant, source_scan=source_scan)
     return True
 
 

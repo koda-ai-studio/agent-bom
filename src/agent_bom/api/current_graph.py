@@ -38,6 +38,7 @@ from agent_bom.api.file_lock import exclusive_file_lock
 from agent_bom.api.finding_read_context import cached_read, forget_read, on_scope_exit, read_once
 from agent_bom.api.findings_current import _finding_snapshot_jobs, scan_collection_incomplete_reasons, scan_evidence_authority_key
 from agent_bom.api.graph_store import SQLiteGraphStore
+from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.api.models import JobStatus
 from agent_bom.api.neptune_graph import NeptuneGraphStore
 from agent_bom.core.estate_read_boundary import inside_estate_read_boundary
@@ -185,7 +186,8 @@ class CurrentGraphStore:
             projected = str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX)
             reader = getattr(self._projection_store, name) if projected else method
             result = reader(*args, **kwargs)
-            if isinstance(result, dict) and str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX):
+            # A stored drill is a roll-up payload, which the route labels like any other.
+            if isinstance(result, dict) and name != "stored_drill_down" and str(kwargs.get("scan_id", "")).startswith(CURRENT_PREFIX):
                 result = {
                     **result,
                     "evidence_scope": "current_estate",
@@ -550,11 +552,9 @@ class CurrentGraphStore:
             source_statuses.append({name: entry for name, entry in source.analysis_status.items() if name != "paths"})
         if self._revisions(tenant, (scan for scan, _ in revisions)) != revisions:
             raise _EvidenceMovedError
-        from agent_bom.graph.snapshot_paths import prepare_snapshot_paths
-
         annotate_agent_context(graph)
         graph.analysis_status = merge_analysis_statuses(source_statuses)
-        snapshot_paths = prepare_snapshot_paths(graph)
+        indexes = snapshot_index_kwargs(self._projection_store, graph)
         try:
             self._projection_store.save_graph_streaming(
                 tenant_id=tenant,
@@ -565,7 +565,7 @@ class CurrentGraphStore:
                 interaction_risks=graph.interaction_risks,
                 # A bound hit while analysing any source still bounds the view.
                 analysis_status=graph.analysis_status,
-                snapshot_paths=snapshot_paths,
+                **indexes,
                 created_at=graph.created_at,
                 snapshot_kind="correlation",
                 correlation_id=identity,
