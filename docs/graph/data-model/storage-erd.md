@@ -7,7 +7,7 @@ Every table agent-bom creates, read from the DDL in the code: the Postgres contr
 
 ## Overview
 
-175 tables in 10 domains. 18 declared foreign keys; 45 logical joins derived from shared key-column names. Arrows count relations that cross domains.
+176 tables in 10 domains. 18 declared foreign keys; 45 logical joins derived from shared key-column names. Arrows count relations that cross domains.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
   scans["Scans, jobs and reports<br/>15 tables"]
   inventory["Inventory and assets<br/>16 tables"]
   findings["Findings, triage and VEX<br/>28 tables"]
-  graph["Graph nodes, edges, snapshots and attack paths<br/>26 tables"]
+  graph["Graph nodes, edges, snapshots and attack paths<br/>27 tables"]
   runtime["Runtime, gateway and traces<br/>18 tables"]
   compliance["Compliance, audit and evidence<br/>14 tables"]
   connectors["Connectors, delivery and schedules<br/>16 tables"]
@@ -37,7 +37,7 @@ flowchart LR
 | Scans, jobs and reports | 15 | [storage-erd/scans.md](storage-erd/scans.md) |
 | Inventory and assets | 16 | [storage-erd/inventory.md](storage-erd/inventory.md) |
 | Findings, triage and VEX | 28 | [storage-erd/findings.md](storage-erd/findings.md) |
-| Graph nodes, edges, snapshots and attack paths | 26 | [storage-erd/graph.md](storage-erd/graph.md) |
+| Graph nodes, edges, snapshots and attack paths | 27 | [storage-erd/graph.md](storage-erd/graph.md) |
 | Runtime, gateway and traces | 18 | [storage-erd/runtime.md](storage-erd/runtime.md) |
 | Compliance, audit and evidence | 14 | [storage-erd/compliance.md](storage-erd/compliance.md) |
 | Connectors, delivery and schedules | 16 | [storage-erd/connectors.md](storage-erd/connectors.md) |
@@ -170,6 +170,7 @@ Excluded:
 | `graph_scenarios` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `id`, `tenant_id` | `id`, `tenant_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20260825_01_graph_scenarios.py`, `deploy/supabase/postgres/init.sql`, `deploy/supabase/postgres/runtime-schema.sql` (+2) |
 | `graph_schema_version` | [Schema metadata and maintenance](storage-erd/other.md) | SQLite | `version` | `version` | **none** | persistent | `db/graph_store_schema.py` |
 | `graph_snapshots` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `scan_id`, `tenant_id` | `scan_id`, `tenant_id`, `correlation_id` | `tenant_id` | persistent | `deploy/supabase/postgres/init.sql`, `api/postgres_graph_schema.py`, `db/graph_store_schema.py` |
+| `graph_tenant_backfill` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | SQLite | `table_name` | `table_name` | **none** | persistent | `db/graph_tenant_backfill.py` |
 | `hitl_approvals` | [Findings, triage and VEX](storage-erd/findings.md) | SQLite | `item_id` | `item_id`, `tenant_id` | `tenant_id` | persistent | `api/hitl_approval_store.py` |
 | `hub_cve_intel` | [Findings, triage and VEX](storage-erd/findings.md) | Postgres, SQLite | `tenant_id`, `cve_id` | `tenant_id`, `cve_id` | `tenant_id` | persistent | `deploy/supabase/postgres/runtime-schema.sql`, `api/hub_reference_store.py` |
 | `hub_findings_current` | [Findings, triage and VEX](storage-erd/findings.md) | Postgres | `tenant_id`, `canonical_id` | `tenant_id`, `canonical_id`, `scan_id` | `tenant_id` | persistent | `deploy/supabase/postgres/runtime-schema.sql`, `api/finding_lifecycle.py` |
@@ -278,6 +279,7 @@ Rows in these tables are not scoped by `tenant_id` / `team_id`. Many are global 
 | `epss_scores` | Vulnerability intelligence (local database) | SQLite |
 | `graph_retention_state` | Schema metadata and maintenance | SQLite |
 | `graph_schema_version` | Schema metadata and maintenance | SQLite |
+| `graph_tenant_backfill` | Graph nodes, edges, snapshots and attack paths | SQLite |
 | `job_overview_identity` | Scans, jobs and reports | SQLite |
 | `kev_entries` | Vulnerability intelligence (local database) | SQLite |
 | `local_schema_meta` | Schema metadata and maintenance | SQLite |
