@@ -621,19 +621,29 @@ re-measured on that seed with `--reuse`):
 
 | Request | 10^5 before | 10^5 after | 10^6 before | 10^6 after |
 |---|---:|---:|---:|---:|
-| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 3.1–6.2 s / 337–349 MiB (warm 23 ms) |
+| `fix_first_view` cold / API peak RSS | 7.1 s / 1,277 MiB | 0.5 s / 429 MiB | 133.9 s / 3,415 MiB | 0.14 s / 330 MiB (warm 20 ms; 0.65 s from a cold page cache) |
 | `impact_hub_cve` warm p95 (5,000 affected at 10^6) | 190 ms | 73 ms | 3.5 s | 415 ms |
 | `impact_hot_package` warm p95 (1,561 affected at 10^6) | 86 ms | 22 ms | 2.8 s | 114 ms |
 | `traverse_reverse_from_cve` warm p95 | 130 ms | 93 ms | 210 ms | 212 ms |
 | `neighbors_hot_package` warm p95 | 37 ms | 27 ms | 231 ms | 151 ms |
 
-The 10^6 `fix_first_view` cold range is from two fresh seeds of the integrated
-branch (3.1 s and 6.2 s; the same request from the investigation page took
-1.8–2.2 s), each the first touch of a 4.3 GB file after seeding. A run that
-reused a seed and its warmer page cache measured 1.4 s. The cold read is no
-longer a whole-snapshot load, but it still misses the 2 s target on a cold
-cache. The remaining cost has not been profiled cold; the likely part is random
-row reads for the card hops' incident edges (a hub CVE has 5,000). On PostgreSQL 16, a reverse walk over a 5,000-dependent
+Before the presentation-range read below, two fresh 10^6 seeds measured 3.1 s
+and 6.2 s for the first uncached `fix_first_view`. Profiled per statement on a
+cold page cache (an APFS clone of the seeded file, which shares its blocks but
+not its cached pages, read by a fresh process), 6.2 s of that was one
+statement: the groups read, `presentation_index < ? ORDER BY fix_first_rank`.
+SQLite served it by walking the rank index over all 447,304 stored paths and
+probing every table row for `presentation_index`, to avoid sorting ten rows
+(1.1 s even warm). Card hydration, the suspected cost, took 0.36 s for 2,931
+incident edges plus 0.18 s probing 2,837 neighbour keys. The read is now
+ordered as `idx_gap_presentation` stores it and put back in rank order in
+Python: 1 ms cold, and the 10^6 response is byte-identical (197,574 bytes).
+A fresh 10^6 seed then measured 139 ms for the first request (the harness's
+second request on a just-written file); the same read on a cold page cache
+takes 0.65 s. A process's first SQLite graph open also spends 1.7 s cold
+moving legacy empty-tenant rows of the full-text node index, which no index
+can bound; that cost lands on whichever request comes first (`rollup_top`
+here, 1.4 s). On PostgreSQL 16, a reverse walk over a 5,000-dependent
 hub takes 0.33 s, from 1.4 s.
 
 Recording the order adds one ranking and grouping pass to each snapshot save.
