@@ -72,11 +72,23 @@ async def _anchor_edgeless_nodes(graph_store: Any, *, scan_id: str, tenant: str,
                 break
     # Only a full batch can have crowded a node out; an edgeless node in a short batch has no edges.
     remaining = sorted(orphans - set(anchors)) if len(batch) >= _ANCHOR_BATCH_EDGES_PER_NODE * len(orphans) else []
-    for node_id in remaining[:_EDGELESS_ANCHOR_LIMIT]:
-        found = await _runtime._graph_store_call(
-            graph_store.edges_for_node_ids, scan_id=scan_id, tenant_id=tenant, node_ids={node_id}, limit=1
-        )
-        if found:
-            anchors[node_id] = found[0]
+    if remaining:
+        anchors.update(await _first_edges(graph_store, scan_id=scan_id, tenant=tenant, node_ids=set(remaining[:_EDGELESS_ANCHOR_LIMIT])))
     unique: dict[int, Any] = {id(edge): edge for edge in anchors.values()}
     return list(unique.values())
+
+
+async def _first_edges(graph_store: Any, *, scan_id: str, tenant: str, node_ids: set[str]) -> dict[str, Any]:
+    """Each node's first incident edge, in one store read where the store offers it."""
+    if callable(getattr(graph_store, "first_incident_edges", None)):
+        # Pairs, not a mapping: the current-estate wrapper labels mapping results with its scope.
+        found = await _runtime._graph_store_call(graph_store.first_incident_edges, scan_id=scan_id, tenant_id=tenant, node_ids=node_ids)
+        return {str(node_id): edge for node_id, edge in found}
+    anchors: dict[str, Any] = {}
+    for node_id in sorted(node_ids):
+        edges = await _runtime._graph_store_call(
+            graph_store.edges_for_node_ids, scan_id=scan_id, tenant_id=tenant, node_ids={node_id}, limit=1
+        )
+        if edges:
+            anchors[node_id] = edges[0]
+    return anchors

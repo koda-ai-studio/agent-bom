@@ -15,6 +15,7 @@ GRAPH_READS = frozenset(
         "snapshot_stats",
         "page_nodes",
         "edges_for_node_ids",
+        "first_incident_edges",
         "search_nodes",
         "query_inventory",
         "nodes_by_ids",
