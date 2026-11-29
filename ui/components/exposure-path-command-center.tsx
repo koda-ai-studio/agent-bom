@@ -175,6 +175,7 @@ export function ExposurePathCommandCenter({
           {primaryAction && (
             <div className="ep-header-action">
               <Link
+                prefetch={false}
                 href={primaryAction.href}
                 data-testid="exposure-path-primary-action"
                 className="ep-primary-action"

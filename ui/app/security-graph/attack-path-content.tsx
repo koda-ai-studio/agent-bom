@@ -53,6 +53,7 @@ import {
   type PostureResponse,
   type UnifiedGraphResponse,
 } from "@/lib/api";
+import { resolveAgentFocusNode } from "@/lib/agent-focus-node";
 import {
   attackPathKey, buildFindingsHref, buildGraphInvestigationHref, buildSecurityGraphHref,
   dedupeAttackPathsForPresentation, graphPathQueueCounts,
@@ -312,11 +313,12 @@ export default function AttackPathInvestigationContent() {
       setLoadingMorePaths(false);
       setVisibleAttackPathCount(ATTACK_PATH_QUEUE_PAGE_SIZE);
       try {
+        const agentNode = !focus.nodeId && focus.agentName ? await resolveAgentFocusNode(focus.agentName, selectedScanId).catch(() => undefined) : undefined;
         const graph = await api.getGraphAttackPaths({
           scanId: selectedScanId,
           offset: 0,
           limit: ATTACK_PATH_FETCH_PAGE,
-          ...serverPathFocus({ nodeId: focus.nodeId, findingId: focus.findingId, cve: focus.cve, framework: focus.framework, control: focus.control }),
+          ...serverPathFocus({ nodeId: focus.nodeId || agentNode || "", findingId: focus.findingId, cve: focus.cve, framework: focus.framework, control: focus.control }),
           ...crossVendorRequest(focus.crossVendor),
         });
         if (cancelled) return;
@@ -519,7 +521,7 @@ export default function AttackPathInvestigationContent() {
         offset: nextOffset,
         snapshotGeneration: graphData.snapshot_generation,
         limit: ATTACK_PATH_FETCH_PAGE,
-        ...serverPathFocus(focus),
+        ...serverPathFocus({ ...focus, nodeId: focus.nodeId || graphData.focus?.node_id || "" }),
         ...crossVendorRequest(focus.crossVendor),
       }, { signal: controller.signal });
       if (controller.signal.aborted) return;

@@ -112,7 +112,13 @@ def _path_semantic_key(graph: UnifiedGraph, path: AttackPath) -> str:
 
 
 def _first_href_for_agent(agent: str) -> str:
+    """Inventory lookup by agent name; kept for importers. Path actions use ``_identity_href``."""
     return f"/agents?name={quote(agent)}"
+
+
+def _identity_href(graph: UnifiedGraph, node_id: str) -> str:
+    """The recorded identity node in this snapshot's graph; a graph-only agent or a service account still resolves."""
+    return f"/security-graph?scan={quote(graph.scan_id or '')}&investigate=1&root={quote(node_id)}&lens=lineage"
 
 
 def _risk_reasons_for_path(graph: UnifiedGraph, path: AttackPath) -> list[dict[str, str]]:
@@ -187,11 +193,8 @@ def _next_actions_for_path(
     finding_ids: list[str] | None = None,
 ) -> list[dict[str, str]]:
     findings = finding_ids if finding_ids is not None else _identity_finding_ids_for_path(graph, path)
-    agents = _node_labels_for_types(
-        graph,
-        path.hops,
-        {EntityType.AGENT, EntityType.USER, EntityType.GROUP, EntityType.SERVICE_ACCOUNT},
-    )
+    identity_types = {EntityType.AGENT, EntityType.USER, EntityType.GROUP, EntityType.SERVICE_ACCOUNT}
+    lead_identity = next((hop for hop in path.hops if (node := graph.nodes.get(hop)) and node.entity_type in identity_types), None)
     actions: list[dict[str, str]] = []
     if findings:
         finding_href = (
@@ -206,12 +209,12 @@ def _next_actions_for_path(
                 "href": finding_href,
             }
         )
-    if agents:
+    if lead_identity:
         actions.append(
             {
                 "title": "Inspect exposed identity",
                 "detail": "Review the agent, user, or service account that can trigger this path.",
-                "href": _first_href_for_agent(agents[0]),
+                "href": _identity_href(graph, lead_identity),
             }
         )
     if path.credential_exposure:
