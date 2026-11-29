@@ -13,7 +13,14 @@ from agent_bom.graph import AttackPath, technique_mappings_from_json
 from agent_bom.graph.completeness import (
     graph_completeness,
 )
-from agent_bom.graph.snapshot_paths import StoredPathSet, StoredQueuePage, path_from_json, queue_filter_sql, stored_paths_current
+from agent_bom.graph.snapshot_paths import (
+    StoredPathSet,
+    StoredQueuePage,
+    path_from_json,
+    queue_filter_sql,
+    stored_path_count,
+    stored_paths_current,
+)
 from agent_bom.graph.snapshot_vendor_paths import CROSSING_SQL, StoredCrossVendorPage, ordered_pairs, vendor_filter_sql
 
 from .postgres_common import (
@@ -124,10 +131,18 @@ class PostgresGraphPathsMixin(PostgresDrillScopesMixin):
                 "SELECT created_at, analysis_status FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s",
                 (tenant_id, effective_scan_id),
             ).fetchone()
-            if row is None or not stored_paths_current(_decode_json_object(row[1], field="graph snapshot analysis status")):
+            status = _decode_json_object(row[1], field="graph snapshot analysis status") if row is not None else {}
+            if row is None or not stored_paths_current(status):
                 return None
-            snapshot_total = (conn.execute(f"SELECT COUNT(*) {scope}", (tenant_id, effective_scan_id)).fetchone() or (0,))[0]  # nosec B608
-            total = (conn.execute(f"SELECT COUNT(*) {scope}{where}", (tenant_id, effective_scan_id, *params)).fetchone() or (0,))[0]  # nosec B608
+            # The index stamps its own row count; skip counting every stored path for the unfiltered queue.
+            snapshot_total = stored_path_count(status)
+            if snapshot_total is None:
+                snapshot_total = (conn.execute(f"SELECT COUNT(*) {scope}", (tenant_id, effective_scan_id)).fetchone() or (0,))[0]  # nosec B608
+            total = (
+                (conn.execute(f"SELECT COUNT(*) {scope}{where}", (tenant_id, effective_scan_id, *params)).fetchone() or (0,))[0]
+                if where
+                else snapshot_total
+            )  # nosec B608
             rows = conn.execute(
                 f"SELECT path_json {scope}{where} ORDER BY queue_rank LIMIT %s OFFSET %s",  # nosec B608 - static predicates
                 (tenant_id, effective_scan_id, *params, limit, offset),

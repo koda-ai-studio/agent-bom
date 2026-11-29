@@ -12,6 +12,7 @@ from agent_bom.api.graph_store import (
     encode_graph_cursor,
 )
 from agent_bom.api.graph_store_support import revision_cached_stats
+from agent_bom.db.graph_drill_scopes import stored_relationship_counts
 from agent_bom.db.graph_revision import read_snapshot_identity
 from agent_bom.db.graph_store import normalize_graph_tenant_id
 from agent_bom.graph.analysis import analysis_status_map_from_dict, analysis_status_map_to_dict
@@ -297,15 +298,21 @@ def _edge_breakdowns(
         # writing. Avoid two redundant graph_nodes membership scans on
         # the common unfiltered stats path; the snapshot-key index can
         # serve this bounded edge aggregation directly.
-        rel_rows = conn.execute(
-            """
+        # Stored with snapshots written with a drill index; the GROUP BY reads every edge of the snapshot.
+        stored = stored_relationship_counts(conn, tenant_id, scan_id, marker="%s")
+        rel_rows = (
+            list(stored.items())
+            if stored is not None
+            else conn.execute(
+                """
                     SELECT relationship, COUNT(*)
                     FROM graph_edges
                     WHERE tenant_id = %s AND scan_id = %s
                     GROUP BY relationship
                     """,
-            (tenant_id, effective_scan_id),
-        ).fetchall()
+                (tenant_id, scan_id),
+            ).fetchall()
+        )
     else:
         rel_rows = conn.execute(
             f"""

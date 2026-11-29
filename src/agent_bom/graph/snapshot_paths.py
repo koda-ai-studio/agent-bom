@@ -160,6 +160,20 @@ def paths_analysis_status(count: int) -> GraphAnalysisStatus:
     )
 
 
+def stored_path_count(analysis_status: Mapping[str, Any] | None) -> int | None:
+    """The path rows a current index stored, as stamped when they were written; None when it must be counted."""
+    status = (analysis_status or {}).get(PATHS_ANALYSIS_KEY)
+    observed = (
+        status.observed
+        if isinstance(status, GraphAnalysisStatus)
+        else (status or {}).get("observed")
+        if isinstance(status, Mapping)
+        else None
+    )
+    count = (observed or {}).get("count")
+    return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
+
+
 def failed_paths_analysis_status() -> GraphAnalysisStatus:
     return GraphAnalysisStatus(status=GraphAnalysisState.FAILED, reason_codes=("analysis_error",))
 

@@ -113,6 +113,8 @@ class DrillIndex(list[DrillScope]):
         self.findings: list[tuple[int, str, str, str]] = []
         #: ``(finding position, holder position or -1 for the whole node, issue key or "")``.
         self.contributions: list[tuple[int, int, str]] = []
+        #: Edges per relationship among the snapshot's own nodes: the unfiltered ``snapshot_stats`` breakdown.
+        self.relationship_counts: dict[str, int] | None = None
 
 
 def _finding_ids(node: UnifiedNode) -> Iterable[str]:
@@ -372,9 +374,25 @@ def materialize_drill_scopes(graph: UnifiedGraph, *, budget: int | None = None) 
     """Every scope above the drill budget, the top level and the finding rows; empty for a small graph."""
     if budget is None:
         budget = config.GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET
-    if len(graph.nodes) <= budget:
-        return DrillIndex()
-    return _Materializer(graph, budget).run()
+    index = DrillIndex() if len(graph.nodes) <= budget else _Materializer(graph, budget).run()
+    index.relationship_counts = relationship_counts(graph)
+    return index
 
 
-__all__ = ["MAX_SCOPE_EDGES", "MAX_SCOPE_EDGE_ROWS", "TOP_LEVEL", "DrillChild", "DrillIndex", "DrillScope", "materialize_drill_scopes"]
+def relationship_counts(graph: UnifiedGraph) -> dict[str, int]:
+    """``snapshot_stats``' relationship breakdown: edges whose endpoints are both nodes of the snapshot."""
+    nodes = graph.nodes
+    counts = Counter(_relationship(edge) for edge in graph.edges if edge.source in nodes and edge.target in nodes)
+    return dict(sorted(counts.items()))
+
+
+__all__ = [
+    "MAX_SCOPE_EDGES",
+    "MAX_SCOPE_EDGE_ROWS",
+    "TOP_LEVEL",
+    "DrillChild",
+    "DrillIndex",
+    "DrillScope",
+    "materialize_drill_scopes",
+    "relationship_counts",
+]

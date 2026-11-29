@@ -89,6 +89,8 @@ DRILL_SCOPE_PG_DDL: tuple[str, ...] = (
                     PRIMARY KEY (tenant_id, scan_id, finding_position, holder_position, issue_key)
                 )
                 """,
+    # The unfiltered snapshot_stats relationship breakdown, stored at write time (NULL: compute it live).
+    "ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT",
 )
 
 _NODE_SELECT = """SELECT id, entity_type, label, category_uid, class_uid, type_uid,

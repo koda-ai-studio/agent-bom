@@ -147,10 +147,38 @@ def _child_rows(tenant: str, scan: str, index: DrillIndex | Sequence[DrillScope]
             )
 
 
+_RELATIONSHIP_COUNTS_READ = {
+    "?": "SELECT relationship_counts FROM graph_snapshots WHERE tenant_id = ? AND scan_id = ?",
+    "%s": "SELECT relationship_counts FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s",
+}
+RELATIONSHIP_COUNTS_SQL = "UPDATE graph_snapshots SET relationship_counts = ? WHERE tenant_id = ? AND scan_id = ?"
+
+
+def ensure_relationship_counts_column(conn: sqlite3.Connection) -> None:
+    """Add ``graph_snapshots.relationship_counts`` to a store created before it existed (NULL: compute live)."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(graph_snapshots)").fetchall()}
+    if "relationship_counts" not in columns:
+        conn.execute("ALTER TABLE graph_snapshots ADD COLUMN relationship_counts TEXT DEFAULT NULL")
+
+
+def stored_relationship_counts(conn: Any, tenant_id: str, scan_id: str, *, marker: str = "?") -> dict[str, int] | None:
+    """The unfiltered relationship breakdown stored with the snapshot, or None when it must be computed."""
+    sql = _RELATIONSHIP_COUNTS_READ[marker]
+    try:
+        row = conn.execute(sql, (tenant_id, scan_id)).fetchone()
+    except sqlite3.OperationalError:
+        return None  # a store not yet migrated
+    return {str(key): int(value) for key, value in json.loads(row[0]).items()} if row and row[0] else None
+
+
 def drill_index_writes(
     tenant: str, scan: str, index: DrillIndex | Sequence[DrillScope] | None
 ) -> Iterator[tuple[str, Iterable[tuple[Any, ...]]]]:
     """``(INSERT with ? markers, rows)`` per table, for either backend's batch executor."""
+    counts = getattr(index, "relationship_counts", None)
+    if counts is not None:
+        # The snapshot row is written before these rows, in the same transaction.
+        yield RELATIONSHIP_COUNTS_SQL, [(json.dumps(counts), tenant, scan)]
     if index is None or (not index and getattr(index, "top", None) is None):
         return
     yield f"INSERT INTO graph_drill_scopes ({_SCOPE_COLUMNS}) VALUES ({', '.join('?' * 9)})", _scope_rows(tenant, scan, index)  # nosec B608
@@ -270,6 +298,9 @@ class DrillReader:
 
 
 __all__ = [
+    "RELATIONSHIP_COUNTS_SQL",
+    "ensure_relationship_counts_column",
+    "stored_relationship_counts",
     "DRILL_CHILD_COLUMNS",
     "DRILL_SCOPE_DDL",
     "DRILL_SCOPE_TABLES",

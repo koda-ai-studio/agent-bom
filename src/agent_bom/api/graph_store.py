@@ -29,7 +29,12 @@ from agent_bom.api.graph_store_support import _CREATE_PRESET_TABLE_SQLITE as _CR
 from agent_bom.api.graph_store_support import _DYNAMIC_RELATIONSHIP_VALUES as _DYNAMIC_RELATIONSHIP_VALUES
 from agent_bom.api.graph_store_support import _FINDING_ENTITY_TYPE_VALUES as _FINDING_ENTITY_TYPE_VALUES
 from agent_bom.api.graph_store_support import MAX_NODE_PAGE_OFFSET as MAX_NODE_PAGE_OFFSET
-from agent_bom.api.graph_store_support import SQLITE_INVENTORY_SEARCH_CLAUSE, empty_snapshot_stats, revision_cached_stats
+from agent_bom.api.graph_store_support import (
+    SQLITE_INVENTORY_SEARCH_CLAUSE,
+    empty_snapshot_stats,
+    revision_cached_stats,
+    sqlite_relationship_rows,
+)
 from agent_bom.api.graph_store_support import _assert_offset_within_cap as _assert_offset_within_cap
 from agent_bom.api.graph_store_support import _attach_sibling_relationships as _attach_sibling_relationships
 from agent_bom.api.graph_store_support import _drilldown_subtree_budget as _drilldown_subtree_budget
@@ -533,17 +538,8 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
                 """,  # nosec B608 - where_sql is built from static clause fragments
                 [tenant_id, effective_scan_id, *params, *params],
             ).fetchone()[0]
-        rel_rows = conn.execute(
-            f"""
-            SELECT relationship, COUNT(*)
-            FROM graph_edges
-            WHERE tenant_id = ? AND scan_id = ?
-              AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.source_id AND {where_sql})
-              AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.target_id AND {where_sql})
-            GROUP BY relationship
-            """,  # nosec B608 - where_sql is built from static clause fragments
-            [tenant_id, effective_scan_id, *params, *params],
-        ).fetchall()
+        filtered = bool(entity_types) or bool(min_severity_rank)
+        rel_rows = sqlite_relationship_rows(conn, tenant_id, effective_scan_id, where_sql, params, filtered=filtered)
         attack_row = conn.execute(
             "SELECT COUNT(*), COALESCE(MAX(composite_risk), 0.0) FROM attack_paths WHERE tenant_id = ? AND scan_id = ?",
             (tenant_id, effective_scan_id),

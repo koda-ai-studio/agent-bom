@@ -10,6 +10,8 @@ from collections import OrderedDict
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from agent_bom.db.graph_drill_scopes import stored_relationship_counts
+
 __all__ = [
     "GraphStoreProtocol",
     "InvalidGraphCursorError",
@@ -242,3 +244,27 @@ def _unsupported_traversal_errors() -> tuple[type[BaseException], ...]:
 SQLITE_INVENTORY_SEARCH_CLAUSE = (
     "(LOWER(label) LIKE ? ESCAPE '\\' OR LOWER(json_remove(attributes, '$._agent_bom_canonical_id')) LIKE ? ESCAPE '\\')"
 )
+
+
+def sqlite_relationship_rows(conn: Any, tenant_id: str, scan_id: str, where_sql: str, params: list[Any], *, filtered: bool) -> list[Any]:
+    """``snapshot_stats``' per-relationship rows: stored with the snapshot when unfiltered, else grouped live.
+
+    The live GROUP BY reads every edge of the snapshot with two node lookups each (8-18 s at 10^6 nodes);
+    the stored breakdown counts the same edges, those whose endpoints are both snapshot nodes.
+    """
+    stored = None if filtered else stored_relationship_counts(conn, tenant_id, scan_id)
+    if stored is not None:
+        return list(stored.items())
+    return list(
+        conn.execute(
+            f"""
+        SELECT relationship, COUNT(*)
+        FROM graph_edges
+        WHERE tenant_id = ? AND scan_id = ?
+          AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.source_id AND {where_sql})
+          AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.target_id AND {where_sql})
+        GROUP BY relationship
+        """,  # nosec B608 - where_sql is built from static clause fragments
+            [tenant_id, scan_id, *params, *params],
+        ).fetchall()
+    )

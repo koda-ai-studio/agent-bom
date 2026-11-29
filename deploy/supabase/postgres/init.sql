@@ -629,6 +629,9 @@ CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_queue ON graph_attack_paths
 CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_vendor
     ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank);
 
+-- snapshot_stats' unfiltered relationship breakdown, stored at write time (NULL: computed live).
+ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT;
+
 -- Large-scope drill roll-ups, the top level and scope-finding rows stored with each snapshot.
 CREATE TABLE IF NOT EXISTS graph_drill_scopes (
     tenant_id TEXT NOT NULL DEFAULT 'default',

@@ -202,3 +202,21 @@ def test_top_level_and_scope_findings_equal_the_load_path_on_both_stores(store):
         assert store.stored_scope_findings(tenant_id=tenant, scan_id=scan, node_id="org-0", exclude_node_ids=excluded) == index.findings(
             "org-0", excluded
         )
+
+
+def test_stored_relationship_breakdown_equals_the_live_group_by_on_both_stores(store):
+    """snapshot_stats serves the unfiltered breakdown stored at write time; it must equal the live count."""
+    from agent_bom.api import graph_store_support
+
+    tenant, scan = _ids()
+    graph = generate_drill_estate(tenant=tenant)
+    graph.add_edge(UnifiedEdge(source="res-0-0-0", target="ghost", relationship=RelationshipType.USES))
+    _saved(store, graph, tenant, scan)
+    graph_store_support._STATS_CACHE.clear()
+    with tenant_scope(tenant):
+        stored = store.snapshot_stats(tenant_id=tenant, scan_id=scan)
+    present = [edge for edge in graph.edges if edge.source in graph.nodes and edge.target in graph.nodes]
+    expected: dict[str, int] = {}
+    for edge in present:
+        expected[edge.relationship.value] = expected.get(edge.relationship.value, 0) + 1
+    assert stored["relationship_types"] == expected

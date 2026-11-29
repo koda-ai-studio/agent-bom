@@ -80,7 +80,7 @@ def _json_text(value: Any) -> Any:
 def _source_snapshot(pg: Any, *, tenant: str, source_scan: str, expected_revision: str) -> dict[str, Any] | None:
     """The source snapshot row when the copy would equal a rewrite, else None."""
     row = pg.execute(
-        "SELECT read_revision, analysis_status, node_type_counts, risk_summary, node_count, edge_count "
+        "SELECT read_revision, analysis_status, node_type_counts, risk_summary, node_count, edge_count, relationship_counts "
         "FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s",
         (tenant, source_scan),
     ).fetchone()
@@ -101,6 +101,7 @@ def _source_snapshot(pg: Any, *, tenant: str, source_scan: str, expected_revisio
         "risk_summary": _json_text(row[3]),
         "node_count": row[4],
         "edge_count": row[5],
+        "relationship_counts": row[6],
     }
 
 
@@ -177,8 +178,8 @@ def _copy(
         INSERT INTO main.graph_snapshots
             (scan_id, tenant_id, created_at, node_count, edge_count, risk_summary,
              node_type_counts, analysis_status, snapshot_kind, correlation_id,
-             evidence_manifest_sha256, snapshot_generation, read_revision)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'correlation', ?, ?, ?, ?)
+             evidence_manifest_sha256, snapshot_generation, read_revision, relationship_counts)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'correlation', ?, ?, ?, ?, ?)
         """,
         (
             identity,
@@ -193,6 +194,7 @@ def _copy(
             evidence_manifest_sha256,
             generation,
             read_revision,
+            source["relationship_counts"],
         ),
     )
     path_overrides = {"scan_id": identity, "snapshot_generation": generation, "computed_at": created_at}

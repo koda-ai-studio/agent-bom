@@ -213,3 +213,62 @@ def test_path_summary_counts_the_queue_index_per_tenant(store) -> None:
     assert summary == latest == (queue.snapshot_total, max(path.composite_risk for path in stored.paths))
     assert foreign is None
     assert purged is None
+
+
+def _live_path_counts(store, tenant: str, scan: str, where: str = "", params: tuple = ()) -> int:
+    from agent_bom.api.graph_store import SQLiteGraphStore
+
+    if isinstance(store, SQLiteGraphStore):
+        import sqlite3
+
+        with sqlite3.connect(store._db_path) as conn:
+            sql = f"SELECT COUNT(*) FROM graph_attack_paths WHERE tenant_id = ? AND scan_id = ?{where}"  # nosec B608 - test-local
+            return int(conn.execute(sql, (tenant, scan, *params)).fetchone()[0])
+    from agent_bom.api.postgres_common import _tenant_connection
+
+    with _tenant_connection(store._pool) as conn:
+        sql = f"SELECT COUNT(*) FROM graph_attack_paths WHERE tenant_id = %s AND scan_id = %s{where.replace('?', '%s')}"  # nosec B608
+        return int(conn.execute(sql, (tenant, scan, *params)).fetchone()[0])
+
+
+def test_queue_totals_equal_the_stored_rows_with_and_without_filters(store) -> None:
+    """The unfiltered total is the count stamped with the index; filtered totals are still counted."""
+    from agent_bom.graph.snapshot_paths import queue_filter_sql
+
+    scan, tenant = f"totals-{uuid4().hex[:10]}", f"tt-{uuid4().hex[:8]}"
+    with tenant_scope(tenant):
+        store.save_graph(build_unified_graph_from_report(shared_server_estate(agents=20, group_size=10), scan_id=scan, tenant_id=tenant))
+        stored = _live_path_counts(store, tenant, scan)
+        assert stored > 10
+        for filters in ({}, {"min_severity": "critical"}, {"has_credential": True}, {"min_severity": "high", "has_credential": False}):
+            for offset in (0, 7, stored + 5):
+                page = store.snapshot_queue_page(tenant_id=tenant, scan_id=scan, offset=offset, limit=5, **filters)
+                where, params = queue_filter_sql(
+                    placeholder="?", **{"min_severity": None, "has_credential": None, "source_type": None, **filters}
+                )
+                assert page is not None
+                assert page.snapshot_total == stored, filters
+                assert page.total == _live_path_counts(store, tenant, scan, where, tuple(params)), filters
+        store.delete_snapshot(tenant_id=tenant, scan_id=scan)
+
+
+def test_the_unfiltered_queue_page_does_not_count_the_stored_paths(tmp_path, monkeypatch) -> None:
+    from agent_bom.api.graph_store import SQLiteGraphStore
+
+    store = SQLiteGraphStore(tmp_path / "graph.db")
+    store.save_graph(build_unified_graph_from_report(shared_server_estate(agents=10, group_size=5), scan_id="s", tenant_id="t"))
+    statements: list[str] = []
+    original = SQLiteGraphStore._open_ro_conn
+
+    def traced(self, **kwargs):
+        conn = original(self, **kwargs)
+        if conn is not None:
+            conn.set_trace_callback(statements.append)
+        return conn
+
+    monkeypatch.setattr(SQLiteGraphStore, "_open_ro_conn", traced)
+    assert store.snapshot_queue_page(tenant_id="t", scan_id="s", limit=5) is not None
+    assert not [sql for sql in statements if "COUNT(" in sql.upper()], statements
+    statements.clear()
+    assert store.snapshot_queue_page(tenant_id="t", scan_id="s", limit=5, min_severity="critical") is not None
+    assert [sql for sql in statements if "COUNT(" in sql.upper()], "a filtered total is still counted"

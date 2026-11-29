@@ -19,7 +19,7 @@ from typing import Any, Generator, Iterable, Mapping, Sequence
 
 from agent_bom.core.background_yield import yielding
 from agent_bom.db.graph_bootstrap import backfill_edge_metadata
-from agent_bom.db.graph_drill_scopes import write_drill_scopes
+from agent_bom.db.graph_drill_scopes import ensure_relationship_counts_column, write_drill_scopes
 from agent_bom.db.graph_node_aliases import upgrade_node_alias_key
 from agent_bom.db.graph_revision import ensure_sqlite_revisions
 from agent_bom.db.graph_store_correlation import _correlation_run_from_row as _correlation_run_from_row
@@ -210,6 +210,7 @@ def _init_db(conn: sqlite3.Connection, *, backfill_legacy_tenants: bool = True) 
         conn.execute("ALTER TABLE attack_paths ADD COLUMN analysis TEXT DEFAULT '{}'")
     upgrade_attack_path_tables(conn)
     upgrade_node_alias_key(conn)
+    ensure_relationship_counts_column(conn)
     edge_columns = {row["name"] for row in conn.execute("PRAGMA table_info(graph_edges)").fetchall()}
     # v3 adds replay metadata. Empty valid_from is interpreted as first_seen for
     # stores created before this migration, so old snapshots remain queryable.

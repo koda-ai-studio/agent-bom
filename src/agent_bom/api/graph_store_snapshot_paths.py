@@ -7,7 +7,14 @@ import sqlite3
 
 from agent_bom.api.graph_store_drill_scopes import SQLiteDrillScopesMixin
 from agent_bom.db import graph_store as sqlite_graph_store
-from agent_bom.graph.snapshot_paths import StoredPathSet, StoredQueuePage, path_from_json, queue_filter_sql, stored_paths_current
+from agent_bom.graph.snapshot_paths import (
+    StoredPathSet,
+    StoredQueuePage,
+    path_from_json,
+    queue_filter_sql,
+    stored_path_count,
+    stored_paths_current,
+)
 from agent_bom.graph.snapshot_vendor_paths import CROSSING_SQL, StoredCrossVendorPage, ordered_pairs, vendor_filter_sql
 
 
@@ -94,14 +101,22 @@ class SQLiteSnapshotPathsMixin(SQLiteDrillScopesMixin):
                 "SELECT created_at, analysis_status FROM graph_snapshots WHERE tenant_id = ? AND scan_id = ?",
                 (tenant_id, effective_scan_id),
             ).fetchone()
-            if row is None or not stored_paths_current(json.loads(row["analysis_status"] or "{}")):
+            status = json.loads(row["analysis_status"] or "{}") if row is not None else {}
+            if row is None or not stored_paths_current(status):
                 return None
             where, params = queue_filter_sql(
                 placeholder="?", min_severity=min_severity, has_credential=has_credential, source_type=source_type
             )
             scope = "FROM graph_attack_paths WHERE tenant_id = ? AND scan_id = ?"
-            snapshot_total = conn.execute(f"SELECT COUNT(*) {scope}", (tenant_id, effective_scan_id)).fetchone()[0]  # nosec B608
-            total = conn.execute(f"SELECT COUNT(*) {scope}{where}", (tenant_id, effective_scan_id, *params)).fetchone()[0]  # nosec B608
+            # The index stamps its own row count; counting ~450k rows at 10^6 nodes was most of a cold first page.
+            snapshot_total = stored_path_count(status)
+            if snapshot_total is None:
+                snapshot_total = conn.execute(f"SELECT COUNT(*) {scope}", (tenant_id, effective_scan_id)).fetchone()[0]  # nosec B608
+            total = (
+                conn.execute(f"SELECT COUNT(*) {scope}{where}", (tenant_id, effective_scan_id, *params)).fetchone()[0]
+                if where
+                else snapshot_total
+            )  # nosec B608
             rows = conn.execute(
                 f"SELECT path_json {scope}{where} ORDER BY queue_rank LIMIT ? OFFSET ?",  # nosec B608 - static predicates
                 (tenant_id, effective_scan_id, *params, limit, offset),

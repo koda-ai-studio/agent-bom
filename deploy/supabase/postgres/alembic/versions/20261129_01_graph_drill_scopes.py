@@ -94,6 +94,8 @@ def upgrade() -> None:
             PRIMARY KEY (tenant_id, scan_id, finding_position, holder_position, issue_key)
         )
     """)
+    # snapshot_stats reads the unfiltered relationship breakdown from here instead of grouping every edge.
+    op.execute("ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT")
     for table in _TABLES:
         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
@@ -127,7 +129,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Older runtimes never read these tables; dropping them only discards recomputable indexes.
+    # Older runtimes never read these tables or the column; dropping them only discards recomputable indexes.
+    op.execute("ALTER TABLE graph_snapshots DROP COLUMN IF EXISTS relationship_counts")
     for table in _TABLES:
         op.execute(f"DROP TABLE IF EXISTS {table}")
     op.execute("UPDATE control_plane_schema_versions SET version=11,updated_at=now() WHERE component='graph' AND version=12")
