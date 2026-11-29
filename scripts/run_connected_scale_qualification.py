@@ -327,7 +327,7 @@ def verify_isolation(api: ApiInstance, results: list[dict[str, Any]]) -> dict[st
     }
 
 
-def run_ui(api: ApiInstance, marks: dict[str, str], *, ui_dist: Path, out_dir: Path) -> dict[str, Any]:
+def run_ui(api: ApiInstance, *, ui_dist: Path, out_dir: Path) -> dict[str, Any]:
     probe = ROOT / "scripts" / "connected_scale_ui_probe.mjs"
     out_dir.mkdir(parents=True, exist_ok=True)
     env = {
@@ -335,7 +335,6 @@ def run_ui(api: ApiInstance, marks: dict[str, str], *, ui_dist: Path, out_dir: P
         "QUAL_API": api.base_url,
         "QUAL_UI_DIST": str(ui_dist),
         "QUAL_HEADERS": json.dumps(api.headers(GRAPH_TENANT)),
-        "QUAL_MARKS": json.dumps(marks),
         "QUAL_OUT": str(out_dir),
     }
     with httpx.Client(base_url=api.base_url, headers=api.headers(GRAPH_TENANT), timeout=600) as client:
@@ -427,7 +426,7 @@ def main() -> int:
                 if ingest["read_errors"]:
                     failures.append("ingest:read_errors")
             if "ui" in workloads:
-                receipt["ui"] = run_ui(api, marks, ui_dist=args.ui_dist, out_dir=workdir / "ui")
+                receipt["ui"] = run_ui(api, ui_dist=args.ui_dist, out_dir=workdir / "ui")
                 failures += [f"ui:{f}" for f in receipt["ui"].get("failures", [])] + (["ui:error"] if "error" in receipt["ui"] else [])
         finally:
             receipt["api"] = api.stop()

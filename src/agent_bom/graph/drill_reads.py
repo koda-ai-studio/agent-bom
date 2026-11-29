@@ -23,14 +23,29 @@ class Reader(Protocol):
     tenant: str
     scan: str
 
-    def rows(self, sql: str, params: Sequence[Any]) -> list[Any]: ...
-    def head(self, parent_id: str) -> Any: ...
-    def page(self, parent_id: str, head: Any, *, offset: int, limit: int | None) -> dict[str, Any]: ...
-    def entries(self, parent_id: str, child_ids: Sequence[str] | None = None) -> list[Any]: ...
-    def members(self, entries: Any, *, parent_index: int = -1) -> set[int]: ...
-    def suppressed_positions(self, suppressed: frozenset[str]) -> set[int]: ...
-    def suppression_touches(self, suppressed: frozenset[str], scope: Callable[[], set[int]]) -> bool: ...
-    def findings(self) -> tuple[dict[int, tuple[str, str, str]], list[tuple[int, int, str]]]: ...
+    def rows(self, sql: str, params: Sequence[Any]) -> list[Any]:
+        """Rows of one SQL read in the reader's tenant and scan."""
+
+    def head(self, parent_id: str) -> Any:
+        """The stored scope row for ``parent_id``, or ``None``."""
+
+    def page(self, parent_id: str, head: Any, *, offset: int, limit: int | None) -> dict[str, Any]:
+        """One page of ``parent_id``'s stored children in drill order."""
+
+    def entries(self, parent_id: str, child_ids: Sequence[str] | None = None) -> list[Any]:
+        """Stored child entries of ``parent_id``, optionally only ``child_ids``."""
+
+    def members(self, entries: Any, *, parent_index: int = -1) -> set[int]:
+        """Node positions under ``entries``."""
+
+    def suppressed_positions(self, suppressed: frozenset[str]) -> set[int]:
+        """Node positions holding a suppressed finding."""
+
+    def suppression_touches(self, suppressed: frozenset[str], scope: Callable[[], set[int]]) -> bool:
+        """Whether a suppressed finding falls inside ``scope``."""
+
+    def findings(self) -> tuple[dict[int, tuple[str, str, str]], list[tuple[int, int, str]]]:
+        """The snapshot's finding rows and contributions."""
 
 
 def read_drill(

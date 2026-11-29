@@ -12,7 +12,6 @@ const { chromium } = require("@playwright/test");
 const api = process.env.QUAL_API;
 const dist = process.env.QUAL_UI_DIST;
 const apiHeaders = JSON.parse(process.env.QUAL_HEADERS);
-const marks = JSON.parse(process.env.QUAL_MARKS);
 const outDir = process.env.QUAL_OUT;
 const origin = "http://agent-bom.qualification";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml",

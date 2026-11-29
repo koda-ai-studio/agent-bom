@@ -149,19 +149,24 @@ class IngestTurnTimeoutError(TimeoutError):
 
 _TURNS = threading.Condition()
 _turn_queue: deque[object] = deque()
-_turns_held = 0
+
+
+class _TurnCount:
+    held = 0
+
+
+_turns = _TurnCount()
 
 
 @contextmanager
 def ingest_turn(timeout: float) -> Iterator[None]:
     """Hold one of :func:`ingest_concurrency` ingest turns, granted in arrival order."""
-    global _turns_held  # noqa: PLW0603
     ticket = object()
     deadline = monotonic() + timeout
     with _TURNS:
         _turn_queue.append(ticket)
         try:
-            while _turns_held >= ingest_concurrency() or _turn_queue[0] is not ticket:
+            while _turns.held >= ingest_concurrency() or _turn_queue[0] is not ticket:
                 remaining = deadline - monotonic()
                 if remaining <= 0:
                     raise IngestTurnTimeoutError("Push ingest turn timed out")
@@ -169,12 +174,12 @@ def ingest_turn(timeout: float) -> Iterator[None]:
         finally:
             _turn_queue.remove(ticket)
             _TURNS.notify_all()
-        _turns_held += 1
+        _turns.held += 1
     try:
         yield
     finally:
         with _TURNS:
-            _turns_held -= 1
+            _turns.held -= 1
             _TURNS.notify_all()
 
 

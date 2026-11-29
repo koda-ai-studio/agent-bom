@@ -262,6 +262,6 @@ def test_process_lock_keeps_one_graph_writer_across_processes(tmp_path) -> None:
     for worker in workers:
         worker.join(60)
         assert worker.exitcode == 0
-    spans = sorted(tuple(map(float, line.split())) for line in open(log, encoding="utf-8").read().splitlines())
+    spans = sorted(tuple(map(float, line.split())) for line in Path(log).read_text(encoding="utf-8").splitlines())
     assert len(spans) == 3
     assert all(later[0] >= earlier[1] for earlier, later in zip(spans, spans[1:]))
