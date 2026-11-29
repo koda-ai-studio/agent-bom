@@ -31,6 +31,7 @@ from agent_bom.graph.correlation import CorrelationRunStatus, validate_correlati
 from agent_bom.graph.node_aliases import NodeAliasCollector
 from agent_bom.graph.observation_scope import comparable_observation_sql
 from agent_bom.graph.severity_floor import counts_as_finding
+from agent_bom.graph.snapshot_path_facets import PATH_FACETS_UPDATE, encode_facet_counts, path_facet_counts
 from agent_bom.graph.snapshot_paths import SNAPSHOT_PATH_COLUMNS, SnapshotPath, occurrence_path_keys, snapshot_path_rows
 
 
@@ -319,6 +320,7 @@ def _write_snapshot_paths(conn: sqlite3.Connection, rows: Sequence[SnapshotPath]
         f"INSERT INTO graph_attack_paths ({', '.join(SNAPSHOT_PATH_COLUMNS)}) VALUES ({placeholders})",  # nosec B608 - static columns
         snapshot_path_rows(rows, tenant=tenant, scan=scan, generation=generation, now=now),
     )
+    conn.execute(PATH_FACETS_UPDATE, (encode_facet_counts(path_facet_counts(rows)), tenant, scan))
 
 
 def _write_interaction_risks(conn: sqlite3.Connection, interaction_risks: Iterable[InteractionRisk], *, scan: str, tenant: str) -> None:

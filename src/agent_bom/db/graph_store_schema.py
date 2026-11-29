@@ -576,3 +576,11 @@ def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_gap_vendor ON graph_attack_paths(tenant_id, scan_id, source_vendor, target_vendor, queue_rank)"
     )
+    # The KEV facet; trusted only when the snapshot row carries path_facet_counts (written with the rows).
+    if "is_kev" not in columns:
+        conn.execute("ALTER TABLE graph_attack_paths ADD COLUMN is_kev INTEGER NOT NULL DEFAULT 0")
+    # Filtered queue pages walk queue order over the facets alone, touching rows only for the page they return.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_gap_facets ON graph_attack_paths"
+        "(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type)"
+    )

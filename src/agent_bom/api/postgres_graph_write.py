@@ -19,6 +19,7 @@ from agent_bom.graph.correlation import CorrelationRunStatus, validate_correlati
 from agent_bom.graph.drill_materialize import DrillScope
 from agent_bom.graph.node_aliases import NodeAliasCollector
 from agent_bom.graph.severity_floor import counts_as_finding
+from agent_bom.graph.snapshot_path_facets import PATH_FACETS_UPDATE_PG, encode_facet_counts, path_facet_counts
 from agent_bom.graph.snapshot_paths import SNAPSHOT_PATH_COLUMNS, SnapshotPath, occurrence_path_keys, snapshot_path_rows
 
 from . import postgres_graph_bulk as bulk_write
@@ -164,6 +165,7 @@ def _write_snapshot_paths(
     _execute_many_batched(
         conn, sql, snapshot_path_rows(rows, tenant=tenant, scan=scan, generation=generation, now=now), batch_size=batch_size
     )
+    conn.execute(PATH_FACETS_UPDATE_PG, (encode_facet_counts(path_facet_counts(rows)), tenant, scan))
 
 
 def _snapshot_row(

@@ -631,6 +631,11 @@ CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_vendor
 
 -- snapshot_stats' unfiltered relationship breakdown, stored at write time (NULL: computed live).
 ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT;
+-- Filtered attack-path queue: per-facet path counts written with the path rows, and the KEV facet.
+ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS path_facet_counts TEXT;
+ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS is_kev INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_facets
+    ON graph_attack_paths(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type);
 
 -- Large-scope drill roll-ups, the top level and scope-finding rows stored with each snapshot.
 CREATE TABLE IF NOT EXISTS graph_drill_scopes (

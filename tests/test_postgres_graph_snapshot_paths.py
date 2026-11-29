@@ -252,7 +252,7 @@ def test_queue_totals_equal_the_stored_rows_with_and_without_filters(store) -> N
         store.delete_snapshot(tenant_id=tenant, scan_id=scan)
 
 
-def test_the_unfiltered_queue_page_does_not_count_the_stored_paths(tmp_path, monkeypatch) -> None:
+def test_queue_pages_do_not_count_the_stored_paths(tmp_path, monkeypatch) -> None:
     from agent_bom.api.graph_store import SQLiteGraphStore
 
     store = SQLiteGraphStore(tmp_path / "graph.db")
@@ -270,5 +270,28 @@ def test_the_unfiltered_queue_page_does_not_count_the_stored_paths(tmp_path, mon
     assert store.snapshot_queue_page(tenant_id="t", scan_id="s", limit=5) is not None
     assert not [sql for sql in statements if "COUNT(" in sql.upper()], statements
     statements.clear()
-    assert store.snapshot_queue_page(tenant_id="t", scan_id="s", limit=5, min_severity="critical") is not None
-    assert [sql for sql in statements if "COUNT(" in sql.upper()], "a filtered total is still counted"
+    filtered = store.snapshot_queue_page(tenant_id="t", scan_id="s", limit=5, min_severity="critical")
+    assert filtered is not None
+    assert not [sql for sql in statements if "COUNT(" in sql.upper()], "the stored facet counts answer a filtered total"
+    import sqlite3
+
+    with sqlite3.connect(store._db_path) as conn:
+        conn.execute("UPDATE graph_snapshots SET path_facet_counts = NULL")
+    statements.clear()
+    legacy = store.snapshot_queue_page(tenant_id="t", scan_id="s", limit=5, min_severity="critical")
+    assert legacy is not None and legacy.total == filtered.total
+    assert [sql for sql in statements if "COUNT(" in sql.upper()], "a snapshot without stored facets is counted"
+
+
+@pytest.mark.parametrize("shape", ["demo", "generated", "connected"])
+def test_stored_queue_facets_equal_the_live_ranking_on_both_stores(store, shape) -> None:
+    from tests.graph_path_facet_parity import assert_queue_parity
+    from tests.test_graph_path_queue_facets import _connected, _demo, _generated
+
+    graph = {"demo": _demo, "generated": _generated, "connected": _connected}[shape]()
+    tenant, scan = f"facets-{uuid4().hex[:8]}", f"{shape}-{uuid4().hex[:8]}"
+    graph.tenant_id, graph.scan_id = tenant, scan
+    with tenant_scope(tenant):
+        store.save_graph(graph)
+        assert assert_queue_parity(store, tenant=tenant, scan=scan, cap=7) > 0
+        store.delete_snapshot(tenant_id=tenant, scan_id=scan)

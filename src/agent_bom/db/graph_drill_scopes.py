@@ -155,10 +155,14 @@ RELATIONSHIP_COUNTS_SQL = "UPDATE graph_snapshots SET relationship_counts = ? WH
 
 
 def ensure_relationship_counts_column(conn: sqlite3.Connection) -> None:
-    """Add ``graph_snapshots.relationship_counts`` to a store created before it existed (NULL: compute live)."""
+    """Add the stored read breakdowns to a store's ``graph_snapshots`` created before them (NULL: compute live).
+
+    ``relationship_counts`` serves ``snapshot_stats``; ``path_facet_counts`` the filtered attack-path queue.
+    """
     columns = {row[1] for row in conn.execute("PRAGMA table_info(graph_snapshots)").fetchall()}
-    if "relationship_counts" not in columns:
-        conn.execute("ALTER TABLE graph_snapshots ADD COLUMN relationship_counts TEXT DEFAULT NULL")
+    for column in ("relationship_counts", "path_facet_counts"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE graph_snapshots ADD COLUMN {column} TEXT DEFAULT NULL")  # nosec B608 - fixed names
 
 
 def stored_relationship_counts(conn: Any, tenant_id: str, scan_id: str, *, marker: str = "?") -> dict[str, int] | None:

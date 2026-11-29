@@ -96,6 +96,14 @@ def upgrade() -> None:
     """)
     # snapshot_stats reads the unfiltered relationship breakdown from here instead of grouping every edge.
     op.execute("ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS relationship_counts TEXT")
+    # The filtered attack-path queue: per-facet totals stamped with the path rows, the KEV facet and an index
+    # that walks queue order over the facets alone.
+    op.execute("ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS path_facet_counts TEXT")
+    op.execute("ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS is_kev INTEGER NOT NULL DEFAULT 0")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_facets "
+        "ON graph_attack_paths(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type)"
+    )
     for table in _TABLES:
         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
@@ -131,6 +139,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     # Older runtimes never read these tables or the column; dropping them only discards recomputable indexes.
     op.execute("ALTER TABLE graph_snapshots DROP COLUMN IF EXISTS relationship_counts")
+    op.execute("DROP INDEX IF EXISTS idx_pg_graph_attack_paths_facets")
+    op.execute("ALTER TABLE graph_attack_paths DROP COLUMN IF EXISTS is_kev")
+    op.execute("ALTER TABLE graph_snapshots DROP COLUMN IF EXISTS path_facet_counts")
     for table in _TABLES:
         op.execute(f"DROP TABLE IF EXISTS {table}")
     op.execute("UPDATE control_plane_schema_versions SET version=11,updated_at=now() WHERE component='graph' AND version=12")

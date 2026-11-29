@@ -144,10 +144,10 @@ def _copy(
     _copy_rows(conn, "graph_attack_paths", overrides=path_overrides, tenant=tenant, source_scan=source_scan)
     # Drill scopes and the stored relationship breakdown depend only on the copied nodes and edges; a source written
     # without them leaves the load path.
-    if "relationship_counts" in _columns(conn, "src", "graph_snapshots"):
+    for column in {"relationship_counts", "path_facet_counts"} & set(_columns(conn, "src", "graph_snapshots")):
         conn.execute(
-            "UPDATE main.graph_snapshots SET relationship_counts = "
-            "(SELECT relationship_counts FROM src.graph_snapshots WHERE tenant_id = ? AND scan_id = ?) WHERE tenant_id = ? AND scan_id = ?",
+            f"UPDATE main.graph_snapshots SET {column} = "  # nosec B608 - fixed column names
+            f"(SELECT {column} FROM src.graph_snapshots WHERE tenant_id = ? AND scan_id = ?) WHERE tenant_id = ? AND scan_id = ?",
             (tenant, source_scan, tenant, identity),
         )
     for table in DRILL_SCOPE_TABLES:

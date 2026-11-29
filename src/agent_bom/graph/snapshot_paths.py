@@ -28,6 +28,7 @@ from agent_bom.graph.attack_path_queue_rank import (
     attack_path_rank_key,
     path_has_credential,
     path_hop_count,
+    path_is_kev,
     path_severity,
     source_entity_type,
 )
@@ -61,6 +62,7 @@ SNAPSHOT_PATH_COLUMNS = (
     "target_vendor",
     "path_json",
     "computed_at",
+    "is_kev",
 )
 
 
@@ -79,6 +81,8 @@ class SnapshotPath:
     # Vendor recorded on the path's own source and target nodes ('' when none).
     source_vendor: str = ""
     target_vendor: str = ""
+    # A finding hop is known-exploited (``path_is_kev`` over the snapshot's nodes): the KEV queue facet.
+    is_kev: bool = False
 
 
 def path_identity(path: AttackPath) -> str:
@@ -148,6 +152,7 @@ def materialize_snapshot_paths(graph: UnifiedGraph) -> list[SnapshotPath]:
                 source_type=source_entity_type(path, nodes),
                 source_vendor=node_vendor(nodes.get(path.hops[0] if path.hops else path.source)),
                 target_vendor=node_vendor(nodes.get(path.hops[-1] if path.hops else path.target)),
+                is_kev=path_is_kev(path, nodes),
             )
         )
     return rows
@@ -226,6 +231,7 @@ def snapshot_path_rows(rows: Iterable[SnapshotPath], *, tenant: str, scan: str, 
             row.target_vendor,
             json.dumps(payload, sort_keys=True, separators=(",", ":")),
             now,
+            int(row.is_kev),
         )
 
 
