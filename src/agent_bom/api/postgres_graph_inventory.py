@@ -12,6 +12,7 @@ from agent_bom.api.graph_store import (
     encode_graph_cursor,
 )
 from agent_bom.api.graph_store_support import revision_cached_stats
+from agent_bom.api.inventory_summary_stamp import read_inventory_summary
 from agent_bom.db.graph_drill_scopes import stored_relationship_counts
 from agent_bom.db.graph_revision import read_snapshot_identity
 from agent_bom.db.graph_store import normalize_graph_tenant_id
@@ -432,6 +433,15 @@ class PostgresGraphInventoryMixin(PostgresGraphQueryMixin):
                     set(entity_types) if entity_types and not min_severity_rank else None,
                 ),
             )
+
+    def stored_inventory_summary(self, *, tenant_id: str = "", scan_id: str = "") -> dict[str, Any] | None:
+        """The unfiltered inventory counts stamped for the snapshot's current revision, or None."""
+        tenant_id = normalize_graph_tenant_id(tenant_id)
+        effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
+        if not effective_scan_id:
+            return None
+        with _tenant_connection(self._pool) as conn:
+            return read_inventory_summary(conn, tenant_id=tenant_id, scan_id=effective_scan_id, marker="%s")
 
     def query_inventory(
         self,

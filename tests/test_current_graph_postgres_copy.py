@@ -185,6 +185,11 @@ def test_copied_postgres_projection_matches_the_load_and_rewrite_projection(
         assert copied[table], table
     for table in _TABLES:
         assert copied[table] == rewritten[table], table
+    # Both projections serve the unfiltered inventory counts from the carried-over stamp.
+    for projection, identity in ((copied_store, copied_identity), (rewritten_store, rewritten_identity)):
+        stamped = projection.stored_inventory_summary(tenant_id=TENANT, scan_id=identity)
+        assert stamped is not None and stamped["total"] > 0
+        assert stamped["evidence_scope"] == "current_estate"
     # The copied projection serves the same graph through the store.
     assert set(copied_store.load_graph(tenant_id=TENANT).nodes) == set(rewritten_store.load_graph(tenant_id=TENANT).nodes)
 

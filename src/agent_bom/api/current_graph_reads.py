@@ -18,6 +18,7 @@ GRAPH_READS = frozenset(
         "first_incident_edges",
         "search_nodes",
         "query_inventory",
+        "stored_inventory_summary",
         "nodes_by_ids",
         "existing_node_ids",
         "node_rank_fields",

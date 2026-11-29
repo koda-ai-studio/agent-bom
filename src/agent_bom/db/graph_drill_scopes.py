@@ -159,10 +159,10 @@ def ensure_relationship_counts_column(conn: sqlite3.Connection) -> None:
     """Add the stored read breakdowns to a store's ``graph_snapshots`` created before them (NULL: compute live).
 
     ``relationship_counts`` serves ``snapshot_stats``, ``stats_breakdown`` its type-filtered form;
-    ``path_facet_counts`` the filtered attack-path queue.
+    ``path_facet_counts`` the filtered attack-path queue; ``inventory_summary`` the unfiltered inventory summary.
     """
     columns = {row[1] for row in conn.execute("PRAGMA table_info(graph_snapshots)").fetchall()}
-    for column in ("relationship_counts", "path_facet_counts", "stats_breakdown"):
+    for column in ("relationship_counts", "path_facet_counts", "stats_breakdown", "inventory_summary"):
         if column not in columns:
             conn.execute(f"ALTER TABLE graph_snapshots ADD COLUMN {column} TEXT DEFAULT NULL")  # nosec B608 - fixed names
 

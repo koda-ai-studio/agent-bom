@@ -81,7 +81,7 @@ def _source_snapshot(pg: Any, *, tenant: str, source_scan: str, expected_revisio
     """The source snapshot row when the copy would equal a rewrite, else None."""
     row = pg.execute(
         "SELECT read_revision, analysis_status, node_type_counts, risk_summary, node_count, edge_count, relationship_counts, "
-        "path_facet_counts, stats_breakdown "
+        "path_facet_counts, stats_breakdown, inventory_summary "
         "FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s",
         (tenant, source_scan),
     ).fetchone()
@@ -105,7 +105,19 @@ def _source_snapshot(pg: Any, *, tenant: str, source_scan: str, expected_revisio
         "relationship_counts": row[6],
         "path_facet_counts": row[7],
         "stats_breakdown": row[8],
+        "inventory_summary": _current_stamp(row[9], row[0]),
     }
+
+
+def _current_stamp(raw: Any, revision: Any) -> dict[str, Any] | None:
+    """The source's inventory summary stamp when it describes the source's committed revision."""
+    stamp = _json_object(raw) if raw else None
+    return stamp if stamp and stamp.get("revision") == str(revision) else None
+
+
+def _rekeyed(stamp: dict[str, Any] | None, revision: str) -> str | None:
+    """The copied rows' inventory counts are the source's: the stamp carries over under the projection's revision."""
+    return json.dumps({**stamp, "revision": revision}, separators=(",", ":")) if stamp else None
 
 
 def _column_types(pg: Any, table: str) -> dict[str, str]:
@@ -182,8 +194,8 @@ def _copy(
             (scan_id, tenant_id, created_at, node_count, edge_count, risk_summary,
              node_type_counts, analysis_status, snapshot_kind, correlation_id,
              evidence_manifest_sha256, snapshot_generation, read_revision, relationship_counts, path_facet_counts,
-             stats_breakdown)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'correlation', ?, ?, ?, ?, ?, ?, ?)
+             stats_breakdown, inventory_summary)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'correlation', ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             identity,
@@ -201,6 +213,7 @@ def _copy(
             source["relationship_counts"],
             source["path_facet_counts"],
             source["stats_breakdown"],
+            _rekeyed(source["inventory_summary"], read_revision),
         ),
     )
     path_overrides = {"scan_id": identity, "snapshot_generation": generation, "computed_at": created_at}
