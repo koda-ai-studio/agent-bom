@@ -37,7 +37,7 @@ def warm_rebuild_child_for_stored_scans(job_store: Any = None) -> bool:
 def start_in_background() -> None:
     """Run the warm-up on a daemon thread; start-up never waits for it."""
     try:
-        threading.Thread(target=lambda: warm_rebuild_child_for_stored_scans(), name="rebuild-child-warm", daemon=True).start()
+        threading.Thread(target=warm_rebuild_child_for_stored_scans, name="rebuild-child-warm", daemon=True).start()
     except RuntimeError:
         logger.warning("Current-estate rebuild child warm-up skipped (thread_unavailable)")
 

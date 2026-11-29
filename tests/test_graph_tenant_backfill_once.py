@@ -110,13 +110,13 @@ def test_concurrent_first_opens_of_a_legacy_database_backfill_it_exactly_once(tm
     path = tmp_path / "graph.db"
     _legacy_database(path)
     barrier = threading.Barrier(4)
-    errors: list[BaseException] = []
+    errors: list[Exception] = []
 
     def first_open() -> None:
         try:
             barrier.wait(5)
             SQLiteGraphStore(path)._open_rw_conn().close()
-        except BaseException as exc:  # noqa: BLE001 - surfaced by the assertion below
+        except Exception as exc:  # noqa: BLE001 - surfaced by the assertion below
             errors.append(exc)
 
     threads = [threading.Thread(target=first_open) for _ in range(4)]
