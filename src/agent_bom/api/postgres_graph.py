@@ -21,6 +21,7 @@ from agent_bom.api.graph_store import (
     _assert_offset_within_cap,
     _escape_like_query,
 )
+from agent_bom.api.graph_walk_batch import CappedFrontierRows, walk_step
 from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.api.postgres_graph_analyze import refresh_graph_statistics
 from agent_bom.api.storage_schema import ensure_postgres_schema_version
@@ -94,6 +95,19 @@ from .postgres_graph_write import (
 from .postgres_scan_cache import PostgresScanCache
 
 logger = logging.getLogger(__name__)
+
+
+class _PgWalkRow:
+    """Name the frontier query's positional endpoint and direction columns for ``walk_step``."""
+
+    __slots__ = ("_row",)
+    _COLUMNS = {"source_id": 0, "target_id": 1, "direction": 3}
+
+    def __init__(self, row: Sequence[Any]) -> None:
+        self._row = row
+
+    def __getitem__(self, key: str) -> Any:
+        return self._row[self._COLUMNS[key]]
 
 
 def _graph_write_batch_size() -> int:
@@ -558,32 +572,27 @@ class PostgresGraphStore(
         depth_limited = False
         edge_count = 0
 
-        def _neighbors(node_id: str) -> list[str]:
-            found: list[str] = []
-            neighbor_rows, _hit = self._filtered_edge_rows(
+        # Each node's own query was LIMIT max_edges - edge_count + 1 (at most max_edges + 1) plus one row to detect more.
+        batcher = CappedFrontierRows(
+            lambda frontier, limit: self._filtered_edge_rows(
                 conn,
                 tenant_id=tenant_id,
                 scan_id=effective_scan_id,
-                frontier={node_id},
+                frontier=frontier,
                 traversable_only=traversable_only,
                 relationship_types=relationship_types,
                 static_only=static_only,
                 dynamic_only=dynamic_only,
-                limit=max_edges,
-            )
-            for neighbor_row in neighbor_rows:
-                edge = self._edge_from_row(neighbor_row)
-                if direction in {"forward", "both"}:
-                    if edge.source == node_id:
-                        found.append(edge.target)
-                    elif edge.is_bidirectional and edge.target == node_id:
-                        found.append(edge.source)
-                if direction in {"reverse", "both"}:
-                    if edge.target == node_id:
-                        found.append(edge.source)
-                    elif edge.is_bidirectional and edge.source == node_id:
-                        found.append(edge.target)
-            return found
+                limit=limit,
+            ),
+            cap=max_edges + 2,
+            endpoints=lambda row: (row[0], row[1]),
+        )
+
+        def _neighbors(position: int) -> list[str]:
+            node_id = queue[position][0]
+            rows = batcher.rows_for(queue, position)[:max_edges]
+            return [neighbor for row in rows for neighbor in walk_step(_PgWalkRow(row), node_id, direction)]
 
         index = 0
         while index < len(queue):
@@ -596,37 +605,20 @@ class PostgresGraphStore(
                 # Frontier node: only a *demonstrably* unwalked neighbour makes
                 # this an incomplete answer. Costs one edge lookup per frontier
                 # node, and only until the first one that leaves work behind.
-                if not depth_limited and any(neighbor not in visited for neighbor in _neighbors(current)):
+                if not depth_limited and any(neighbor not in visited for neighbor in _neighbors(index - 1)):
                     depth_limited = True
                 continue
-            rows, hit_limit = self._filtered_edge_rows(
-                conn,
-                tenant_id=tenant_id,
-                scan_id=effective_scan_id,
-                frontier={current},
-                traversable_only=traversable_only,
-                relationship_types=relationship_types,
-                static_only=static_only,
-                dynamic_only=dynamic_only,
-                limit=max_edges - edge_count + 1,
-            )
+            node_rows = batcher.rows_for(queue, index - 1)
+            node_limit = max(1, max_edges - edge_count + 1)
+            rows, hit_limit = node_rows[:node_limit], len(node_rows) > node_limit
             if hit_limit:
                 truncated = True
             for row in rows:
-                edge = self._edge_from_row(row)
-                candidates: list[str] = []
-                if direction in {"forward", "both"}:
-                    if edge.source == current:
-                        candidates.append(edge.target)
-                    elif edge.is_bidirectional and edge.target == current:
-                        candidates.append(edge.source)
-                if direction in {"reverse", "both"}:
-                    if edge.target == current:
-                        candidates.append(edge.source)
-                    elif edge.is_bidirectional and edge.source == current:
-                        candidates.append(edge.target)
+                # Decided on the raw columns: only an edge the walk follows is decoded.
+                candidates = walk_step(_PgWalkRow(row), current, direction)
                 if not candidates:
                     continue
+                edge = self._edge_from_row(row)
                 edge_count += 1
                 if edge_count > max_edges:
                     truncated = True

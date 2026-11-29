@@ -40,6 +40,52 @@ class FrontierRowBatcher:
         return self._rows[node_id]
 
 
+class CappedFrontierRows:
+    """Per-node edge rows for a walk whose single-node query is ordered and ``LIMIT``-ed.
+
+    ``fetch(frontier, limit)`` returns ``(rows, hit)`` like the Postgres frontier
+    query: rows touching any node of ``frontier`` in its order, at most
+    ``limit`` of them, and whether more existed. A batch read capped at
+    ``cap`` rows that does not hit the cap holds every row of every node in it.
+    A batch that hits the cap is read again one node at a time, capped the same
+    way. Each node therefore gets at least its first ``cap`` rows in query
+    order, enough to reproduce any single-node read with ``limit < cap`` and
+    whether it was cut short.
+    """
+
+    def __init__(
+        self,
+        fetch: Callable[[set[str], int], tuple[Sequence[Any], bool]],
+        *,
+        cap: int,
+        endpoints: Callable[[Any], tuple[str, str]],
+        batch: int = WALK_FRONTIER_BATCH,
+    ) -> None:
+        self._fetch = fetch
+        self._cap = cap
+        self._endpoints = endpoints
+        self._batch = batch
+        self._rows: dict[str, list[Any]] = {}
+
+    def rows_for(self, queue: Sequence[tuple[str, int]], index: int) -> list[Any]:
+        node_id = queue[index][0]
+        if node_id not in self._rows:
+            frontier = {queued for queued, _depth in queue[index : index + self._batch]}
+            rows, hit = self._fetch(frontier, self._cap)
+            if hit:
+                self._rows = {node: list(self._fetch({node}, self._cap)[0]) for node in sorted(frontier)}
+            else:
+                grouped: dict[str, list[Any]] = {queued: [] for queued in frontier}
+                for row in rows:
+                    source, target = self._endpoints(row)
+                    if source in grouped:
+                        grouped[source].append(row)
+                    if target != source and target in grouped:
+                        grouped[target].append(row)
+                self._rows = grouped
+        return self._rows[node_id]
+
+
 def walk_step(row: Any, node_id: str, direction: str) -> list[str]:
     """Neighbours of ``node_id`` across one stored edge row, as ``UnifiedEdge`` traversal defines them."""
     source, target = row["source_id"], row["target_id"]
@@ -58,4 +104,4 @@ def walk_step(row: Any, node_id: str, direction: str) -> list[str]:
     return found
 
 
-__all__ = ["WALK_FRONTIER_BATCH", "FrontierRowBatcher", "walk_step"]
+__all__ = ["WALK_FRONTIER_BATCH", "CappedFrontierRows", "FrontierRowBatcher", "walk_step"]

@@ -2107,8 +2107,18 @@ def test_graph_walk_marks_query_limit_omissions_truncated(monkeypatch):
                 return MockCursor([("agent:a",)])
             raise AssertionError(sql)
 
+    from agent_bom.graph import RelationshipType, UnifiedEdge
+
     store = object.__new__(PostgresGraphStore)
-    monkeypatch.setattr(store, "_filtered_edge_rows", lambda *_args, **_kwargs: ([], True))
+    # 150 recorded edges out of agent:a against a 100-edge budget: every read is
+    # ordered and LIMIT-ed, so the query itself is what cuts the walk short.
+    recorded = [("agent:a", f"tool:{index:03d}", "uses", "directed") for index in range(150)]
+
+    def limited_rows(*_args, limit, **_kwargs):
+        return recorded[:limit], len(recorded) > limit
+
+    monkeypatch.setattr(store, "_filtered_edge_rows", limited_rows)
+    monkeypatch.setattr(store, "_edge_from_row", lambda row: UnifiedEdge(source=row[0], target=row[1], relationship=RelationshipType.USES))
 
     *_, truncated, depth_limited = store._walk_graph(
         WalkConnection(),

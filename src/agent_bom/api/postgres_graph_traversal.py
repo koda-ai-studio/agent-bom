@@ -144,43 +144,45 @@ class PostgresGraphTraversalMixin(PostgresGraphSnapshotsMixin):
     ) -> tuple[list[Sequence[Any]], bool]:
         if not frontier:
             return [], False
-        placeholders = ",".join("%s" for _ in frontier)
-        where = [
-            "tenant_id = %s",
-            "scan_id = %s",
-            f"(source_id IN ({placeholders}) OR target_id IN ({placeholders}))",
-        ]
-        params: list[Any] = [tenant_id, scan_id, *sorted(frontier), *sorted(frontier)]
+        nodes = sorted(frontier)
+        shared: list[str] = []
+        shared_params: list[Any] = []
         if traversable_only:
-            where.append("traversable = 1")
+            shared.append("traversable = 1")
         if relationship_types:
             values = sorted(rel.value if hasattr(rel, "value") else str(rel) for rel in relationship_types)
-            rel_placeholders = ",".join("%s" for _ in values)
-            where.append(f"relationship IN ({rel_placeholders})")
-            params.extend(values)
+            shared.append(f"relationship IN ({','.join('%s' for _ in values)})")
+            shared_params.extend(values)
         if static_only:
-            dynamic_placeholders = ",".join("%s" for _ in _DYNAMIC_RELATIONSHIP_VALUES)
-            where.append(f"relationship NOT IN ({dynamic_placeholders})")
-            params.extend(sorted(_DYNAMIC_RELATIONSHIP_VALUES))
+            shared.append(f"relationship NOT IN ({','.join('%s' for _ in _DYNAMIC_RELATIONSHIP_VALUES)})")
+            shared_params.extend(sorted(_DYNAMIC_RELATIONSHIP_VALUES))
         if dynamic_only:
-            dynamic_placeholders = ",".join("%s" for _ in _DYNAMIC_RELATIONSHIP_VALUES)
-            where.append(f"relationship IN ({dynamic_placeholders})")
-            params.extend(sorted(_DYNAMIC_RELATIONSHIP_VALUES))
+            shared.append(f"relationship IN ({','.join('%s' for _ in _DYNAMIC_RELATIONSHIP_VALUES)})")
+            shared_params.extend(sorted(_DYNAMIC_RELATIONSHIP_VALUES))
+        filters = "".join(f" AND {clause}" for clause in shared)
+        columns = (
+            "source_id, target_id, relationship, direction, weight, traversable, first_seen, last_seen, valid_from, valid_to, "
+            "confidence, provenance, source_scan_id, source_run_id, evidence, activity_id, scan_id"
+        )
         bounded_limit = max(1, int(limit))
-        params.append(bounded_limit + 1)
+        # Two endpoint-anchored branches instead of ``source_id IN (...) OR target_id IN (...)``: with the OR, Postgres
+        # walks the snapshot's (source, target, relationship) index in ORDER BY order and filters every edge of the
+        # snapshot. The second branch skips edges the first returned, so each edge appears once.
         rows = cast(
             "list[Sequence[Any]]",
             conn.execute(
                 f"""
-                SELECT source_id, target_id, relationship, direction, weight, traversable,
-                       first_seen, last_seen, valid_from, valid_to, confidence, provenance,
-                       source_scan_id, source_run_id, evidence, activity_id, scan_id
-                FROM graph_edges
-                WHERE {" AND ".join(where)}
+                SELECT {columns} FROM (
+                    SELECT {columns} FROM graph_edges
+                    WHERE tenant_id = %s AND scan_id = %s AND source_id = ANY(%s){filters}
+                    UNION ALL
+                    SELECT {columns} FROM graph_edges
+                    WHERE tenant_id = %s AND scan_id = %s AND target_id = ANY(%s) AND NOT (source_id = ANY(%s)){filters}
+                ) AS frontier_edges
                 ORDER BY source_id, target_id, relationship
                 LIMIT %s
-                """,  # nosec B608 - clauses and placeholders are generated internally
-                params,
+                """,  # nosec B608 - columns and clauses are fixed; values are bound
+                [tenant_id, scan_id, nodes, *shared_params, tenant_id, scan_id, nodes, nodes, *shared_params, bounded_limit + 1],
             ).fetchall(),
         )
         return rows[:bounded_limit], len(rows) > bounded_limit
