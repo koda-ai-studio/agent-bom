@@ -33,6 +33,7 @@ from agent_bom.api.graph_store_support import (
     SQLITE_INVENTORY_SEARCH_CLAUSE,
     empty_snapshot_stats,
     revision_cached_stats,
+    sqlite_member_edge_total,
     sqlite_relationship_rows,
 )
 from agent_bom.api.graph_store_support import _assert_offset_within_cap as _assert_offset_within_cap
@@ -53,6 +54,7 @@ from agent_bom.graph.completeness import COMPLIANCE_NODE_BUDGET, graph_completen
 from agent_bom.graph.node_roles import INVENTORY_FACET_NAMES, SQLITE_ROLE_SQL, role_facet_sql
 from agent_bom.graph.ports import GraphStoreProtocol as GraphStoreProtocol
 from agent_bom.graph.severity_floor import FINDING_SEVERITY_SQLITE, severity_floor_sql
+from agent_bom.graph.stats_breakdown import filtered_counts, stored_breakdown
 
 
 def containment_drilldown_graph(
@@ -500,24 +502,21 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
         # subquery, so read the stored values and only fall back to the live queries when the snapshot row is missing or the cached
         # breakdown was never populated (older snapshots). Any active entity-type or severity filter narrows the set, so the recompute
         # path still runs.
-        total_nodes, node_types, severity_counts, stored_edge_count = SQLiteGraphStore._node_breakdowns(
-            conn, tenant_id, effective_scan_id, where_sql, params, filters_active=bool(entity_types) or bool(min_severity_rank)
-        )
-        if stored_edge_count is not None:
-            total_edges = stored_edge_count
-        else:
-            total_edges = conn.execute(
-                f"""
-                SELECT COUNT(*)
-                FROM graph_edges
-                WHERE tenant_id = ? AND scan_id = ?
-                  AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.source_id AND {where_sql})
-                  AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.target_id AND {where_sql})
-                """,  # nosec B608 - where_sql is built from static clause fragments
-                [tenant_id, effective_scan_id, *params, *params],
-            ).fetchone()[0]
+        # An entity-type filter alone is a sum over the per-type breakdown stored with the snapshot.
         filtered = bool(entity_types) or bool(min_severity_rank)
-        rel_rows = sqlite_relationship_rows(conn, tenant_id, effective_scan_id, where_sql, params, filtered=filtered)
+        breakdown = stored_breakdown(conn, tenant_id, effective_scan_id) if entity_types and not min_severity_rank else None
+        if breakdown is not None:
+            total_nodes, node_types, severity_counts, total_edges, rel_rows = filtered_counts(breakdown, set(entity_types or ()))
+        else:
+            total_nodes, node_types, severity_counts, stored_edge_count = SQLiteGraphStore._node_breakdowns(
+                conn, tenant_id, effective_scan_id, where_sql, params, filters_active=filtered
+            )
+            total_edges = (
+                stored_edge_count
+                if stored_edge_count is not None
+                else sqlite_member_edge_total(conn, tenant_id, effective_scan_id, where_sql, params)
+            )
+            rel_rows = sqlite_relationship_rows(conn, tenant_id, effective_scan_id, where_sql, params, filtered=filtered)
         attack_row = conn.execute(
             "SELECT COUNT(*), COALESCE(MAX(composite_risk), 0.0) FROM attack_paths WHERE tenant_id = ? AND scan_id = ?",
             (tenant_id, effective_scan_id),

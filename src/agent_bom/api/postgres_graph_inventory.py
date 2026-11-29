@@ -18,6 +18,7 @@ from agent_bom.db.graph_store import normalize_graph_tenant_id
 from agent_bom.graph.analysis import analysis_status_map_from_dict, analysis_status_map_to_dict
 from agent_bom.graph.node_roles import INVENTORY_FACET_NAMES, POSTGRES_ROLE_SQL, role_facet_sql
 from agent_bom.graph.severity_floor import finding_severity_count_sql, severity_floor_sql
+from agent_bom.graph.stats_breakdown import filtered_counts, stored_breakdown
 
 from .postgres_common import _tenant_connection
 from .postgres_graph_query import PostgresGraphQueryMixin
@@ -329,7 +330,13 @@ def _edge_breakdowns(
 
 
 def _live_snapshot_stats(
-    conn: Any, tenant_id: str, effective_scan_id: str, where_sql: str, params: list[Any], filters_active: bool
+    conn: Any,
+    tenant_id: str,
+    effective_scan_id: str,
+    where_sql: str,
+    params: list[Any],
+    filters_active: bool,
+    type_filter: set[str] | None = None,
 ) -> dict[str, Any]:
     analysis_row = conn.execute(
         "SELECT analysis_status FROM graph_snapshots WHERE scan_id = %s AND tenant_id = %s",
@@ -351,16 +358,21 @@ def _live_snapshot_stats(
     stored: tuple[int | None, int | None, dict[str, int] | None, dict[str, int] | None] = (None, None, None, None)
     if not filters_active:
         stored = _stored_snapshot_counts(conn, tenant_id=tenant_id, scan_id=effective_scan_id)
-    total_nodes, node_types, severity_counts = _node_breakdowns(conn, where_sql=where_sql, params=params, stored=stored)
-    total_edges, rel_rows = _edge_breakdowns(
-        conn,
-        tenant_id=tenant_id,
-        scan_id=effective_scan_id,
-        where_sql=where_sql,
-        params=params,
-        stored_edge_count=stored[1],
-        filters_active=filters_active,
-    )
+    # An entity-type filter alone is a sum over the per-type breakdown stored with the snapshot.
+    breakdown = stored_breakdown(conn, tenant_id, effective_scan_id, marker="%s") if type_filter else None
+    if breakdown is not None:
+        total_nodes, node_types, severity_counts, total_edges, rel_rows = filtered_counts(breakdown, set(type_filter or ()))
+    else:
+        total_nodes, node_types, severity_counts = _node_breakdowns(conn, where_sql=where_sql, params=params, stored=stored)
+        total_edges, rel_rows = _edge_breakdowns(
+            conn,
+            tenant_id=tenant_id,
+            scan_id=effective_scan_id,
+            where_sql=where_sql,
+            params=params,
+            stored_edge_count=stored[1],
+            filters_active=filters_active,
+        )
     attack_row = conn.execute(
         "SELECT COUNT(*), COALESCE(MAX(composite_risk), 0.0) FROM attack_paths WHERE tenant_id = %s AND scan_id = %s",
         (tenant_id, effective_scan_id),
@@ -411,7 +423,13 @@ class PostgresGraphInventoryMixin(PostgresGraphQueryMixin):
                 (tuple(sorted(entity_types or ())), min_severity_rank),
                 lambda: read_snapshot_identity(conn, tenant_id, effective_scan_id, True, "%s")[1],
                 lambda: _live_snapshot_stats(
-                    conn, tenant_id, effective_scan_id, where_sql, params, bool(entity_types) or bool(min_severity_rank)
+                    conn,
+                    tenant_id,
+                    effective_scan_id,
+                    where_sql,
+                    params,
+                    bool(entity_types) or bool(min_severity_rank),
+                    set(entity_types) if entity_types and not min_severity_rank else None,
                 ),
             )
 

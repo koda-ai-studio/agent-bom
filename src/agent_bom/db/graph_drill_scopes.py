@@ -19,6 +19,7 @@ from typing import Any
 
 from agent_bom.graph.drill_materialize import DrillChild, DrillIndex, DrillScope
 from agent_bom.graph.drill_overlap import unpack
+from agent_bom.graph.stats_breakdown import STATS_BREAKDOWN_SQL
 
 #: Children first, so a partial delete never leaves a child without its scope.
 DRILL_SCOPE_TABLES: tuple[str, ...] = (
@@ -157,10 +158,11 @@ RELATIONSHIP_COUNTS_SQL = "UPDATE graph_snapshots SET relationship_counts = ? WH
 def ensure_relationship_counts_column(conn: sqlite3.Connection) -> None:
     """Add the stored read breakdowns to a store's ``graph_snapshots`` created before them (NULL: compute live).
 
-    ``relationship_counts`` serves ``snapshot_stats``; ``path_facet_counts`` the filtered attack-path queue.
+    ``relationship_counts`` serves ``snapshot_stats``, ``stats_breakdown`` its type-filtered form;
+    ``path_facet_counts`` the filtered attack-path queue.
     """
     columns = {row[1] for row in conn.execute("PRAGMA table_info(graph_snapshots)").fetchall()}
-    for column in ("relationship_counts", "path_facet_counts"):
+    for column in ("relationship_counts", "path_facet_counts", "stats_breakdown"):
         if column not in columns:
             conn.execute(f"ALTER TABLE graph_snapshots ADD COLUMN {column} TEXT DEFAULT NULL")  # nosec B608 - fixed names
 
@@ -183,6 +185,9 @@ def drill_index_writes(
     if counts is not None:
         # The snapshot row is written before these rows, in the same transaction.
         yield RELATIONSHIP_COUNTS_SQL, [(json.dumps(counts), tenant, scan)]
+    breakdown = getattr(index, "stats_breakdown", None)
+    if breakdown is not None:
+        yield STATS_BREAKDOWN_SQL, [(breakdown, tenant, scan)]
     if index is None or (not index and getattr(index, "top", None) is None):
         return
     yield f"INSERT INTO graph_drill_scopes ({_SCOPE_COLUMNS}) VALUES ({', '.join('?' * 9)})", _scope_rows(tenant, scan, index)  # nosec B608

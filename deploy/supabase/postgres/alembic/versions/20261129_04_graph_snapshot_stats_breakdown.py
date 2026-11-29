@@ -1,0 +1,33 @@
+"""Store each snapshot's per-entity-type node, severity and edge counts.
+
+``snapshot_stats`` with an entity-type filter (the graph page's canvas read)
+grouped the filtered nodes twice and counted every edge of the snapshot with
+two membership lookups each. Persistence now writes the breakdown beside the
+snapshot row, so a type filter is a sum over it. Snapshots written before
+this revision have NULL and keep the live queries.
+
+Revision ID: 20261129_04
+Revises: 20261129_03
+"""
+
+from __future__ import annotations
+
+from alembic import op
+
+revision = "20261129_04"
+down_revision = "20261129_03"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.execute("ALTER TABLE public.graph_snapshots ADD COLUMN IF NOT EXISTS stats_breakdown TEXT")
+    op.execute("""
+        UPDATE control_plane_schema_versions SET version=14,updated_at=now()
+        WHERE component='graph' AND version=13
+    """)
+
+
+def downgrade() -> None:
+    op.execute("ALTER TABLE public.graph_snapshots DROP COLUMN IF EXISTS stats_breakdown")
+    op.execute("UPDATE control_plane_schema_versions SET version=13,updated_at=now() WHERE component='graph' AND version=14")

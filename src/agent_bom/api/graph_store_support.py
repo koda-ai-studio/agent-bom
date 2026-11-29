@@ -246,6 +246,22 @@ SQLITE_INVENTORY_SEARCH_CLAUSE = (
 )
 
 
+def sqlite_member_edge_total(conn: Any, tenant_id: str, scan_id: str, where_sql: str, params: list[Any]) -> int:
+    """Edges of the snapshot whose endpoints are both nodes matching ``where_sql``."""
+    return int(
+        conn.execute(
+            f"""
+        SELECT COUNT(*)
+        FROM graph_edges
+        WHERE tenant_id = ? AND scan_id = ?
+          AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.source_id AND {where_sql})
+          AND EXISTS (SELECT 1 FROM graph_nodes WHERE id = graph_edges.target_id AND {where_sql})
+        """,  # nosec B608 - where_sql is built from static clause fragments
+            [tenant_id, scan_id, *params, *params],
+        ).fetchone()[0]
+    )
+
+
 def sqlite_relationship_rows(conn: Any, tenant_id: str, scan_id: str, where_sql: str, params: list[Any], *, filtered: bool) -> list[Any]:
     """``snapshot_stats``' per-relationship rows: stored with the snapshot when unfiltered, else grouped live.
 

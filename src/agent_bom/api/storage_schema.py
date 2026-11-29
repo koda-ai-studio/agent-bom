@@ -101,7 +101,7 @@ CONTROL_PLANE_SCHEMA_COMPONENTS: tuple[StorageSchemaComponent, ...] = (
             "graph_drill_contributions",
             "graph_drill_children",
         ),
-        version=13,
+        version=14,
     ),
     StorageSchemaComponent("webhook_subscriptions", "sqlite/postgres", ("webhook_subscriptions",)),
     StorageSchemaComponent("gateway_audit_outbox", "postgres", ("gateway_audit_outbox",)),
