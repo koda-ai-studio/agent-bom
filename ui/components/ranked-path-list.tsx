@@ -57,7 +57,7 @@ export function RankedPathList({
 }) {
   return (
     <div
-      className="mt-4 max-h-[28rem] space-y-1.5 overflow-y-auto pr-1 outline-none"
+      className="mt-4 space-y-1.5 outline-none"
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-label="Attack path queue"

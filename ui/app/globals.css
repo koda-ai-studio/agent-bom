@@ -924,13 +924,12 @@ main > div {
 .investigation-panel-switch button[aria-pressed="true"] { @apply bg-[color:var(--accent)] text-[color:var(--accent-contrast)]; }
 .investigation-workspace[data-mobile-panel="path"] > .investigation-queue,
 .investigation-workspace[data-mobile-panel="queue"] > .investigation-selected-path { display: none; }
-.investigation-queue-body { max-height: min(38rem, 65svh); overflow: auto; }
+/* The queue pages its rows and flows with the page: one scroll container, no wheel trap. */
 @media (min-width: 1024px) {
   .investigation-panel-switch { display: none; }
   .investigation-workspace[data-layout="responsive-split"] { grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr); align-items: start; }
   .investigation-workspace[data-mobile-panel] > .investigation-queue,
   .investigation-workspace[data-mobile-panel] > .investigation-selected-path { display: block; }
-  .investigation-queue[open] { position: sticky; top: 5rem; }
   .investigation-workspace[data-layout="focused-path"] > .investigation-queue { border: 0; background: transparent; padding: 0.25rem 0; }
 }
 

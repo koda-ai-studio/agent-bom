@@ -867,7 +867,7 @@ export default function AttackPathInvestigationContent() {
                 techniquesSlot={
                   selectedAttackPath ? (
                     <div className="space-y-3">
-                      <AttackPathCorrelationProof
+                      <AttackPathCorrelationProof embedded
                         path={selectedAttackPath}
                         riskReasons={selectedFixFirstCard?.risk_reasons}
                         nodes={selectedAttackPath.hops.map((id) => graphNodeById.get(id)).filter((node): node is UnifiedNode => Boolean(node))}

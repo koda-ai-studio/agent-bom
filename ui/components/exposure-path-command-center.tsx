@@ -4,7 +4,7 @@ import { pathHasFinding, pathRiskBasisLabel } from "@/lib/path-risk-basis";
 import { countLabel } from "@/lib/count-label";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, ShieldAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight } from "lucide-react";
 import { ASSET_KINDS } from "@/lib/asset-icon-registry";
 import { exposureHopAssetKind } from "@/lib/exposure-hop-kind";
 import {
@@ -26,8 +26,8 @@ import {
   truncateGraphText,
 } from "@/lib/exposure-path-graph-layout";
 import { ExposurePathNeighborExplorer } from "@/components/exposure-path-neighbor-explorer";
-import { AgentInvestigationQuestions } from "@/components/agent-investigation-questions";
-import { GraphHopEvidenceInspector } from "@/components/graph-hop-evidence-inspector";
+import { PathInvestigationTabs } from "@/components/path-investigation-tabs";
+import { ExposurePathRelationships } from "@/components/exposure-path-relationships";
 import { AdvisoryIdText } from "@/components/graph-segmented-label";
 import {
   PathToolbarLeadProvider,
@@ -43,12 +43,6 @@ export interface ExposurePathCommandAction {
 }
 
 export type { ExposurePathView } from "@/components/path-view-toolbar";
-
-/** Evidence follows the full-width path; cards share columns on wide screens. */
-const PATH_EVIDENCE_RAIL_CLASS = [
-  "flex min-w-0 flex-col gap-2",
-  "@min-[50rem]:grid @min-[50rem]:grid-cols-2 @min-[50rem]:items-start",
-].join(" ");
 
 const ROLE_META: Record<ExposureEntityRole, { label: string; tint: string }> = {
   agent: { label: "Agent", tint: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200" },
@@ -120,9 +114,6 @@ export function ExposurePathCommandCenter({
   }, [view]);
   const fixLabel = pathFixLabel(path);
   const evidence = path.evidence;
-  const pathSummary =
-    path.summary ||
-    "Review the ordered relationships and their source evidence for this path.";
   const primaryAction = actions[0];
   const findingLabel = path.findings[0] && !/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/i.test(path.findings[0]) ? path.findings[0] : undefined;
   // Source prose can claim reachability or impact that the receipts do not assess.
@@ -220,90 +211,9 @@ export function ExposurePathCommandCenter({
         )}
 
         </div>
-        <aside aria-label="Selected path evidence" className={PATH_EVIDENCE_RAIL_CLASS}>
-        <AgentInvestigationQuestions key={exposurePathKey(path)} path={path} scanId={scanId} onConnections={() => setView("list")} />
-        {!techniquesSlot && <details className="rounded-xl border border-[color:var(--border-subtle)] p-3">
-          <summary className="cursor-pointer text-[15px] font-medium">Inspect {countLabel(Math.max(0, path.hops.length - 1), "hop receipt")}</summary>
-          <div className="mt-3"><GraphHopEvidenceInspector key={exposurePathKey(path)} hops={path.hops} receipts={path.hopEvidence} /></div>
-        </details>}
-        {techniquesSlot}
-
-
-        <details className="ep-details group">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3 text-[15px] font-semibold text-[color:var(--foreground)] [&::-webkit-details-marker]:hidden">
-            <span>Evidence & relationships</span>
-            <ChevronDown className="ep-chevron" />
-          </summary>
-        <div className="ep-details-body">
-          <section aria-label="Assessment scope">
-            <p className="text-[15px] text-[color:var(--text-secondary)]">Recorded relationships do not establish effective permission, exploitation or successful data access.</p>
-            {path.provenance?.scanId && <p className="break-all text-[15px] text-[color:var(--text-tertiary)]">Snapshot: {path.provenance.scanId}</p>}
-          </section>
-          <div className="text-[15px] text-ink-secondary"><p className="font-medium">Source summary · consult assessments and receipts</p><blockquote className="mt-1">{pathSummary}</blockquote></div>
-          {title && <details className="text-[15px] text-ink-secondary"><summary className="cursor-pointer">Source-provided title</summary>
-            <p className="mt-2">This label is not an assessment of reachability, exploitation, or impact.</p><blockquote className="mt-1">{title}</blockquote>
-          </details>}
-          {primaryAction?.detail && <p className="ep-summary">{primaryAction.detail}</p>}
-          <section aria-label="Relationship proof">
-            <div className="ep-kicker mb-2">
-              Relationship proof
-            </div>
-            <div className="ep-proof-list">
-              {path.relationships.map((relationship) => (
-                <div key={relationship.id} className="ep-proof-row">
-                  <div className="min-w-0">
-                    <span className="ep-proof-source">{humanizeRelationship(relationship.relationship)}</span>
-                    <span className="ep-proof-target">
-                      {path.hops.find((hop) => hop.id === relationship.source)?.label ?? relationship.source}
-                      {relationship.direction === "bidirectional" ? " ↔ " : relationship.direction === "directed" ? " → " : " · "}
-                      {path.hops.find((hop) => hop.id === relationship.target)?.label ?? relationship.target}
-                    </span>
-                    <span className="mt-1 block text-[15px] text-[color:var(--text-secondary)]">
-                      {relationship.direction === "directed" ? "Directed" : relationship.direction === "bidirectional" ? "Bidirectional" : "Direction unrecorded"}
-                      {" · "}{relationship.traversable === true ? "Traversal permitted" : relationship.traversable === false ? "Context only; not traversable" : "Traversal unrecorded"}
-                    </span>
-                  </div>
-                </div>
-              ))}
-              {path.relationships.length === 0 && (
-                <div className="ep-empty-proof">No relationship evidence attached.</div>
-              )}
-            </div>
-          </section>
-
-          {path.evidenceDimensions && <section aria-label="Assessment basis" className="space-y-2 text-[15px] text-[color:var(--text-secondary)]">
-            {Object.entries(path.evidenceDimensions).map(([dimension, assessment]) => <div key={dimension}>
-              <span className="font-medium capitalize">{dimension}: </span>
-              {[...(assessment.basis ?? []), ...(assessment.reasonCodes ?? [])].map((reason) => reason.replaceAll("_", " ")).join(" · ") || assessment.status}
-            </div>)}
-          </section>}
-
-          <aside aria-label="Evidence drawer" className="ep-role-row">
-            <div className="ep-kicker ep-kicker-wide">
-              Evidence drawer
-            </div>
-            <EvidenceRow label="Findings" values={path.findings} />
-            <EvidenceRow label="Agents" values={path.affectedAgents} />
-            <EvidenceRow label="Servers" values={path.affectedServers} />
-            <section aria-label="Reported exposure context" className="col-span-full grid gap-2 sm:grid-cols-2">
-              <EvidenceRow label="Tools" values={path.reachableTools} emptyLabel="none" />
-              <EvidenceRow label="Credential references" values={path.exposedCredentials} emptyLabel="none" />
-              {(path.reachableTools.length > 0 || path.exposedCredentials.length > 0) && <p className="col-span-full text-xs text-ink-secondary">
-                Reported exposure context. These entries do not add path hops or establish access.
-              </p>}
-            </section>
-            <div className="ep-evidence-score">
-              <div className="ep-evidence-meta">
-                <ShieldAlert className="h-3.5 w-3.5 text-[color:var(--status-danger)]" />
-                <span>CVSS {evidence?.cvssScore ?? "n/a"}</span>
-                <span>EPSS {typeof evidence?.epssScore === "number" ? evidence.epssScore.toFixed(3) : "n/a"}</span>
-                {evidence?.isKev && <span className="font-semibold text-[color:var(--status-danger)]">KEV</span>}
-              </div>
-            </div>
-          </aside>
-          {detailsSlot ? <div>{detailsSlot}</div> : null}
-        </div>
-      </details>
+        <aside aria-label="Selected path evidence" className="min-w-0">
+          <PathInvestigationTabs path={path} scanId={scanId} onConnections={() => setView("list")} receipts={techniquesSlot}
+            relationships={<ExposurePathRelationships path={path} title={title} primaryActionDetail={primaryAction?.detail} detailsSlot={detailsSlot} />} />
         </aside>
         </div>
       </div>
@@ -628,38 +538,6 @@ function ExposurePathSequence({
       <button type="button" className="ep-step-control" disabled={stepPage === 0} onClick={() => setStepPage(value => value - 1)}>Previous 100 steps</button>
       <button type="button" className="ep-step-control" disabled={stepOffset + 100 >= path.hops.length} onClick={() => setStepPage(value => value + 1)}>Next 100 steps</button>
     </nav> : null}
-    </div>
-  );
-}
-
-
-function EvidenceRow({
-  label,
-  values,
-  emptyLabel = "none",
-}: {
-  label: string;
-  values: string[];
-  emptyLabel?: string;
-}) {
-  return (
-    <div className="ep-evidence-row">
-      <div className="ep-evidence-label">{label}</div>
-      <div className="ep-evidence-values">
-        {(values.length > 0 ? values : [emptyLabel]).slice(0, 3).map((value, index) => (
-          <span
-            key={`${label}-${index}-${value}`}
-            className="ep-evidence-chip"
-          >
-            {value}
-          </span>
-        ))}
-        {values.length > 3 && (
-          <span className="ep-evidence-more">
-            +{values.length - 3}
-          </span>
-        )}
-      </div>
     </div>
   );
 }

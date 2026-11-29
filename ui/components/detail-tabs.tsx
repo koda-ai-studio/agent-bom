@@ -13,16 +13,21 @@ export function DetailTabs<T extends string>({
   value,
   onChange,
   ariaLabel,
+  idPrefix,
+  className = "mb-4 flex flex-wrap gap-1 border-b border-outline",
 }: {
   tabs: readonly DetailTab<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
+  /** Links each tab to its panel (`${idPrefix}-panel`) and names it `${idPrefix}-tab-${key}`. */
+  idPrefix?: string | undefined;
+  className?: string | undefined;
 }) {
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
   return (
     <div
-      className="mb-4 flex flex-wrap gap-1 border-b border-outline"
+      className={className}
       role="tablist"
       aria-label={ariaLabel}
     >
@@ -34,6 +39,8 @@ export function DetailTabs<T extends string>({
             ref={(button) => { tabButtons.current[index] = button; }}
             type="button"
             role="tab"
+            id={idPrefix ? `${idPrefix}-tab-${entry.key}` : undefined}
+            aria-controls={idPrefix && active ? `${idPrefix}-panel` : undefined}
             aria-selected={active}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(entry.key)}
