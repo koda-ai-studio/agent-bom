@@ -19,6 +19,7 @@ for (const theme of ["light", "dark"] as const) for (const width of [1440, 390])
     await page.goto("/agents");
     await page.getByTestId("agents-table").getByText("Imported agent", { exact: true }).click();
     const detail = page.getByRole("dialog");
+    await detail.getByRole("tab", { name: "Provenance" }).click();
     await expect(detail.getByText("Collection context", { exact: true })).toBeVisible();
     await expect(detail.getByText("redaction: unknown", { exact: true })).toBeVisible();
     await expect(detail.getByText(/Capture time unknown/)).toBeVisible();

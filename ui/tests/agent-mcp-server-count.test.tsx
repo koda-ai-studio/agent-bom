@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/agents/agent-blast-summary", () => ({ AgentBlastSummary: () => null }));
@@ -22,6 +22,7 @@ describe("agent drawer counts MCP servers by the shared rule", () => {
     const dialog = screen.getByRole("dialog");
     const stat = within(dialog).getByText("MCP servers").parentElement?.parentElement as HTMLElement;
     expect(stat).toHaveTextContent(/^MCP servers2$/);
+    fireEvent.click(within(dialog).getByRole("tab", { name: /^Servers/ }));
     expect(dialog).toHaveTextContent("Servers and manifests(4)");
   });
 });

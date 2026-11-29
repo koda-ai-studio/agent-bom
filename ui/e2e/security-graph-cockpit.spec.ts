@@ -1003,6 +1003,7 @@ test("priority enrichment cannot replace or inflate the authoritative path queue
   await expect(queue.getByText("Outside repository", { exact: false })).toHaveCount(0);
   await queue.getByRole("button", { name: /^#1 ·/ }).click();
   const detail = page.getByRole("region", { name: "Selected path detail" });
+  await detail.getByRole("tab", { name: "Evidence & relationships" }).click();
   await expect(detail).toContainText("claude-desktop");
   await expect(detail).not.toContainText("Outside repository");
 });
@@ -1504,7 +1505,7 @@ for (const proof of [
     await inspectPathAssessment(lens, "Unknown");
     await lens.getByText("Evidence & relationships", { exact: true }).click();
     await expect(lens.getByRole("region", { name: "Relationship proof" })).toContainText("Context only; not traversable");
-    await lens.getByText("Inspect 1 hop receipt", { exact: true }).click();
+    await lens.getByRole("tab", { name: "Hops", exact: true }).click();
     const inspector = lens.getByRole("region", { name: "Hop evidence inspector" });
     const hopButton = inspector.getByRole("button", { name: /1\. A long assistant/ });
     await hopButton.focus();
@@ -1611,7 +1612,9 @@ for (const theme of ["light", "dark"] as const) {
         await openPathQueue(page);
         const [queueBox, detailBox] = await Promise.all([queue.boundingBox(), detail.boundingBox()]);
         expect(queueBox!.x + queueBox!.width).toBeLessThan(detailBox!.x);
-        expect(queueBox!.height).toBeLessThanOrEqual(650);
+        // The queue flows with the page; it is never its own wheel-capturing scroll region.
+        expect(await page.locator("#investigation-queue .investigation-queue-body").evaluate(el => getComputedStyle(el).overflowY)).toBe("visible");
+        expect(await queue.evaluate(el => getComputedStyle(el).overflowY)).toBe("visible");
         const graph = detail.getByRole("region", { name: "Interactive graph", exact: true });
         const proof = detail.getByRole("complementary", { name: "Selected path evidence" });
         const [graphBox, proofBox] = await Promise.all([graph.boundingBox(), proof.boundingBox()]);
@@ -1629,6 +1632,35 @@ for (const theme of ["light", "dark"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`workspace-${theme}-${width}.png`), fullPage: true });
     });
   }
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`selected path detail is a summary plus one tab bar in a single page scroll ${theme}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
+    await routeCockpit(page, undefined, { qualifiedEvidence: true });
+    await page.goto(`/security-graph?lens=attack-path&scan=${scanId}`);
+    const detail = page.getByRole("region", { name: "Selected path detail" });
+    await expect(detail.getByRole("heading", { level: 2 })).toBeInViewport();
+    const tabs = detail.getByRole("tablist", { name: "Path investigation" });
+    await expect(tabs.getByRole("tab")).toHaveText(["Receipts", "Hops", "CVE conditions", "Compromise", "Impact", "Activity", "Evidence & relationships"]);
+    await expect(tabs.getByRole("tab", { name: "Receipts" })).toHaveAttribute("aria-selected", "true");
+    await expect(detail.getByRole("tabpanel")).toHaveCount(1);
+    await expect(detail.getByTestId("attack-path-correlation-proof")).toBeVisible();
+    await expect(detail.getByRole("region", { name: "Hop evidence inspector" })).toHaveCount(0);
+    await tabs.getByRole("tab", { name: "Hops" }).click();
+    await expect(detail.getByRole("tabpanel")).toHaveCount(1);
+    await expect(detail.getByRole("region", { name: "Hop evidence inspector" })).toBeVisible();
+    await expect(detail.getByTestId("attack-path-correlation-proof")).toHaveCount(0);
+    await openPathQueue(page);
+    // One scroll container: nothing inside the page body scrolls on its own except the graph canvas.
+    const nested = await page.locator("main").evaluate(main => [...main.querySelectorAll<HTMLElement>("*")]
+      .filter(el => !el.closest(".react-flow") && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1)
+      .map(el => el.id || el.getAttribute("aria-label") || el.className));
+    expect(nested).toEqual([]);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: testInfo.outputPath(`selected-path-tabs-${theme}.png`) });
+  });
 }
 
 test("mobile queue keeps a long identity and supply-chain role sequence inside the viewport", async ({ page }, info) => {
@@ -1795,18 +1827,17 @@ for (const proof of [{ theme: "light", width: 1440 }, { theme: "dark", width: 14
     await page.goto(`/security-graph?lens=attack-path&scan=${scanId}&agent=claude-desktop`);
     const questions = page.getByRole("region", { name: "Agent investigation questions", exact: true });
     await expect(questions).toBeVisible();
-    await questions.getByText("Investigate this path", { exact: true }).click();
-    await questions.getByRole("button", { name: "CVE conditions" }).click();
+    await questions.getByRole("tab", { name: "CVE conditions" }).click();
     await expect(questions).toContainText("Local exploitability: not assessed");
     await expect(questions.getByText("Not recorded", { exact: true })).toHaveCount(4);
     await questions.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`agent-investigation-${proof.theme}-${proof.width}.png`) });
-    await questions.getByRole("button", { name: "Assume compromise" }).click();
+    await questions.getByRole("tab", { name: "Compromise" }).click();
     await questions.getByRole("checkbox").check();
     await expect(questions).toContainText("Scenario assumption only");
-    await questions.getByRole("button", { name: "Potential impact" }).click();
+    await questions.getByRole("tab", { name: "Impact" }).click();
     await expect(questions).toContainText("No downstream data asset");
-    await questions.getByRole("button", { name: "Recorded activity" }).click();
+    await questions.getByRole("tab", { name: "Activity" }).click();
     await questions.getByRole("link", { name: "Recorded activity for claude-desktop" }).click();
     await expect(page).toHaveURL(new RegExp(`agent=claude-desktop&scan=${scanId}`));
     await expect(page.getByText(/No activity matched this agent/)).toBeVisible();

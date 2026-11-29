@@ -727,11 +727,13 @@ export function recommendedAttackPathActions(
     });
   }
 
-  if (leadAgent) {
+  const leadAgentId = path.hops.find(id => nodeById.get(id)?.entity_type === EntityType.AGENT);
+  if (leadAgent && leadAgentId) {
+    // The recorded agent node in this snapshot: a graph-only agent (no scanned inventory record) still resolves.
     actions.push({
       title: "Inspect the exposed agent",
       detail: "Review the first affected agent and confirm its connected servers, tools, and configuration trust boundary.",
-      href: `/agents?name=${encodeURIComponent(leadAgent)}`,
+      href: buildGraphInvestigationHref({ rootId: leadAgentId, rootLabel: leadAgent, scanId: focus.scanId }),
     });
   }
 

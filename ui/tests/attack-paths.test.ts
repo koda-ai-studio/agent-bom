@@ -1077,7 +1077,7 @@ describe("attack path helpers", () => {
       {
         title: "Inspect the exposed agent",
         detail: "Review the first affected agent and confirm its connected servers, tools, and configuration trust boundary.",
-        href: "/agents?name=Claude%20Desktop",
+        href: buildGraphInvestigationHref({ rootId: "agent-1", rootLabel: "Claude Desktop" }),
       },
       {
         title: "Review credential exposure",

@@ -111,6 +111,27 @@ def test_fan_out_per_identity_is_capped_after_filtering_to_data() -> None:
     assert all(graph.nodes[p.target].entity_type == E.DATA_STORE or p.target == SENSITIVE for p in paths)
 
 
+def test_a_capped_identity_is_reported_limited_not_complete() -> None:
+    graph = _graph()
+    for i in range(MAX_TARGETS_PER_IDENTITY + 5):
+        graph.add_node(_node(f"aws:bucket:000000000000:extra-{i:03d}", E.DATA_STORE))
+        graph.add_edge(UnifiedEdge(source=ROLE, target=f"aws:bucket:000000000000:extra-{i:03d}", relationship=R.CAN_ACCESS))
+    agent_identity_reach_paths(graph, _outgoing(graph))
+    status = graph.analysis_status[ANALYZER]
+    assert status.status.value == "limited"
+    assert "target_cap_reached" in status.reason_codes
+    assert status.observed["identities_over_target_cap"] == 1
+
+
+def test_an_uncapped_walk_stays_complete() -> None:
+    graph = _graph()
+    agent_identity_reach_paths(graph, _outgoing(graph))
+    status = graph.analysis_status[ANALYZER]
+    assert status.status.value == "complete"
+    assert status.reason_codes == ()
+    assert status.observed["identities_over_target_cap"] == 0
+
+
 def test_agent_reach_paths_are_deterministic_across_edge_order() -> None:
     def run(seed: int) -> list[tuple[tuple[str, ...], tuple[str, ...], float]]:
         return [(tuple(p.hops), tuple(p.edges), p.composite_risk) for p in _derived_attack_paths(_graph(edge_order_seed=seed))]

@@ -179,8 +179,7 @@ export function InvestigationTools({ scope, deployment, exposure }: {
         {panel.label}
       </button>)}
     </div>
-    <section id="investigation-tool-panel" aria-label={panels.find(panel => panel.id === active)?.label}
-      className="max-h-[65svh] overflow-y-auto">
+    <section id="investigation-tool-panel" aria-label={panels.find(panel => panel.id === active)?.label}>
       {panels.find(panel => panel.id === active)?.content}
     </section>
   </details>;

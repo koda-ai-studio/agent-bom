@@ -37,6 +37,8 @@
 
 services:
   api:
+    # Docker's default 10 s stop kills the API mid-drain; 60 s matches the Helm grace period (25 s drain budget).
+    stop_grace_period: 60s
     environment:
       # Connect as the DML-only, NOSUPERUSER/NOBYPASSRLS app role that
       # deploy/supabase/postgres/init.sql creates. Password from Docker secret

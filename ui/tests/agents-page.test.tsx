@@ -291,12 +291,17 @@ describe("AgentsPage list view", () => {
     await waitFor(() => expect(screen.getByTestId("agents-table")).toBeInTheDocument());
     fireEvent.click(within(screen.getByTestId("agents-table")).getByText("Cursor"));
 
-    const detail = within(screen.getByTestId("agent-detail-Cursor"));
-    expect(detail.getByText("github")).toBeInTheDocument();
-    expect(detail.getByText("create_issue")).toBeInTheDocument();
-    expect(detail.getByText("GITHUB_TOKEN")).toBeInTheDocument();
-
     const dialog = within(screen.getByRole("dialog"));
+    const detail = () => within(screen.getByTestId("agent-detail-Cursor"));
+    fireEvent.click(dialog.getByRole("tab", { name: /^Servers/ }));
+    fireEvent.click(detail().getByRole("button", { name: /github/ }));
+    expect(detail().getByText("create_issue")).toBeInTheDocument();
+    expect(detail().getByText("GITHUB_TOKEN")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("tab", { name: /^Tools/ }));
+    expect(detail().getByText("create_issue")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("tab", { name: /^Credentials/ }));
+    expect(detail().getByText("GITHUB_TOKEN")).toBeInTheDocument();
+
     expect(dialog.getByRole("link", { name: "Full detail" })).toHaveAttribute("href", "/agents?name=Cursor");
     expect(dialog.getByRole("link", { name: "Lifecycle graph" })).toHaveAttribute(
       "href",
@@ -312,6 +317,7 @@ describe("AgentsPage list view", () => {
     render(<AgentsPage />);
     await waitFor(() => expect(screen.getByTestId("agents-table")).toBeInTheDocument());
     fireEvent.click(within(screen.getByTestId("agents-table")).getByText("Cursor"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("tab", { name: "Provenance" }));
     const detail = within(screen.getByTestId("agent-detail-Cursor"));
     expect(detail.getByText("Collection context")).toBeInTheDocument();
     expect(detail.getByText("redaction: unknown")).toBeInTheDocument();

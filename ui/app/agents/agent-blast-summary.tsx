@@ -22,7 +22,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
  * impact can reach it. Credentials the server holds without that assertion are
  * named separately; the exploit story counts those held credentials.
  */
-export function AgentBlastSummary({ agentName }: { agentName: string }) {
+export function AgentBlastSummary({ agentName, moreHref }: { agentName: string; moreHref?: string | undefined }) {
   const [state, setState] = useState<State>({ status: "loading" });
   useEffect(() => {
     let cancelled = false;
@@ -58,7 +58,7 @@ export function AgentBlastSummary({ agentName }: { agentName: string }) {
                 <SeverityBadge severity={row.severity} />
                 <Link href={agentBlastPathHref(agentName, row)} className="font-mono font-medium text-accent-mint hover:underline">{row.vulnerability_id}</Link>
               </span>
-              <span className="flex min-w-0 flex-1 items-baseline gap-3">
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 sm:flex-nowrap">
                 {row.package ? <span className="min-w-0 truncate font-mono text-ink-secondary" title={row.package}>{row.package}</span> : null}
                 {held.length ? (
                   <span className="ml-auto shrink-0 text-right text-ink-secondary" title={`${held.join(", ")}. The server holds these credentials; this advisory's impact (${row.impact_category || "unknown"}) does not assert their exposure.`}>
@@ -74,7 +74,13 @@ export function AgentBlastSummary({ agentName }: { agentName: string }) {
           );
         })}
       </ul>
-      {rows.length > SHOWN ? <p className="text-xs text-ink-tertiary">{rows.length - SHOWN} more in full detail.</p> : null}
+      {rows.length > SHOWN ? (
+        moreHref ? (
+          <Link href={moreHref} className="text-xs font-medium text-accent-mint hover:underline">View all {plural(rows.length, "finding")} in full detail</Link>
+        ) : (
+          <p className="text-xs text-ink-tertiary">{rows.length - SHOWN} more in full detail.</p>
+        )
+      ) : null}
     </div>
   );
 }

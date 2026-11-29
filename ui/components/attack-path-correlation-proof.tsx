@@ -26,10 +26,13 @@ export function AttackPathCorrelationProof({
   path,
   riskReasons = [],
   nodes = [],
+  embedded = false,
 }: {
   path: GraphAttackPath;
   riskReasons?: FixFirstRiskReason[] | undefined;
   nodes?: UnifiedNode[] | undefined;
+  /** Inside the selected-path tabs: no card frame, and the Hops tab owns per-hop inspection. */
+  embedded?: boolean | undefined;
 }) {
   const receipts = Array.isArray(path.hop_evidence) ? path.hop_evidence.filter((receipt) => receipt && typeof receipt === "object") : [];
   const rankingFactors = path.ranking_factors && Array.isArray(path.ranking_factors.reasons) ? path.ranking_factors : null;
@@ -71,7 +74,7 @@ export function AttackPathCorrelationProof({
     <section
       aria-label="Correlation path proof"
       data-testid="attack-path-correlation-proof"
-      className="rounded-xl border border-[color:var(--border-subtle)] bg-[color:var(--surface-elevated)]/70 p-3"
+      className={embedded ? "text-sm" : "rounded-xl border border-[color:var(--border-subtle)] bg-[color:var(--surface-elevated)]/70 p-3"}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -129,13 +132,13 @@ export function AttackPathCorrelationProof({
         ))}
         </div>
       </details>
-      <details className="mt-2">
+      {embedded ? null : <details className="mt-2">
         <summary className="cursor-pointer py-1 text-[15px] font-medium text-[color:var(--text-secondary)]">Inspect {countLabel(expectedHopCount, "hop receipt")}</summary>
         <div className="mt-2">
           <GraphHopEvidenceInspector key={path.hops.join("->")} receipts={path.hop_evidence}
             hops={path.hops.map(id => ({ id, label: nodeById.get(id)?.label || id }))} />
         </div>
-      </details>
+      </details>}
     </section>
   );
 }

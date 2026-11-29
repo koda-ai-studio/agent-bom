@@ -143,7 +143,7 @@ describe("ExposurePathCommandCenter", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Analyst Agent → CVE-2026-0002");
     expect(screen.getByRole("region", { name: "Path evidence assessment" })).toHaveTextContent("Unknown");
     expect(screen.getByRole("region", { name: "Path evidence assessment" })).toHaveTextContent("Not assessed");
-    expect(screen.getByText("Snapshot: scan-scope")).not.toBeVisible();
+    expect(screen.queryByText("Snapshot: scan-scope")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Evidence & relationships"));
     expect(screen.getByText("Snapshot: scan-scope")).toBeVisible();
     expect(screen.getByText("Recorded relationships do not establish effective permission, exploitation or successful data access.")).toBeVisible();
@@ -165,9 +165,9 @@ describe("ExposurePathCommandCenter", () => {
     expect(screen.queryByText("What is exposed")).not.toBeInTheDocument();
     expect(screen.getByText(/Path context & evidence/)).toHaveTextContent(/· 1 agent on this path$/);
     expect(screen.getByText("Evidence & relationships")).toBeInTheDocument();
-    expect(screen.queryByText("Evidence drawer")).not.toBeVisible();
+    expect(screen.queryByText("Evidence drawer")).not.toBeInTheDocument();
     expect(screen.getByText("Validate the lead finding")).toBeInTheDocument();
-    expect(screen.getByText("Open CVE evidence.")).not.toBeVisible();
+    expect(screen.queryByText("Open CVE evidence.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Evidence & relationships"));
     expect(screen.getByText("Open CVE evidence.")).toBeVisible();
   });
@@ -177,7 +177,7 @@ describe("ExposurePathCommandCenter", () => {
     render(<ExposurePathCommandCenter path={{ ...basePath, findings: [findingId], summary: undefined }} />);
     const header = screen.getByRole("heading", { level: 2 }).closest(".ep-header");
     expect(header).not.toHaveTextContent(findingId);
-    expect(screen.getByText(findingId)).not.toBeVisible();
+    expect(screen.queryByText(findingId)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Evidence & relationships"));
     expect(screen.getByText(findingId)).toBeVisible();
     expect(screen.queryByText(/inherits downstream credential and tool exposure/)).not.toBeInTheDocument();
@@ -195,7 +195,9 @@ describe("ExposurePathCommandCenter", () => {
 
     expect(screen.getByText("Path evidence complete from seven receipts")).toBeVisible();
     expect(screen.getByText("Open remediation")).toBeVisible();
-    expect(screen.getByText("Mapped ATT&CK analysis")).not.toBeVisible();
+    expect(screen.queryByText("Mapped ATT&CK analysis")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence & relationships" }));
+    expect(screen.getByText("Mapped ATT&CK analysis")).toBeVisible();
   });
 
   it("never wraps the target advisory id inside the path title", () => {
@@ -212,7 +214,7 @@ describe("ExposurePathCommandCenter", () => {
 
     const title = screen.getByRole("heading", { level: 2 });
     expect(title.closest(".ep-header-copy")).not.toBeNull();
-    expect(screen.getByText(basePath.summary!)).not.toBeVisible();
+    expect(screen.queryByText(basePath.summary!)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Evidence & relationships"));
     expect(screen.getByText("Source summary · consult assessments and receipts")).toBeVisible();
     expect(screen.getByText(basePath.summary!)).toBeVisible();
@@ -235,7 +237,7 @@ describe("ExposurePathCommandCenter", () => {
     fireEvent.click(screen.getByText(/Path context & evidence/));
     expect(screen.getByText("Path span")).toBeInTheDocument();
     expect(screen.getByText("1 node")).toBeInTheDocument();
-    expect(screen.queryByText("Hops")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("heading", { level: 2 }).closest(".ep-header") as HTMLElement).queryByText("Hops")).not.toBeInTheDocument();
   });
 
   it("shows one representation at a time and defaults to the path view", () => {
@@ -398,6 +400,7 @@ describe("ExposurePathCommandCenter", () => {
 it("retains relationships beyond the eighth receipt", () => {
   const relationships = Array.from({length: 13}, (_, i) => ({id: `r${i}`, source: `a${i}`, target: `b${i}`, relationship: `relation_${i}`}));
   render(<ExposurePathCommandCenter path={{...basePath, relationships}} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Evidence & relationships" }));
   expect(screen.getByText("Relation 12")).toBeInTheDocument();
 });
 
@@ -418,7 +421,7 @@ it("uses recorded endpoints even when a source title claims unassessed exploitat
   render(<ExposurePathCommandCenter path={basePath} title={sourceTitle} />);
   expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Analyst Agent → CVE-2026-0002");
   expect(screen.getByRole("heading", { level: 2 })).not.toHaveTextContent(/exploitable|reaches/i);
-  expect(screen.getByText(sourceTitle)).not.toBeVisible();
+  expect(screen.queryByText(sourceTitle)).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("Evidence & relationships"));
   fireEvent.click(screen.getByText("Source-provided title"));
   expect(screen.getByText(sourceTitle)).toBeVisible();

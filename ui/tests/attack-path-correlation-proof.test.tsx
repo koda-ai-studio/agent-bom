@@ -258,3 +258,15 @@ it("separates complete link evidence from missing full-path analysis", () => {
   expect(screen.getByText("Full-path assessment: not recorded")).toBeVisible();
   expect(screen.queryByText("Hop receipts incomplete")).not.toBeInTheDocument();
 });
+
+it("leaves per-hop inspection to the Hops tab when embedded in the path tabs", () => {
+  const path = {
+    source: "agent:a", target: "finding:f", reachability: "likely", analysis: { status: "complete" },
+    hops: ["agent:a", "finding:f"], edges: ["vulnerable_to"], hop_evidence: [],
+  } as unknown as GraphAttackPath;
+  render(<AttackPathCorrelationProof path={path} embedded />);
+  const proof = screen.getByTestId("attack-path-correlation-proof");
+  expect(proof.className).not.toMatch(/\bborder\b|rounded-xl/);
+  expect(screen.queryByText("Inspect 1 hop receipt")).not.toBeInTheDocument();
+  expect(screen.getByText("Why this path ranks here")).toBeInTheDocument();
+});
