@@ -35,6 +35,7 @@ from agent_bom.graph.workload_pivot_paths import (
     _foothold,
     _reach,
     _risk,
+    cap_reasons,
     cve_list,
     identity_bindings,
     verdict_of,
@@ -96,18 +97,19 @@ def _path(graph: UnifiedGraph, agent: UnifiedNode, identity: str, rel: str, tail
     )
 
 
-def _record_status(graph: UnifiedGraph, paths: int, agents: int, capped: bool) -> None:
+def _record_status(graph: UnifiedGraph, paths: int, agents: int, capped: bool, truncated: int) -> None:
+    reasons = cap_reasons(capped, truncated)
     graph.analysis_status[ANALYZER] = GraphAnalysisStatus(
-        status=GraphAnalysisState.LIMITED if capped else GraphAnalysisState.COMPLETE,
-        reason_codes=("path_cap_reached",) if capped else (),
+        status=GraphAnalysisState.LIMITED if reasons else GraphAnalysisState.COMPLETE,
+        reason_codes=reasons,
         limits={"max_paths": MAX_PATHS, "max_targets_per_identity": MAX_TARGETS_PER_IDENTITY},
-        observed={"paths": paths, "agents_with_identity_reach": agents},
+        observed={"paths": paths, "agents_with_identity_reach": agents, "identities_over_target_cap": truncated},
     )
 
 
 def agent_identity_reach_paths(graph: UnifiedGraph, outgoing: Mapping[str, list[UnifiedEdge]]) -> list[AttackPath]:
     paths: list[AttackPath] = []
-    reach_by_identity: dict[str, list[_Tail]] = {}
+    reach_by_identity: dict[str, tuple[list[_Tail], bool]] = {}
     agents = 0
 
     def accept(node_id: str) -> bool:
@@ -124,16 +126,20 @@ def agent_identity_reach_paths(graph: UnifiedGraph, outgoing: Mapping[str, list[
         foothold = _foothold(graph, agent.id, outgoing)
         for identity, rel, tail in reach:
             if len(paths) >= MAX_PATHS:
-                _record_status(graph, len(paths), agents, capped=True)
+                _record_status(graph, len(paths), agents, capped=True, truncated=_truncated(reach_by_identity))
                 return paths
             paths.append(_path(graph, agent, identity, rel, tail, foothold))
-    _record_status(graph, len(paths), agents, capped=False)
+    _record_status(graph, len(paths), agents, capped=False, truncated=_truncated(reach_by_identity))
     return paths
 
 
+def _truncated(reach_by_identity: Mapping[str, tuple[list[_Tail], bool]]) -> int:
+    return sum(1 for _tails, cut in reach_by_identity.values() if cut)
+
+
 def _cached_reach(
-    identity: str, outgoing: Mapping[str, list[UnifiedEdge]], accept: Callable[[str], bool], cache: dict[str, list[_Tail]]
+    identity: str, outgoing: Mapping[str, list[UnifiedEdge]], accept: Callable[[str], bool], cache: dict[str, tuple[list[_Tail], bool]]
 ) -> list[_Tail]:
     if identity not in cache:
         cache[identity] = _reach(identity, outgoing, accept)
-    return cache[identity]
+    return cache[identity][0]

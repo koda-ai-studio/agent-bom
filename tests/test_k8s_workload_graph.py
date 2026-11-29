@@ -186,6 +186,18 @@ def test_pivot_analysis_status_is_recorded_and_a_hit_cap_is_labelled(monkeypatch
     assert "path_cap_reached" in limited.reason_codes
 
 
+def test_pivot_reports_an_identity_whose_targets_were_cut_as_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent_bom.graph import workload_pivot_paths
+
+    monkeypatch.setattr(workload_pivot_paths, "MAX_TARGETS_PER_IDENTITY", 0)
+    graph = _graph()
+    _derived_attack_paths(graph)
+    status = graph.analysis_status["workload_pivot_paths"]
+    assert status.status.value == "limited"
+    assert "target_cap_reached" in status.reason_codes
+    assert status.observed["identities_over_target_cap"] >= 1
+
+
 def test_unmounted_token_does_not_start_an_identity_pivot() -> None:
     graph = _graph(automount=False)
     assumes = [e for e in graph.edges if e.source == _WORKLOAD and e.relationship == RelationshipType.ASSUMES]

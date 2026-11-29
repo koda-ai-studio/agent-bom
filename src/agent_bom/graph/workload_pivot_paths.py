@@ -98,8 +98,8 @@ def _foothold(graph: UnifiedGraph, workload_id: str, outgoing: Mapping[str, list
 
 def _reach(
     identity_id: str, outgoing: Mapping[str, list[UnifiedEdge]], accept: Callable[[str], bool] | None = None
-) -> list[tuple[list[str], list[str]]]:
-    """What one identity reaches, directly or through one inherited/assumed role.
+) -> tuple[list[tuple[list[str], list[str]]], bool]:
+    """What one identity reaches, directly or through one inherited/assumed role, and whether the cap cut targets.
 
     ``accept`` filters the final target before the per-identity cap, so targets
     a caller does not want cannot crowd out the ones it does.
@@ -117,7 +117,7 @@ def _reach(
                     tails.append(([edge.target, hop.target], [rel, _rel_value(hop)]))
     if accept is not None:
         tails = [tail for tail in tails if accept(tail[0][-1])]
-    return sorted(tails)[:MAX_TARGETS_PER_IDENTITY]
+    return sorted(tails)[:MAX_TARGETS_PER_IDENTITY], len(tails) > MAX_TARGETS_PER_IDENTITY
 
 
 def _risk(foothold: _Foothold, target: UnifiedNode | None) -> float:
@@ -178,18 +178,25 @@ def _identities(graph: UnifiedGraph, workload: UnifiedNode, outgoing: Mapping[st
     return [identity for identity, _rel in identity_bindings(graph, workload.id, outgoing, frozenset({R.ASSUMES.value}))]
 
 
-def _record_status(graph: UnifiedGraph, paths: int, footholds: int, capped: bool) -> None:
+def cap_reasons(path_cap: bool, truncated_identities: int) -> tuple[str, ...]:
+    """Every bound that dropped a reachable target, so a capped walk is never reported complete."""
+    return (("path_cap_reached",) if path_cap else ()) + (("target_cap_reached",) if truncated_identities else ())
+
+
+def _record_status(graph: UnifiedGraph, paths: int, footholds: int, capped: bool, truncated: int) -> None:
+    reasons = cap_reasons(capped, truncated)
     graph.analysis_status[ANALYZER] = GraphAnalysisStatus(
-        status=GraphAnalysisState.LIMITED if capped else GraphAnalysisState.COMPLETE,
-        reason_codes=("path_cap_reached",) if capped else (),
+        status=GraphAnalysisState.LIMITED if reasons else GraphAnalysisState.COMPLETE,
+        reason_codes=reasons,
         limits={"max_paths": MAX_PATHS, "max_targets_per_identity": MAX_TARGETS_PER_IDENTITY},
-        observed={"paths": paths, "vulnerable_workloads_with_identity": footholds},
+        observed={"paths": paths, "vulnerable_workloads_with_identity": footholds, "identities_over_target_cap": truncated},
     )
 
 
 def workload_pivot_paths(graph: UnifiedGraph, outgoing: Mapping[str, list[UnifiedEdge]]) -> list[AttackPath]:
     paths: list[AttackPath] = []
     footholds = 0
+    truncated: set[str] = set()
     candidates = graph.iter_nodes_of_types((E.CONTAINER, E.CLOUD_RESOURCE))
     for workload in sorted((n for n in candidates if is_workload(n)), key=lambda n: n.id):
         identities = _identities(graph, workload, outgoing)
@@ -198,10 +205,13 @@ def workload_pivot_paths(graph: UnifiedGraph, outgoing: Mapping[str, list[Unifie
             continue
         footholds += 1
         for identity in identities:
-            for tail in _reach(identity, outgoing) or [([], [])]:
+            tails, cut = _reach(identity, outgoing)
+            if cut:
+                truncated.add(identity)
+            for tail in tails or [([], [])]:
                 if len(paths) >= MAX_PATHS:
-                    _record_status(graph, len(paths), footholds, capped=True)
+                    _record_status(graph, len(paths), footholds, capped=True, truncated=len(truncated))
                     return paths
                 paths.append(_path(graph, workload, identity, tail, foothold))
-    _record_status(graph, len(paths), footholds, capped=False)
+    _record_status(graph, len(paths), footholds, capped=False, truncated=len(truncated))
     return paths
