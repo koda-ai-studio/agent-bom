@@ -701,6 +701,8 @@ class TestPersistedGraphQueries:
                 """,
                 ("", "legacy-api-scan", "agent:legacy-api", "agent", "", "", "", "legacy api agent"),
             )
+            # A database holding blank-tenant search rows predates the record of the search backfill.
+            conn.execute("DROP TABLE graph_tenant_backfill")
             conn.commit()
         finally:
             conn.close()
