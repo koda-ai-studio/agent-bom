@@ -640,10 +640,12 @@ ordered as `idx_gap_presentation` stores it and put back in rank order in
 Python: 1 ms cold, and the 10^6 response is byte-identical (197,574 bytes).
 A fresh 10^6 seed then measured 139 ms for the first request (the harness's
 second request on a just-written file); the same read on a cold page cache
-takes 0.65 s. A process's first SQLite graph open also spends 1.7 s cold
-moving legacy empty-tenant rows of the full-text node index, which no index
-can bound; that cost lands on whichever request comes first (`rollup_top`
-here, 1.4 s). On PostgreSQL 16, a reverse walk over a 5,000-dependent
+takes 0.65 s. A process's first SQLite graph open also spent 1.9 s cold
+scanning the full-text node index for legacy blank-tenant rows, charged to
+whichever request came first (`rollup_top`, 1.4 s). The database now records
+that its search rows were moved and later opens skip the scan: first open
+1,933 → 8 ms on a cold page cache, and `rollup_top` 1,408 → 190 ms cold on a
+fresh 10^6 seed (`fix_first_view` 161 ms in that run). On PostgreSQL 16, a reverse walk over a 5,000-dependent
 hub takes 0.33 s, from 1.4 s.
 
 Recording the order adds one ranking and grouping pass to each snapshot save.
