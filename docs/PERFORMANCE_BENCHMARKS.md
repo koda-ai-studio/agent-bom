@@ -693,6 +693,44 @@ committing at load 23 (the harness now waits up to 300 s).
 Only SQLite was measured. The harness does not yet start a private Postgres
 cluster, so the Postgres traversal and ingest numbers are still open.
 
+### Canvas and inventory summary from write-time counts (2026-11-29)
+
+The roll-up page's first call is `GET /v1/graph?view=canvas` with an
+`entity_types` filter of 21 types and `limit=50`. With a filter,
+`snapshot_stats` skipped every stored count: it grouped the filtered nodes
+twice and counted every edge of the snapshot with two membership lookups each.
+The node page also counted and maxed every stored attack path (447,304 at
+10^6). Both were cached per process only. Snapshot writes now store
+per-entity-type node, finding-severity and edge counts, and the highest stored
+path risk beside the path count, so a type filter is a sum. The unfiltered
+`/v1/inventory/summary` (the investigation page's first call) ran the
+inventory facet query over every asset with a finding roll-up over every edge;
+the store now runs it once after commit and records the result under the read
+revision it describes.
+
+Fresh seed, cold page cache, same machine, SQLite, `--warm-reps 2`:
+
+| 10^6 connected estate | Before | After |
+|---|---:|---:|
+| Browser: canvas call (`view=canvas`, 21 types, `limit=50`) | 15.3 s | 1.47 s |
+| Browser: roll-up page settled | 22.0 s | 1.7 s |
+| Browser: `/v1/inventory/summary` | 6.4–8.1 s | < 0.2 s (not in the 3 slowest calls) |
+| Browser: investigation page settled | 10.6 s | 2.5 s |
+| API: `canvas_view` (unfiltered, `limit=500`) cold / warm p50 | 4.4 s / 328 ms | 1.1 s / 270 ms |
+| Seed: save incl. path derivation / peak RSS | 432 s / 4,211 MiB | 402 s / 4,567 MiB |
+
+At 10^5 the summary took 570–600 ms in the browser before its change and
+left the three slowest calls after it (investigation settled 0.9 s, roll-up
+0.5 s). The canvas payload is unchanged (780 KB for `limit=500`).
+
+Not addressed: the ingest workload's readers ask for the unfiltered canvas
+page (`limit=500`; about 7.6 MB for a busy ingest tenant), which these counts
+do not change. At 10^5 during 12 pushes its p50 / p95 were 633 ms / 2.08 s
+(before: 548 ms / 2.11 s), still over the 2 s budget, with the same two 503s.
+That page is dominated by row decode, serialization and compression. Commit
+p50 was 41.4 s (before: 36.6 s); a save now also runs the unfiltered inventory
+query, and this run did not separate that from load noise.
+
 ---
 
 ## CPU / memory sizing

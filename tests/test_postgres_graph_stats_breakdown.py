@@ -68,3 +68,24 @@ def test_type_filtered_stats_equal_the_live_queries(store):  # noqa: F811
             store.delete_snapshot(tenant_id=tenant, scan_id=scan)
         with tenant_scope(other):
             store.delete_snapshot(tenant_id=other, scan_id=scan)
+
+
+def test_a_rewrite_without_the_breakdown_never_keeps_the_previous_one(store):  # noqa: F811
+    tenant = f"sb-{uuid4().hex[:8]}"
+    graph = _estate(tenant)
+    scan = graph.scan_id
+    with tenant_scope(tenant):
+        store.save_graph(graph)
+        smaller = [node for node in graph.nodes.values() if node.id != "vuln-0-0-0"]
+        store.save_graph_streaming(scan_id=scan, tenant_id=tenant, nodes=iter(smaller), edges=iter(list(graph.edges)))
+    try:
+        assert _set_breakdown(store, tenant, scan, None) is None
+        graph_store_support._STATS_CACHE.clear()
+        with tenant_scope(tenant):
+            stats = store.snapshot_stats(tenant_id=tenant, scan_id=scan, entity_types={"vulnerability"})
+        vulns = [node for node in smaller if node.entity_type.value == "vulnerability"]
+        assert stats["total_nodes"] == len(vulns)
+    finally:
+        graph_store_support._STATS_CACHE.clear()
+        with tenant_scope(tenant):
+            store.delete_snapshot(tenant_id=tenant, scan_id=scan)
