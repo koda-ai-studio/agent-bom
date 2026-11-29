@@ -120,11 +120,14 @@ def derived_attack_paths_with_kinds(graph: UnifiedGraph) -> list[tuple[AttackPat
 
 
 def materialize_snapshot_paths(graph: UnifiedGraph) -> list[SnapshotPath]:
+    """The snapshot's stored path rows; see :func:`_materialize`."""
     return _materialize(graph)[0]
 
 
 def _materialize(graph: UnifiedGraph) -> tuple[list[SnapshotPath], FixFirstOrder]:
-    """Derive the snapshot's full ranked path set without mutating its fusion rows.
+    """Rows plus the fix-first order recorded in the paths status.
+
+    Derive the snapshot's full ranked path set without mutating its fusion rows.
 
     Derivation adjusts persisted fusion paths in place (reachability, capped
     risk), so it runs over detached copies: the legacy ``attack_paths`` rows
