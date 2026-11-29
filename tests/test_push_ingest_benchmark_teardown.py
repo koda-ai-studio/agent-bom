@@ -36,12 +36,31 @@ runpy.run_path({script!r}, run_name="__main__")
 """
 
 
-def test_benchmark_drains_a_live_post_commit_worker_before_cleanup(tmp_path):
+def _run_benchmark(tmp_path, isolation: str) -> subprocess.CompletedProcess[str]:
     script = str(ROOT / "scripts" / "run_push_ingest_benchmark.py")
     wrapper = _WRAPPER.format(src=str(ROOT / "src"), root=str(ROOT), script=script)
     env = {key: value for key, value in os.environ.items() if not key.startswith("AGENT_BOM_DB")}
-    env.update({"TMPDIR": str(tmp_path), "PYTHONPATH": str(ROOT / "src")})
-    result = subprocess.run([sys.executable, "-c", wrapper], capture_output=True, text=True, timeout=300, env=env, check=False)
+    env.update({"TMPDIR": str(tmp_path), "PYTHONPATH": str(ROOT / "src"), "AGENT_BOM_PUSH_INGEST_ISOLATION": isolation})
+    return subprocess.run([sys.executable, "-c", wrapper], capture_output=True, text=True, timeout=300, env=env, check=False)
+
+
+def _assert_clean(result: subprocess.CompletedProcess[str]) -> None:
+    assert result.returncode == 0, result.stderr[-4000:]
+    for failure in ("Traceback", "Directory not empty", "Unhandled API scan worker failure", "no such table", "unable to open database"):
+        assert failure not in result.stderr, result.stderr[-4000:]
+    measurement = json.loads(result.stdout.strip().splitlines()[-1])
+    assert measurement["ingest_status"] == "stored" and measurement["jobs_stored"] == 1
+
+
+def test_benchmark_drains_a_live_child_ingest_before_cleanup(tmp_path):
+    # Child-process ingest runs the post-commit work in the child, where the slowed hook above does not apply; the
+    # benchmark must still wait for that child before deleting its database.
+    _assert_clean(_run_benchmark(tmp_path, "process"))
+
+
+def test_benchmark_drains_a_live_post_commit_worker_before_cleanup(tmp_path):
+    # In-process ingest, where the slowed post-commit hook makes the cleanup race deterministic.
+    result = _run_benchmark(tmp_path, "thread")
     assert result.returncode == 0, result.stderr[-4000:]
     assert "post-commit work finished" in result.stderr
     for failure in ("Traceback", "Directory not empty", "Unhandled API scan worker failure", "no such table", "unable to open database"):

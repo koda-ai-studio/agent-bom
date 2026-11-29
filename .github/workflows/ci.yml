@@ -2051,6 +2051,10 @@ jobs:
             tests/test_graph_stored_path_readers.py
             tests/test_postgres_alembic_ledger.py
             tests/test_postgres_graph_snapshot_paths.py
+            tests/test_postgres_graph_drill_scopes.py
+            tests/test_postgres_fix_first_index.py
+            tests/test_postgres_page_reads.py
+            tests/test_postgres_walk_frontier_batching.py
             tests/test_report_jobs_postgres.py
             tests/test_export_destination_postgres.py
             tests/test_export_schedule_postgres.py
