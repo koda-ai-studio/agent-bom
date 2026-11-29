@@ -138,6 +138,27 @@ class SQLiteGraphTraversalMixin(SQLiteSnapshotPathsMixin):
         finally:
             conn.close()
 
+    def node_rank_fields(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> list[tuple[str, str, float]]:
+        """``(id, entity_type, risk_score)`` for ``node_ids``: what ranking needs, without decoding a node."""
+        tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return []
+        conn = self._open_ro_conn()
+        if conn is None:
+            return []
+        try:
+            effective_scan_id, _created_at = sqlite_graph_store._resolve_snapshot(conn, tenant_id=tenant_id, scan_id=scan_id)
+            if not effective_scan_id:
+                return []
+            placeholders = ",".join("?" for _ in node_ids)
+            rows = conn.execute(
+                f"SELECT id, entity_type, risk_score FROM graph_nodes WHERE tenant_id = ? AND scan_id = ? AND id IN ({placeholders})",  # nosec B608 - placeholders are generated internally
+                [tenant_id, effective_scan_id, *node_ids],
+            ).fetchall()
+            return [(str(row[0]), str(row[1]), float(row[2] or 0.0)) for row in rows]
+        finally:
+            conn.close()
+
     def bfs_paths(
         self,
         *,

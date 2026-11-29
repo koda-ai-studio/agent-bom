@@ -69,7 +69,7 @@ class StackContext:
         }
 
 
-def _kind(node: UnifiedNode) -> str:
+def _kind(node: UnifiedNode | _Ranked) -> str:
     return node.entity_type.value if isinstance(node.entity_type, EntityType) else str(node.entity_type)
 
 
@@ -97,7 +97,16 @@ def _hop_allows(child_type: str, parent_type: str, relationship: str, parent_is_
     )
 
 
-def _rank_key(node: UnifiedNode) -> tuple[int, float, str]:
+@dataclass(frozen=True)
+class _Ranked:
+    """A candidate parent's ranking fields; hydrated into a node only if the walk keeps it."""
+
+    id: str
+    entity_type: str
+    risk_score: float
+
+
+def _rank_key(node: UnifiedNode | _Ranked) -> tuple[int, float, str]:
     return (_TYPE_PRIORITY.get(_kind(node), 9), -float(node.risk_score or 0.0), node.id)
 
 
@@ -134,7 +143,7 @@ async def page_agent_stack(
 ) -> StackContext:
     """Walk typed parent hops from the page's findings, ``STACK_FANOUT`` parents per node."""
     ctx = StackContext()
-    known: dict[str, UnifiedNode] = {node.id: node for node in page_nodes}
+    known: dict[str, UnifiedNode | _Ranked] = {node.id: node for node in page_nodes}
     node_ids = set(known)
     frontier = {nid: _kind(node) for nid, node in known.items()}
     edge_keys: set[tuple[str, str, str]] = set()
@@ -143,11 +152,28 @@ async def page_agent_stack(
             break
         found = await _read_level(graph_store, call_store, scan_id=scan_id, tenant_id=tenant_id, frontier=frontier, ctx=ctx)
         missing = {parent for _c, parent, _e, _r, _s in found if parent not in known}
-        if missing:
+        ranker = getattr(graph_store, "node_rank_fields", None)
+        if missing and callable(ranker):
+            for node_id, entity_type, risk in await call_store(ranker, scan_id=scan_id, tenant_id=tenant_id, node_ids=missing):
+                known[node_id] = _Ranked(node_id, entity_type, risk)
+        elif missing:
             for node in await call_store(graph_store.nodes_by_ids, scan_id=scan_id, tenant_id=tenant_id, node_ids=missing):
                 known[node.id] = node
         frontier = _keep_ranked(found, frontier, known, node_ids, ctx, edge_keys)
+        await _hydrate_kept(graph_store, call_store, scan_id=scan_id, tenant_id=tenant_id, known=known, ctx=ctx)
     return ctx
+
+
+async def _hydrate_kept(
+    graph_store: Any, call_store: Any, *, scan_id: str, tenant_id: str, known: dict[str, Any], ctx: StackContext
+) -> None:
+    """Replace the kept parents that were only ranked with their nodes, in place and in order."""
+    ranked = {node.id for node in ctx.nodes if isinstance(node, _Ranked)}
+    if not ranked:
+        return
+    for node in await call_store(graph_store.nodes_by_ids, scan_id=scan_id, tenant_id=tenant_id, node_ids=ranked):
+        known[node.id] = node
+    ctx.nodes = [known[node.id] if isinstance(node, _Ranked) else node for node in ctx.nodes]
 
 
 def _keep_ranked(found, frontier, known, page_ids, ctx: StackContext, edge_keys) -> dict[str, str]:

@@ -83,6 +83,22 @@ class PostgresGraphTraversalMixin(PostgresGraphSnapshotsMixin):
             ).fetchall()
         return [self._node_from_row(row) for row in rows]
 
+    def node_rank_fields(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> list[tuple[str, str, float]]:
+        """``(id, entity_type, risk_score)`` for ``node_ids``: what ranking needs, without decoding a node."""
+        tenant_id = normalize_graph_tenant_id(tenant_id)
+        if not node_ids:
+            return []
+        effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
+        if not effective_scan_id:
+            return []
+        placeholders = ",".join(["%s"] * len(node_ids))
+        with _tenant_connection(self._pool) as conn:
+            rows = conn.execute(
+                f"SELECT id, entity_type, risk_score FROM graph_nodes WHERE tenant_id = %s AND scan_id = %s AND id IN ({placeholders})",  # nosec B608 - placeholders are generated internally
+                [tenant_id, effective_scan_id, *sorted(node_ids)],
+            ).fetchall()
+        return [(str(row[0]), str(row[1]), float(row[2] or 0.0)) for row in rows]
+
     @staticmethod
     def _edge_from_row(row: Sequence[Any]) -> Any:
         from agent_bom.graph import RelationshipType, UnifiedEdge

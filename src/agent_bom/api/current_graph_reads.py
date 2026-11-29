@@ -19,6 +19,7 @@ GRAPH_READS = frozenset(
         "search_nodes",
         "query_inventory",
         "nodes_by_ids",
+        "node_rank_fields",
         "bfs_paths",
         "impact_of",
         "traverse_subgraph",
