@@ -13,13 +13,14 @@ unfinished graph write rolls back, and the job is still admitted for a retry.
 
 from __future__ import annotations
 
+import importlib
 import os
 import threading
 import time
 
 os.environ["AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK"] = "1"
 
-import agent_bom.api.server  # noqa: E402,F401  # registers graph-input overlays and the push handler
+importlib.import_module("agent_bom.api.server")  # loaded for its side effects: graph-input overlays and the push handler
 from agent_bom.api import graph_commit_hooks  # noqa: E402
 from agent_bom.api import store as job_store_module  # noqa: E402
 from agent_bom.api.push_ingest_process import CHILD_MEMORY_ENV  # noqa: E402
