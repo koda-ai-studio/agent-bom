@@ -174,11 +174,10 @@ def _edge_rows(edges: list[Any], owner: dict[str, str], out_edges: dict[str, lis
 
 
 class _Materializer:
-    def __init__(self, graph: UnifiedGraph, budget: int) -> None:
+    def __init__(self, graph: UnifiedGraph, budget: int, flags: list[bool], children: dict[str, list[str]]) -> None:
         self.graph = graph
         self.budget = budget
-        flags = _containment_flags(graph)
-        self.children = _contains_children(graph, flags)
+        self.children = children
         self.facts = _node_facts(graph)
         # Positions follow node id order, the order a full snapshot load yields, so first-in-graph-order
         # choices (an issue group's label and tie-broken severity) match the load path's.
@@ -379,9 +378,28 @@ def materialize_drill_scopes(graph: UnifiedGraph, *, budget: int | None = None) 
     """Every scope above the drill budget, the top level and the finding rows; empty for a small graph."""
     if budget is None:
         budget = config.GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET
-    index = DrillIndex() if len(graph.nodes) <= budget else _Materializer(graph, budget).run()
+    index = DrillIndex()
+    if len(graph.nodes) > budget:
+        flags = _containment_flags(graph)
+        children = _contains_children(graph, flags)
+        # Without a scope above the budget no drill reads stored rows: skip the per-node facts, positions
+        # and finding rows (about half a full copy of the graph) rather than store an unread index.
+        if _has_large_scope(children, budget):
+            materializer = _Materializer(graph, budget, flags, children)
+            del flags, children  # held by the materializer only as long as it needs them
+            index = materializer.run()
+            del materializer
     index.relationship_counts = relationship_counts(graph)
     return index
+
+
+def _has_large_scope(children: dict[str, list[str]], budget: int) -> bool:
+    """Whether some containment root's subtree exceeds the drill budget (a cycle with no root counts as large)."""
+    if not children:
+        return False
+    parents = {kid for kids in children.values() for kid in kids}
+    roots = [node_id for node_id in children if node_id not in parents]
+    return not roots or any(len(descendants(root, children)) > budget for root in roots)
 
 
 def relationship_counts(graph: UnifiedGraph) -> dict[str, int]:
