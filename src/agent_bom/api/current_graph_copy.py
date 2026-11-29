@@ -32,6 +32,7 @@ from agent_bom.db.graph_node_search import ensure_search_index
 from agent_bom.db.graph_revision import revision_tokens
 from agent_bom.db.graph_store_write import _check_snapshot_writable, _clear_snapshot_rows, checkpoint_wal
 from agent_bom.db.sqlite_bulk_cache import snapshot_bulk_cache
+from agent_bom.db.wal_checkpoint_retry import retry_checkpoint
 from agent_bom.graph.adjacency_page import CURRENT_ESTATE_SCAN_PREFIX
 from agent_bom.graph.agent_context import AGENT_CONTEXT_SCHEMA_VERSION
 from agent_bom.graph.analysis import analysis_status_map_from_dict, analysis_status_map_to_dict, merge_analysis_statuses
@@ -198,7 +199,8 @@ def copy_single_source(
                     return False
         finally:
             conn.execute("DETACH DATABASE src")
-        checkpoint_wal(conn)
+        if not checkpoint_wal(conn):
+            retry_checkpoint(projection_path)
     return True
 
 
