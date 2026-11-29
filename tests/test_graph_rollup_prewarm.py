@@ -182,8 +182,13 @@ def test_persisting_a_scan_snapshot_schedules_the_warm_up(tmp_path, monkeypatch)
 
     graph_store = SQLiteGraphStore(tmp_path / "pipeline.db")
     monkeypatch.setattr(pipeline, "_get_graph_store", lambda: graph_store)
+    from agent_bom.api import graph_commit_hooks
+
     scheduled: list[str] = []
-    monkeypatch.setattr(graph_rollup_prewarm, "schedule_rollup_prewarm", lambda _factory, *, tenant_id: scheduled.append(tenant_id))
+    # Patch the module the registered hook belongs to: a test earlier in this worker may have re-imported
+    # graph_rollup_prewarm, and its hook then calls the new module's schedule function, not this import's.
+    hook_globals = graph_commit_hooks._HOOKS["graph_rollup_prewarm"].__globals__
+    monkeypatch.setitem(hook_globals, "schedule_rollup_prewarm", lambda _factory, *, tenant_id: scheduled.append(tenant_id))
     job = ScanJob(job_id="warm-job", tenant_id="default", created_at="2026-10-18T00:00:00Z", request=ScanRequest())
 
     pipeline._persist_graph_snapshot(job, {"scan_id": "warm-job", "agents": []})
