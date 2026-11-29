@@ -208,3 +208,22 @@ def test_crown_jewel_path_reads_are_capped_and_reported(tmp_path, monkeypatch):
     assert capped["summary"]["campaign_count"] <= 3
     unaffected = ("cards", "remediation_priorities", "completeness", "focus")
     assert {key: capped[key] for key in unaffected} == {key: expected[key] for key in unaffected}
+
+
+def test_remediation_bindings_are_read_from_a_covering_index(tmp_path):
+    """The binding column sits after path_json; reading it from the table walks path_json's overflow pages."""
+    path = tmp_path / "graph.db"
+    SQLiteGraphStore(path).save_graph(_report_graph())
+    conn = sqlite3.connect(path)
+    try:
+        plan = " ".join(
+            str(row[3])
+            for row in conn.execute(
+                "EXPLAIN QUERY PLAN SELECT remediation_binding FROM graph_attack_paths "
+                "WHERE tenant_id = ? AND scan_id = ? AND fix_first_rank < ? ORDER BY fix_first_rank",
+                ("default", SCAN, 5000),
+            )
+        )
+    finally:
+        conn.close()
+    assert "COVERING INDEX idx_gap_fix_first_binding" in plan, plan

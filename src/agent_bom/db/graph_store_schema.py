@@ -571,9 +571,11 @@ def _digest_payload(payload: Any) -> str:
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
-# The fix-first view's indexed reads: ranked head, top presentation groups, crown-jewel paths.
+# The fix-first view's indexed reads: ranked head, top presentation groups, crown-jewel paths. The head
+# index covers remediation_binding: the column follows path_json, so a table read walks its overflow pages.
 FIX_FIRST_INDEX_DDL = (
-    "CREATE INDEX IF NOT EXISTS idx_gap_fix_first ON graph_attack_paths(tenant_id, scan_id, fix_first_rank)",
+    "DROP INDEX IF EXISTS idx_gap_fix_first",
+    "CREATE INDEX IF NOT EXISTS idx_gap_fix_first_binding ON graph_attack_paths(tenant_id, scan_id, fix_first_rank, remediation_binding)",
     "CREATE INDEX IF NOT EXISTS idx_gap_presentation ON graph_attack_paths(tenant_id, scan_id, presentation_index, fix_first_rank)",
     "CREATE INDEX IF NOT EXISTS idx_gap_crown_jewel ON graph_attack_paths(tenant_id, scan_id, rank_index) WHERE target_crown_jewel = 1",
 )
