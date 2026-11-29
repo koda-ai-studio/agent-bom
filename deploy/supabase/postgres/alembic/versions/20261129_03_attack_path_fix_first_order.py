@@ -26,9 +26,19 @@ _INDEXES = (
 )
 
 
+def _graph_tables_present() -> bool:
+    # The runtime graph bootstrap creates these tables (with every column and index below) when the graph schema is first
+    # used; a database that has not reached that point has nothing for this revision to alter.
+    present = "SELECT to_regclass('public.graph_snapshots') IS NOT NULL AND to_regclass('public.graph_attack_paths') IS NOT NULL"
+    return bool(op.get_bind().exec_driver_sql(present).scalar())
+
+
 def upgrade() -> None:
-    for column in ("fix_first_rank", "presentation_index", "target_crown_jewel"):
-        op.execute(f"ALTER TABLE public.graph_attack_paths ADD COLUMN IF NOT EXISTS {column} INTEGER NOT NULL DEFAULT 0")
+    if not _graph_tables_present():
+        return
+    op.execute("ALTER TABLE public.graph_attack_paths ADD COLUMN IF NOT EXISTS fix_first_rank INTEGER NOT NULL DEFAULT 0")
+    op.execute("ALTER TABLE public.graph_attack_paths ADD COLUMN IF NOT EXISTS presentation_index INTEGER NOT NULL DEFAULT 0")
+    op.execute("ALTER TABLE public.graph_attack_paths ADD COLUMN IF NOT EXISTS target_crown_jewel INTEGER NOT NULL DEFAULT 0")
     op.execute("ALTER TABLE public.graph_attack_paths ADD COLUMN IF NOT EXISTS remediation_binding TEXT NOT NULL DEFAULT ''")
     op.execute("""
         UPDATE control_plane_schema_versions SET version=13,updated_at=now()
@@ -44,5 +54,5 @@ def downgrade() -> None:
         for name, _columns, _predicate in _INDEXES:
             op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS public.{name}")
     for column in ("remediation_binding", "target_crown_jewel", "presentation_index", "fix_first_rank"):
-        op.execute(f"ALTER TABLE public.graph_attack_paths DROP COLUMN IF EXISTS {column}")
+        op.execute(f"ALTER TABLE IF EXISTS public.graph_attack_paths DROP COLUMN IF EXISTS {column}")
     op.execute("UPDATE control_plane_schema_versions SET version=12,updated_at=now() WHERE component='graph' AND version=13")

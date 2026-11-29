@@ -24,7 +24,16 @@ depends_on = None
 _TABLES = ("graph_drill_children", "graph_drill_scopes", "graph_drill_finding_ids", "graph_drill_findings", "graph_drill_contributions")
 
 
+def _graph_tables_present() -> bool:
+    # The runtime graph bootstrap creates these tables (with every column and index below) when the graph schema is first
+    # used; a database that has not reached that point has nothing for this revision to alter.
+    present = "SELECT to_regclass('public.graph_snapshots') IS NOT NULL AND to_regclass('public.graph_attack_paths') IS NOT NULL"
+    return bool(op.get_bind().exec_driver_sql(present).scalar())
+
+
 def upgrade() -> None:
+    if not _graph_tables_present():
+        return
     op.execute("""
         CREATE TABLE IF NOT EXISTS graph_drill_scopes (
             tenant_id TEXT NOT NULL DEFAULT 'default',
@@ -142,11 +151,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # Older runtimes never read these tables or the column; dropping them only discards recomputable indexes.
-    op.execute("ALTER TABLE graph_snapshots DROP COLUMN IF EXISTS relationship_counts")
+    op.execute("ALTER TABLE IF EXISTS graph_snapshots DROP COLUMN IF EXISTS relationship_counts")
     op.execute("DROP INDEX IF EXISTS idx_pg_graph_attack_paths_facets")
     op.execute("DROP INDEX IF EXISTS idx_pg_graph_attack_paths_kev")
-    op.execute("ALTER TABLE graph_attack_paths DROP COLUMN IF EXISTS is_kev")
-    op.execute("ALTER TABLE graph_snapshots DROP COLUMN IF EXISTS path_facet_counts")
+    op.execute("ALTER TABLE IF EXISTS graph_attack_paths DROP COLUMN IF EXISTS is_kev")
+    op.execute("ALTER TABLE IF EXISTS graph_snapshots DROP COLUMN IF EXISTS path_facet_counts")
     for table in _TABLES:
         op.execute(f"DROP TABLE IF EXISTS {table}")
     op.execute("UPDATE control_plane_schema_versions SET version=11,updated_at=now() WHERE component='graph' AND version=12")

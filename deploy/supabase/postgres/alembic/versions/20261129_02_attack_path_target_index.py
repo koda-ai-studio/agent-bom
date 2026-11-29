@@ -19,7 +19,16 @@ branch_labels = None
 depends_on = None
 
 
+def _graph_tables_present() -> bool:
+    # The runtime graph bootstrap creates these tables (with every column and index below) when the graph schema is first
+    # used; a database that has not reached that point has nothing for this revision to alter.
+    present = "SELECT to_regclass('public.graph_snapshots') IS NOT NULL AND to_regclass('public.graph_attack_paths') IS NOT NULL"
+    return bool(op.get_bind().exec_driver_sql(present).scalar())
+
+
 def upgrade() -> None:
+    if not _graph_tables_present():
+        return
     with op.get_context().autocommit_block():
         op.execute(
             "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_pg_graph_attack_paths_target "

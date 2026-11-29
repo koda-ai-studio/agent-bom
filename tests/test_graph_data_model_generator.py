@@ -287,3 +287,12 @@ def test_technique_relationship_inventory_requires_source_backed_prerequisites()
     assert "MAPPED_RELATIONSHIPS" in text
     assert "requires source-backed prerequisites" in text
     assert "_DATA_ACCESS_RELS" not in text
+
+
+def test_a_templated_add_column_is_not_read_as_a_column_named_if() -> None:
+    _load_generator()
+    storage = sys.modules["graph_data_model_storage"]
+    names = lambda sql: [m.group("column") for m in storage._ADD_COLUMN.finditer(sql)]  # noqa: E731
+    assert names("ALTER TABLE t ADD COLUMN IF NOT EXISTS {column} INTEGER") == []
+    assert names("ALTER TABLE t ADD COLUMN IF NOT EXISTS is_kev INTEGER") == ["is_kev"]
+    assert names("ALTER TABLE t ADD COLUMN plain TEXT") == ["plain"]

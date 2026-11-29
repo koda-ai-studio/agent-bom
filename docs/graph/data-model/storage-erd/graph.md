@@ -206,7 +206,7 @@ Same column name in several tables here, but no table owns it, so no join is dra
 | `attack_paths` | Postgres, SQLite | 20 |  | persistent |
 | `edge_groups` | SQLite | 5 |  | scratch |
 | `edge_observations` | SQLite | 11 |  | scratch |
-| `graph_attack_paths` | Postgres, SQLite | 19 |  | persistent |
+| `graph_attack_paths` | Postgres, SQLite | 24 |  | persistent |
 | `graph_build_workspace_edges` | Postgres | 7 |  | persistent |
 | `graph_build_workspace_nodes` | Postgres | 6 |  | persistent |
 | `graph_correlation_runs` | Postgres, SQLite | 17 |  | persistent |
@@ -221,7 +221,7 @@ Same column name in several tables here, but no table owns it, so no join is dra
 | `graph_node_search` | Postgres | 8 |  | persistent |
 | `graph_nodes` | Postgres, SQLite | 18 |  | persistent |
 | `graph_scenarios` | Postgres, SQLite | 12 |  | persistent |
-| `graph_snapshots` | Postgres, SQLite | 13 |  | persistent |
+| `graph_snapshots` | Postgres, SQLite | 15 |  | persistent |
 | `interaction_risks` | Postgres, SQLite | 7 |  | persistent |
 | `merged_nodes` | SQLite | 4 |  | scratch |
 | `node_groups` | SQLite | 2 |  | scratch |

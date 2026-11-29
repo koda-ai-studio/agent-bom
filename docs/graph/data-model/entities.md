@@ -224,7 +224,7 @@ Id formats:
 
 ## `resource`
 
-Emitted by: `graph/activity_projection.py`, `graph/agent_projection.py`, `graph/builder_cloud_principals.py`, `graph/delta_digest.py`, `hardware_evidence.py`
+Emitted by: `api/fix_first_index_view.py`, `graph/activity_projection.py`, `graph/agent_projection.py`, `graph/builder_cloud_principals.py`, `graph/delta_digest.py`, `hardware_evidence.py`
 
 Id formats:
 

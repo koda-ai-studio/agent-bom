@@ -377,6 +377,7 @@ Tables defined for both backends whose column sets differ (columns added by `ALT
 | `fleet_agents` | — | `device_fingerprint` |
 | `gateway_policies` | `team_id` | `enabled`, `mode`, `name`, `tenant_id`, `updated_at` |
 | `governance_audit_log` | `prev_hash` | — |
+| `graph_snapshots` | `path_facet_counts`, `relationship_counts` | — |
 | `issue_mappings` | `data` | `created_at`, `external_id`, `external_url`, `status`, `updated_at` |
 | `job_overview_revisions` | `generation` | — |
 | `kspm_cluster_posture` | `data` | `payload_json` |
