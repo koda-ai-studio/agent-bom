@@ -1,0 +1,177 @@
+"""Admitted pushes ingest in a spawned child when every written store is a shared SQLite file."""
+
+from __future__ import annotations
+
+import os
+import time
+
+import pytest
+from starlette.testclient import TestClient
+
+from agent_bom.api import push_ingest_process, push_ingest_worker, stores
+from agent_bom.api.fleet_store import InMemoryFleetStore
+from agent_bom.api.graph_store import SQLiteGraphStore
+from agent_bom.api.idempotency_store import InMemoryIdempotencyStore
+from agent_bom.api.models import JobStatus
+from agent_bom.api.scan_queue import reset_local_dispatches_for_tests
+from agent_bom.api.server import app, set_fleet_store, set_job_store
+from agent_bom.api.store import InMemoryJobStore, SQLiteJobStore
+from agent_bom.api.stores import set_idempotency_store
+
+ASYNC = {"Prefer": "respond-async"}
+
+
+def _payload(key: str, source: str = "laptop-a") -> dict:
+    return {
+        "source_id": source,
+        "idempotency_key": key,
+        "agents": [
+            {
+                "name": "proj",
+                "agent_type": "claude-desktop",
+                "mcp_servers": [
+                    {"name": "files", "command": "npx", "packages": [{"name": "left-pad", "version": "1.0.0", "ecosystem": "npm"}]}
+                ],
+            }
+        ],
+        "summary": {"total_packages": 1},
+    }
+
+
+def _crash_child(*_args: object) -> bool:
+    os._exit(3)
+
+
+def _hang_child(*_args: object) -> bool:
+    time.sleep(60)
+    return True
+
+
+@pytest.fixture
+def sqlite_estate(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    jobs_db, graph_db = tmp_path / "jobs.db", tmp_path / "graph.db"
+    monkeypatch.setenv("AGENT_BOM_DB", str(jobs_db))
+    monkeypatch.setenv("AGENT_BOM_GRAPH_DB", str(graph_db))
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_ISOLATION", raising=False)
+    monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_MODE", raising=False)
+    originals = (stores._get_store(), stores._get_fleet_store(), stores._get_idempotency_store(), stores._graph_store)
+    jobs = SQLiteJobStore(str(jobs_db))
+    set_job_store(jobs)
+    stores._graph_store = SQLiteGraphStore(graph_db)
+    set_fleet_store(InMemoryFleetStore())
+    set_idempotency_store(InMemoryIdempotencyStore())
+    reset_local_dispatches_for_tests()
+    push_ingest_process.shutdown_pool()
+    yield jobs
+    push_ingest_process.shutdown_pool()
+    set_job_store(originals[0])
+    set_fleet_store(originals[1])
+    set_idempotency_store(originals[2])
+    stores._graph_store = originals[3]
+    reset_local_dispatches_for_tests()
+
+
+def _wait_status(client: TestClient, url: str, want: set[str], timeout: float = 90.0) -> str:
+    deadline = time.monotonic() + timeout
+    status = ""
+    while time.monotonic() < deadline:
+        status = str(client.get(url).json().get("status"))
+        if status in want:
+            return status
+        time.sleep(0.1)
+    raise AssertionError(f"push stayed {status!r}")
+
+
+def test_eligibility_needs_shared_sqlite_stores(sqlite_estate, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert push_ingest_process.process_isolation_enabled()
+    monkeypatch.setenv("AGENT_BOM_PUSH_INGEST_ISOLATION", "thread")
+    assert not push_ingest_process.process_isolation_enabled()
+    monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_ISOLATION")
+    set_job_store(InMemoryJobStore())
+    assert not push_ingest_process.process_isolation_enabled()
+
+
+def test_a_child_commits_the_push_and_the_api_process_reacts(sqlite_estate) -> None:
+    committed: list[str] = []
+    push_ingest_worker.register_push_commit_listener(committed.append)
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        receipt = client.post("/v1/results/push", json=_payload("child-1"), headers=ASYNC).json()
+        assert _wait_status(client, receipt["status_url"], {"stored", "failed"}) == "stored"
+        # The job row is stored by the child; the API process reacts once the child returns.
+        deadline = time.monotonic() + 30
+        while not committed and time.monotonic() < deadline:
+            time.sleep(0.05)
+    finally:
+        push_ingest_worker._COMMIT_LISTENERS.remove(committed.append)
+    pids = push_ingest_process.pool_workers()["pids"]
+    assert pids and os.getpid() not in pids
+    job = sqlite_estate.get(receipt["job_id"], tenant_id="default")
+    assert job.status is JobStatus.DONE
+    assert job.result["graph_persistence"]["status"] == "persisted"
+    _resolved, generation = SQLiteGraphStore(os.environ["AGENT_BOM_GRAPH_DB"]).snapshot_identity(
+        tenant_id="default", scan_id=str(job.result.get("scan_id") or job.job_id)
+    )
+    assert generation
+    assert committed == ["default"]
+
+
+def test_a_crashed_child_fails_the_job_and_the_same_key_recovers(sqlite_estate, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TestClient(app, raise_server_exceptions=False)
+    real_entry = push_ingest_worker.ingest_admitted_push_in_this_process
+    monkeypatch.setattr(push_ingest_worker, "ingest_admitted_push_in_this_process", _crash_child)
+    first = client.post("/v1/results/push", json=_payload("child-crash"), headers=ASYNC).json()
+    assert _wait_status(client, first["status_url"], {"stored", "failed"}) == "failed"
+    monkeypatch.setattr(push_ingest_worker, "ingest_admitted_push_in_this_process", real_entry)
+    assert push_ingest_process.process_isolation_enabled()
+    retry = client.post("/v1/results/push", json=_payload("child-crash"), headers=ASYNC)
+    assert retry.status_code in {200, 201, 202}, retry.text
+    body = retry.json()
+    assert body["job_id"] == first["job_id"]
+    assert _wait_status(client, body["status_url"], {"stored", "failed"}) == "stored"
+
+
+def test_a_hung_child_is_killed_and_its_job_failed(sqlite_estate, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push_ingest_worker, "ingest_admitted_push_in_this_process", _hang_child)
+    monkeypatch.setattr(push_ingest_worker, "child_timeout_seconds", lambda: 3)
+    client = TestClient(app, raise_server_exceptions=False)
+    receipt = client.post("/v1/results/push", json=_payload("child-hang"), headers=ASYNC).json()
+    assert _wait_status(client, receipt["status_url"], {"stored", "failed"}, timeout=60) == "failed"
+    assert push_ingest_process.pool_workers()["pids"] == []
+
+
+_DYING_PARENT = """
+import os, sys
+from agent_bom.api import push_ingest_process
+pool = push_ingest_process._get_pool(1)
+pool.submit(os.getpid).result(timeout=120)
+print(" ".join(map(str, push_ingest_process.pool_workers()["pids"])), flush=True)
+os._exit(0)
+"""
+
+
+def test_children_exit_when_the_api_process_dies(sqlite_estate, tmp_path) -> None:
+    """An API process killed without shutdown leaves no ingest child behind."""
+    import subprocess
+    import sys
+
+    psutil = pytest.importorskip("psutil")
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    # The child inherits stdout, so read the pid line instead of waiting for EOF.
+    parent = subprocess.Popen([sys.executable, "-c", _DYING_PARENT], env=env, stdout=subprocess.PIPE, text=True, cwd=tmp_path)
+    try:
+        pids = [int(pid) for pid in (parent.stdout.readline() if parent.stdout else "").split()]
+        assert parent.wait(120) == 0
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+    assert pids
+
+    def alive() -> bool:
+        return any(psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE for pid in pids)
+
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and alive():
+        time.sleep(0.2)
+    assert not alive()

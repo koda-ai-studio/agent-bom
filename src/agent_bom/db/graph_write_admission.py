@@ -4,6 +4,11 @@ SQLite still coordinates separate processes. This queue prevents a hot local
 writer from repeatedly winning connection/bootstrap locks ahead of waiters.
 Initialized WAL readers do not enter this queue.
 
+A process that shares a graph file with sibling writer processes (the push
+ingest children) sets ``AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK=1``: its outermost
+admission then also holds an advisory lock beside the database file, so those
+processes write one at a time too, within the same wait.
+
 A request-path writer gives up after its timeout so a caller is never held
 open. A background writer whose work was already accepted (an async push)
 widens that wait with :func:`graph_writer_patience`: failing an admitted job
@@ -22,6 +27,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from weakref import WeakValueDictionary
+
+from agent_bom.core.file_lock import UNSUPPORTED_LOCK_ERRNOS, lock_file_descriptor, unlock_file_descriptor
+from agent_bom.core.settings import env_bool
 
 
 class _WriterQueue:
@@ -46,10 +54,7 @@ class _WriterQueue:
                     while self.owner is not None or self.waiters[0] is not ticket:
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
-                            error = sqlite3.OperationalError("Graph writer admission timed out")
-                            error.sqlite_errorcode = sqlite3.SQLITE_BUSY
-                            error.sqlite_errorname = "SQLITE_BUSY"
-                            raise error
+                            raise _admission_timed_out()
                         self.condition.wait(remaining)
                     self.waiters.popleft()
                     self.owner, self.depth = identity, 1
@@ -114,5 +119,52 @@ def graph_writer_admission(db_path: str | Path, *, timeout: float = 10.0) -> Ite
         if queue is None:
             queue = _WriterQueue()
             _queues[key] = queue
-    with queue.enter(admission_timeout(timeout)):
-        yield
+    wait = admission_timeout(timeout)
+    deadline = time.monotonic() + wait
+    with queue.enter(wait):
+        if queue.depth > 1 or not _process_lock_enabled():
+            yield
+            return
+        with _process_writer_lock(key, deadline):
+            yield
+
+
+PROCESS_LOCK_ENV = "AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK"
+
+
+def _process_lock_enabled() -> bool:
+    return env_bool(PROCESS_LOCK_ENV, False, on_invalid="default")
+
+
+def _admission_timed_out() -> sqlite3.OperationalError:
+    error = sqlite3.OperationalError("Graph writer admission timed out")
+    error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+    error.sqlite_errorname = "SQLITE_BUSY"
+    return error
+
+
+@contextmanager
+def _process_writer_lock(key: str, deadline: float) -> Iterator[None]:
+    """Hold the cross-process writer lock beside ``key``; poll it until ``deadline``."""
+    fd = os.open(f"{key}.writer-lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        while True:
+            try:
+                lock_file_descriptor(fd, blocking=False)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise _admission_timed_out() from None
+                time.sleep(0.05)
+            except OSError as exc:
+                if exc.errno not in UNSUPPORTED_LOCK_ERRNOS:
+                    raise
+                # No advisory locks on this filesystem: SQLite's own locking still applies.
+                yield
+                return
+        try:
+            yield
+        finally:
+            unlock_file_descriptor(fd)
+    finally:
+        os.close(fd)

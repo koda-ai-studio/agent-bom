@@ -232,3 +232,36 @@ def test_patience_never_shortens_a_writer_timeout_and_is_scoped(tmp_path):
     with graph_writer_patience(600.0):
         assert admission_timeout(10.0) == 600.0
     assert admission_timeout(10.0) == 10.0
+
+
+def _hold_admission_across_processes(db: str, log: str, hold: float) -> None:
+    import os as _os
+    import time as _time
+
+    from agent_bom.db.graph_write_admission import graph_writer_admission as _admission
+
+    _os.environ["AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK"] = "1"
+    with _admission(db, timeout=30):
+        with _admission(db, timeout=30):  # re-entry in the holder never waits on its own file lock
+            began = _time.monotonic()
+            _time.sleep(hold)
+            ended = _time.monotonic()
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(f"{began} {ended}\n")
+
+
+def test_process_lock_keeps_one_graph_writer_across_processes(tmp_path) -> None:
+    """Ingest children set the process lock: their writes never overlap even outside one process's queue."""
+    import multiprocessing
+
+    db, log = str(tmp_path / "graph.db"), str(tmp_path / "held.log")
+    context = multiprocessing.get_context("spawn")
+    workers = [context.Process(target=_hold_admission_across_processes, args=(db, log, 0.4)) for _ in range(3)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(60)
+        assert worker.exitcode == 0
+    spans = sorted(tuple(map(float, line.split())) for line in open(log, encoding="utf-8").read().splitlines())
+    assert len(spans) == 3
+    assert all(later[0] >= earlier[1] for earlier, later in zip(spans, spans[1:]))

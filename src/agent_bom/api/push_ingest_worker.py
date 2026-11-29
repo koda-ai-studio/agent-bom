@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from time import monotonic
 from typing import Any
 
+from agent_bom.api.graph_commit_hooks import run_commit_hooks
 from agent_bom.api.graph_persistence import persist_graph_snapshot
 from agent_bom.api.graph_warmup_slot import foreground_graph_work
 from agent_bom.api.hub_ingest import ingest_runtime_findings
@@ -23,7 +24,9 @@ from agent_bom.api.job_read_retry import read_job_riding_out_blips
 from agent_bom.api.models import JobStatus, PushPayload, ScanJob
 from agent_bom.api.observability_events import _logger, _now
 from agent_bom.api.pipeline import register_push_ingest_handler
+from agent_bom.api.posture_counts_cache import announce_scan_evidence
 from agent_bom.api.push_evidence import normalize_pushed_report
+from agent_bom.api.push_ingest_process import ChildIngestError, child_timeout_seconds, process_isolation_enabled, run_ingest_child
 from agent_bom.api.stores import _get_graph_store, _get_store
 from agent_bom.api.trend_comparison import push_scope_id
 from agent_bom.api.trend_recording import record_scan_trend_best_effort
@@ -203,13 +206,16 @@ def run_push_ingest(job: ScanJob) -> None:
 
     Admitted pushes take turns (:func:`ingest_turn`). Re-reads the durable row
     once it has its turn, so a redelivered or reclaimed dispatch never re-runs an
-    ingest another worker already finished.
+    ingest another worker already finished. Where the stores allow it the work
+    runs in a child process (:mod:`agent_bom.api.push_ingest_process`).
     """
-
     store = _get_store()
     try:
         with ingest_turn(writer_wait_seconds()):
-            _ingest_admitted_push(store, job)
+            if process_isolation_enabled():
+                _ingest_in_child(store, job)
+            else:
+                _ingest_admitted_push(store, job, notify=True)
     except IngestTurnTimeoutError:
         current = read_job_riding_out_blips(store, job)
         if current is not None and is_push_ingest_job(current):
@@ -217,19 +223,75 @@ def run_push_ingest(job: ScanJob) -> None:
             _record_ingest_failure(store, current, {}, graph_scan_id=current.job_id, generation="", preexisted=True)
 
 
-def _ingest_admitted_push(store: Any, job: ScanJob) -> None:
+def _admitted_graph_scan_id(job: ScanJob) -> str:
+    """The snapshot id the ingest will write: the report's scan id, else the job id (as normalization picks it)."""
+    result = job.result if isinstance(job.result, dict) else {}
+    source = result.get("payload") if result.get("ingest_state") == ADMITTED_STATE else result
+    scan_id = source.get("scan_id") if isinstance(source, dict) else None
+    return str(scan_id or job.job_id)
+
+
+def _ingest_in_child(store: Any, job: ScanJob) -> None:
+    """Hand the ingest to a child; record a crash or timeout as the job's failure, then react here once committed."""
     current = read_job_riding_out_blips(store, job)
     if current is None or not is_push_ingest_job(current):
         return
+    graph_scan_id = _admitted_graph_scan_id(current)
+    preexisted = _graph_snapshot_exists(current.tenant_id, graph_scan_id)
+    generation = uuid.uuid4().hex
+    try:
+        committed = run_ingest_child(
+            ingest_admitted_push_in_this_process,
+            current.job_id,
+            current.tenant_id,
+            generation=generation,
+            preexisted=preexisted,
+            workers=ingest_concurrency(),
+            timeout=child_timeout_seconds(),
+        )
+    except ChildIngestError as exc:
+        _logger.error("Asynchronous push ingest child failed: %s", sanitize_text(sanitize_error(exc)))
+        latest = read_job_riding_out_blips(store, current)
+        if latest is not None and is_push_ingest_job(latest):
+            result = latest.result if isinstance(latest.result, dict) else {}
+            _record_ingest_failure(store, latest, result, graph_scan_id=graph_scan_id, generation=generation, preexisted=preexisted)
+        return
+    if not committed:
+        return
+    # The same order the in-process ingest keeps: warm-ups started by the commit
+    # hooks wait until the rebuild is queued (notify) before they load anything.
+    with foreground_graph_work():
+        run_commit_hooks(_get_graph_store, tenant_id=current.tenant_id)
+        stored = read_job_riding_out_blips(store, current)
+        if stored is not None:
+            announce_scan_evidence([stored])
+        notify_push_committed(current.tenant_id)
+
+
+def ingest_admitted_push_in_this_process(job_id: str, tenant_id: str, generation: str, preexisted: bool) -> bool:
+    """A child's whole ingest of one admitted push; True once it committed. The child pool's entry point."""
+    store = _get_store()
+    job = store.get(job_id, tenant_id=tenant_id)
+    if job is None:
+        return False
+    return _ingest_admitted_push(store, job, generation=generation, preexisted=preexisted, notify=False)
+
+
+def _ingest_admitted_push(store: Any, job: ScanJob, *, generation: str | None = None, preexisted: bool | None = None, notify: bool) -> bool:
+    """Normalize, persist and commit one admitted push in this process; True once committed."""
+    current = read_job_riding_out_blips(store, job)
+    if current is None or not is_push_ingest_job(current):
+        return False
     try:
         result = _normalized_result(current)
     except Exception as exc:  # noqa: BLE001 - an unparseable admission is recorded as a failed ingest
         _logger.error("Admitted push could not be normalized: %s: %s", type(exc).__name__, sanitize_text(sanitize_error(exc)))
         _record_ingest_failure(store, current, {}, graph_scan_id=current.job_id, generation="", preexisted=True)
-        return
+        return False
     graph_scan_id = str(result.get("scan_id") or current.job_id)
-    preexisted = _graph_snapshot_exists(current.tenant_id, graph_scan_id)
-    generation = uuid.uuid4().hex
+    if preexisted is None:
+        preexisted = _graph_snapshot_exists(current.tenant_id, graph_scan_id)
+    generation = generation or uuid.uuid4().hex
     # Commit hooks start the warm-ups during the graph write; they wait until the
     # job is committed and its current-graph rebuild queued (notify), not beside it.
     # The push was already accepted: queue behind the other admitted writers rather
@@ -244,9 +306,11 @@ def _ingest_admitted_push(store: Any, job: ScanJob) -> None:
         except Exception as exc:  # noqa: BLE001  # broad-except: the job row records the failure and the client retries by key
             _logger.error("Asynchronous push ingest failed: %s: %s", type(exc).__name__, sanitize_text(sanitize_error(exc)))
             _record_ingest_failure(store, current, result, graph_scan_id=graph_scan_id, generation=generation, preexisted=preexisted)
-            return
+            return False
         _record_push_trend(current, result, source_id=current.source_id, target_scope=result.get("target_scope"))
-        notify_push_committed(current.tenant_id)
+        if notify:
+            notify_push_committed(current.tenant_id)
+    return True
 
 
 register_push_ingest_handler(run_push_ingest)
