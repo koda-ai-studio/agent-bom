@@ -181,6 +181,11 @@ os.environ.setdefault("AGENT_BOM_EXEC_PREWARM", "0")
 # The start-up current-graph prewarm reads jobs on a background thread after the lifespan
 # starts; tests that count store reads would see it. Its own tests opt in.
 os.environ.setdefault("AGENT_BOM_CURRENT_GRAPH_PREWARM", "0")
+# Admitted pushes and current-estate rebuilds ingest in spawned child interpreters when the
+# stores are a shared SQLite file. Each child imports the whole API, and a pool lives until its
+# test worker exits, so the suite keeps them in process; tests/api/test_push_ingest_process.py
+# (and any test that clears this) exercises the child path.
+os.environ.setdefault("AGENT_BOM_PUSH_INGEST_ISOLATION", "thread")
 # A plain scan joins the CISA KEV catalog; keep the suite hermetic by reading
 # only local caches (the isolated state dir has none, so KEV reads "unknown").
 os.environ.setdefault("AGENT_BOM_KEV_DEFAULT_JOIN", "cache")
@@ -1211,3 +1216,10 @@ def reset_global_test_state():
 def enable_experimental_traces(monkeypatch: pytest.MonkeyPatch) -> None:
     """Opt a test into the flag-gated ``traces`` experimental feature (off by default)."""
     monkeypatch.setenv("AGENT_BOM_EXPERIMENTAL", "traces")
+
+
+def pytest_sessionfinish(session, exitstatus):  # noqa: ARG001
+    """Stop any ingest or rebuild child a test left running, so a worker never exits holding them."""
+    module = sys.modules.get("agent_bom.api.push_ingest_process")
+    if module is not None:
+        module.shutdown_pool()
