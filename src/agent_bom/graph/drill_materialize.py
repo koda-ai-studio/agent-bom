@@ -250,7 +250,7 @@ class _Materializer:
             own: Counter[str] = Counter()
             rank = None if ranks is None else ranks[entry_id]
             child = self._entry(entry_id, below, own, rank, None if containers is None else entry_id in containers)
-            positions = [self._occurrence(key) for key in own]
+            positions = [self._occurrence(key) for key in sorted(own)]
             rows.append(replace(child, occurrences=pack(sorted(positions))))
             occurred.update(positions)
             occurrence_count += len(positions)
@@ -278,7 +278,8 @@ class _Materializer:
 
     def _quads(self, domain: set[str]) -> Iterator[int]:
         position = self.position
-        for node_id in domain:
+        # Position order: the bytes and first-seen vocabulary codes are then the same in every process.
+        for node_id in sorted(domain, key=position.__getitem__):
             for index in self.out_edges.get(node_id, ()):
                 edge = self.edges[index]
                 if edge.target in domain:

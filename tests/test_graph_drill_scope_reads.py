@@ -170,3 +170,30 @@ def test_a_store_backed_build_materializes_the_same_scopes(overlap):
         for edge in graph.edges:
             stored.add_edge(edge)
         assert materialize_drill_scopes(stored) == materialize_drill_scopes(graph)
+
+
+def test_drill_index_bytes_do_not_depend_on_the_hash_seed(tmp_path):
+    """Push builds run in child processes: every process must write the same rows for the same graph."""
+    import subprocess
+    import sys
+
+    script = (
+        "import hashlib\n"
+        "from agent_bom import config\n"
+        f"config.GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET = {BUDGET}\n"
+        "from tests.test_graph_drill_scopes import generate_drill_estate\n"
+        "from agent_bom.graph.drill_materialize import materialize_drill_scopes\n"
+        "index = materialize_drill_scopes(generate_drill_estate(tenant='t'))\n"
+        "print(hashlib.sha256(repr((list(index), index.top, index.contributions)).encode()).hexdigest())\n"
+    )
+    digests = {
+        subprocess.run(
+            [sys.executable, "-c", script],
+            env={**__import__("os").environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        for seed in ("1", "2", "3")
+    }
+    assert len(digests) == 1, digests

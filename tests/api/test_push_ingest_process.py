@@ -216,3 +216,76 @@ def test_the_current_estate_rebuild_runs_in_a_child_and_matches_an_in_process_re
     process_identity = in_process._current_id("default")
     assert child_identity == process_identity, "the same evidence must name the same projection"
     assert _projection_contents(in_child, child_identity) == _projection_contents(in_process, process_identity)
+
+
+def _generated_push(key: str) -> dict:
+    from scripts.generate_graph_benchmark_estate import generate_estate
+
+    report, _summary = generate_estate(agents=12, seed=7, vulnerable_package_rate=0.3)
+    report = {name: value for name, value in report.items() if name in {"agents", "blast_radius", "summary"}}
+    return {**report, "source_id": "laptop-a", "idempotency_key": key}
+
+
+def _snapshot_rows(graph_db: str, scan_id: str) -> dict[str, list[tuple]]:
+    """Every persisted row of the snapshot's indexes, with the snapshot's own identifiers normalised."""
+    import json
+    import sqlite3
+
+    volatile = {"scan_id", "snapshot_generation", "computed_at"}
+    conn = sqlite3.connect(graph_db)
+    try:
+        tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'graph_drill%'")]
+        rows: dict[str, list[tuple]] = {}
+        for table in ["graph_attack_paths", *sorted(tables)]:
+            columns = [row[1] for row in conn.execute(f"PRAGMA table_info({table})") if row[1] not in volatile]
+            select = ", ".join(columns)
+            found = conn.execute(f"SELECT {select} FROM {table} WHERE scan_id = ? ORDER BY {select}", (scan_id,)).fetchall()  # noqa: S608
+            rows[table] = [tuple(str(value).replace(scan_id, "<scan>") for value in row) for row in found]
+        snapshot = conn.execute(
+            "SELECT path_facet_counts, relationship_counts, analysis_status, node_count, edge_count FROM graph_snapshots WHERE scan_id = ?",
+            (scan_id,),
+        ).fetchone()
+        status = json.loads(snapshot[2] or "{}")
+        rows["graph_snapshots"] = [(snapshot[0], snapshot[1], json.dumps(status.get("paths"), sort_keys=True), snapshot[3], snapshot[4])]
+        return rows
+    finally:
+        conn.close()
+
+
+def _push_and_read(tmp_path, monkeypatch, mode: str) -> dict[str, list[tuple]]:  # noqa: ANN001
+    estate = tmp_path / mode
+    estate.mkdir()
+    jobs_db, graph_db = estate / "jobs.db", estate / "graph.db"
+    monkeypatch.setenv("AGENT_BOM_DB", str(jobs_db))
+    monkeypatch.setenv("AGENT_BOM_GRAPH_DB", str(graph_db))
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(estate / "state"))
+    if mode == "thread":
+        monkeypatch.setenv("AGENT_BOM_PUSH_INGEST_ISOLATION", "thread")
+    else:
+        monkeypatch.delenv("AGENT_BOM_PUSH_INGEST_ISOLATION", raising=False)
+    jobs = SQLiteJobStore(str(jobs_db))
+    set_job_store(jobs)
+    stores._graph_store = SQLiteGraphStore(graph_db)
+    reset_local_dispatches_for_tests()
+    push_ingest_process.shutdown_pool()
+    client = TestClient(app, raise_server_exceptions=False)
+    receipt = client.post("/v1/results/push", json=_generated_push(f"same-{mode}"), headers=ASYNC).json()
+    assert _wait_status(client, receipt["status_url"], {"stored", "failed"}) == "stored"
+    if mode == "process":
+        assert push_ingest_process.pool_workers()["pids"], "the push must have been built in a child"
+    job = jobs.get(receipt["job_id"], tenant_id="default")
+    return _snapshot_rows(str(graph_db), str(job.result.get("scan_id") or job.job_id))
+
+
+def test_a_child_build_writes_the_same_snapshot_indexes_as_an_in_process_build(sqlite_estate, tmp_path, monkeypatch) -> None:
+    """Path rows (queue facets, KEV, fix-first order and bindings), drill scopes and snapshot facts match row for row."""
+    from agent_bom import config
+
+    # Children are fresh interpreters: the smaller drill budget reaches them through the environment.
+    monkeypatch.setenv("AGENT_BOM_GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET", "8")
+    monkeypatch.setattr(config, "GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET", 8)
+    in_child = _push_and_read(tmp_path, monkeypatch, "process")
+    in_process = _push_and_read(tmp_path, monkeypatch, "thread")
+    assert in_child["graph_attack_paths"], "the push must store attack paths"
+    assert any(in_child[name] for name in in_child if name.startswith("graph_drill")), "the push must store drill scopes"
+    assert in_child == in_process
