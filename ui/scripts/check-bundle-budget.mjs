@@ -203,7 +203,11 @@ const BUDGETS = {
   // path-direction hosting reads) measures 4666.0 KiB with no new dependency.
   // Keep ~14 KiB of bounded headroom at 4680 KiB; the largest-chunk and
   // shared-runtime ceilings stay fixed.
-  totalClientJsBytes: 4_792_320,
+  // Tabbed path investigation and agent drawer (paged lists, one scroll) and the
+  // comb-routed attack-path card measure 4680.7 KiB with no new dependency.
+  // Keep ~16 KiB of bounded headroom at 4696 KiB; the largest-chunk and
+  // shared-runtime ceilings stay fixed.
+  totalClientJsBytes: 4_808_704,
   largestChunkBytes: 950_000,
   // The patched Next 16.4.2 runtime measures 442.1 KiB on macOS and Linux CI.
   // Keep 3.9 KiB of bounded headroom; total and largest-chunk ceilings stay fixed.
