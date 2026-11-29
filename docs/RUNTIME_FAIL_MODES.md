@@ -643,6 +643,9 @@ in on the first read after the build is promoted.
 Graph reads on a cold start (no promoted generation for the tenant) wait for
 read-your-writes, up to `AGENT_BOM_CURRENT_GRAPH_BUILD_WAIT_MS` (default
 2,000 ms), and past that return a retryable 503 `current_estate_building`.
+A tenant with no completed scan has an empty current estate; it is written in
+the API process, never in the rebuild child, so its first read does not wait
+for a child process to start.
 Reads that name a `scan_id` are exact reads of that recorded scan and are never
 answered from a projection. Explicit stale generation continuations still fail
 with 409, and neither generations nor promotion stamps cross tenant boundaries.

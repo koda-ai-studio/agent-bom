@@ -1,0 +1,2 @@
+### Fixed
+- A tenant's first graph read before any of its scans completed could answer a retryable 503 `current_estate_building` while other tenants pushed (twice per 100,000-node concurrent-ingest qualification run). Its current estate is empty, but the empty projection was built in the rebuild child process, and the first child build after start-up spawns an interpreter (3.4 s under six concurrent pushes, past the 2 s read wait). A projection with no source snapshot is now written in the API process (13–40 ms); the response is the same empty current-estate projection.
