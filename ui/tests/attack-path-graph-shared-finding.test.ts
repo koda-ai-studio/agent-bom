@@ -97,6 +97,16 @@ describe("attack path card for an agent -> role -> data path that shares its age
     expect(new Set(seen).size).toBe(seen.length);
   });
 
+  it("fans an expanded package group out right of its image, not down the image's side", () => {
+    const group = model.nodes.find(node => node.kind === "group")!;
+    const expanded = buildAttackPathGraphModel(ident, path, { expandedGroups: new Set([group.id]) });
+    const open = layoutAttackPathGraph(expanded, "LR");
+    const image = group.parentId!;
+    const packages = expanded.nodes.filter(node => node.semanticOwner === image);
+    expect(packages.length).toBeGreaterThan(1);
+    for (const pkg of packages) expect(open.positions.get(pkg.id)!.x, pkg.label).toBeGreaterThan(open.positions.get(image)!.x);
+  });
+
   it("reads every branch left to right in its own hop order", () => {
     const x = (id: string) => layout.positions.get(id)!.x;
     const backwards = model.edges.filter(edge => !edge.onPath && x(edge.target) < x(edge.source)).map(edge => `${edge.source} -> ${edge.target}`);

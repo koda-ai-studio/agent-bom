@@ -9,9 +9,37 @@ const REASON_LABELS: Readonly<Record<string, string>> = {
   visit_cap_reached: "path traversal visit budget was reached",
   depth_cap_reached: "path traversal depth was capped",
   path_cap_reached: "additional candidate paths were omitted",
+  target_cap_reached: "an identity reached more targets than the per-identity cap",
   analysis_error: "analysis failed before completion",
   legacy_snapshot: "this snapshot predates execution-status tracking",
 };
+
+/** Every analysis that contributes paths to the queue; the queue is only as complete as the least complete of them. */
+const PATH_ANALYZERS: Readonly<Record<string, string>> = {
+  attack_path_fusion: "",
+  paths: "core paths",
+  component_paths: "component paths",
+  credential_finding_paths: "credential paths",
+  workload_pivot_paths: "workload pivots",
+  agent_identity_reach_paths: "agent identity reach",
+};
+const STATE_RANK: Readonly<Record<string, number>> = { not_recorded: 0, complete: 1, limited: 2, skipped: 3, failed: 4 };
+
+/** The path queue's status across every path analysis: the worst state, with each reason named by its analysis. */
+export function pathAnalysisStatus(statuses: Readonly<Record<string, GraphAnalysisStatus>> | undefined): GraphAnalysisStatus | undefined {
+  const present = Object.keys(PATH_ANALYZERS).filter(name => statuses?.[name]).map(name => [name, statuses![name]!] as const);
+  if (!present.length) return undefined;
+  const worst = present.reduce((acc, [, status]) => (STATE_RANK[status.status] ?? 0) > (STATE_RANK[acc] ?? 0) ? status.status : acc, present[0]![1].status);
+  const reasons = present.filter(([, status]) => status.status === worst).flatMap(([name, status]) =>
+    status.reason_codes.map(code => PATH_ANALYZERS[name] ? `${name}:${code}` : code));
+  return { status: worst, reason_codes: [...new Set(reasons)], limits: {}, observed: {} };
+}
+
+function reasonLabel(code: string): string {
+  const [analyzer, reason] = code.includes(":") ? code.split(":", 2) as [string, string] : ["", code];
+  const label = REASON_LABELS[reason] ?? reason.replaceAll("_", " ");
+  return analyzer && PATH_ANALYZERS[analyzer] ? `${PATH_ANALYZERS[analyzer]}: ${label}` : label;
+}
 
 export function graphAnalysisStatusCopy(status: GraphAnalysisStatus | undefined): {
   label: string;
@@ -32,7 +60,7 @@ export function graphAnalysisStatusCopy(status: GraphAnalysisStatus | undefined)
       tone: "ok",
     };
   }
-  const reasons = status.reason_codes.map((code) => REASON_LABELS[code] ?? code.replaceAll("_", " ")).join("; ");
+  const reasons = status.reason_codes.map(reasonLabel).join("; ");
   if (status.status === "limited") {
     return {
       label: "Attack-path analysis limited",

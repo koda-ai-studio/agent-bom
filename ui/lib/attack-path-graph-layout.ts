@@ -136,9 +136,14 @@ function besideBranchOwners(model: AttackPathGraphModel, columns: Map<string, nu
   for (const node of model.nodes) {
     const owner = node.semanticOwner;
     if (!owner || path.has(node.id) || path.has(owner) || !columns.has(owner) || !lanes.has(owner)) continue;
-    const column = Math.min(...[...existing].filter(value => value > columns.get(owner)!)), lane = lanes.get(owner)!;
-    if (!Number.isFinite(column)) continue;
-    const occupant = model.nodes.find(other => other.id !== node.id && columns.get(other.id) === column && lanes.get(other.id) === lane);
+    const nextColumn = Math.min(...[...existing].filter(value => value > columns.get(owner)!));
+    const column = Number.isFinite(nextColumn) ? nextColumn : columns.get(owner)! + 1;
+    let lane = lanes.get(owner)!;
+    // Several cards of one owner (an expanded package group) fan out down the next column, each one short forward
+    // line from the owner, instead of stacking under the owner with arcs down its side.
+    const taken = (candidate: number) => model.nodes.find(other => other.id !== node.id && columns.get(other.id) === column && lanes.get(other.id) === candidate);
+    while (taken(lane)?.semanticOwner === owner) lane++;
+    const occupant = taken(lane);
     // A path hop's extra package can move down a lane; a branch card beside its owner keeps its link one short line.
     if (occupant && !(occupant.semanticOwner && path.has(occupant.semanticOwner))) continue;
     if (model.edges.some(edge => (edge.source === node.id || edge.target === node.id) && edge.source !== owner && edge.target !== owner)) continue;
