@@ -17,6 +17,7 @@ from typing import Any
 
 from agent_bom.graph.fix_first_index import (
     CROWN_JEWEL_NODES_KEY,
+    CROWN_JEWEL_PATHS_KEY,
     EXPOSURE_PATHS_KEY,
     PRESENTATION_GROUPS_KEY,
     StoredFixFirstIndex,
@@ -97,7 +98,9 @@ def stored_path_endpoints(conn: Any, *, tenant_id: str, scan_id: str, ph: str) -
     return [(str(row[0]), str(row[1])) for row in rows] if rows else None
 
 
-def stored_fix_first_index(conn: Any, *, tenant_id: str, scan_id: str, groups: int, head: int, ph: str) -> StoredFixFirstIndex | None:
+def stored_fix_first_index(
+    conn: Any, *, tenant_id: str, scan_id: str, groups: int, head: int, jewel_limit: int, ph: str
+) -> StoredFixFirstIndex | None:
     """The snapshot's fix-first index reads; ``None`` when the snapshot cannot answer from its index.
 
     That is a snapshot without current stored paths or without the recorded
@@ -119,9 +122,12 @@ def stored_fix_first_index(conn: Any, *, tenant_id: str, scan_id: str, groups: i
     key = (tenant_id, scan_id)
     jewel_paths: list[AttackPath] = []
     if facts[CROWN_JEWEL_NODES_KEY]:
-        jewel_rows = conn.execute(f"SELECT path_json {scope} AND target_crown_jewel = 1 ORDER BY rank_index", key).fetchall()  # nosec B608
-        if not jewel_rows:
+        if not facts[CROWN_JEWEL_PATHS_KEY]:
             return None
+        jewel_rows = conn.execute(
+            f"SELECT path_json {scope} AND target_crown_jewel = 1 ORDER BY rank_index LIMIT {ph}",  # nosec B608 - placeholders only
+            (*key, jewel_limit),
+        ).fetchall()
         jewel_paths = [path_from_json(item[0]) for item in jewel_rows]
     group_rows = conn.execute(
         f"SELECT presentation_index, path_json {scope} AND presentation_index < {ph} ORDER BY fix_first_rank",  # nosec B608
@@ -141,6 +147,7 @@ def stored_fix_first_index(conn: Any, *, tenant_id: str, scan_id: str, groups: i
         total_paths=int(observed.get("count") or 0),
         presentation_groups=facts[PRESENTATION_GROUPS_KEY],
         exposure_paths=facts[EXPOSURE_PATHS_KEY],
+        crown_jewel_paths=facts[CROWN_JEWEL_PATHS_KEY],
         group_paths=[(int(item[0]), path_from_json(item[1])) for item in group_rows],
         remediation_bindings=[str(item[0]) for item in binding_rows],
         jewel_paths=jewel_paths,

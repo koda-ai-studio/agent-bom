@@ -33,9 +33,10 @@ from agent_bom.graph.path_ranking import path_rank_tuple
 from agent_bom.graph.remediation_priorities import MAX_PATHS, bound_finding_pairs, path_binding
 
 # Bump when rank, grouping or the crown-jewel facts can change for the same snapshot.
-FIX_FIRST_INDEX_VERSION = 2
+FIX_FIRST_INDEX_VERSION = 3
 FIX_FIRST_OBSERVED_KEY = "fix_first_index"
 CROWN_JEWEL_NODES_KEY = "crown_jewel_nodes"
+CROWN_JEWEL_PATHS_KEY = "crown_jewel_paths"
 PRESENTATION_GROUPS_KEY = "presentation_groups"
 EXPOSURE_PATHS_KEY = "exposure_paths"
 
@@ -55,6 +56,7 @@ class FixFirstOrder:
         return {
             FIX_FIRST_OBSERVED_KEY: FIX_FIRST_INDEX_VERSION,
             CROWN_JEWEL_NODES_KEY: self.crown_jewel_nodes,
+            CROWN_JEWEL_PATHS_KEY: sum(self.target_crown_jewel),
             PRESENTATION_GROUPS_KEY: self.presentation_groups,
             EXPOSURE_PATHS_KEY: self.exposure_paths,
         }
@@ -91,7 +93,9 @@ class StoredFixFirstIndex:
 
     ``group_paths`` holds every path of the first presentation groups as
     ``(presentation_index, path)`` in rank order; ``remediation_bindings``
-    the recorded bindings of the best-ranked paths, in rank order; ``jewel_paths`` every path ending at a crown jewel, in stored order.
+    the recorded bindings of the best-ranked paths, in rank order;
+    ``jewel_paths`` the first paths ending at a crown jewel, in stored order,
+    out of ``crown_jewel_paths``.
     """
 
     scan_id: str
@@ -102,6 +106,7 @@ class StoredFixFirstIndex:
     total_paths: int
     presentation_groups: int
     exposure_paths: int
+    crown_jewel_paths: int
     group_paths: list[tuple[int, AttackPath]]
     remediation_bindings: list[str]
     jewel_paths: list[AttackPath]
@@ -111,7 +116,7 @@ def fix_first_index_facts(observed: Any) -> dict[str, int] | None:
     """The recorded fix-first facts of a paths status ``observed`` mapping; ``None`` when not current."""
     if not isinstance(observed, dict) or observed.get(FIX_FIRST_OBSERVED_KEY) != FIX_FIRST_INDEX_VERSION:
         return None
-    keys = (CROWN_JEWEL_NODES_KEY, PRESENTATION_GROUPS_KEY, EXPOSURE_PATHS_KEY)
+    keys = (CROWN_JEWEL_NODES_KEY, CROWN_JEWEL_PATHS_KEY, PRESENTATION_GROUPS_KEY, EXPOSURE_PATHS_KEY)
     if not all(isinstance(observed.get(key), int) for key in keys):
         return None
     return {key: int(observed[key]) for key in keys}
@@ -119,6 +124,7 @@ def fix_first_index_facts(observed: Any) -> dict[str, int] | None:
 
 __all__ = [
     "CROWN_JEWEL_NODES_KEY",
+    "CROWN_JEWEL_PATHS_KEY",
     "EXPOSURE_PATHS_KEY",
     "FIX_FIRST_INDEX_VERSION",
     "FIX_FIRST_OBSERVED_KEY",

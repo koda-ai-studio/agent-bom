@@ -446,7 +446,7 @@ def test_current_estate_path_indexes_follow_the_resolved_generation(estate, read
     generation = current_store.latest_snapshot_id(tenant_id="history-tenant")
     args = {"tenant_id": "history-tenant", "scan_id": generation if explicit_generation else ""}
     if reader == "snapshot_fix_first_index":
-        args.update(groups=25, head=5000)
+        args.update(groups=25, head=5000, jewel_limit=100)
     elif reader != "snapshot_attack_paths":
         args.update(offset=0, limit=10)
     page = getattr(current_store, reader)(**args)

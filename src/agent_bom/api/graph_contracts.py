@@ -277,6 +277,24 @@ _FIX_FIRST_VIEW_OPENAPI_RESPONSE: dict[str, Any] = {
                             "additionalProperties": True,
                         },
                     },
+                    "campaign_completeness": {
+                        "type": "object",
+                        "description": (
+                            "Coverage of the crown-jewel paths the campaigns were clustered from. "
+                            "Truncated with reason crown_jewel_path_budget when only the first paths were read."
+                        ),
+                        "properties": {
+                            "status": {"type": "string", "enum": ["complete", "sampled", "truncated"]},
+                            "complete": {"type": "boolean"},
+                            "sampled": {"type": "boolean"},
+                            "truncated": {"type": "boolean"},
+                            "returned": {"type": "integer", "minimum": 0},
+                            "total": {"type": "integer", "minimum": 0},
+                            "reason": {"type": "string"},
+                        },
+                        "required": ["status", "complete", "sampled", "truncated", "returned"],
+                        "additionalProperties": False,
+                    },
                     "remediation_priorities": _REMEDIATION_PRIORITIES_SCHEMA,
                     "cards": {
                         "type": "array",

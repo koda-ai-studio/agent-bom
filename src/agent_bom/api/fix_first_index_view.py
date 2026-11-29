@@ -17,6 +17,7 @@ from typing import Any
 from agent_bom.api.routes.graph_routes.payloads import _ensure_attack_campaigns, fix_first_view_payload
 from agent_bom.graph import AttackPath, RelationshipType, UnifiedEdge, UnifiedGraph
 from agent_bom.graph.analysis import analysis_status_map_from_dict
+from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.fix_first_index import StoredFixFirstIndex
 from agent_bom.graph.remediation_priorities import MAX_PATHS, PathBinding, graph_limitations, priorities_from_bindings
 
@@ -24,6 +25,8 @@ from agent_bom.graph.remediation_priorities import MAX_PATHS, PathBinding, graph
 _ID_CHUNK = 2_000
 # Edges incident to the card hops; a snapshot past this answers from a whole load instead.
 CARD_EDGE_BUDGET = 250_000
+# Crown-jewel paths read to cluster campaigns; past it campaigns cover the first ones and say so.
+CROWN_JEWEL_PATH_BUDGET = 20_000
 
 
 def _chunks(ids: Iterable[str]) -> Iterable[set[str]]:
@@ -85,7 +88,7 @@ def fix_first_index_payload(store: Any, *, tenant_id: str, scan_id: str, limit: 
     reader = getattr(store, "snapshot_fix_first_index", None)
     if reader is None:
         return None
-    index = reader(tenant_id=tenant_id, scan_id=scan_id, groups=limit, head=MAX_PATHS)
+    index = reader(tenant_id=tenant_id, scan_id=scan_id, groups=limit, head=MAX_PATHS, jewel_limit=CROWN_JEWEL_PATH_BUDGET)
     if index is None:
         return None
     groups = _groups(index)
@@ -109,7 +112,13 @@ def fix_first_index_payload(store: Any, *, tenant_id: str, scan_id: str, limit: 
         node_count=index.node_count,
         edge_count=index.edge_count,
         focus={"cve": "", "package": "", "agent": ""},
+        campaign_completeness=graph_completeness(
+            returned=len(index.jewel_paths),
+            total=index.crown_jewel_paths,
+            truncated=len(index.jewel_paths) < index.crown_jewel_paths,
+            reason="crown_jewel_path_budget" if len(index.jewel_paths) < index.crown_jewel_paths else "",
+        ),
     )
 
 
-__all__ = ["CARD_EDGE_BUDGET", "fix_first_index_payload"]
+__all__ = ["CARD_EDGE_BUDGET", "CROWN_JEWEL_PATH_BUDGET", "fix_first_index_payload"]

@@ -180,3 +180,31 @@ def test_unreached_crown_jewels_fall_back_to_the_whole_snapshot(tmp_path, monkey
         assert _served(limit=8) == _reference(store, cve="", package="", agent="", limit=8)
     finally:
         set_graph_store(original)
+
+
+def test_crown_jewel_path_reads_are_capped_and_reported(tmp_path, monkeypatch):
+    from agent_bom.api import fix_first_index_view
+    from agent_bom.api.fix_first_index_view import fix_first_index_payload
+
+    store = SQLiteGraphStore(tmp_path / "graph.db")
+    store.save_graph(_demo_graph())
+    expected = _reference(store, cve="", package="", agent="", limit=8)
+    jewel_paths = expected["campaign_completeness"]["total"]
+    assert jewel_paths > 3 and expected["campaign_completeness"]["complete"] is True
+    assert expected["campaign_completeness"]["returned"] == jewel_paths
+
+    monkeypatch.setattr(fix_first_index_view, "CROWN_JEWEL_PATH_BUDGET", 3)
+    capped = fix_first_index_payload(store, tenant_id="default", scan_id=SCAN, limit=8, enrich=_enrich_loaded_graph_runtime_evidence)
+    assert capped is not None
+    assert capped["campaign_completeness"] == {
+        "status": "truncated",
+        "complete": False,
+        "sampled": False,
+        "truncated": True,
+        "returned": 3,
+        "total": jewel_paths,
+        "reason": "crown_jewel_path_budget",
+    }
+    assert capped["summary"]["campaign_count"] <= 3
+    unaffected = ("cards", "remediation_priorities", "completeness", "focus")
+    assert {key: capped[key] for key in unaffected} == {key: expected[key] for key in unaffected}

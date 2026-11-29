@@ -67,7 +67,9 @@ class SQLiteSnapshotPathsMixin(SQLiteDrillScopesMixin):
         finally:
             conn.close()
 
-    def snapshot_fix_first_index(self, *, tenant_id: str = "", scan_id: str = "", groups: int, head: int) -> StoredFixFirstIndex | None:
+    def snapshot_fix_first_index(
+        self, *, tenant_id: str = "", scan_id: str = "", groups: int, head: int, jewel_limit: int
+    ) -> StoredFixFirstIndex | None:
         """The fix-first view's indexed reads, or ``None`` when the snapshot cannot answer from its index."""
         tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
         conn = self._open_ro_conn()
@@ -76,7 +78,9 @@ class SQLiteSnapshotPathsMixin(SQLiteDrillScopesMixin):
         try:
             effective_scan_id = scan_id or sqlite_graph_store.latest_snapshot_id(conn, tenant_id=tenant_id)
             conn.execute("BEGIN")
-            return stored_fix_first_index(conn, tenant_id=tenant_id, scan_id=effective_scan_id, groups=groups, head=head, ph="?")
+            return stored_fix_first_index(
+                conn, tenant_id=tenant_id, scan_id=effective_scan_id, groups=groups, head=head, jewel_limit=jewel_limit, ph="?"
+            )
         except sqlite3.OperationalError:
             return None
         finally:

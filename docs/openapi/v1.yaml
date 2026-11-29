@@ -52037,6 +52037,39 @@ paths:
                           - 'null'
                       type: object
                     type: array
+                  campaign_completeness:
+                    additionalProperties: false
+                    description: Coverage of the crown-jewel paths the campaigns were
+                      clustered from. Truncated with reason crown_jewel_path_budget
+                      when only the first paths were read.
+                    properties:
+                      complete:
+                        type: boolean
+                      reason:
+                        type: string
+                      returned:
+                        minimum: 0
+                        type: integer
+                      sampled:
+                        type: boolean
+                      status:
+                        enum:
+                        - complete
+                        - sampled
+                        - truncated
+                        type: string
+                      total:
+                        minimum: 0
+                        type: integer
+                      truncated:
+                        type: boolean
+                    required:
+                    - status
+                    - complete
+                    - sampled
+                    - truncated
+                    - returned
+                    type: object
                   cards:
                     items:
                       additionalProperties: true

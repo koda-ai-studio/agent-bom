@@ -40074,6 +40074,17 @@ export interface operations {
                         } & {
                             [key: string]: unknown;
                         })[];
+                        /** @description Coverage of the crown-jewel paths the campaigns were clustered from. Truncated with reason crown_jewel_path_budget when only the first paths were read. */
+                        campaign_completeness?: {
+                            complete: boolean;
+                            reason?: string;
+                            returned: number;
+                            sampled: boolean;
+                            /** @enum {string} */
+                            status: "complete" | "sampled" | "truncated";
+                            total?: number;
+                            truncated: boolean;
+                        };
                         cards?: ({
                             affected?: {
                                 finding_labels?: string[];

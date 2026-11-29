@@ -223,14 +223,18 @@ class PostgresGraphPathsMixin(PostgresDrillScopesMixin):
             ordered_pairs([tuple(item) for item in pairs]),
         )
 
-    def snapshot_fix_first_index(self, *, tenant_id: str = "", scan_id: str = "", groups: int, head: int) -> StoredFixFirstIndex | None:
+    def snapshot_fix_first_index(
+        self, *, tenant_id: str = "", scan_id: str = "", groups: int, head: int, jewel_limit: int
+    ) -> StoredFixFirstIndex | None:
         """The fix-first view's indexed reads, or ``None`` when the snapshot cannot answer from its index."""
         tenant_id = normalize_graph_tenant_id(tenant_id)
         effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
         if not effective_scan_id:
             return None
         with _tenant_connection(self._pool) as conn:
-            return stored_fix_first_index(conn, tenant_id=tenant_id, scan_id=effective_scan_id, groups=groups, head=head, ph="%s")
+            return stored_fix_first_index(
+                conn, tenant_id=tenant_id, scan_id=effective_scan_id, groups=groups, head=head, jewel_limit=jewel_limit, ph="%s"
+            )
 
     def longest_path_to(self, *, tenant_id: str = "", scan_id: str = "", node_id: str) -> int:
         """Edges on the longest materialized attack path ending at *node_id*; 0 when none does."""

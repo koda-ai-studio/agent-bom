@@ -24,6 +24,7 @@ from agent_bom.api.routes.graph_routes.params import (
 from agent_bom.api.routes.graph_routes.path_count import with_attack_paths_summary
 from agent_bom.graph import AttackPath, EntityType, UnifiedEdge, UnifiedGraph, UnifiedNode
 from agent_bom.graph.analysis import analysis_status_map_to_dict
+from agent_bom.graph.attack_path_fusion import _is_crown_jewel
 from agent_bom.graph.attack_path_queue import path_population
 from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.interaction_risk_ids import interaction_risk_agent_ids
@@ -201,6 +202,7 @@ def _fix_first_graph_view_payload(
 ) -> dict[str, Any]:
     available_paths = resolve_snapshot_attack_paths(graph, graph_store)
     _ensure_attack_campaigns(graph, available_paths)
+    jewel_paths = sum(1 for path in available_paths if (node := graph.nodes.get(path.target)) is not None and _is_crown_jewel(node))
     ranked_paths = sorted(
         (path for path in available_paths if _path_matches_focus(graph, path, cve=cve, package=package, agent=agent)),
         key=lambda path: path_rank_tuple(graph, path),
@@ -227,6 +229,7 @@ def _fix_first_graph_view_payload(
         node_count=len(graph.nodes),
         edge_count=len(graph.edges),
         focus={"cve": cve, "package": package, "agent": agent},
+        campaign_completeness=graph_completeness(returned=jewel_paths, total=jewel_paths),
     )
 
 
@@ -241,6 +244,7 @@ def fix_first_view_payload(
     node_count: int,
     edge_count: int,
     focus: dict[str, str],
+    campaign_completeness: dict[str, Any],
 ) -> dict[str, Any]:
     """The fix-first response from the returned presentation groups and the whole-population totals.
 
@@ -269,6 +273,8 @@ def fix_first_view_payload(
         "cards": cards,
         "remediation_priorities": remediation,
         "attack_campaigns": campaigns,
+        # The crown-jewel paths the campaigns were clustered from.
+        "campaign_completeness": campaign_completeness,
         "summary": {
             "total_paths": total_paths,
             "matched_paths": matched_paths,
