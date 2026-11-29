@@ -39,6 +39,20 @@ def register_child_runner(runner: Callable[..., Any]) -> None:
     _child_runner = runner
 
 
+# Registered beside the runner: starts the rebuild child now where rebuilds run in it, True when they do.
+_child_warmer: Callable[[], bool] | None = None
+
+
+def register_child_warmer(warmer: Callable[[], bool]) -> None:
+    global _child_warmer  # noqa: PLW0603
+    _child_warmer = warmer
+
+
+def warm_rebuild_child() -> bool:
+    """Start the rebuild child without waiting for it, so the first rebuild does not pay its interpreter start."""
+    return bool(_child_warmer is not None and _child_warmer())
+
+
 class EvidenceMovedError(Exception):
     """A source snapshot was replaced while the projection was assembled; rebuild from fresh evidence."""
 
@@ -174,4 +188,12 @@ def materialize(
     )
 
 
-__all__ = ["EvidenceMovedError", "materialize", "materialize_in_child", "materialize_projection", "register_child_runner"]
+__all__ = [
+    "EvidenceMovedError",
+    "materialize",
+    "materialize_in_child",
+    "materialize_projection",
+    "register_child_runner",
+    "register_child_warmer",
+    "warm_rebuild_child",
+]
