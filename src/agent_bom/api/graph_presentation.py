@@ -15,7 +15,6 @@ from agent_bom.graph.path_derivation import _build_edge_lookup, _edge_relationsh
 from agent_bom.graph.path_presentation import _finding_ids_for_path as _finding_ids_for_path
 from agent_bom.graph.path_presentation import _finding_labels_for_path as _finding_labels_for_path
 from agent_bom.graph.path_presentation import _identity_finding_ids_for_path as _identity_finding_ids_for_path
-from agent_bom.graph.path_presentation import _node_ids_for_types as _node_ids_for_types
 from agent_bom.graph.path_presentation import _node_labels_for_types as _node_labels_for_types
 from agent_bom.graph.path_presentation import _path_semantic_key as _path_semantic_key
 from agent_bom.graph.types import EntityType
