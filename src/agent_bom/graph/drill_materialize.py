@@ -135,12 +135,12 @@ def _relationship(edge: Any) -> str:
     return edge.relationship.value if isinstance(edge.relationship, RelationshipType) else str(edge.relationship)
 
 
-def _edge_rows(graph: UnifiedGraph, owner: dict[str, str], out_edges: dict[str, list[int]]) -> list[dict[str, Any]]:
+def _edge_rows(edges: list[Any], owner: dict[str, str], out_edges: dict[str, list[int]]) -> list[dict[str, Any]]:
     """``cross_container_edge_rows`` over every child, before ordering and the presentation cap."""
     aggregated: dict[tuple[str, str], dict[str, Any]] = {}
     for node_id, source_container in owner.items():
         for index in out_edges.get(node_id, ()):
-            edge = graph.edges[index]
+            edge = edges[index]
             target_container = owner.get(edge.target)
             if not target_container or target_container == source_container:
                 continue
@@ -185,10 +185,14 @@ class _Materializer:
         self.position = {node_id: index for index, node_id in enumerate(sorted(graph.nodes))}
         self.index = ScopeIndex(graph)
         self.index._children, self.index._facts, self.index._position = self.children, self.facts, self.position
+        # Positions into the materializer's own list of the edges it reads: a store-backed build's
+        # edges iterate in graph order but cannot be indexed.
+        self.edges: list[Any] = []
         self.out_edges: dict[str, list[int]] = defaultdict(list)
-        for index, (edge, contained) in enumerate(zip(graph.edges, flags)):
+        for edge, contained in zip(graph.edges, flags):
             if not contained and edge.source in graph.nodes and edge.target in graph.nodes:
-                self.out_edges[edge.source].append(index)
+                self.out_edges[edge.source].append(len(self.edges))
+                self.edges.append(edge)
         del flags
         self.occurrence_ids: dict[str, int] = {}
         self.vocabulary: dict[str, dict[str, int]] = {"relationships": {}, "directions": {}}
@@ -256,7 +260,7 @@ class _Materializer:
         parent_index = self.position.get(parent_id, -1)
         if not force_overlap and len(domain) == memberships and len(occurred) == occurrence_count:
             owner = {descendant: entry_id for entry_id, below in entries for descendant in (entry_id, *below)}
-            edges = _edge_rows(self.graph, owner, self.out_edges)
+            edges = _edge_rows(self.edges, owner, self.out_edges)
             if len(edges) > MAX_SCOPE_EDGE_ROWS:
                 return None
             return DrillScope(parent_id=parent_id, parent_index=parent_index, children=rows, edges=edges)
@@ -276,7 +280,7 @@ class _Materializer:
         position = self.position
         for node_id in domain:
             for index in self.out_edges.get(node_id, ()):
-                edge = self.graph.edges[index]
+                edge = self.edges[index]
                 if edge.target in domain:
                     yield position[node_id]
                     yield position[edge.target]

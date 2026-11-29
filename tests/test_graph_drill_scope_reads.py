@@ -156,3 +156,17 @@ def test_first_in_graph_order_choices_follow_the_load_order_not_the_write_order(
         assert store.stored_scope_findings(tenant_id=TENANT, scan_id=SCAN, node_id=parent) == index.findings(parent), parent
     rows = store.stored_node_aggregates(tenant_id=TENANT, scan_id=SCAN, node_ids=["res-1-1-0", "res-1-1-1"])
     assert [row["finding_disclosure"] for row in rows] == [index.disclosure("res-1-1-0"), index.disclosure("res-1-1-1")]
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_a_store_backed_build_materializes_the_same_scopes(overlap):
+    """Push ingest builds a store-backed graph, whose edges iterate but are not indexable."""
+    from agent_bom.graph.store_backed import open_store_backed_unified_graph
+
+    graph = _estate(overlap=overlap)
+    with open_store_backed_unified_graph(backend="sqlite", tenant_id=TENANT, scan_id=SCAN, capacity=8, page_size=16) as stored:
+        for node in graph.nodes.values():
+            stored.add_node(node)
+        for edge in graph.edges:
+            stored.add_edge(edge)
+        assert materialize_drill_scopes(stored) == materialize_drill_scopes(graph)
