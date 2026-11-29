@@ -636,6 +636,8 @@ ALTER TABLE graph_snapshots ADD COLUMN IF NOT EXISTS path_facet_counts TEXT;
 ALTER TABLE graph_attack_paths ADD COLUMN IF NOT EXISTS is_kev INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_facets
     ON graph_attack_paths(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type);
+CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_kev
+    ON graph_attack_paths(tenant_id, scan_id, is_kev, queue_rank, severity_rank, has_credential, source_type);
 
 -- Large-scope drill roll-ups, the top level and scope-finding rows stored with each snapshot.
 CREATE TABLE IF NOT EXISTS graph_drill_scopes (

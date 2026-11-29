@@ -104,6 +104,10 @@ def upgrade() -> None:
         "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_facets "
         "ON graph_attack_paths(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type)"
     )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS idx_pg_graph_attack_paths_kev "
+        "ON graph_attack_paths(tenant_id, scan_id, is_kev, queue_rank, severity_rank, has_credential, source_type)"
+    )
     for table in _TABLES:
         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
@@ -140,6 +144,7 @@ def downgrade() -> None:
     # Older runtimes never read these tables or the column; dropping them only discards recomputable indexes.
     op.execute("ALTER TABLE graph_snapshots DROP COLUMN IF EXISTS relationship_counts")
     op.execute("DROP INDEX IF EXISTS idx_pg_graph_attack_paths_facets")
+    op.execute("DROP INDEX IF EXISTS idx_pg_graph_attack_paths_kev")
     op.execute("ALTER TABLE graph_attack_paths DROP COLUMN IF EXISTS is_kev")
     op.execute("ALTER TABLE graph_snapshots DROP COLUMN IF EXISTS path_facet_counts")
     for table in _TABLES:

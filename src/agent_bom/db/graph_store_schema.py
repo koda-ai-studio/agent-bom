@@ -584,3 +584,8 @@ def upgrade_attack_path_tables(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_gap_facets ON graph_attack_paths"
         "(tenant_id, scan_id, queue_rank, severity_rank, has_credential, is_kev, source_type)"
     )
+    # The KEV slice seeks its verdict first: a rare verdict is a short range, not a walk of the capped queue.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_gap_kev ON graph_attack_paths"
+        "(tenant_id, scan_id, is_kev, queue_rank, severity_rank, has_credential, source_type)"
+    )
