@@ -26,6 +26,7 @@ issue-key contributions by holder, from which scope findings are rebuilt.
 from __future__ import annotations
 
 import json
+from array import array
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
@@ -230,45 +231,51 @@ class _Materializer:
         containers: frozenset[str] | None = None,
         force_overlap: bool = False,
     ) -> DrillScope | None:
-        """Rows for *entries* (``(id, descendants)`` in any order); ``None`` when the scope must keep the load path."""
-        members: Counter[str] = Counter()
-        occurrences: dict[str, Counter[str]] = {}
+        """Rows for *entries* (``(id, descendants)`` in any order); ``None`` when the scope must keep the load path.
+
+        Disjointness is a size test (one member set and one occurrence-position set, not per-member
+        counters), and the descendant -> entry owner map is built only for disjoint scopes, which need it.
+        """
+        domain: set[str] = set()
+        occurred: set[int] = set()
+        memberships = occurrence_count = 0
         rows: list[DrillChild] = []
-        owner: dict[str, str] = {}
         for entry_id, below in entries:
-            own = occurrences[entry_id] = Counter()
+            own: Counter[str] = Counter()
             rank = None if ranks is None else ranks[entry_id]
-            rows.append(self._entry(entry_id, below, own, rank, None if containers is None else entry_id in containers))
-            members.update(below)
-            members[entry_id] += 1
-            owner[entry_id] = entry_id
-            for descendant in below:
-                owner.setdefault(descendant, entry_id)
-        shared_occurrences = Counter(key for own in occurrences.values() for key in own)
+            child = self._entry(entry_id, below, own, rank, None if containers is None else entry_id in containers)
+            positions = [self._occurrence(key) for key in own]
+            rows.append(replace(child, occurrences=pack(sorted(positions))))
+            occurred.update(positions)
+            occurrence_count += len(positions)
+            domain.add(entry_id)
+            domain.update(below)
+            memberships += len(below) + 1
         parent_index = self.position.get(parent_id, -1)
-        if not force_overlap and all(count == 1 for count in members.values()) and all(c == 1 for c in shared_occurrences.values()):
+        if not force_overlap and len(domain) == memberships and len(occurred) == occurrence_count:
+            owner = {descendant: entry_id for entry_id, below in entries for descendant in (entry_id, *below)}
             edges = _edge_rows(self.graph, owner, self.out_edges)
             if len(edges) > MAX_SCOPE_EDGE_ROWS:
                 return None
             return DrillScope(parent_id=parent_id, parent_index=parent_index, children=rows, edges=edges)
-        quads = list(self._quads(owner))
+        quads = array("I", self._quads(domain))
         if len(quads) // 4 > MAX_SCOPE_EDGES:
             return None
-        ids = self.occurrence_ids
-        children = [
-            _with_occurrences(child, pack(sorted(ids.setdefault(key, len(ids)) for key in occurrences[child.child_id]))) for child in rows
-        ]
         vocabulary = {kind: sorted(codes, key=codes.__getitem__) for kind, codes in self.vocabulary.items()}
         return DrillScope(
-            parent_id=parent_id, parent_index=parent_index, children=children, overlap=True, edge_blob=pack(quads), vocabulary=vocabulary
+            parent_id=parent_id, parent_index=parent_index, children=rows, overlap=True, edge_blob=pack(quads), vocabulary=vocabulary
         )
 
-    def _quads(self, owner: dict[str, str]) -> Iterator[int]:
+    def _occurrence(self, key: str) -> int:
+        ids = self.occurrence_ids
+        return ids.setdefault(key, len(ids))
+
+    def _quads(self, domain: set[str]) -> Iterator[int]:
         position = self.position
-        for node_id in owner:
+        for node_id in domain:
             for index in self.out_edges.get(node_id, ()):
                 edge = self.graph.edges[index]
-                if edge.target in owner:
+                if edge.target in domain:
                     yield position[node_id]
                     yield position[edge.target]
                     yield self._code("relationships", _relationship(edge))
@@ -359,10 +366,6 @@ class _Materializer:
                     continue  # never inside a scope: the whole-node keys apply, as when it is absent
                 keys = finding.by_holder.get(holder, ((), ()))[0]
                 index.contributions.extend((here, position[holder], key) for key in keys or ("",))
-
-
-def _with_occurrences(child: DrillChild, occurrences: bytes) -> DrillChild:
-    return replace(child, occurrences=occurrences)
 
 
 def materialize_drill_scopes(graph: UnifiedGraph, *, budget: int | None = None) -> DrillIndex:
