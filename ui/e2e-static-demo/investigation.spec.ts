@@ -40,7 +40,16 @@ test("a plain wheel over the path canvas scrolls the page; Ctrl + wheel zooms th
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   expect(await viewportTransform(page)).toBe(before);
-  await expect(page.getByTestId("wheel-zoom-hint")).toContainText("scroll to zoom");
+  await expect(page.getByTestId("wheel-zoom-hint")).toContainText("scroll or pinch to zoom");
+
+  // Clicking the canvas (as when inspecting a node) must not turn the wheel into zoom.
+  const clicked = (await canvas.boundingBox())!;
+  await page.mouse.click(clicked.x + 12, clicked.y + clicked.height / 2);
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
+  expect(await viewportTransform(page)).toBe(before);
 
   // The page scrolled under the pointer; aim at the canvas again.
   const scrolled = (await canvas.boundingBox())!;
