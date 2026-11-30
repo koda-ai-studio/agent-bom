@@ -9,6 +9,8 @@
  * `agent_bom/core/path_page_compact.py`, which produces it.
  */
 
+import { ApiValidationError } from "./api-errors";
+
 type JsonRecord = Record<string, unknown>;
 type InternedTable = "entities" | "hop_evidence" | "relationships" | "objects";
 type Tables = Partial<Record<InternedTable, unknown[]>> & { edge_derived?: unknown };
@@ -118,4 +120,16 @@ export function expandCompactAttackPathPage<T>(page: T): T {
       return path;
     }),
   } as T;
+}
+
+/** An API older than the compact page rejects `view` as an unknown parameter; the full page carries the same paths. */
+export async function getCompactPathPage<T>(path: string, params: URLSearchParams, load: (url: string) => Promise<T>): Promise<T> {
+  params.set("view", "compact");
+  try {
+    return expandCompactAttackPathPage(await load(`${path}?${params.toString()}`));
+  } catch (error) {
+    if (!(error instanceof ApiValidationError) || !/\bview\b/.test(error.message)) throw error;
+    params.delete("view");
+    return load(`${path}?${params.toString()}`);
+  }
 }
