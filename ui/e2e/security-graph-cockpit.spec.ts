@@ -1299,7 +1299,7 @@ for (const viewport of [
     await expect(legend).toContainText("Selected path");
     // Relationship names are disclosed on hover; the footer explains the visible line styles.
     await expect(legend).toContainText("No per-edge receipt");
-    await expect(legend).toContainText("Hover or focus a line for its relationship");
+    await expect(legend).toHaveAttribute("title", "Hover or focus a line for its relationship");
     await page.screenshot({
       path: testInfo.outputPath(`security-graph-${viewport.width}x${viewport.height}.png`),
       fullPage: true,

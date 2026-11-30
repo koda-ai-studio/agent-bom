@@ -7,6 +7,7 @@ import { Background, MiniMap, ReactFlow } from "@xyflow/react";
 import { GraphCanvasAutoFit } from "@/components/graph-canvas-auto-fit";
 import { LegibleFitControls } from "@/components/graph-legible-controls";
 import { useAnimatedLayout } from "@/hooks/use-animated-layout";
+import { useWheelZoomGate, WheelZoomHint } from "@/hooks/use-wheel-zoom-gate";
 import { relationshipEdgeTypes } from "@/components/relationship-edge";
 import { lineageNodeTypesAdaptive } from "@/components/lineage-nodes";
 import { activateGraphNodeFromKeyboard } from "@/lib/graph-keyboard-selection";
@@ -39,6 +40,7 @@ export function GraphFlowCanvas({ page, flowView }: { page: GraphPageModel; flow
     flowView.closeReceipt();
     onNodeClick({} as React.MouseEvent, node);
   }), [motion.nodes, page.drillIntoRollup, flowView.closeReceipt, onNodeClick]);
+  const wheelGate = useWheelZoomGate();
   const portrait = useMemo(() => narrowViewport ? graphPortraitLayout(nodes, quieted.edges) : { nodes, edges: quieted.edges }, [narrowViewport, nodes, quieted.edges]);
   return (
             <ReactFlow
@@ -58,11 +60,13 @@ export function GraphFlowCanvas({ page, flowView }: { page: GraphPageModel; flow
               defaultViewport={presentation.restoredViewport ?? presentation.viewport}
               minZoom={0.05}
               maxZoom={2.5}
-              zoomOnScroll={!captureMode}
+              // Map convention: a plain wheel scrolls the page; Ctrl/⌘ + wheel or a pinch zooms (useWheelZoomGate).
+              zoomOnScroll={!captureMode && wheelGate.armed}
               zoomOnPinch={!captureMode}
               panOnScroll={false}
               panOnDrag={!captureMode}
-              preventScrolling={!captureMode}
+              preventScrolling={!captureMode && wheelGate.armed}
+              onWheel={wheelGate.handlers.onWheel}
               nodesDraggable={!captureMode && presentation.editing}
               nodesConnectable={false}
               nodesFocusable
@@ -126,6 +130,7 @@ export function GraphFlowCanvas({ page, flowView }: { page: GraphPageModel; flow
                 onWholeFit={rollupNavigationActive && !narrowViewport && !rollupMapExpanded ? reportScopeMapFit : undefined}
               />
               <Background color={BACKGROUND_COLOR} gap={BACKGROUND_GAP} />
+              <WheelZoomHint visible={wheelGate.hintVisible} />
               <LegibleFitControls floor={narrowViewport ? GRAPH_PHONE_LEGIBLE_FIT_ZOOM : GRAPH_LEGIBLE_FIT_ZOOM} onFit={fitVisible} orientation={selectedScenarioId || narrowViewport ? "horizontal" : "vertical"} position={narrowViewport ? "top-right" : "bottom-left"} className={CONTROLS_CLASS} />
               {minimapExpanded && showMiniMap && (canvasLens !== "estate" || graphViewport.zoom >= 1) && (
                 <MiniMap

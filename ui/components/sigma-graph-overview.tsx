@@ -258,7 +258,7 @@ export function SigmaGraphOverview({
           allowInvalidContainer: true,
           autoCenter: true,
           // Map convention: a plain wheel scrolls the page; Ctrl/⌘ + wheel or a
-          // click on the canvas arms zooming (see useWheelZoomGate).
+          // pinch zooms (see useWheelZoomGate). A click never captures the wheel.
           enableCameraZooming: false,
           autoRescale: true,
           defaultEdgeColor: palette.defaultEdge,

@@ -324,7 +324,7 @@ function InvestigationFlow({
           maxZoom={2.5}
           defaultViewport={presentation.restoredViewport ?? presentation.viewport}
           // Map convention: a plain wheel scrolls the page; Ctrl/⌘ + wheel or a
-          // click on the canvas arms zooming (see useWheelZoomGate).
+          // pinch zooms (see useWheelZoomGate). A click never captures the wheel.
           zoomOnScroll={wheelGate.armed}
           zoomOnPinch
           // A whole stacked path needs no panning; touch drags scroll the page.

@@ -42,20 +42,17 @@ describe("useWheelZoomGate", () => {
     expect(canvas).toHaveAttribute("data-armed", "false");
   });
 
-  it("arms after a pointer press on the canvas until the pointer leaves it", () => {
+  it("never captures the wheel because a node was clicked", () => {
     render(<Canvas />);
     const canvas = screen.getByTestId("canvas");
     fireEvent.pointerDown(canvas);
-    expect(canvas).toHaveAttribute("data-armed", "true");
-    fireEvent.wheel(canvas, { deltaY: 120 });
-    expect(screen.queryByRole("status")).toBeNull();
-    fireEvent.pointerLeave(canvas);
+    fireEvent.click(canvas);
     expect(canvas).toHaveAttribute("data-armed", "false");
   });
 
   it("names the platform modifier in the hint", () => {
-    expect(wheelZoomHintText("MacIntel")).toBe("Use ⌘ + scroll to zoom, or click the graph first");
-    expect(wheelZoomHintText("Win32")).toBe("Use Ctrl + scroll to zoom, or click the graph first");
+    expect(wheelZoomHintText("MacIntel")).toBe("Use ⌘ + scroll or pinch to zoom");
+    expect(wheelZoomHintText("Win32")).toBe("Use Ctrl + scroll or pinch to zoom");
   });
 
   it("exposes a stable armed flag for renderers", () => {
