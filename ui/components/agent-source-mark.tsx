@@ -15,8 +15,8 @@ export function SourceBadge({ source, className = "", style }: {
   return (
     <span role="img" aria-label={`Source: ${source.label}`} title={`Source: ${source.label}`}
       data-agent-source={source.id} data-agent-source-badge="true"
-      className={`inline-flex items-center justify-center overflow-hidden rounded-full border border-outline p-0.5 ${className}`}
-      style={{ background: source.darkMark ? "#202123" : "#ffffff", color: "#202123", ...style }}>
+      className={`inline-flex items-center justify-center overflow-hidden ${source.appIcon ? "rounded-[26%]" : "rounded-full border border-outline p-0.5"} ${className}`}
+      style={{ background: source.appIcon ? "transparent" : source.darkMark ? "#202123" : "#ffffff", color: "#202123", ...style }}>
       {source.src && source.src !== failedSrc
         // eslint-disable-next-line @next/next/no-img-element
         ? <img src={source.src} alt="" className={`h-full w-full object-contain ${source.id === "openai" ? "scale-[1.8]" : ""}`} onError={() => setFailedSrc(source.src)} />

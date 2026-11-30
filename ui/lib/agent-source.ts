@@ -11,6 +11,8 @@ export interface AgentSource {
   mono?: boolean;
   /** The official mark is not legible at graph badge size (~14px); badges show the monogram. */
   badgeMonogram?: boolean;
+  /** The official mark is a full-bleed app icon with its own background: drawn as-is, not on a white disc. */
+  appIcon?: boolean;
 }
 
 type SourceInput = {
@@ -26,7 +28,7 @@ const BRANDS: Record<string, AgentSource> = {
   kubernetes: { id: "kubernetes", label: "Kubernetes", src: `${ASSET_BASE}/logos/kubernetes.svg`, monogram: "Ku", accent: "#70809c", mono: true },
   clickhouse: { id: "clickhouse", label: "ClickHouse", src: `${ASSET_BASE}/logos/clickhouse.svg`, monogram: "Cl", accent: "#70809c", mono: true },
 
-  claude: { id: "claude", label: "Claude", src: `${ASSET_BASE}/logos/claude.svg`, monogram: "Cl", accent: "#c76b4e" },
+  claude: { id: "claude", label: "Claude", src: `${ASSET_BASE}/logos/claude.svg`, monogram: "Cl", accent: "#c76b4e", appIcon: true },
   cursor: { id: "cursor", label: "Cursor", src: `${ASSET_BASE}/logos/cursor.svg`, monogram: "Cu", accent: "#8170d5", mono: true },
   openai: { id: "openai", label: "OpenAI", src: `${ASSET_BASE}/logos/openai.svg`, monogram: "OA", accent: "#169c88", darkMark: true },
   windsurf: { id: "windsurf", label: "Windsurf", src: `${ASSET_BASE}/logos/windsurf.svg`, monogram: "W", accent: "#158d96", mono: true },

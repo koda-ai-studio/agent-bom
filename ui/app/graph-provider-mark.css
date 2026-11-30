@@ -24,3 +24,8 @@
 /* AWS has no symbol-only mark; its wide logo gets the disc's full width. */
 .graph-provider-mark-glyph-aws { width: 86%; height: 86%; }
 .graph-provider-mark-glyph-openai { transform: scale(1.6); }
+/* A vendor app icon carries its own plate and corner radius: show it whole, keeping only the canvas cut-out. */
+.graph-provider-mark-app { border-radius: 26%; background: transparent; outline: none; }
+.graph-provider-mark-app .graph-provider-mark-glyph,
+.graph-provider-mark-node.graph-provider-mark-app .graph-provider-mark-glyph,
+.graph-provider-mark-node.graph-provider-mark-compact.graph-provider-mark-app .graph-provider-mark-glyph { width: 100%; height: 100%; }
