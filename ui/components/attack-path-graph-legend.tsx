@@ -25,7 +25,7 @@ function LineSwatch({ dash, stroke, width = 2, round, dots }: { dash?: string | 
 }
 
 /** Explains only the line styles, colours and markers this graph actually draws. */
-export function AttackPathGraphLegend({ model }: { model: AttackPathGraphModel }) {
+export function AttackPathGraphLegend({ model, caption }: { model: AttackPathGraphModel; caption?: string | null | undefined }) {
   const evidence = [...new Set(model.edges.map(edge => edge.evidence === "receipt" ? "recorded" : edge.evidence))];
   const branches = model.nodes.some(node => node.role === "branch");
   const markers = MARKERS.filter(marker => model.nodes.some(node => node.markers.some(item => item.kind === marker.kind)));
@@ -34,7 +34,9 @@ export function AttackPathGraphLegend({ model }: { model: AttackPathGraphModel }
   const privilege = model.edges.some(edge => edge.relationship === "can_access");
   const item = "inline-flex items-center gap-1.5";
   return (
-    <ul aria-label="Graph legend" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-outline bg-surface px-3 py-2 text-xs text-ink-secondary">
+    <div className="space-y-1.5 border-t border-outline bg-surface px-3 py-2 text-xs text-ink-secondary">
+    {caption ? <p data-path-caption>{caption}</p> : null}
+    <ul aria-label="Graph legend" title="Hover or focus a line for its relationship" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
       <li className={item}><LineSwatch stroke={PATH_STROKE.selected.color} width={PATH_STROKE.selected.width} />Selected path</li>
       {branches && <li className={item}><LineSwatch stroke={PATH_STROKE.connected.color} width={PATH_STROKE.connected.width} />Related asset</li>}
       {privilege && <li className={item}><LineSwatch stroke="var(--graph-edge-risk)" />Privileged access</li>}
@@ -47,7 +49,7 @@ export function AttackPathGraphLegend({ model }: { model: AttackPathGraphModel }
       {markers.map(({ kind, label, Icon }) => (
         <li key={kind} className={item}><Icon className="h-3.5 w-3.5 text-foreground" aria-hidden="true" />{label}</li>
       ))}
-      <li className="text-ink-tertiary">Hover or focus a line for its relationship</li>
     </ul>
+    </div>
   );
 }

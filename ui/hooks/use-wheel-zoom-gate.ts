@@ -4,19 +4,22 @@ import { createElement, useCallback, useEffect, useRef, useState, type ReactElem
 
 const HINT_MS = 2_200;
 
-/** Graph canvases follow the map convention: a plain wheel scrolls the page; zoom needs a modifier or a click. */
+/**
+ * Graph canvases follow the map convention: a plain wheel always scrolls the page and zoom needs a modifier
+ * (a trackpad pinch arrives as Ctrl + wheel). Clicking a node must not capture the wheel: people click to
+ * inspect, then scroll on to read the evidence below.
+ */
 export function wheelZoomHintText(platform: string = typeof navigator === "undefined" ? "" : navigator.platform): string {
   const modifier = /mac|iphone|ipad/i.test(platform) ? "⌘" : "Ctrl";
-  return `Use ${modifier} + scroll to zoom, or click the graph first`;
+  return `Use ${modifier} + scroll or pinch to zoom`;
 }
 
 export function useWheelZoomGate() {
   const [modifierHeld, setModifierHeld] = useState(false);
-  const [captured, setCaptured] = useState(false);
   const [hintVisible, setHintVisible] = useState(false);
   const hinted = useRef(false);
   const hintTimer = useRef<number | null>(null);
-  const armed = modifierHeld || captured;
+  const armed = modifierHeld;
 
   useEffect(() => {
     const isModifier = (event: KeyboardEvent) => event.key === "Control" || event.key === "Meta";
@@ -40,10 +43,7 @@ export function useWheelZoomGate() {
     setHintVisible(true);
     hintTimer.current = window.setTimeout(() => setHintVisible(false), HINT_MS);
   }, [armed]);
-  const onPointerDown = useCallback(() => setCaptured(true), []);
-  const onPointerLeave = useCallback(() => setCaptured(false), []);
-
-  return { armed, hintVisible, handlers: { onWheel, onPointerDown, onPointerLeave } };
+  return { armed, hintVisible, handlers: { onWheel } };
 }
 
 /** Brief, non-blocking hint shown over the canvas on the first plain wheel. */

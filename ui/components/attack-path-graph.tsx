@@ -173,8 +173,7 @@ function AttackPathCanvas({ graph, attackPath, narrow, context, onNodeSelect, on
       </ReactFlow>
     </div>
     </div>
-    <PathCaption model={model} />
-    <AttackPathGraphLegend model={model} />
+    <AttackPathGraphLegend model={model} caption={pathCaption(model)} />
   </>;
 }
 
@@ -183,7 +182,7 @@ function AttackPathCanvas({ graph, attackPath, narrow, context, onNodeSelect, on
  * recorded paths that touch it branch off the shared node, and findings are
  * badges on the asset they affect rather than the last hop.
  */
-function PathCaption({ model }: { model: AttackPathGraphModel }) {
+function pathCaption(model: AttackPathGraphModel): string | null {
   const drawn = model.connectedPathCount - model.omittedConnectedPaths;
   const finding = model.nodes.find(node => node.id === model.pathNodeIds.at(-1))?.label;
   const parts = [
@@ -191,8 +190,7 @@ function PathCaption({ model }: { model: AttackPathGraphModel }) {
     model.omittedConnectedPaths > 0 ? `${model.omittedConnectedPaths} lower-risk connected ${model.omittedConnectedPaths === 1 ? "path is" : "paths are"} not drawn` : "",
     model.sameFindingPaths > 0 && finding ? `${model.sameFindingPaths} other ${model.sameFindingPaths === 1 ? "path reaches" : "paths reach"} ${finding} through other assets` : "",
   ].filter(Boolean);
-  if (!parts.length) return null;
-  return <p data-path-caption className="border-t border-outline bg-surface px-3 pt-2 text-xs text-ink-secondary">{parts.join("; ")}.</p>;
+  return parts.length ? `${parts.join("; ")}.` : null;
 }
 
 export function AttackPathGraph(props: AttackPathGraphProps) {
