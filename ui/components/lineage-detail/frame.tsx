@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X, FolderGit2 } from "lucide-react";
 import { Drawer } from "@/components/drawer";
-import { AgentSourceMark } from "@/components/agent-source-mark";
+import { AgentSourceMark, SourceBadge } from "@/components/agent-source-mark";
 import { entitySource } from "@/lib/agent-source";
 import { nodeGlyph } from "@/lib/graph-container-kind";
 import { assetSubtypeLabel } from "@/lib/asset-icon-registry";
@@ -96,9 +96,11 @@ function DetailHeader({ data, onClose, isDocked, setDockedCollapsed }: Pick<Fram
             {typeLabel}
           </span>
           <div className="mt-2 flex items-start gap-3">
-            <span className="rounded-full border border-outline bg-surface-muted p-2" style={brand ? { borderColor: brand.accent } : undefined}>
-              {brand || repository ? <AgentSourceMark source={repository?.source ?? brand} icon={Icon} className="h-5 w-5 text-ink-secondary" /> : <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-ink-secondary" />}
-            </span>
+            {brand?.appIcon && !repository
+              ? <SourceBadge source={brand} className="h-9 w-9 shrink-0" />
+              : <span className="rounded-full border border-outline bg-surface-muted p-2" style={brand ? { borderColor: brand.accent } : undefined}>
+                {brand || repository ? <AgentSourceMark source={repository?.source ?? brand} icon={Icon} className="h-5 w-5 text-ink-secondary" /> : <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-ink-secondary" />}
+              </span>}
             <h3 className="min-w-0 self-center break-words text-base font-semibold leading-5 text-foreground [overflow-wrap:anywhere]">
               {data.label}
             </h3>

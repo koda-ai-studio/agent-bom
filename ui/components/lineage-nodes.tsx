@@ -7,21 +7,20 @@ import { GraphFindingGroupNode } from "@/components/graph-finding-group-node";
 import { CompactGraphNode, type CompactNodePresentation } from "@/components/graph-compact-node";
 import { CompactClusterNode } from "@/components/graph-compact-cluster";
 import { agentExecutionCaption, type AgentContext } from "@/lib/graph-agent-context";
-import { topologyAgentTypeLabel } from "@/lib/agent-topology-graph";
 
 import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { Handle, Position, useNodeId, useUpdateNodeInternals } from "@xyflow/react";
 import { Bug, FolderGit2, KeyRound, Wrench } from "lucide-react";
 import { graphRepositoryContext } from "@/lib/graph-repository-context";
 
-import { mcpNodeCaption } from "@/lib/graph-mcp-caption";
+import { graphNodeKindLine, mcpNodeCaption } from "@/lib/graph-mcp-caption";
 import { GraphCountHint } from "@/components/graph-count-hint";
 import { GraphPackageGlyph } from "@/components/graph-package-glyph";
 import { GraphProviderMark } from "@/components/graph-provider-mark";
 import { GraphBoundaryFrame } from "@/components/graph-boundary-frame";
 import { entitySource } from "@/lib/agent-source";
 import { NodeBadgeRow } from "@/components/graph-node-badges";
-import { ASSET_KINDS, assetKindLabel } from "@/lib/asset-icon-registry";
+import { ASSET_KINDS } from "@/lib/asset-icon-registry";
 import { findingSeverity, graphNodeTooltip } from "@/lib/graph-node-tooltip";
 import { showsEnvironmentChip, showsProviderMark, type ScopeContext } from "@/lib/graph-scope-context";
 import { GraphScopeNode } from "@/components/graph-scope-node";
@@ -306,7 +305,7 @@ function DetailNodeCard({
       {/* The vendor mark names the provider; a second text chip would repeat it. */}
       <NodeBadgeRow badges={badges}>
         <span data-graph-caption data-entity-role style={{ fontSize: "var(--graph-node-meta-size, 12px)" }} className={data.semanticLayout ? "block w-full truncate text-xs text-ink-secondary" : "text-xs text-ink-secondary"}>
-          {(data.nodeType === "misconfiguration" && data.attributes?.finding_kind === "iac" ? "IaC finding" : caption?.meta) ?? data.readingLabel ?? (repository ? "Repository" : data.nodeType === "agent" ? (data.agentType ? topologyAgentTypeLabel(data.agentType) : "Agent") : assetKindLabel({ entityType: data.entityType, nodeType: data.nodeType, attributes: data.attributes, provider: data.dimensions?.cloud_provider }))}
+          {graphNodeKindLine(data, displayTitle, caption?.meta, Boolean(repository))}
         </span>
         {data.occurrenceRole && <span style={{ fontSize: "var(--graph-node-meta-size, 12px)" }} data-testid="graph-occurrence-role" className="whitespace-nowrap rounded border border-outline-strong px-1 text-xs font-medium uppercase tracking-wide text-ink-secondary">{data.occurrenceRole}</span>}
       </NodeBadgeRow>

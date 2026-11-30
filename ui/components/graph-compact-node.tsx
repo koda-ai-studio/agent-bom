@@ -19,7 +19,7 @@ import { entitySource } from "@/lib/agent-source";
 import { assetKindLabel } from "@/lib/asset-icon-registry";
 import { nodeGlyph } from "@/lib/graph-container-kind";
 import { internetExposure } from "@/lib/graph-internet-context";
-import { mcpNodeCaption } from "@/lib/graph-mcp-caption";
+import { graphGenericKind, mcpNodeCaption, unlessRepeatsName } from "@/lib/graph-mcp-caption";
 import { nodeBadges } from "@/lib/graph-node-badges";
 import { findingSeverity, graphNodeTooltip } from "@/lib/graph-node-tooltip";
 import { graphRepositoryContext } from "@/lib/graph-repository-context";
@@ -93,6 +93,10 @@ export function prosePreview(title: string, roomy = false): string {
 }
 
 function typeLine(data: LineageNodeData, title: string): string {
+  return unlessRepeatsName(statedTypeLine(data, title), title, graphGenericKind(data, Boolean(graphRepositoryContext(data))));
+}
+
+function statedTypeLine(data: LineageNodeData, title: string): string {
   const repository = graphRepositoryContext(data);
   const caption = data.evidenceFlow ? mcpNodeCaption(data, title) : null;
   if (data.nodeType === "misconfiguration" && data.attributes?.finding_kind === "iac") return "IaC finding";
