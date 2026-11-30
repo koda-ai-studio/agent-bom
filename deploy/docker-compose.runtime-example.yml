@@ -30,7 +30,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/docker/Dockerfile.runtime
-    image: agentbom/agent-bom:0.115.6
+    image: agentbom/agent-bom:0.115.7
     depends_on:
       - mcp-server
     environment:
