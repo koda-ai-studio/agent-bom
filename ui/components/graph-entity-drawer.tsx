@@ -136,6 +136,11 @@ export function GraphEntityDrawer({
   const missingLocationFields = locationFields.filter(([, value]) => !value).map(([label]) => label.toLowerCase());
   const headerSlot = (
     <div className="space-y-3 text-xs text-ink-secondary">
+      {showNextAction && <Link href={nextAction.href}
+        className="inline-flex w-full items-center justify-between gap-2 rounded-lg border border-emerald-600/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 transition hover:border-emerald-500/60 dark:text-emerald-200">
+        <span><span className="mr-2 text-[10px] uppercase tracking-[0.16em] opacity-70">Next action</span>{nextAction.label}</span>
+        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+      </Link>}
       <GraphFindingContext data={enriched} />
       <AdminAssessment attributes={enriched.attributes ?? {}} />
       <GraphRiskContext attributes={enriched.attributes ?? {}} />
@@ -177,53 +182,8 @@ export function GraphEntityDrawer({
         </p>}
         {(enriched.nodeType === "dataStore" || enriched.nodeType === "dataset") && <p className="mt-2">Storage metadata does not establish data contents or successful reads. Inspect permission and runtime receipts separately.</p>}
       </details>
-    </div>
-  );
-
-  const footerSlot = (
-    <div className="space-y-2 border-t border-outline pt-3">
-      {onShowBlastRadius && <BlastRadiusButton onClick={onShowBlastRadius} active={blastRadiusActive} loading={blastRadiusLoading} />}
-      {nodeId && <NodePathsLink scanId={scanId} nodeId={nodeId} />}
-      {showNextAction && <p className="text-[10px] uppercase tracking-[0.16em] text-ink-tertiary">Next action</p>}
-      {showNextAction && <Link
-        href={nextAction.href}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-600/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 transition hover:border-emerald-500/60 dark:text-emerald-200"
-      >
-        {nextAction.label}
-        <ArrowRight className="h-3.5 w-3.5" />
-      </Link>}
-      {onOpenScope && <button type="button" onClick={onOpenScope}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-outline bg-surface-muted px-3 py-2 text-xs font-medium text-foreground hover:border-outline-strong">
-        <Network className="h-3.5 w-3.5" />Explore scope
-      </button>}
-      {(onExpandNeighbors || onShowImpact) && (
-        <div className="grid grid-cols-2 gap-2">
-          {onExpandNeighbors ? (
-            <button
-              type="button"
-              onClick={onExpandNeighbors}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-outline bg-surface-muted px-2 py-2 text-[11px] font-medium text-foreground transition hover:border-outline-strong"
-            >
-              <Network className="h-3.5 w-3.5" />
-              Expand
-            </button>
-          ) : (
-            <span />
-          )}
-          {onShowImpact ? (
-            <button
-              type="button"
-              onClick={onShowImpact}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-outline bg-surface-muted px-2 py-2 text-[11px] font-medium text-foreground transition hover:border-outline-strong"
-            >
-              <Radar className="h-3.5 w-3.5" />
-              Impact
-            </button>
-          ) : null}
-        </div>
-      )}
       {enriched.nodeType === "agent" && (
-        <details className="space-y-2 border-t border-outline pt-3 text-xs text-ink-secondary">
+        <details className="space-y-2 text-xs text-ink-secondary">
           <summary className="cursor-pointer">Gateway controls and limits</summary>
           <p>Read-only discovery cannot stop this agent. Gateway policies apply only to calls routed through the gateway with its authenticated fleet identity.</p>
           <p>Direct cloud calls and other connections remain outside that control. Review the exact identity and business impact before changing a policy.</p>
@@ -232,6 +192,17 @@ export function GraphEntityDrawer({
           </Link>
         </details>
       )}
+    </div>
+  );
+
+  const chip = "inline-flex items-center gap-1.5 rounded-lg border border-outline bg-surface-muted px-2.5 py-1.5 text-[11px] font-medium text-foreground transition hover:border-outline-strong";
+  const footerSlot = (
+    <div className="flex flex-wrap gap-1.5 border-t border-outline pt-3" data-testid="graph-drawer-actions">
+      {onShowBlastRadius && <BlastRadiusButton compact onClick={onShowBlastRadius} active={blastRadiusActive} loading={blastRadiusLoading} />}
+      {nodeId && <NodePathsLink compact scanId={scanId} nodeId={nodeId} />}
+      {onExpandNeighbors && <button type="button" onClick={onExpandNeighbors} className={chip}><Network className="h-3.5 w-3.5" />Expand</button>}
+      {onShowImpact && <button type="button" onClick={onShowImpact} className={chip}><Radar className="h-3.5 w-3.5" />Impact</button>}
+      {onOpenScope && <button type="button" onClick={onOpenScope} className={chip}><Network className="h-3.5 w-3.5" />Explore scope</button>}
     </div>
   );
 

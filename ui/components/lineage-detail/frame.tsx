@@ -207,7 +207,7 @@ export function DetailFrame({ data, onClose, variant = "overlay", footerSlot, ta
       </div>
 
       {/* Action footer — always visible */}
-      {footerSlot ? <div className="shrink-0 px-4 pb-4">{footerSlot}</div> : null}
+      {footerSlot ? <div className="max-h-[30%] shrink-0 overflow-y-auto px-4 pb-3">{footerSlot}</div> : null}
     </div>
   );
 }

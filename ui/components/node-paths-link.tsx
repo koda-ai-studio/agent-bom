@@ -11,7 +11,7 @@ import { api } from "@/lib/api";
  * focused on it. A neighbourhood view stops at its depth; the path view shows
  * the whole recorded chain (e.g. Snowflake table → stage → integration → S3).
  */
-export function NodePathsLink({ scanId, nodeId }: { scanId?: string | undefined; nodeId: string }) {
+export function NodePathsLink({ scanId, nodeId, compact = false }: { scanId?: string | undefined; nodeId: string; compact?: boolean }) {
   const [count, setCount] = useState<{ total: number; complete: boolean } | null>(null);
   useEffect(() => {
     if (!nodeId) return;
@@ -26,11 +26,14 @@ export function NodePathsLink({ scanId, nodeId }: { scanId?: string | undefined;
   const params = new URLSearchParams({ node: nodeId, path_view: "path" });
   if (scanId) params.set("scan", scanId);
   const label = `${count.total.toLocaleString()}${count.complete ? "" : "+"} attack ${count.total === 1 ? "path" : "paths"} through this node`;
+  const shown = compact ? `${count.total.toLocaleString()}${count.complete ? "" : "+"} ${count.total === 1 ? "path" : "paths"}` : label;
   return (
-    <Link href={`/security-graph?${params.toString()}`} aria-label={label}
-      className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-outline bg-surface-muted px-3 py-2 text-xs font-medium text-foreground hover:border-outline-strong">
+    <Link href={`/security-graph?${params.toString()}`} aria-label={label} title={label}
+      className={compact
+        ? "inline-flex items-center gap-1.5 rounded-lg border border-outline bg-surface-muted px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:border-outline-strong"
+        : "inline-flex w-full items-center justify-center gap-2 rounded-lg border border-outline bg-surface-muted px-3 py-2 text-xs font-medium text-foreground hover:border-outline-strong"}>
       <Route className="h-3.5 w-3.5" aria-hidden />
-      {label}
+      {shown}
     </Link>
   );
 }
