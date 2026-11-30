@@ -415,4 +415,4 @@ or follow the [maintainer path](GOVERNANCE.md) ([review owners](MAINTAINERS.md))
 
 If agent-bom is useful to you, a star on GitHub helps other teams find it.
 
-Source version: **v0.115.6** · Latest release: **v0.115.6** · [Changelog](CHANGELOG.md)
+Source version: **v0.115.7** · Latest release: **v0.115.6** · [Changelog](CHANGELOG.md)

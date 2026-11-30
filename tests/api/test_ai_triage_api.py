@@ -513,10 +513,13 @@ async def test_a_slow_model_never_blocks_the_server_loop(store, ai_on) -> None:
     import httpx
 
     graph, _, _ = _graph()
+    # Running the call on the loop would stall it for the whole block; half the block leaves room for a slow,
+    # instrumented runner while still telling the two apart.
+    block_seconds = 2.0
 
     async def slow_llm(*_args: object, **_kwargs: object) -> str:
         # A blocking provider is the worst case: only a separate thread keeps the server's loop free.
-        time.sleep(1.0)
+        time.sleep(block_seconds)
         return CLAIMS
 
     worst = 0.0
@@ -542,7 +545,7 @@ async def test_a_slow_model_never_blocks_the_server_loop(store, ai_on) -> None:
             done.set()
             await tick
     assert response.status_code == 200, response.text
-    assert worst < 0.5, f"server loop stalled for {worst:.2f}s"
+    assert worst < block_seconds / 2, f"server loop stalled for {worst:.2f}s"
 
 
 class _BrokenAudit(InMemoryAuditLog):
