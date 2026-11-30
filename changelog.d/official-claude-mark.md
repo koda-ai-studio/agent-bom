@@ -1,0 +1,2 @@
+### Changed
+- Claude agents show the official Claude icon from Anthropic's press kit, drawn as published (no white disc) on the canvas, in badges and in the node panel header, and the logo is recorded in the logo provenance manifest. A node whose type line would repeat its name (for example "Claude Desktop / Claude Desktop") now names its kind instead, and agent context shows observation times in the short UTC form on their own line.

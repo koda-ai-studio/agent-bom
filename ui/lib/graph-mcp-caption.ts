@@ -1,4 +1,5 @@
 import { assetKindLabel } from "@/lib/asset-icon-registry";
+import { topologyAgentTypeLabel } from "@/lib/agent-topology-graph";
 import type { LineageNodeData } from "@/components/lineage-nodes";
 
 /** Presentation only: full canonical labels remain in the tooltip and inspector. */
@@ -30,4 +31,22 @@ function baseCaption(data: LineageNodeData, title: string) {
     return { title, meta: `Kubernetes service · ${type === "ClusterIP" || type === "ExternalName" ? `${type} (internal)` : type}` };
   }
   return { title, meta: data.nodeType === "agent" ? "Client" : data.nodeType === "credential" ? "Credential reference" : assetKindLabel({ nodeType: data.nodeType, entityType: data.entityType, attributes: data.attributes }) };
+}
+
+/** The line under a node's name: its kind, never a repeat of the name ("Claude Desktop / Claude Desktop"). */
+export function graphGenericKind(data: LineageNodeData, repository: boolean): string {
+  return repository ? "Repository" : data.nodeType === "agent" ? "Agent"
+    : assetKindLabel({ entityType: data.entityType, nodeType: data.nodeType, attributes: data.attributes, provider: data.dimensions?.cloud_provider });
+}
+
+/** A kind line equal to the name says nothing; fall back to the generic kind. */
+export function unlessRepeatsName(line: string | undefined, title: string, generic: string): string {
+  return line && line.trim().toLowerCase() !== title.trim().toLowerCase() ? line : generic;
+}
+
+export function graphNodeKindLine(data: LineageNodeData, title: string, captionMeta: string | undefined, repository: boolean): string {
+  const generic = graphGenericKind(data, repository);
+  const stated = (data.nodeType === "misconfiguration" && data.attributes?.finding_kind === "iac" ? "IaC finding" : captionMeta) ?? data.readingLabel
+    ?? (data.nodeType === "agent" && data.agentType ? topologyAgentTypeLabel(data.agentType) : undefined);
+  return unlessRepeatsName(stated, title, generic);
 }
