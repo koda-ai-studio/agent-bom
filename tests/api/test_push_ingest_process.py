@@ -172,8 +172,15 @@ def test_children_exit_when_the_api_process_dies(sqlite_estate, tmp_path) -> Non
             parent.kill()
     assert pids
 
+    def running(pid: int) -> bool:
+        # A child can exit between the existence check and reading its status; gone counts as exited.
+        try:
+            return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+        except psutil.NoSuchProcess:
+            return False
+
     def alive() -> bool:
-        return any(psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE for pid in pids)
+        return any(running(pid) for pid in pids)
 
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline and alive():
