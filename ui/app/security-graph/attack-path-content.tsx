@@ -54,7 +54,7 @@ import {
   type UnifiedGraphResponse,
 } from "@/lib/api";
 import { resolveAgentFocusNode } from "@/lib/agent-focus-node";
-import { pathAnalysisStatus } from "@/components/graph-analysis-status";
+import { PathQueueAnalysisNotice, pathAnalysisStatus } from "@/components/graph-analysis-status";
 import {
   attackPathKey, buildFindingsHref, buildGraphInvestigationHref, buildSecurityGraphHref,
   dedupeAttackPathsForPresentation, graphPathQueueCounts,
@@ -855,6 +855,7 @@ export default function AttackPathInvestigationContent() {
               ) : null}
             </>
           }
+          analysisNotice={<PathQueueAnalysisNotice status={pathAnalysisStatus(graphData?.stats.analysis_status)} />}
           queueHeader={<PathPreviewControl preview={showingPreview} shown={visibleAttackPaths.length} loaded={attackPaths.length}
             onShowAll={() => { setPreviewPaths(false); setVisibleAttackPathCount(attackPaths.length); }} />}
           queueFooter={queueContinuation}

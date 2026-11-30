@@ -44,6 +44,7 @@ export function InvestigationPathWorkspace({
   detail,
   queueFooter,
   queueHeader,
+  analysisNotice,
   sideRail,
   scope,
   queueInitiallyOpen = false,
@@ -59,6 +60,8 @@ export function InvestigationPathWorkspace({
   detail: React.ReactNode;
   queueFooter?: React.ReactNode | undefined;
   queueHeader?: React.ReactNode | undefined;
+  /** Shown above the whole workspace, open or collapsed: a partial analysis must stay visible with any path. */
+  analysisNotice?: React.ReactNode | undefined;
   sideRail?: React.ReactNode | undefined;
   /** Server-side queue scope (e.g. vendor pairs), shown above the client filters. */
   scope?: React.ReactNode | undefined;
@@ -109,6 +112,7 @@ export function InvestigationPathWorkspace({
       data-mobile-panel={mobilePanel}
       className="investigation-workspace"
     >
+      {analysisNotice ? <div className="col-span-full">{analysisNotice}</div> : null}
       {coverageNotice ? <p role="note" className="col-span-full text-xs text-ink-secondary">{coverageNotice}</p> : null}
       <div role="group" aria-label="Investigation panels" className="investigation-panel-switch">
         <button type="button" aria-pressed={mobilePanel === "path"} aria-controls={DETAIL_REGION_ID} onClick={() => setMobilePanel("path")}>Selected path</button>
