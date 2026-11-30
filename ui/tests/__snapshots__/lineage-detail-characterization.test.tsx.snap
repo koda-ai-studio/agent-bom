@@ -30,7 +30,7 @@ exports[`lineage inspector rendering before extraction > preserves the accessPol
 
 exports[`lineage inspector rendering before extraction > preserves the account overview DOM 1`] = `"1e62977887a6a20e2abb35be08003bf4652b68949dc188fba471a00af0426d2a"`;
 
-exports[`lineage inspector rendering before extraction > preserves the agent overview DOM 1`] = `"353ffc9b280959f9549dc4518fcdb22a56a95b7506b749513aa8298502138c88"`;
+exports[`lineage inspector rendering before extraction > preserves the agent overview DOM 1`] = `"351e6bbf9ba3b04f8cf130488c64aa8fb3f8342a62e5319b72f8b034eb081d9e"`;
 
 exports[`lineage inspector rendering before extraction > preserves the apiGateway overview DOM 1`] = `"dd329b3696b19a22b9ee7e75d363861cb687c952a9a6b1d62ae5258cca974901"`;
 

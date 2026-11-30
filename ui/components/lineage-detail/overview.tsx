@@ -86,6 +86,7 @@ export function BlastRadiusButton({ onClick, active, loading, compact = false }:
       onClick={onClick}
       disabled={loading}
       aria-pressed={active}
+      aria-label={compact ? (active ? "Blast radius shown" : "Show blast radius") : undefined}
       className={`${compact ? "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px]" : "flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs"} font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
         active
           ? "border-violet-400/50 bg-violet-500/20 text-violet-800 dark:text-violet-100"
