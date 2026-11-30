@@ -9,7 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.115.7] - 2026-11-29
+## [0.115.7] - 2026-11-30
 
 ### Highlights
 - **Graph reads at a million nodes.** Drills, the top-level roll-up and scope findings are served from rows stored at snapshot write instead of loading the snapshot. On a connected 10^6-node estate, cold:
@@ -34,7 +34,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
   - the Python client;
   - the Advisories page.
 - **Agent → identity → data paths.** Analysis reports `limited` whenever a cap drops reachable targets.
-- **Investigation views.** The attack-path card draws readable branches. The investigation page shows a summary, then one tab bar, with a single scroll. The agent drawer is tabbed and paged.
+- **Investigation views.** The attack-path card draws readable branches. The investigation page shows a summary, then one tab bar, with a single scroll. The agent drawer is tabbed and paged. A capped, skipped or failed path analysis is flagged above a populated queue, and a plain wheel scrolls past graph canvases instead of zooming them.
 
 ### Upgrade notes
 - PostgreSQL deployments: run `alembic upgrade head` before starting this release. Migration `20261129_01` adds the `graph_drill_scopes`, `graph_drill_children`, `graph_drill_finding_ids`, `graph_drill_findings` and `graph_drill_contributions` tables, the `graph_snapshots.relationship_counts` and `path_facet_counts` columns, the `graph_attack_paths.is_kev` column and its `idx_pg_graph_attack_paths_facets` and `idx_pg_graph_attack_paths_kev` indexes (graph schema version 12) with forced row-level security and the standard tenant isolation policy. A configured deployment refuses to start until the migration has run, as for any graph schema bump. Snapshots written before the upgrade keep the previous read path until they are rewritten.
@@ -92,6 +92,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - `agent-bom proxy --url` now speaks MCP Streamable HTTP to the endpoint it is given, instead of posting to `/tools/list`, `/tools/call` and `/message` under it. It keeps the `Mcp-Session-Id` the server issues on `initialize`, accepts JSON or SSE answers, and rejects a response over 2 MiB, an SSE event over 1 MiB, more than 256 events or no answer within 60 seconds with a JSON-RPC error instead of relaying it. Servers that still need the older endpoints keep working with `--compat-endpoints` (#5953).
 - Lead the README quick start with a scan of the AI tools on this machine, then the repository scan and the one-line GitHub Action.
 - Show the agent exposure path on the README's first screen, directly under the one-line description.
+- The graph node panel keeps its actions in one compact row (Blast radius, paths, Expand, Impact, Explore scope), so the selected tab gets the panel's height instead of a strip under a column of full-width buttons. The next action and gateway notes now scroll with the Overview, and agent context lists each link as a flat row with one combined caveat.
+- Claude agents show the official Claude icon from Anthropic's press kit, drawn as published (no white disc) on the canvas, in badges and in the node panel header, and the logo is recorded in the logo provenance manifest. A node whose type line would repeat its name (for example "Claude Desktop / Claude Desktop") now names its kind instead, and agent context shows observation times in the short UTC form on their own line.
+- Graph canvases no longer trap the page scroll. A plain wheel always scrolls the page; ⌘/Ctrl + scroll, a trackpad pinch or the zoom buttons zoom. Clicking a node no longer turns the wheel into zoom, and the explore canvas follows the same rule as the path canvas.
+- Less under the path graph: the branches note joins the legend in one footer, the exploit story's disclaimer moves to an info tooltip beside the story, and the compact story adds no empty "No CVSS base metrics recorded" line.
 
 ### Fixed
 - The attack-path queue now shows what an AI agent can reach through the cloud identity it assumes or authenticates as: agent, then role or service account, then the data store or sensitive resource that identity can access. Every hop is a recorded edge, fan-out is capped per identity, and paths without an exploitable foothold are labeled as standing access, not observed use.
@@ -180,6 +184,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - `GET /v1/graph/scope-findings` now refuses query parameters it does not declare (422) instead of ignoring them, as `/v1/intel/advisories/{id}/affected` already did.
 - `/v1/affected` caps the agent and server names it lists at 200 each, and marks the reach `truncated` with the reason `names_limit` when it does.
 - The scope overview reads what points into a scope on its left and what it points to on its right, so every recorded relationship of a typical scope shows at full size instead of the first three.
+- A populated attack-path queue now says when path analysis was limited, skipped or failed. The notice sits above the workspace and stays visible when the queue is collapsed to read one path, so a capped result (for example an identity that reached more targets than the per-identity cap) no longer reads as the complete list. Previously the status appeared only when the queue was empty.
+- The path queue keeps loading against an API that predates compact path pages: when the API rejects `view`, the UI requests the full page instead of failing the investigation.
 
 ### Performance
 - Drilling into a large graph scope (an org or account whose subtree exceeds the drill budget) no longer loads the whole snapshot. When a snapshot is written (SQLite or PostgreSQL), each such scope's per-child roll-up (descendant counts, severity histogram, issue and occurrence counts, exposure flags) and its cross-child relationship rows are stored beside it, using the same aggregation the drill-down runs. On a 400,301-node estate the first drill into the org dropped from 32.0 s to 16 ms, with a byte-identical response; snapshot writes took about 9 s (20%) longer. The default current-estate view carries the stored scopes too (copied with a single-source projection, computed when several sources are merged): its first org drill at 400k nodes dropped from 18.5 s to 14 ms. `/v1/graph/node-aggregates` for sibling scopes (for example two accounts) is served from the same rows: 38.4 s to 10 ms at 400k nodes. Scopes whose children share descendants (a package many workloads ship) are stored too: each child keeps its descendant and occurrence sets, packed, so a page's reconciliation and relationship rows are recomputed exactly from that page alone. On a connected 100,061-node estate every large scope overlaps; its org drill dropped from 5.4 s to 0.11 s and account, environment and cluster drills from about 5 s to under 10 ms. Filtered drills, scopes under an active finding suppression and snapshots written before this change keep the previous read path.
