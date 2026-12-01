@@ -1,9 +1,9 @@
 {
   "release_version": "0.115.7",
-  "captured_at": "2026-11-30T22:31:27.660Z",
-  "source_commit": "0719084afd1a61e7ab8b654c4f0cc485c916763c",
+  "captured_at": "2026-12-01T00:39:11.144Z",
+  "source_commit": "ed37192cc5891f12a5eb12cf8228e9847b314328",
   "source_tree": "clean",
-  "capture_inputs_sha256": "sha256:58627c8a400cdd0d4fc7a3fa009a5c604b214f9c90f0028d36ecc63cba5fb09d",
+  "capture_inputs_sha256": "sha256:e7a74df170c728f0fa1a3c864691d5253398524e29865d4839cb964ccaaa8054",
   "capture_note": "Deterministically captured from real Next.js dashboard routes in capture mode. The correlation hero views consume the committed, hash-pinned Reference evidence lab — modeled local infrastructure artifact with CVE-2023-4863 and exact canonical joins. Remaining gallery fixtures are explicitly synthetic UI states. No external, customer, or private infrastructure data is used.",
   "screenshots": [
     {
@@ -12,7 +12,7 @@
       "page": "/agents/architecture?capture=1",
       "scope": "LangGraph supervisor harness declared in source, drawn by layer with an unresolved route stub and a synthetic finding badge",
       "visible_version": "0.115.7",
-      "sha256": "sha256:563216d2884767112e1fb362c58257826cf243c86016cb909e244ea324532eff"
+      "sha256": "sha256:ccd25eb66942c6f0a48c5c153a690a87e6027feb55033cee1c4af6dc9f6611e0"
     },
     {
       "presentation": "light desktop",
@@ -20,7 +20,7 @@
       "page": "/agents/architecture?capture=1",
       "scope": "The same harness as a flow from entry to finish; returns are markers, observed paths are stated as not available",
       "visible_version": "0.115.7",
-      "sha256": "sha256:6896ff7a2803cd613c9a9dc74da6614698497bebf8586aa1e67402ab886c569c"
+      "sha256": "sha256:5e2c543a111dc8a0921255dbd1bc1b0694087603fa108e9ea01dfd3f9ae59014"
     },
     {
       "presentation": "dark mobile",
@@ -28,7 +28,7 @@
       "page": "/agents/architecture?capture=1",
       "scope": "The harness as a single column of layers at a 390 by 844 viewport",
       "visible_version": "0.115.7",
-      "sha256": "sha256:c1195874cb1607e65e73c61a9a026e9fcf05d8f22d4ea4b35ffa151e2706dbb9"
+      "sha256": "sha256:cdfc54047050b6692b3d85167ac424da7e7ca2c222df29a138c72337f15380c0"
     },
     {
       "presentation": "dark desktop",
@@ -36,7 +36,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic cloud estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.7",
-      "sha256": "sha256:c42f99fb887c17f5358c86ea0f81543690cc79824b7ee776020bf195647d8040"
+      "sha256": "sha256:88647705f76309b84458d0a8dec9f0f77f41ca961b65980ae504c5da713535c0"
     },
     {
       "presentation": "light desktop",
@@ -44,7 +44,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic cloud estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.7",
-      "sha256": "sha256:a8b3855f83a7b49dddaa5897263ae3add8f019da09f035467365f37beb6a3ad1"
+      "sha256": "sha256:cf271dccaabf0b065d3a0d619eaffc7619fe1ebf4208c28b53c6728e2b88ccf6"
     },
     {
       "presentation": "dark desktop",
@@ -52,7 +52,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic repository estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.7",
-      "sha256": "sha256:7381c32d56b9fdc9c0940e7cf2ec9835cc7668ae47c8923404f5100e992b975f"
+      "sha256": "sha256:874a61ef84f2169f4a3f69e50bdb3f1a7ef1ba9f2a1815a89fdc88146db07ec5"
     },
     {
       "presentation": "light desktop",
@@ -60,7 +60,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic repository estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.7",
-      "sha256": "sha256:127d2d5dcafb903d3f23427cf374e7748a1923c3c141e911633628729c47c27c"
+      "sha256": "sha256:54230bd729363a8d0388332e9b85bf29e648198451c1bddc41d51cfe552febfc"
     },
     {
       "presentation": "dark desktop",
@@ -68,7 +68,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic environment estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.7",
-      "sha256": "sha256:c5fa715d2d6fdd0de767218f2618cc3d38bd269b60b3414cb9786176d7b39955"
+      "sha256": "sha256:14f36e1c1f0022ea00a2eff9134dc34cf714e20c4b94414fd609b064bb145048"
     },
     {
       "presentation": "light desktop",
@@ -76,7 +76,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic environment estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.7",
-      "sha256": "sha256:0d44ae50e7df8f6ce9cc99e76bef1bc214d626d7bd938357587e08e601fd4419"
+      "sha256": "sha256:71ff2a410c209f2d5bc6e53f63450a4f8a046fa3b98a262a419c4f453004b0d6"
     },
     {
       "presentation": "dark mobile",
@@ -84,7 +84,7 @@
       "page": "/inventory/packages?scan=scan-proof-ai-platform&capture=1",
       "scope": "On-demand component drawer at a 390 by 844 viewport",
       "visible_version": "0.115.7",
-      "sha256": "sha256:10d3663adf03daa29192b69875b268757d2481d995a852ab2761b999783ac85c"
+      "sha256": "sha256:da0b0fff73d9adec0b29564d01647b8fa11218e48560d345f540b3b2874b1b83"
     },
     {
       "presentation": "dark desktop",
@@ -92,7 +92,7 @@
       "page": "/inventory/packages?scan=scan-proof-ai-platform&capture=1",
       "scope": "Synthetic component detail with recorded relationships and explicit collection-coverage limits",
       "visible_version": "0.115.7",
-      "sha256": "sha256:841298f50d52fe2ef7699f7cc1601b08eebc1110ae40ee27c9bc81faf35cae32"
+      "sha256": "sha256:91a0f4baa4b1366eef04b085ff24a8a607da18d496b4c05b3fa7389b0db1c532"
     },
     {
       "presentation": "dark desktop",
@@ -100,7 +100,7 @@
       "page": "/findings?asset=pkg%3Anext&scan=scan-proof-ai-platform&capture=1",
       "scope": "Exact component finding evidence in the same synthetic retained snapshot",
       "visible_version": "0.115.7",
-      "sha256": "sha256:60b015ef1ebc5f607e7d4e36eec8f4121491084d3e2c547d801dfbfa57e606c4"
+      "sha256": "sha256:8ed831a7f833edd7bf5a82ac3193a8a0fa368c82e6150e2f65e6df3817bedfc8"
     },
     {
       "presentation": "dark desktop",
@@ -108,7 +108,7 @@
       "page": "/compliance?asset=pkg%3Anext&scan=scan-proof-ai-platform&capture=1",
       "scope": "Synthetic control applicability mapping explicitly marked not evaluated",
       "visible_version": "0.115.7",
-      "sha256": "sha256:657c5064bab79cc7904ef06eb2b221db7ff2e57f944cbd180fa1be183798bc6b"
+      "sha256": "sha256:9e6ede2252f9c78aa91c79bfcf919210cc0c7cbddc1a63bb5a7575176fa2e6f9"
     },
     {
       "presentation": "light mobile",
@@ -116,7 +116,7 @@
       "page": "/inventory/packages?scan=scan-proof-ai-platform&capture=1",
       "scope": "On-demand component drawer at a 390 by 844 viewport",
       "visible_version": "0.115.7",
-      "sha256": "sha256:1230835510d06a6c3861b2347d5db09756efe476dc9ce9074474bd428de3dbfb"
+      "sha256": "sha256:3e11b5401498dd3f0bbb238355ac59d330a2f5d92d67c6232eaf714c5428076b"
     },
     {
       "presentation": "light desktop",
@@ -124,7 +124,7 @@
       "page": "/inventory/packages?scan=scan-proof-ai-platform&capture=1",
       "scope": "Synthetic component detail with recorded relationships and explicit collection-coverage limits",
       "visible_version": "0.115.7",
-      "sha256": "sha256:68905ee3243f7968e547ce14df85d1aec6f92b2ecdc1d2bb32fb0a258fab62b3"
+      "sha256": "sha256:e3611347f3f7cc85a5b5e49b1cbba65ebc56f0f0b22c556b8c6771a7bedcb082"
     },
     {
       "presentation": "light desktop",
@@ -132,7 +132,7 @@
       "page": "/findings?asset=pkg%3Anext&scan=scan-proof-ai-platform&capture=1",
       "scope": "Exact component finding evidence in the same synthetic retained snapshot",
       "visible_version": "0.115.7",
-      "sha256": "sha256:b1a2bda07a41b05e5f31b92dfcccc8461c7cc95251d9d8ee2632f1fe4f14b466"
+      "sha256": "sha256:18bdc74e796d2a14571b84f4201ccd63f3558381900502228c3936d1c48f3d47"
     },
     {
       "presentation": "light desktop",
@@ -140,7 +140,7 @@
       "page": "/compliance?asset=pkg%3Anext&scan=scan-proof-ai-platform&capture=1",
       "scope": "Synthetic control applicability mapping explicitly marked not evaluated",
       "visible_version": "0.115.7",
-      "sha256": "sha256:e0fef018fdb321a2c14e32c7ecdcb7c5d636405b5b828ad6b735b23b8ceeb0db"
+      "sha256": "sha256:a8dbe7671ccab28e5cbaf07183740c9e37eb9f4d534295faa141df9e4fbdfa6d"
     },
     {
       "presentation": "dark desktop",
@@ -148,7 +148,7 @@
       "page": "/?capture=1",
       "scope": "Posture and current findings with compliance and security-area disclosures collapsed using their controls",
       "visible_version": "0.115.7",
-      "sha256": "sha256:76d64618112cd5543dad1ed26c212635aa4b741a11df41241ffdd921393c8569"
+      "sha256": "sha256:ce41277ef1e9c74a855a6a1b013c4b541bd213ca493f59b0e857e04272c106e3"
     },
     {
       "presentation": "light desktop",
@@ -156,7 +156,7 @@
       "page": "/?capture=1",
       "scope": "Risk overview in the light theme",
       "visible_version": "0.115.7",
-      "sha256": "sha256:36eb05934d232c973bc8e8ea691fd2776c0424e91bb91fd66deab86df54468be"
+      "sha256": "sha256:e32314b04cc4ad415d8bed5e7a51938398102e2ab22663caa7867381b9e23d8f"
     },
     {
       "presentation": "dark mobile",
@@ -164,7 +164,7 @@
       "page": "/?capture=1",
       "scope": "Risk overview at a 390 by 844 viewport",
       "visible_version": "0.115.7",
-      "sha256": "sha256:30b195978e5d9a7e758f52ebd8316d002e98880e016f6e1463a0be15e08dc1d9"
+      "sha256": "sha256:b3a8e5b3d42519a24a53a988cfddccddebbca90000ff6760e5af89215c2093a0"
     },
     {
       "presentation": "dark desktop",
@@ -172,7 +172,7 @@
       "page": "/?capture=1",
       "scope": "Top risks tab from the offline synthetic enterprise estate",
       "visible_version": "0.115.7",
-      "sha256": "sha256:da3da8daa02194ddc2fdc7e8ad9b573d12860ec28a94bb5365ec4145d856c951"
+      "sha256": "sha256:a8018c48c33f2b4bdc9de7b37ca9e8bea93c504bcee638823e104b2cb6b13cb6"
     },
     {
       "presentation": "light desktop",
@@ -180,7 +180,7 @@
       "page": "/?capture=1",
       "scope": "Executive impact summaries with technical details collapsed",
       "visible_version": "0.115.7",
-      "sha256": "sha256:9caff036ae71f2a5316f7ff1fd28242a84cf78e55a61a593c714fca05e9df437"
+      "sha256": "sha256:39ee4e73a8ba29cb3323834c2a5ded394e228ee082b5a07d729b1ce3136567e4"
     },
     {
       "presentation": "dark mobile",
@@ -188,7 +188,7 @@
       "page": "/?capture=1",
       "scope": "Executive impact summaries at a 390 by 844 viewport",
       "visible_version": "0.115.7",
-      "sha256": "sha256:c6b5a829278e6cb298854038cdb5dc3bf997583790701edc85794689222bc759"
+      "sha256": "sha256:9dabdc4fdadc84f76a48b8e227ea65b94952f7d0a2e93699373b0b2908bf6058"
     },
     {
       "presentation": "dark desktop",
@@ -196,7 +196,7 @@
       "page": "/?capture=1",
       "scope": "Expanded Overview assessment summary with four priority frameworks and risk mappings collapsed at 1440 by 900",
       "visible_version": "0.115.7",
-      "sha256": "sha256:3319cac1e94ef6792a287dd1519a4c09b17a8462c68bf48f8d900a70e18bb86b"
+      "sha256": "sha256:e4f9d6fd218d7bca8a06ec93e149299324d900af8cecbb243f11476d00078856"
     },
     {
       "presentation": "dark desktop",
@@ -204,7 +204,7 @@
       "page": "/connections?capture=1",
       "scope": "Connections hub — scalable connector gallery across cloud, code, AI, and data sources",
       "visible_version": "0.115.7",
-      "sha256": "sha256:b3c0ed71b2b330af0331edac4b97797948cd6394bd0b0b275d0f440df562e08b"
+      "sha256": "sha256:326dc048b1e8f5b34e4f83871fae084b558e847c1b349eecbbddb5b46bacfc46"
     },
     {
       "presentation": "dark desktop",
@@ -212,7 +212,7 @@
       "page": "/scan?capture=1",
       "scope": "New Scan workspace with scope summary, read-only boundary, expected evidence, connected sources, and job navigation",
       "visible_version": "0.115.7",
-      "sha256": "sha256:f191851498dd87c4b55cc09ab3caa25c20a3f5ced7985e4d65cc7cdd114bcd23"
+      "sha256": "sha256:7bf355e46a79218d596ff714c05f84fe59fe6da95277ec4220989fdbfcd83dcc"
     },
     {
       "presentation": "dark desktop",
@@ -220,7 +220,7 @@
       "page": "/scan?id=scan-proof-ai-platform&capture=1",
       "scope": "Synthetic scan receipt with explicit partial coverage and one recorded agent identity selected for composition export",
       "visible_version": "0.115.7",
-      "sha256": "sha256:0f9c1c42c8e2dbcababdf9d1eb36a1526dddb0e6cac69e45ae47bffb0b39997b"
+      "sha256": "sha256:730bcb8ea7debe871245ad99369eddf587893ffeed8a0a5ef87d9f973025b192"
     },
     {
       "presentation": "dark desktop",
@@ -228,7 +228,7 @@
       "page": "/jobs?capture=1",
       "scope": "Completed job with six persisted stage events, measured wall clock, per-step durations, and activity",
       "visible_version": "0.115.7",
-      "sha256": "sha256:636e183ced77cd2dc3aabf6073e3cd01d1e08083f3ef498221b3dfc906122bf2"
+      "sha256": "sha256:f417a23160c70666d68a4ecd0ef2d847afb7c42d4714c57ad10a16a63ae2fb15"
     },
     {
       "presentation": "dark desktop",
@@ -236,7 +236,7 @@
       "page": "/agents?name=developer-copilot&view=lifecycle&capture=1",
       "scope": "Developer agent lifecycle across MCP servers, package, tool, credential name, and synthetic finding",
       "visible_version": "0.115.7",
-      "sha256": "sha256:a42fd56c4deef279e83107911954d6ed125ac19c78700fb6fd5a76bedddaec83"
+      "sha256": "sha256:8fbf552e29495e6c90e57def76d12bac27f64a8dccea9cbc86792bad68836025"
     },
     {
       "presentation": "dark desktop",
@@ -244,7 +244,7 @@
       "page": "/graph?lens=mesh&scan=scan-proof-ai-platform&agent=agent%3Adeveloper-copilot&capture=1",
       "scope": "Persisted agent neighborhood with recorded shared filesystem connections and both IDE + SRE agents in scope",
       "visible_version": "0.115.7",
-      "sha256": "sha256:861bda69bb95aa5f7d8b24c2eb3b4046de7b2ef48d36b5ebe59c3388b893ee71"
+      "sha256": "sha256:645ef36eb4c53d07c67e20d2778687af1525174acdecdac0a3e75d712d10ea44"
     },
     {
       "presentation": "dark desktop",
@@ -252,7 +252,7 @@
       "page": "/runtime?tab=gateway&capture=1",
       "scope": "Runtime gateway KPI rollup, enforcement posture, and recent tool-call evidence",
       "visible_version": "0.115.7",
-      "sha256": "sha256:21b23dcb6a73c1a3fa8d49d8f3a6c952435e4f9f1702f0d18542d5e70e7b3c2a"
+      "sha256": "sha256:079a4013109393c74a24bce11fd8b8c8114465d59977fc05b9ed6e1310a9bde9"
     },
     {
       "presentation": "dark desktop",
@@ -260,7 +260,7 @@
       "page": "/security-graph?lens=attack-path&scan=scan-proof-ai-platform&capture=1",
       "scope": "Prioritized attack path with graph evidence export and remediation handoff",
       "visible_version": "0.115.7",
-      "sha256": "sha256:b5da8033ba5ea7b8ad0ac13193da9af4ed790fc8be4030f3dd4073a089031dd8"
+      "sha256": "sha256:f7335336f5bb8f6b7e3cf8cab8a6521631963bc1ef67dbb9f82500966353d8f3"
     },
     {
       "presentation": "dark desktop",
@@ -271,7 +271,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:8f0e6f0fdcd4842aa5e40940d9c22b9396c9cebee2d0a02691beb0331174c8ee"
+      "sha256": "sha256:d54263f55e1faa26e6a0907fd6d829ffab90fc5d7f9eedd2f13deb9f907a7990"
     },
     {
       "presentation": "dark desktop",
@@ -282,7 +282,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:2a9b6b928cc6ee98bee563ad60cbe08d7c79efde3412e1a73cb74a32b43eeb6f"
+      "sha256": "sha256:2866bb325b33678934068fbe2207d69f368bfbabd086eba614beb9dd88c18132"
     },
     {
       "presentation": "light desktop",
@@ -293,7 +293,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:216a8d5fa0d39e9ddfbe660302044adea9a3b6076a6ef393af4394ddeac445db"
+      "sha256": "sha256:904c5301226f67a3d116848cf77ccb64ce911d4ea68a6b9443823e4e5a0c3beb"
     },
     {
       "presentation": "dark desktop",
@@ -304,7 +304,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:da347154b2b11d3dedcc055dcac7d27c69c19d100ec865525ce8c926fc24bf79"
+      "sha256": "sha256:2f74c5b911ac1b5f750f780d57df4a1f70c17669a1381f2fd53832c2d742c51c"
     },
     {
       "presentation": "dark desktop",
@@ -315,7 +315,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:c58b5356d1a8d372dd4eee9727421b97e805f186c7e0a0077e52575c53521030"
+      "sha256": "sha256:406451f33f4b8ae74fd87989f1bcc5cb2fe61f18f8ab5ca1c2de10bab5c8ee3f"
     },
     {
       "presentation": "light desktop",
@@ -326,7 +326,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:11fc5cbc7da3017a12972ec941594f1e2690ff7549fc8a6e6783fa5fe896eedf"
+      "sha256": "sha256:a92b0d8395d70b2976cd0df767b1025cfe8d9367cee847535954a43877952a1b"
     },
     {
       "presentation": "light desktop",
@@ -337,7 +337,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:8e1a753c1d11180afeb5580872c7a18b4eebda2951f5df1bb765ba7bc9369c8a"
+      "sha256": "sha256:c9948cb310733f043da48577c9bedf2fcfa10573159fb58739fe960e280f0a1e"
     },
     {
       "presentation": "dark mobile",
@@ -348,7 +348,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:cc8e72003921a01dd220e1e0f369fde4b4e3c45365b718d6aab1b443fa522de7"
+      "sha256": "sha256:0939f8bd2e33a76bf98f5fe67c94de88f6a5b00ff40f00b434dd07370b1486d0"
     },
     {
       "presentation": "dark mobile",
@@ -359,7 +359,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.7",
-      "sha256": "sha256:774929c99f244cfeebca1d84fff08ea3a938c5a1e9e5a1ef3c7af3ee47218475"
+      "sha256": "sha256:f8de4807c8fa827e20bd80677981c3fa42841594b4ca1c8f3dbceb3976d29a10"
     },
     {
       "presentation": "light desktop",
@@ -367,7 +367,7 @@
       "page": "/security-graph?lens=attack-path&scan=scan-proof-ai-platform&capture=1",
       "scope": "Prioritized attack path in the light theme",
       "visible_version": "0.115.7",
-      "sha256": "sha256:7f05de7a63ae1c3a5248e0a4e32b442447c85e70801f48885c4bf7faa54848b2"
+      "sha256": "sha256:ec392b6d9d0151192e7e55eac5b9d25527b4488668ba0f74ab7ded9b2d73e10e"
     },
     {
       "presentation": "dark mobile",
@@ -375,7 +375,7 @@
       "page": "/security-graph?lens=attack-path&scan=scan-proof-ai-platform&capture=1",
       "scope": "Prioritized attack path at a 390 by 844 viewport",
       "visible_version": "0.115.7",
-      "sha256": "sha256:13fedeb14239673054f79664f3fed06d9228fc6c907edc84cd7c4e6f20d187bb"
+      "sha256": "sha256:5009d71d5a7420078c3c6143ce3f9f62f794c26a90ba7666fe07b05aaaa7e5df"
     },
     {
       "presentation": "dark desktop 1512x811",
@@ -383,7 +383,7 @@
       "page": "/security-graph?lens=estate&scan=scan-proof-ai-platform&rollup=1&capture=1",
       "scope": "Modeled current-state Investigation Canvas at 1512 by 811",
       "visible_version": "0.115.7",
-      "sha256": "sha256:9cec48779132d83ef9825663a8ad69cde8807b013228d458393f6c05b604cfc9"
+      "sha256": "sha256:19d163a5ff73e4957211e1946c13dfc279d99959421f9f40288022da0255ae2f"
     },
     {
       "presentation": "light desktop 1568x780",
@@ -391,7 +391,7 @@
       "page": "/security-graph?lens=estate&scan=scan-proof-ai-platform&rollup=1&scenario=scenario-upgrade-next&state=proposed&capture=1",
       "scope": "Modeled proposed-state comparison at 1568 by 780",
       "visible_version": "0.115.7",
-      "sha256": "sha256:23d45909907b12d50edf669ed0a983039c12c7ad845adb555749e1f747fb8e55"
+      "sha256": "sha256:a7a24199a4c2b42120d095d5df2b01b5ea36302c391bf33f75eb4d3635615d19"
     },
     {
       "presentation": "dark desktop",
@@ -399,7 +399,7 @@
       "page": "/graph?capture=1&scan=scan-proof-ai-platform&path=top&layers=user,serviceAccount,role,agent,server,package,vulnerability",
       "scope": "Focused highest-risk directed path from identity source through agent, MCP, package, and finding",
       "visible_version": "0.115.7",
-      "sha256": "sha256:7e8f6842fd2e9d0109bee48fd379007a32ce1a226035061f7b8255a0b6dbacb5"
+      "sha256": "sha256:6b897cd606b39731eeda443c87b909b0c1ade3d7d2a737174a9d5bc22533f0f1"
     },
     {
       "presentation": "dark desktop",
@@ -407,7 +407,7 @@
       "page": "/graph?lens=context&scan=scan-proof-ai-platform&root=agent%3Adeveloper-copilot&capture=1",
       "scope": "developer-copilot neighborhood: its MCP servers and the tools, credentials and packages they expose",
       "visible_version": "0.115.7",
-      "sha256": "sha256:f7b9d94eee5d554534f0955a18239c0b32d3fcac5e5c7237eac8676b9be6c773"
+      "sha256": "sha256:929bf70136852f162aae61682f63b66f054709fb2620e53730af07dd6007baec"
     },
     {
       "presentation": "light desktop",
@@ -415,7 +415,7 @@
       "page": "/graph?lens=context&scan=scan-proof-ai-platform&root=agent%3Adeveloper-copilot&capture=1",
       "scope": "developer-copilot neighborhood in the light theme",
       "visible_version": "0.115.7",
-      "sha256": "sha256:5c3a85ab2ee861213eef438b0f238e2f43879d1544fdf453cddf2ddb6e6cf6d9"
+      "sha256": "sha256:ccb1180826076341d049fca608c145645d79773be0eedf6907722acf7c4dadaa"
     },
     {
       "presentation": "dark responsive 1000x900",
@@ -423,7 +423,7 @@
       "page": "/graph?lens=context&scan=scan-proof-ai-platform&root=agent%3Adeveloper-copilot&capture=1",
       "scope": "Same developer-copilot neighborhood in the shared graph workspace",
       "visible_version": "0.115.7",
-      "sha256": "sha256:84f2032aba9b6793ebc3c51ff67e1a8f17667536ee968164795d823b7edf7627"
+      "sha256": "sha256:d9cbdc67bb89119484fc715f6cefb89e8d81312611c100c3588d2f9e697e4a4f"
     },
     {
       "presentation": "light responsive 1000x900",
@@ -431,7 +431,7 @@
       "page": "/graph?lens=context&scan=scan-proof-ai-platform&root=agent%3Adeveloper-copilot&capture=1",
       "scope": "Same developer-copilot neighborhood in the shared graph workspace",
       "visible_version": "0.115.7",
-      "sha256": "sha256:92324624aa34906bb6b0ed74fc5ed14601c5fdf04dbae360b2612f70fb1e3b25"
+      "sha256": "sha256:85fc66ac5fa93b209b486433c77e15a2befcf99cf5c29a993876f4644668182b"
     },
     {
       "presentation": "light desktop, cropped to the drawn path",
@@ -439,7 +439,7 @@
       "page": "/security-graph?lens=estate&scan=scan-proof-ai-platform&rollup=1",
       "scope": "README hero: Developer Copilot's exposure path from the Internet to the crown-jewel data an exposed credential opens, with findings branching off their assets",
       "visible_version": "0.115.7",
-      "sha256": "sha256:515baa859002bb69fbc19e49bf2860aa7b53a386df1e8830a9b375b229379a4a"
+      "sha256": "sha256:a163e80477efeb2730243d168ea9586d3dac9ff563727f7092f113505cb716f7"
     },
     {
       "presentation": "dark desktop, cropped to the drawn path",
@@ -447,7 +447,7 @@
       "page": "/security-graph?lens=estate&scan=scan-proof-ai-platform&rollup=1",
       "scope": "README hero: Developer Copilot's exposure path from the Internet to the crown-jewel data an exposed credential opens, with findings branching off their assets",
       "visible_version": "0.115.7",
-      "sha256": "sha256:c4895c68daa83dae16877908b09354f86eaea0c8da0ff1a83ce3f359737d4962"
+      "sha256": "sha256:bfd41919ca187d39fe0f679e95eb3bf9cf8d33797f63adcdd2d6804c50155f02"
     },
     {
       "presentation": "dark desktop",
@@ -455,7 +455,7 @@
       "page": "/inventory?capture=1",
       "scope": "Unified asset-kind roll-up across discovered packages, MCP servers, agents, cloud, identities, containers, and code",
       "visible_version": "0.115.7",
-      "sha256": "sha256:7e9a27b308b96fb45dde41daa436b1be46fe6466af42bdcb1934c8ad33be9bed"
+      "sha256": "sha256:7f6f0ac42714437f14d4498282882eaa2baba57b7c46e9d6fb390189e810ed9b"
     },
     {
       "presentation": "dark desktop",
@@ -463,7 +463,7 @@
       "page": "/fleet?capture=1",
       "scope": "Expanded quarantined fleet row showing owner metadata, environment label, and enforcement state",
       "visible_version": "0.115.7",
-      "sha256": "sha256:f7d94709ab6851243982d01f78e2998dc2c1ebb341716b5ee86a6d80c6c65346"
+      "sha256": "sha256:ade9445c0249a0f18d50b2bb741a4048571b5f2796a95133a4c2dfcd62037516"
     },
     {
       "presentation": "dark desktop",
@@ -471,7 +471,7 @@
       "page": "/audit?capture=1",
       "scope": "Audit log filtered to identity resources with issue, rotate, and revoke events",
       "visible_version": "0.115.7",
-      "sha256": "sha256:9bfde9179b62f9ebfc1098b900ea6bd8a49e8ea5c6afb3864978bb08563a4bf3"
+      "sha256": "sha256:262d1d8127c40df7cce4e351923cf07f1c7eee7e8367be67076b0825bdda4cf5"
     },
     {
       "presentation": "dark desktop",
@@ -479,7 +479,7 @@
       "page": "/findings?capture=1",
       "scope": "Findings queue with seeded package and CVE evidence from the demo estate",
       "visible_version": "0.115.7",
-      "sha256": "sha256:2f9af0ad34ea72289bca9090268f8be1439f438a3404afdd87b3091d9836c151"
+      "sha256": "sha256:fc52f5bd01c0b27607e74a4c27daee163564351e839d923af73f9c9c0ace8b8d"
     },
     {
       "presentation": "dark desktop",
@@ -487,7 +487,7 @@
       "page": "/remediation?capture=1",
       "scope": "Fix-first remediation table with prioritized packages and framework context",
       "visible_version": "0.115.7",
-      "sha256": "sha256:ca7eaffac42f3fb1fed0ac9a665631dade8ffc3d7c67cfb353a49b3f8c2deee1"
+      "sha256": "sha256:cc6d170a00c13de3192c00c617e036c97083e777afb856668d450064027ed23d"
     },
     {
       "presentation": "light desktop",
@@ -495,7 +495,7 @@
       "page": "/remediation?capture=1",
       "scope": "Fix-first remediation workflow in the light theme",
       "visible_version": "0.115.7",
-      "sha256": "sha256:8e3f062e154b1cb356870174c62eee3878db570d035bbc94a11f01a9dfce7751"
+      "sha256": "sha256:f3ba199d5137793c29c5091f95e152bc01fe002cc4fefe0ee6acc792a2ff7b96"
     },
     {
       "presentation": "dark mobile",
@@ -503,7 +503,7 @@
       "page": "/remediation?capture=1",
       "scope": "Fix-first remediation workflow at a 390 by 844 viewport",
       "visible_version": "0.115.7",
-      "sha256": "sha256:ddb17c2e929f6aef88bd7febcedca11dd7a36a4c7793d89df89568481073878c"
+      "sha256": "sha256:ab37eb283b4234d26d35033e02c57ca7fd0cd876f58dd6c151b7540c009be5e4"
     }
   ]
 }
