@@ -3,3 +3,6 @@
 
 ### CI
 - Test waits for background scan jobs, report jobs and graph warm-ups use wall-clock deadlines instead of 2-10 s poll counts, which a loaded shared runner outran and bounced unrelated pull requests from the merge queue. Browser tests take one more screenshot after Chromium's transient "Unable to capture screenshot" protocol error; any other screenshot error still fails, and a lint rule keeps new specs on the shared fixture.
+
+### Security
+- The dashboard's build tooling now resolves minimatch 11.0.8 (GHSA-c859-jr93-m5j4, GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75) and ws 8.23.1 (GHSA-37g9-w4hg-h9qr); both are build- and Storybook-time dependencies that the published package and images do not ship (#6448).
