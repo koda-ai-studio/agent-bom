@@ -90,7 +90,8 @@ def test_stream_requires_auth_even_in_local_no_auth_mode(store, monkeypatch):
     assert TestClient(app).get(URL).status_code == 401
 
 
-def test_stream_backfills_beyond_latest_200_and_preserves_every_event_class(store, monkeypatch):
+@pytest.fixture
+def stream_until_tail(monkeypatch):
     # This is a content/paging contract, not a 250 ms throughput benchmark.
     # End the connection after it reaches the empty tail, irrespective of how
     # long SQLite or the CI scheduler takes to deliver the historical pages.
@@ -100,11 +101,14 @@ def test_stream_backfills_beyond_latest_200_and_preserves_every_event_class(stor
     def until_tail(*args, **kwargs):
         page = read(*args, **kwargs)
         if not page.events:
-            clock[0] = 1.0
+            clock[0] += 1.0
         return page
 
     monkeypatch.setattr(gateway_feed, "time", SimpleNamespace(monotonic=lambda: clock[0]))
     monkeypatch.setattr(gateway_feed, "_read_stream_page", until_tail)
+
+
+def test_stream_backfills_beyond_latest_200_and_preserves_every_event_class(store, stream_until_tail):
     records = [record(i) for i in range(230)]
     records += [record(230, event_type="gateway.runtime_profile.blocked"), record(231, event_type="gateway.enforcement.warned")]
     store.append_batch(records)
@@ -141,7 +145,17 @@ async def test_deadline_reconnect_keeps_the_last_delivered_cursor(store, monkeyp
     assert [event.event_id for event in resumed.events] == ["evt-2", "evt-3"]
 
 
-def test_rest_cursor_handoff_and_last_event_id_precedence(store):
+@pytest.mark.parametrize("read_delay", [0, 0.3])
+def test_rest_cursor_handoff_and_last_event_id_precedence(store, stream_until_tail, monkeypatch, read_delay):
+    read = gateway_feed._read_stream_page
+
+    # Even a read slower than the old 250 ms lifetime must exercise cursor
+    # precedence. Connection expiry itself has a separate fake-clock test.
+    def delayed_read(*args, **kwargs):
+        time.sleep(read_delay)
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(gateway_feed, "_read_stream_page", delayed_read)
     store.append_batch([record(1)])
     client = TestClient(app)
     cursor = client.get("/v1/gateway/feed", headers=headers()).json()["next_cursor"]
