@@ -183,3 +183,12 @@ rows omit those fields by design.
 Air-gap installs: set `AGENT_BOM_SKIP_UPDATE_CHECK=1` or `AGENT_BOM_OFFLINE=1`
 before any CLI invocation to suppress the background PyPI version check (the
 check starts before subcommand flags are parsed).
+
+The same once-a-day check warns when the installed version is named by a
+published agent-bom security advisory (the project's GitHub advisories and
+PyPI's record of the release) or was yanked; `agent-bom upgrade --check` shows
+the same status. To refuse to run an affected version in CI, set
+`AGENT_BOM_FAIL_ON_VULNERABLE_SELF=1`: every command except `upgrade`,
+`--version` and `--help` exits 1 with the advisory and the upgrade command.
+It fails closed, so the runner must reach `api.github.com` and `pypi.org`, and
+local or development builds are refused because no advisory can name them.

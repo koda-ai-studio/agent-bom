@@ -7,9 +7,11 @@ import sys
 
 import click
 from rich.console import Console
+from rich.markup import escape
 
 from agent_bom import __version__, http_client
 from agent_bom.cli import _common
+from agent_bom.cli._self_advisories import describe, status_for
 
 
 @click.command("upgrade")
@@ -30,6 +32,7 @@ def upgrade_cmd(check_only: bool) -> None:
     con.print(f"  Current version: [bold]{__version__}[/bold]")
 
     method, upgrade_command = _common._detect_install_method()
+    _print_self_advisories(con, upgrade_command)
 
     try:
         data = http_client.fetch_json("https://pypi.org/pypi/agent-bom/json", timeout=5)
@@ -69,6 +72,18 @@ def upgrade_cmd(check_only: bool) -> None:
         con.print(f"  [red]Upgrade failed:[/red] {result.stderr.strip()[:200]}")
         con.print(f"  Try manually: [cyan]{upgrade_command}[/cyan]")
         raise SystemExit(1)
+
+
+def _print_self_advisories(con: Console, upgrade_command: str) -> None:
+    try:
+        status = status_for(__version__)
+    except Exception:  # noqa: BLE001 - advisory status is reported, never fatal here
+        con.print("  [yellow]Could not check published advisories for this version.[/yellow]")
+        return
+    if status.vulnerable:
+        con.print(f"  [bold red]Security:[/bold red] {escape(describe(status, upgrade_command))}")
+    else:
+        con.print("  [green]No published advisories affect this version.[/green]")
 
 
 # ---------------------------------------------------------------------------
