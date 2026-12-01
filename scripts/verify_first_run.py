@@ -22,7 +22,7 @@ import time
 import tomllib
 from http.cookiejar import CookieJar
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 
@@ -240,7 +240,9 @@ def _wait_for_server(base: str, process: subprocess.Popen, timeout: float = 90) 
         try:
             _get_json(base + "/health")
             return
-        except (URLError, TimeoutError):
+        except OSError:
+            # URLError, TimeoutError and a bare ConnectionResetError (Windows resets the first
+            # connection to a server that is still binding its port) all mean "not ready yet".
             time.sleep(0.2)
     raise TimeoutError("Local server did not become healthy")
 

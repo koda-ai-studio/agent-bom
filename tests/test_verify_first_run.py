@@ -222,3 +222,21 @@ def test_loopback_session_requires_unauthenticated_rejection(monkeypatch):
     monkeypatch.setattr(verify_first_run, "build_opener", lambda *args: SimpleNamespace(open=lambda *args, **kwargs: io.BytesIO(b"")))
     with pytest.raises(ValueError, match="anonymous"):
         verify_first_run._local_session("http://127.0.0.1:3139")
+
+
+def test_server_wait_retries_a_connection_reset_while_the_port_binds(monkeypatch):
+    """Windows can reset the first probe of a server that is still starting; that is not a failure."""
+    from types import SimpleNamespace
+
+    calls = []
+
+    def probe(url):
+        calls.append(url)
+        if len(calls) < 3:
+            raise ConnectionResetError(10054, "connection reset")
+        return {"status": "ok"}
+
+    monkeypatch.setattr(verify_first_run, "_get_json", probe)
+    monkeypatch.setattr(verify_first_run.time, "sleep", lambda _seconds: None)
+    verify_first_run._wait_for_server("http://127.0.0.1:1", SimpleNamespace(poll=lambda: None), timeout=5)
+    assert len(calls) == 3
