@@ -80,3 +80,33 @@ def test_existing_sqlite_store_gains_the_vendor_columns(tmp_path):
     assert {"source_vendor", "target_vendor"} <= columns
     page = reopened.snapshot_cross_vendor_page(tenant_id="t", scan_id="vendor-scan", offset=0, limit=5)
     assert page is not None and page.total == 2
+
+
+def test_sqlite_page_ranks_come_from_the_vendor_index_alone(tmp_path):
+    """A rank-order walk of the queue index opened all 447k rows at 10^6 nodes (14 s) to find none crossing."""
+    from agent_bom.api.graph_store import SQLiteGraphStore
+    from agent_bom.graph.snapshot_vendor_paths import page_sql, vendor_filter_sql
+
+    path = tmp_path / "graph.db"
+    SQLiteGraphStore(path).save_graph(_graph("t"))
+    where, _ = vendor_filter_sql(placeholder="?", source_vendor=None, target_vendor=None)
+    plan = [
+        row[3]
+        for row in sqlite3.connect(path).execute("EXPLAIN QUERY PLAN " + page_sql(placeholder="?", where=where), ("t", "s") * 2 + (1, 0))
+    ]
+    ranks = plan[plan.index("LIST SUBQUERY 1") + 1 :]
+    assert any("COVERING INDEX idx_gap_vendor" in step for step in ranks), plan
+    assert not any("idx_gap_queue" in step for step in ranks), plan
+
+
+def test_sqlite_pages_walk_the_crossing_rows_in_queue_order(tmp_path):
+    from agent_bom.api.graph_store import SQLiteGraphStore
+
+    sqlite_store = SQLiteGraphStore(tmp_path / "graph.db")
+    sqlite_store.save_graph(_graph("t"))
+    whole = sqlite_store.snapshot_cross_vendor_page(tenant_id="t", scan_id="vendor-scan", offset=0, limit=10)
+    assert whole is not None and whole.total == 2
+    pages = [sqlite_store.snapshot_cross_vendor_page(tenant_id="t", scan_id="vendor-scan", offset=offset, limit=1) for offset in range(3)]
+    assert [path.to_dict() for page in pages[:2] for path in page.paths] == [path.to_dict() for path in whole.paths]
+    assert pages[2] is not None and pages[2].paths == [] and pages[2].total == 2
+    assert whole.snapshot_total == 4
