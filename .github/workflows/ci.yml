@@ -467,6 +467,8 @@ jobs:
 
       - name: OSV Scanner (all lockfiles)
         if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        env:
+          OSV_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
         # `shell: bash` runs `bash --noprofile --norc -eo pipefail {0}`. Without
         # pipefail every `osv-scanner ... | tee` below exited with tee's status,
         # so the `|| { ... }` fixable-CVE branch was unreachable and this gate
@@ -483,11 +485,26 @@ jobs:
 
           # Preserve the unfixable-advisory policy using structured output.
           # Scanner errors and malformed reports always fail closed.
+          # On a pull request or in the merge queue only fixable findings the
+          # change introduces fail: an advisory published against a lockfile
+          # already on main is fixed by its own PR, not by bouncing every
+          # queued one. Pushes, the nightly run and release.yml keep the full gate.
           osv_gate() {
             lockfile="$1"; report="$2"
             status=0
             osv-scanner scan --format json --config osv-scanner.toml --lockfile="$lockfile" > "$report" || status=$?
-            python scripts/check_osv_report.py "$report" "$status"
+            if [ -z "${OSV_BASE_SHA:-}" ]; then
+              python scripts/check_osv_report.py "$report" "$status"
+              return
+            fi
+            base_dir="$(mktemp -d)"; base_status=0
+            if git cat-file -e "${OSV_BASE_SHA}:${lockfile}" 2>/dev/null; then
+              git show "${OSV_BASE_SHA}:${lockfile}" > "$base_dir/$(basename "$lockfile")"
+              osv-scanner scan --format json --config osv-scanner.toml --lockfile="$base_dir/$(basename "$lockfile")" > "$report.base" || base_status=$?
+            else
+              printf '{"results": []}' > "$report.base"
+            fi
+            python scripts/check_osv_report.py "$report" "$status" --baseline "$report.base" "$base_status"
           }
 
           osv_gate uv.lock /tmp/osv-uv.json
