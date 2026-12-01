@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { readFile } from "node:fs/promises";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 

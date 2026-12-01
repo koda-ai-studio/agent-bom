@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 const php2shell = JSON.parse(readFileSync(path.join(__dirname, "..", "tests", "fixtures", "php2shell-affected.json"), "utf8"));
 const php2shellExposure = JSON.parse(readFileSync(path.join(__dirname, "..", "tests", "fixtures", "php2shell-exposure.json"), "utf8"));

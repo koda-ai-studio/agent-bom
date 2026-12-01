@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
   test(`connected scope preview stays readable and retains full navigation ${theme} ${width}`, async ({ page }, info) => {

@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../e2e/helpers/playwright-test";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { startStaticDemoServer } from "../scripts/static-demo-server.mjs";

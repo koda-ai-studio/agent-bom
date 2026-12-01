@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 
 // A populated queue from a capped analysis: the paths shown are real, but they are not all of them.

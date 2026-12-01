@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 const stamp = "2026-10-15T00:00:00Z";
 const nodes = [
   { id: "package:demo", label: "pillow@9.0.0", entity_type: "package", attributes: { version: "9.0.0" } },

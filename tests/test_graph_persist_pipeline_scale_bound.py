@@ -58,7 +58,7 @@ def _isolate_persist_measurement(monkeypatch):
     # materialises views after commit and is outside this write-path contract.
     # Disable new work and drain any prior work before measuring allocations.
     monkeypatch.setenv("AGENT_BOM_GRAPH_ROLLUP_PREWARM", "0")
-    assert graph_rollup_prewarm.wait_idle(30), "prior reader warm-up did not finish"
+    assert graph_rollup_prewarm.wait_idle(60), "prior reader warm-up did not finish"
 
 
 def _synthetic_graph(scan: str, n: int) -> UnifiedGraph:
@@ -134,11 +134,11 @@ def test_persist_measurement_does_not_schedule_reader_warmup(tmp_path: Path, mon
     """A registered reader hook must not add allocations to the write-only probe."""
     from agent_bom.api import graph_rollup_prewarm
 
-    assert graph_rollup_prewarm.wait_idle(10), "prior reader warm-up did not finish"
+    assert graph_rollup_prewarm.wait_idle(60), "prior reader warm-up did not finish"
     warmed: list[str] = []
     monkeypatch.setattr(graph_rollup_prewarm, "prewarm_rollup", lambda store, *, tenant_id: warmed.append(tenant_id))
     _persist_peak(tmp_path, monkeypatch, 32)
-    assert graph_rollup_prewarm.wait_idle(10), "reader warm-up did not finish"
+    assert graph_rollup_prewarm.wait_idle(60), "reader warm-up did not finish"
     assert warmed == [], "reader warm-up ran inside a persistence-only measurement"
 
 

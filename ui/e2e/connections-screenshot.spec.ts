@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 // Screenshot-only spec for the cloud connections plane. Mocks the connections
 // API so the page renders with real-looking data without a live backend.

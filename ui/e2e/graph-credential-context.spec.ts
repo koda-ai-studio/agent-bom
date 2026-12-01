@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { ownedFindingAggregates, routeNodeAggregates } from "./helpers/graph-rollup-mocks";
 
 for (const recorded of [true,false]) test(`credential context only joins recorded hops: ${recorded}`, async ({ page },info) => {

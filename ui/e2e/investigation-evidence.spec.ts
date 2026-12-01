@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 const stamp = "2026-11-25T12:00:00Z";
 const node = (id: string, entity_type: string, label: string) => ({ id, entity_type, label, category_uid: 0, class_uid: 0, type_uid: 0, status: "active", risk_score: 0, severity: "none", severity_id: 0, first_seen: stamp, last_seen: stamp, attributes: {}, compliance_tags: [], data_sources: ["fixture"], dimensions: {} });

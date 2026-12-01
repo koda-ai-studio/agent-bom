@@ -623,6 +623,11 @@ def _drain_scan_executor() -> None:
         pass  # best-effort isolation reset; the module may be absent in this environment
 
 
+# Drains return as soon as the work is idle; the bound only stops a hung reader, and a loaded
+# shared runner can take well over ten seconds to finish a warm-up queued by the test before.
+_DRAIN_SECONDS = 60
+
+
 def _drain_graph_warmups() -> None:
     # A scan commit queues background readers that resolve the active stores.
     # Finish them before restoring those stores: otherwise an earlier test's
@@ -634,15 +639,15 @@ def _drain_graph_warmups() -> None:
     ):
         module = sys.modules.get(name)
         if module is not None:
-            assert module.wait_idle(10), f"Background graph warm-up did not finish: {name}"
+            assert module.wait_idle(_DRAIN_SECONDS), f"Background graph warm-up did not finish: {name}"
     posture = sys.modules.get("agent_bom.api.posture_counts_cache")
     if posture is not None:
-        assert posture.wait_for_running_posture_precompute(10), "Posture precompute did not finish"
+        assert posture.wait_for_running_posture_precompute(_DRAIN_SECONDS), "Posture precompute did not finish"
     # Current-estate refresh has its own queue. Drain it before fixture cleanup
     # restores store pointers or another performance test starts measuring.
     module = sys.modules.get("agent_bom.api.current_graph_builds")
     if module is not None:
-        assert module._QUEUE.wait_idle(10), "Current graph projection build did not finish"
+        assert module._QUEUE.wait_idle(_DRAIN_SECONDS), "Current graph projection build did not finish"
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)

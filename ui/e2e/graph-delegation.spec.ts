@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { createRequire } from "node:module";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 const resolveModule = createRequire(`${__dirname}/../package.json`);

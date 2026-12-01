@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { graphGrammarViolations } from "./helpers/graph-grammar";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { routeNodeAggregates, withSemanticLayer } from "./helpers/graph-rollup-mocks";
 import nodeAggregateCases from "../tests/fixtures/node-aggregate-cases.json";
 

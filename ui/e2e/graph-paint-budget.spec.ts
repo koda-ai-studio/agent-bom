@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import os from "node:os";
 import { installGraphPaintMeasurement } from "./helpers/graph-paint-measurement";
 import { readFileSync, writeFileSync } from "node:fs";

@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 for (const theme of ["light", "dark"]) {
   test(`platform trace correlation stays explicit and readable in ${theme}`, async ({ page }, testInfo) => {

@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { routeBaseline } from "./fixtures/route-catalog";
 
 for (const theme of ["light", "dark"] as const) for (const width of [1440, 390]) {

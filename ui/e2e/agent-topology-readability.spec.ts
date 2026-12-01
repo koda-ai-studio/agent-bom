@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 const server = (name: string, credential = false) => ({ name, command: name, transport: "stdio", packages: [], credential_env_vars: credential ? ["API_TOKEN"] : [] });
 const agents = [

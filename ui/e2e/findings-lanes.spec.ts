@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 const lanes = ["vulnerabilities", "cloud", "iac", "secrets", "identity", "data", "other"];
 const titles = ["CVE-2026-1234", "Failed CIS 1.4 — Limit administrative access", "Restrict Kubernetes role bindings", "Exposed credential reference", "Unused administrative permissions", "Sensitive customer records", "Prompt policy needs review"];
 const counts = Object.fromEntries(lanes.map((lane, index) => [lane, lane === "cloud" ? 3 : index + 1]));

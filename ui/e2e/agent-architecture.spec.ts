@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 type Fixture = { first_page: { scan_id: string; pagination: { next_cursor: string } }; second_page: unknown };
 const pages = JSON.parse(readFileSync(path.join(__dirname, "..", "tests", "fixtures", "agent-architecture.json"), "utf8")) as Fixture;

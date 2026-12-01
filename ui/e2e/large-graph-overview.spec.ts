@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 
 const scanId = "scan-large-overview";

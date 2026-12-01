@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 // Renders the unified activity stream against mocked gateway data — including
 // a deliberately overlong agent/target path — and captures it at a narrow

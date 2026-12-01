@@ -1,4 +1,5 @@
-import { expect, test as base, type APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext } from "@playwright/test";
+import { test as base } from "./helpers/playwright-test";
 
 type SessionState = Awaited<ReturnType<APIRequestContext["storageState"]>> | undefined;
 

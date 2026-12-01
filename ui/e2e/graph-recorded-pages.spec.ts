@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 const root = "agent:endpoint-a:desktop";
 const server = "server:endpoint-a:files";

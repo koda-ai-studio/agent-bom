@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './helpers/playwright-test';
 
 for (const scenario of [
   { theme: 'light', width: 1440, height: 1000 },

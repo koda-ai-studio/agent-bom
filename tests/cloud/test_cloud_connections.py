@@ -1407,7 +1407,9 @@ def _wait_for_scan_job(client: TestClient, job_id: str, *, tenant: str = "tenant
     """Poll the durable store until the queued test scan is terminal."""
     from agent_bom.api.stores import _get_store
 
-    for _ in range(300):
+    # A deadline, not a poll count: a loaded shared runner can take seconds to start the job.
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
         job = _get_store().get(job_id, tenant_id=tenant)
         if job is not None and job.status.value in {"done", "failed", "cancelled"}:
             return job.model_dump(mode="json")

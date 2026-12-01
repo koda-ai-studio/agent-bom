@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { installAgentScopeFixture } from "./helpers/agent-scope-fixture";
 import { attackPathKey } from "../lib/attack-paths";
 
