@@ -128,3 +128,106 @@ def test_failed_gate_reports_exit_status_without_crashing(tmp_path, monkeypatch,
     monkeypatch.setattr(gate.sys, "argv", [str(SCRIPT), str(path), str(status)])
     assert gate.main() == 1
     assert f"OSV scanner exit status: {status}" in capsys.readouterr().out
+
+
+def identified(*, fixed=True, advisory="TEST-1", version="1.0"):
+    data = report(fixed=fixed)
+    package = data["results"][0]["packages"][0]
+    package["package"] = {"name": "example", "version": version, "ecosystem": "npm"}
+    package["vulnerabilities"][0]["id"] = advisory
+    return data
+
+
+def test_baseline_exempts_only_fixable_findings_the_base_branch_already_has():
+    base = gate.fixable_findings(identified(), 1)
+    assert base == {("npm", "example", "1.0", "TEST-1")}
+    assert gate.evaluate(identified(), 1, base)
+    assert not gate.evaluate(identified(advisory="TEST-2"), 1, base)
+    assert not gate.evaluate(identified(version="1.1"), 1, base)
+    assert not gate.evaluate(identified(), 1, set())
+
+
+@pytest.mark.parametrize("status", [2, 127])
+def test_baseline_never_excuses_a_failed_or_malformed_head_scan(status):
+    base = gate.fixable_findings(identified(), 1)
+    assert not gate.evaluate(identified(), status, base)
+    assert not gate.evaluate({"results": [None]}, 1, base)
+
+
+def _run_main(tmp_path, monkeypatch, *args):
+    import json
+
+    argv = [str(SCRIPT)]
+    for index, value in enumerate(args):
+        if isinstance(value, dict):
+            path = tmp_path / f"report-{index}.json"
+            path.write_text(json.dumps(value))
+            value = str(path)
+        argv.append(str(value))
+    monkeypatch.setattr(gate.sys, "argv", argv)
+    return gate.main()
+
+
+def test_cli_warns_on_base_findings_and_fails_on_new_ones(tmp_path, monkeypatch, capsys):
+    assert _run_main(tmp_path, monkeypatch, identified(), 1, "--baseline", identified(), 1) == 0
+    output = capsys.readouterr().out
+    assert "::warning::Fixable advisory already on the base branch" in output and '"advisory": "TEST-1"' in output
+    assert _run_main(tmp_path, monkeypatch, identified(advisory="TEST-2"), 1, "--baseline", identified(), 1) == 1
+    output = capsys.readouterr().out
+    assert '"advisory": "TEST-2"' in output and '"advisory": "TEST-1"' not in output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--baseline", {"results": [None]}, 1),
+        ("--baseline", {"results": []}, 2),
+        ("--baseline", {"results": []}),
+        ("--base", {"results": []}, 0),
+    ],
+)
+def test_cli_fails_closed_on_a_bad_baseline_or_arguments(tmp_path, monkeypatch, args):
+    assert _run_main(tmp_path, monkeypatch, {"results": []}, 0, *args) == 1
+
+
+@pytest.mark.parametrize(
+    "base,head,passes",
+    [
+        ("fixable", "fixable", True),
+        ("clean", "fixable", False),
+        ("fixable", "clean", True),
+        ("broken", "clean", False),
+    ],
+)
+def test_workflow_wrapper_compares_against_the_base_commit(tmp_path, monkeypatch, base, head, passes):
+    import json
+    import os
+    import subprocess
+
+    import yaml
+
+    root = SCRIPT.parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
+    step = next(s for s in workflow["jobs"]["security"]["steps"] if s.get("name") == "OSV Scanner (all lockfiles)")
+    assert "OSV_BASE_SHA" in step["env"]
+    body = step["run"]
+    function = body[body.index("osv_gate() {") : body.index("\nosv_gate uv.lock")]
+    outputs = {"fixable": (identified(), 1), "clean": ({"results": []}, 0), "broken": ("network error", 127)}
+    for side, name in (("BASE", base), ("HEAD", head)):
+        payload, status = outputs[name]
+        monkeypatch.setenv(f"OSV_TEST_{side}_OUTPUT", json.dumps(payload) if isinstance(payload, dict) else payload)
+        monkeypatch.setenv(f"OSV_TEST_{side}_STATUS", str(status))
+    scanner = tmp_path / "osv-scanner"
+    scanner.write_text(
+        '#!/bin/sh\ncase "$*" in *--lockfile=uv.lock*) side=HEAD ;; *) side=BASE ;; esac\n'
+        'eval "printf \'%s\' \\"\\$OSV_TEST_${side}_OUTPUT\\""\neval "exit \\$OSV_TEST_${side}_STATUS"\n'
+    )
+    scanner.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setenv("OSV_BASE_SHA", "HEAD")
+    result = subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", function + '\nosv_gate uv.lock "$1"', "test", str(tmp_path / "report.json")],
+        cwd=root,
+        capture_output=True,
+    )
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr
