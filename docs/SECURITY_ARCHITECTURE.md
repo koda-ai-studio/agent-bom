@@ -159,7 +159,7 @@ For cross-agent correlation and the broader 8-detector protection engine, run `a
 | **CodeQL** | Semantic code analysis (Python + GitHub Actions) | Every PR |
 | **pip-audit** | Python dependency vulnerabilities | Every PR |
 | **npm audit** | npm dependency vulnerabilities (`ui/` + `sdks/typescript/`) | Every PR |
-| **OSV Scanner** | Lockfile vulnerability scanning | Every PR |
+| **OSV Scanner** | Lockfile vulnerability scanning; PRs and the merge queue fail on fixable findings the change introduces, while pushes to main, the nightly run and releases fail on any fixable finding | Every PR |
 | **Container scanner** | Filesystem vulnerability scanning (HIGH/CRITICAL) | Every PR |
 | **ClusterFuzzLite** | Fuzz testing (crash/OOM/timeout detection) | Every PR |
 | **Self-scan** | agent-bom scanning its own dependencies | Every release |
