@@ -59,7 +59,7 @@
     "openapi-typescript": {
       "typescript": "$typescript"
     },
-    "minimatch": "11.0.5",
+    "minimatch": "11.0.8",
     "glob": "14.0.6",
     "picomatch": "$picomatch"
   },

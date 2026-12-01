@@ -407,6 +407,8 @@ AGENT_BOM_SCOPE_FILTER_DEADLINE_SECONDS
 # TTL (seconds) for the hub-derived severity cache; read at call time so tests and operators can disable it with 0.
 AGENT_BOM_HUB_OVERVIEW_CACHE_TTL_SECONDS
 AGENT_BOM_SKIP_UPDATE_CHECK
+# CI opt-in read by the CLI entry point before config loads: exit 1 when the running version has a published advisory or was yanked.
+AGENT_BOM_FAIL_ON_VULNERABLE_SELF
 AGENT_BOM_OIDC_ALLOWED_JWKS_URIS
 AGENT_BOM_OIDC_ALLOW_DEFAULT_TENANT
 AGENT_BOM_OIDC_AUDIENCE

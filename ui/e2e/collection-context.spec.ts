@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 for (const theme of ["light", "dark"] as const) for (const width of [1440, 390]) {
   test(`unknown collection context stays qualified in ${theme} at ${width}`, async ({ page }, testInfo) => {

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { auditRenderedGraph } from "../scripts/graph-visual-audit.mjs";
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { ownedFindingAggregates, routeNodeAggregates, withSemanticLayer } from "./helpers/graph-rollup-mocks";
 import { graphGrammarViolations } from "./helpers/graph-grammar";
 import { installAgentScopeFixture } from "./helpers/agent-scope-fixture";

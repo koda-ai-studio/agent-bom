@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 
 const stamp = "2026-10-18T00:00:00Z";

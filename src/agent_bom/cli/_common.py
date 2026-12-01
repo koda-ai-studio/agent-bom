@@ -279,6 +279,14 @@ def _update_notice_for(latest: str) -> str | None:
     return f"[yellow]Update available:[/yellow] agent-bom {__version__} → [bold]{latest}[/bold]\n  Run: [cyan]{upgrade_command}[/cyan]"
 
 
+def _with_security_notice(update_notice: str | None) -> str | None:
+    """Add a warning when the running version has published advisories or was yanked."""
+    from agent_bom.cli._self_advisories import vulnerable_notice
+
+    security = vulnerable_notice(__version__, _detect_install_method()[1])
+    return "\n".join(part for part in (security, update_notice) if part) or None
+
+
 def _check_for_update_bg() -> None:
     """Background thread: compare __version__ against PyPI latest. Non-blocking."""
     global _update_check_result  # noqa: PLW0603
@@ -307,7 +315,7 @@ def _check_for_update_bg() -> None:
             data = fetch_json("https://pypi.org/pypi/agent-bom/json", timeout=5)
             latest = str(data["info"]["version"]).strip()
 
-        msg = _update_notice_for(latest)
+        msg = _with_security_notice(_update_notice_for(latest))
         if not fetched:
             _update_check_result = msg
             return

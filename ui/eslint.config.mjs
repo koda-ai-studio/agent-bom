@@ -51,6 +51,24 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-floating-promises": "error",
     },
   },
+  {
+    files: ["e2e/**/*.ts", "e2e-static-demo/**/*.ts"],
+    ignores: ["e2e/helpers/playwright-test.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test"],
+              message: "Import test from e2e/helpers/playwright-test so screenshots survive Chromium's transient capture error.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;

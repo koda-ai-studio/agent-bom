@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 test("compact inventory names remain readable after zooming out", async ({ page }) => {
   const stamp = "2026-11-03T09:00:00Z";

@@ -15,9 +15,12 @@ from typing import Callable
 
 import click
 
+from agent_bom import __version__
+from agent_bom.cli import _self_advisories
 from agent_bom.cli._agent_mode import agent_mode_requested, dumps_envelope, error_envelope
 from agent_bom.cli._common import (
     _check_for_update_bg,
+    _detect_install_method,
     _print_update_notice,
 )
 from agent_bom.cli._json_errors import emit_json_error, json_click_errors, json_errors_requested
@@ -50,6 +53,7 @@ def make_entry_point(
         _group = group() if callable(group) and not isinstance(group, click.Group) else group
         _normalize_agent_mode_argv()
         json_errors = not agent_mode_requested() and json_errors_requested(sys.argv[1:])
+        _enforce_patched_self(json_errors)
 
         try:
             with json_click_errors(_command_name()) if json_errors else nullcontext():
@@ -92,6 +96,32 @@ def make_entry_point(
 
     entry_main.__doc__ = f"Entry point for {product_name}."
     return entry_main
+
+
+_ENFORCEMENT_EXEMPT_FLAGS = frozenset({"--version", "--help", "-h"})
+
+
+def _enforce_patched_self(json_errors: bool) -> None:
+    """Stop before any command when AGENT_BOM_FAIL_ON_VULNERABLE_SELF is set and this version is affected.
+
+    ``upgrade``, ``--version`` and ``--help`` still run, so the fix stays reachable.
+    """
+    if not _self_advisories.enforcement_requested():
+        return
+    if _command_name() == "upgrade" or _ENFORCEMENT_EXEMPT_FLAGS.intersection(sys.argv[1:]):
+        return
+    problem = _self_advisories.enforcement_failure(__version__, _detect_install_method()[1])
+    if problem is None:
+        return
+    if json_errors:
+        emit_json_error(problem, exit_code=1, error_type="vulnerable_self", command=_command_name())
+    elif agent_mode_requested():
+        click.echo(
+            dumps_envelope(error_envelope(command=_command_name(), message=problem, exit_code=1, error_type="vulnerable_self")), err=False
+        )
+    else:
+        click.echo(f"agent-bom: {problem}", err=True)
+    sys.exit(1)
 
 
 def _report_unhandled(exc: Exception, group: click.Group, product_name: str, *, json_errors: bool) -> None:

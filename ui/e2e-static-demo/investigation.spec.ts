@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../e2e/helpers/playwright-test";
 import path from "node:path";
 
 import { startStaticDemoServer } from "../scripts/static-demo-server.mjs";

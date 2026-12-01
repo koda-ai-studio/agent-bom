@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import type { UnifiedFinding } from "../lib/api-types";
 
 const COUNTS = {

@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 // Browser-computed colors include each translucent ancestor surface.
 async function readable(target: Locator) {

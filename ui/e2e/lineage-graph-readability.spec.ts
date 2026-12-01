@@ -1,4 +1,5 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { graphGrammarViolations } from "./helpers/graph-grammar";
 import { readFile } from "node:fs/promises";
 import { openGraphView } from "./fixtures/graph-view";

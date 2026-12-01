@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 // The API's real traversal is covered by test_graph_impact_default_depth.py.
 // This journey verifies that the browser does not replace that scope with four hops.

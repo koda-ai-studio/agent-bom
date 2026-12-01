@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 // No mocks: the page talks to a running API that did a real scan. Skipped unless pointed at one.
 const backend = process.env.AI_REAL_BACKEND_URL;

@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 const EMPTY = {
   scan_type: "skills", report_type: "skills_scan", status: "no_data", run_id: null, created_at: null,

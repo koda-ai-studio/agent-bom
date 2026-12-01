@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 
 type Graph = { nodes: { id: string; label: string }[]; edges: { id: string; source: string; target: string }[] };
 /** `FIT_ALL_FIXTURE` adds graphs exported from a local estate (`{ name: { nodes, edges } }`) to the same checks. */

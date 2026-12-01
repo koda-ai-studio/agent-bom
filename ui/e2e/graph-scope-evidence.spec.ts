@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { installAgentScopeFixture } from "./helpers/agent-scope-fixture";
 
 for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {

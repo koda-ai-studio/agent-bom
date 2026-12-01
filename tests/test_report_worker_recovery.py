@@ -3,6 +3,7 @@
 import asyncio
 import gzip
 import threading
+import time
 
 import pytest
 
@@ -28,7 +29,8 @@ async def test_fresh_worker_recovers_queued_report_and_download_survives_restart
     worker = ReportWorker(second, max_workers=1)
     await worker.start()
     try:
-        for _ in range(100):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
             done = second.get("restart", "tenant-a")
             if done.status == JobStatus.DONE:
                 break

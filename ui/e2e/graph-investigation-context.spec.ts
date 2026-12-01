@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 import { installAgentScopeFixture } from "./helpers/agent-scope-fixture";
 import { assertAgentPathStructure } from "./helpers/agent-path-structure";
