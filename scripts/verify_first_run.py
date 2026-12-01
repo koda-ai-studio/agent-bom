@@ -22,7 +22,7 @@ import time
 import tomllib
 from http.cookiejar import CookieJar
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 
@@ -240,9 +240,14 @@ def _wait_for_server(base: str, process: subprocess.Popen, timeout: float = 90) 
         try:
             _get_json(base + "/health")
             return
-        except (URLError, TimeoutError):
+        except OSError:
+            # URLError, TimeoutError and a bare ConnectionResetError (Windows resets the first
+            # connection to a server that is still binding its port) all mean "not ready yet".
             time.sleep(0.2)
     raise TimeoutError("Local server did not become healthy")
+
+
+CONNECTION_LIST = '[data-testid="graph-agent-evidence"][aria-label="Directed agent connections"]'
 
 
 def _browser(base: str, scan_id: str, graph: dict, output: Path, started: float) -> list[dict]:
@@ -259,15 +264,23 @@ def _browser(base: str, scan_id: str, graph: dict, output: Path, started: float)
                 response = page.goto(base + "/security-graph?" + urlencode({"lens": "lineage", "scan": scan_id}))
                 if response is None or response.status != 200:
                     raise RuntimeError("Graph page did not load")
-                page.locator(".react-flow__node").first.wait_for(timeout=60000)
-                # A straight horizontal or vertical edge has a zero-area box, which visibility checks
-                # treat as hidden; require an attached edge whose path actually draws a line.
-                page.locator(".react-flow__edge-path").first.wait_for(state="attached", timeout=30000)
-                page.wait_for_function(
-                    "() => [...document.querySelectorAll('.react-flow__edge-path')].some(p => p.getTotalLength() > 0)",
-                    timeout=30000,
-                )
-                rendered = page.locator(".react-flow__node").evaluate_all("nodes => nodes.map(node => node.dataset.id)")
+                # A phone reads a crowded or agent scope as a directed connection list, not a canvas.
+                canvas, connections = page.locator(".react-flow__node"), page.locator(CONNECTION_LIST)
+                canvas.or_(connections).first.wait_for(timeout=60000)
+                if connections.count() and not canvas.count():
+                    text = connections.first.inner_text()
+                    rendered = [node["id"] for node in graph["nodes"] if node.get("label") and node["label"] in text]
+                    layout = "connection_list"
+                else:
+                    # A straight horizontal or vertical edge has a zero-area box, which visibility checks
+                    # treat as hidden; require an attached edge whose path actually draws a line.
+                    page.locator(".react-flow__edge-path").first.wait_for(state="attached", timeout=30000)
+                    page.wait_for_function(
+                        "() => [...document.querySelectorAll('.react-flow__edge-path')].some(p => p.getTotalLength() > 0)",
+                        timeout=30000,
+                    )
+                    rendered = canvas.evaluate_all("nodes => nodes.map(node => node.dataset.id)")
+                    layout = "canvas"
                 if not set(rendered).intersection(node["id"] for node in graph["nodes"]):
                     raise RuntimeError("Rendered graph does not contain the persisted sample nodes")
                 if errors:
@@ -282,6 +295,7 @@ def _browser(base: str, scan_id: str, graph: dict, output: Path, started: float)
                     {
                         "theme": theme,
                         "width": width,
+                        "layout": layout,
                         "rendered_nodes": len(rendered),
                         "screenshot": screenshot,
                         "elapsed_seconds": round(time.monotonic() - started, 3),

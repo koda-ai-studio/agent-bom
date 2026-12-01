@@ -235,7 +235,7 @@ published container and its vulnerable packages:
 on labelled sample data, with no install. To open the same graph locally:
 
 ```bash
-pip install 'agent-bom[ui]==0.115.6'
+pip install 'agent-bom[ui]==0.115.7'
 agent-bom quickstart --run --offline
 ```
 
@@ -250,8 +250,8 @@ Your infrastructure, identity, database and audit boundary. Start a local pilot
 from a [published release checkout](https://github.com/koda-ai-studio/agent-bom/releases):
 
 ```bash
-git clone --depth 1 --branch v0.115.6 https://github.com/koda-ai-studio/agent-bom.git && cd agent-bom
-AGENT_BOM_IMAGE_TAG=0.115.6 docker compose up -d
+git clone --depth 1 --branch v0.115.7 https://github.com/koda-ai-studio/agent-bom.git && cd agent-bom
+AGENT_BOM_IMAGE_TAG=0.115.7 docker compose up -d
 ```
 
 Open **http://localhost:3000**, then **Connections** or **New Scan**. The pilot
@@ -415,4 +415,4 @@ or follow the [maintainer path](GOVERNANCE.md) ([review owners](MAINTAINERS.md))
 
 If agent-bom is useful to you, a star on GitHub helps other teams find it.
 
-Source version: **v0.115.7** · Latest release: **v0.115.6** · [Changelog](CHANGELOG.md)
+Source version: **v0.115.7** · Latest release: **v0.115.7** · [Changelog](CHANGELOG.md)

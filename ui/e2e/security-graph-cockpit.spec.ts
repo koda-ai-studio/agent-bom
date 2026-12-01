@@ -2182,11 +2182,10 @@ for (const width of [1440, 1920]) for (const theme of ["light", "dark"]) {
     await page.goto(`/graph?scan=${scanId}&rollup=0&capture=1&layers=cloudResource,server,agent,container,package,vulnerability,tool,serviceAccount,dataStore,sourceFile`);
     await expect(page.locator('.react-flow__node:not([data-id^="display:"])')).toHaveCount(11);
     await page.locator(".react-flow__controls-fitview").click();
-    await page.waitForLoadState("networkidle");
+    // Fit view animates after two frames; read the layout once the camera has settled, not mid-zoom.
+    await expect.poll(() => graphGrammarViolations(page)).toEqual({});
+    await expect.poll(() => visibleGraphLabelCollisions(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("reference-captions.png"), fullPage: true });
-    const collisions = await visibleGraphLabelCollisions(page);
-    expect(collisions).toEqual([]);
-    expect(await graphGrammarViolations(page)).toEqual({});
   });
 }
 

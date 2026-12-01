@@ -230,8 +230,10 @@ def test_ingest_keeps_health_and_bounded_evidence_reads_responsive(empty_estate_
     assert max(row["ms"] for row in samples if row["path"] == "/health") < 1000, samples
     # Reads share the interpreter with the in-process ingest on a shared runner, so one sample can absorb a GC pause or
     # a scheduling stall; the budget holds for the 95th percentile and the worst read stays inside twice the budget.
+    # A short ingest yields under 20 reads, where int(n * 0.95) is the slowest read itself, so the percentile never
+    # looks past the single slowest read; that read is held by the twice-the-budget check below instead.
     evidence = sorted(row["ms"] for row in samples if row["path"] != "/health")
-    p95 = evidence[min(len(evidence) - 1, int(len(evidence) * 0.95))]
+    p95 = evidence[max(0, min(len(evidence) - 2, int(len(evidence) * 0.95)))]
     slowest = max(samples, key=lambda row: row["ms"])
     assert p95 < _EVIDENCE_READ_BUDGET_MS, (p95, samples)
     assert slowest["ms"] < 2 * _EVIDENCE_READ_BUDGET_MS, slowest
