@@ -23,7 +23,7 @@ from agent_bom.graph.snapshot_paths import (
     stored_path_summary,
     stored_paths_current,
 )
-from agent_bom.graph.snapshot_vendor_paths import CROSSING_SQL, StoredCrossVendorPage, ordered_pairs, vendor_filter_sql
+from agent_bom.graph.snapshot_vendor_paths import CROSSING_SQL, StoredCrossVendorPage, ordered_pairs, page_sql, vendor_filter_sql
 
 from .postgres_common import (
     _tenant_connection,
@@ -207,18 +207,22 @@ class PostgresGraphPathsMixin(PostgresDrillScopesMixin):
             row = conn.execute(
                 "SELECT created_at, analysis_status FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s", key
             ).fetchone()
-            if row is None or not stored_paths_current(_decode_json_object(row[1], field="graph snapshot analysis status")):
+            status = _decode_json_object(row[1], field="graph snapshot analysis status") if row is not None else {}
+            if row is None or not stored_paths_current(status):
                 return None
-            snapshot_total = (conn.execute(f"SELECT COUNT(*) {scope}", key).fetchone() or (0,))[0]  # nosec B608 - static predicates
+            snapshot_total = stored_path_count(status)
+            if snapshot_total is None:
+                snapshot_total = (conn.execute(f"SELECT COUNT(*) {scope}", key).fetchone() or (0,))[0]  # nosec B608 - static predicates
             total = (conn.execute(f"SELECT COUNT(*) {scope}{where}", (*key, *params)).fetchone() or (0,))[0]  # nosec B608
             pairs = conn.execute(
                 f"SELECT source_vendor, target_vendor, COUNT(*) {scope}{CROSSING_SQL} GROUP BY source_vendor, target_vendor",  # nosec B608
                 key,
             ).fetchall()
-            rows = conn.execute(
-                f"SELECT path_json {scope}{where} ORDER BY queue_rank LIMIT %s OFFSET %s",  # nosec B608 - static predicates
-                (*key, *params, limit, offset),
-            ).fetchall()
+            rows = (
+                conn.execute(page_sql(placeholder="%s", where=where), (*key, *key, *params, limit, offset)).fetchall()
+                if offset < total
+                else []
+            )
         return StoredCrossVendorPage(
             effective_scan_id,
             str(row[0] or ""),
