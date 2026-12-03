@@ -593,6 +593,24 @@ def audit_cortex_hooks(hooks: dict) -> list[dict]:
     return findings
 
 
+def _docker_catalog_tools(entry: dict) -> list[MCPTool]:
+    """Catalog tools; most are listed by name only, which is not the server's own weak description."""
+    tools: list[MCPTool] = []
+    for tool_entry in entry.get("tools", []):
+        if isinstance(tool_entry, dict) and tool_entry.get("name"):
+            raw = tool_entry.get("description")
+            description = raw.strip() if isinstance(raw, str) else ""
+            tools.append(
+                MCPTool(
+                    name=tool_entry["name"],
+                    description=description,
+                    discovery_source="docker_mcp_catalog",
+                    discovery_confidence="declared" if description else "name_only",
+                )
+            )
+    return tools
+
+
 def _parse_docker_mcp_catalog(
     enabled_names: set[str],
     catalog_path: Path,
@@ -604,7 +622,7 @@ def _parse_docker_mcp_catalog(
     We only parse entries that the user has enabled in ``registry.yaml``.
     """
     from agent_bom.floating_refs import classify_image_reference
-    from agent_bom.models import MCPTool, Package
+    from agent_bom.models import Package
 
     try:
         catalog_data = yaml.safe_load(catalog_path.read_text(encoding="utf-8"))
@@ -621,16 +639,7 @@ def _parse_docker_mcp_catalog(
 
         image_ref = entry.get("image", "")
 
-        # Build MCPTool objects from catalog tool list
-        tools: list[MCPTool] = []
-        for tool_entry in entry.get("tools", []):
-            if isinstance(tool_entry, dict) and tool_entry.get("name"):
-                tools.append(
-                    MCPTool(
-                        name=tool_entry["name"],
-                        description=tool_entry.get("description", ""),
-                    )
-                )
+        tools = _docker_catalog_tools(entry)
 
         # Map secrets to credential env vars (values redacted)
         cred_env: dict[str, str] = {}

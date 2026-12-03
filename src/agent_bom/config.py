@@ -488,12 +488,12 @@ ENRICHMENT_TTL_SECONDS = _int("AGENT_BOM_ENRICHMENT_TTL", 604_800)
 ENRICHMENT_MAX_CACHE_ENTRIES = _int("AGENT_BOM_ENRICHMENT_MAX_CACHE", 10_000)
 
 
-# Every scan's KEV join (read per call): "" cache then network, "cache" local only, "off" disabled.
-KEV_DEFAULT_JOIN_MODE = _str("AGENT_BOM_KEV_DEFAULT_JOIN", "")
+KEV_DEFAULT_JOIN_MODE = _str("AGENT_BOM_KEV_DEFAULT_JOIN", "")  # Plain-scan KEV join: "" cache then network, "cache" local, "off" disabled.
+EPSS_DEFAULT_JOIN_MODE = _str("AGENT_BOM_EPSS_DEFAULT_JOIN", "")  # Plain-scan EPSS join for unscored CVEs; same values as KEV.
 
 
-def kev_default_join_mode() -> str:
-    return _str("AGENT_BOM_KEV_DEFAULT_JOIN", "").strip().lower()
+def default_join_mode(env_key: str) -> str:
+    return _str(env_key, "").strip().lower()
 
 
 # ── API Server Limits ─────────────────────────────────────────────────────

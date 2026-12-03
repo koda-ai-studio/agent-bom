@@ -55,7 +55,9 @@ The quickest path is:
 claude mcp add agent-bom -- uvx agent-bom mcp server
 ```
 
-`agent-bom` also discovers Claude Code project MCP servers from `~/.claude.json`.
+`agent-bom` also discovers Claude Code project MCP servers from `~/.claude.json`, and the MCP
+servers of plugins enabled in `~/.claude/settings.json` (from each plugin's `.mcp.json` and
+`.claude-plugin/plugin.json` under `~/.claude/plugins`).
 
 ## What users get inside Claude
 

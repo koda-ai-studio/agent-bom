@@ -20,6 +20,7 @@ from rich.markup import escape
 from agent_bom.discovery.agent_permission_posture import attach_permission_findings
 
 # Re-export parser functions for backward compatibility
+from agent_bom.discovery.claude_plugins import parse_claude_code_plugin_servers
 from agent_bom.discovery.config_parsers import (  # noqa: F401
     _DANGEROUS_HOOK_PATTERNS,
     _parse_docker_mcp_catalog,
@@ -66,6 +67,15 @@ def _display_label(value: object, max_len: int = 500) -> str:
 
 
 # Additional install signals beyond binary detection
+
+
+def _claude_code_extra_servers(config_path: Path, config_data: dict) -> list[MCPServer]:
+    """Project servers in ~/.claude.json and the servers of plugins enabled in settings.json."""
+    if config_path.name == ".claude.json":
+        return parse_claude_json_projects(config_data, str(config_path))
+    if config_path.name == "settings.json":
+        return parse_claude_code_plugin_servers(config_data, str(config_path))
+    return []
 
 
 def discover_global_configs(agent_types: Optional[list[AgentType]] = None, *, quiet: bool = False) -> list[Agent]:
@@ -135,9 +145,8 @@ def discover_global_configs(agent_types: Optional[list[AgentType]] = None, *, qu
                         config_data = _read_json_config_no_symlink(config_path)
                         servers = parse_mcp_config(config_data, str(config_path))
 
-                        # Claude Code ~/.claude.json has project-level MCP servers
-                        if agent_type == AgentType.CLAUDE_CODE and config_path.name == ".claude.json":
-                            servers = servers + parse_claude_json_projects(config_data, str(config_path))
+                        if agent_type == AgentType.CLAUDE_CODE:
+                            servers = servers + _claude_code_extra_servers(config_path, config_data)
 
                     if servers:
                         agent = Agent(

@@ -190,7 +190,8 @@ so they cannot regress silently, but they are not part of this reference.
 |---|---|---|---|
 | `AGENT_BOM_ENRICHMENT_MAX_CACHE` | `int` | `10000` | — |
 | `AGENT_BOM_ENRICHMENT_TTL` | `int` | `604800` | NVD + EPSS disk cache: 7-day TTL vs. API rate limits; 10,000 entries bounds growth. |
-| `AGENT_BOM_KEV_DEFAULT_JOIN` | `str` | `''` | Every scan's KEV join (read per call): "" cache then network, "cache" local only, "off" disabled. |
+| `AGENT_BOM_EPSS_DEFAULT_JOIN` | `str` | `''` | Plain-scan EPSS join for unscored CVEs; same values as KEV. |
+| `AGENT_BOM_KEV_DEFAULT_JOIN` | `str` | `''` | Plain-scan KEV join: "" cache then network, "cache" local, "off" disabled. |
 
 ## Extension Loading
 | Env var | Type | Default | Description |

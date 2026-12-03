@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from agent_bom import enrichment
 from agent_bom.compliance_utils import apply_effective_blast_radius_tags
-from agent_bom.config import kev_default_join_mode
+from agent_bom.config import default_join_mode
 from agent_bom.core.suppression_score import risk_rank_key
 from agent_bom.models import BlastRadius
 from agent_bom.scanners.enrichment_apply import join_kev_status
@@ -19,6 +19,7 @@ _logger = logging.getLogger(__name__)
 
 #: Network budget for the KEV join a plain scan runs; ``--enrich`` keeps its own.
 _DEFAULT_KEV_JOIN_TIMEOUT_SECONDS = 10.0
+_MODE_ENV = "AGENT_BOM_KEV_DEFAULT_JOIN"
 
 
 @dataclass
@@ -49,7 +50,7 @@ def _run_prefetch(prefetch: KevPrefetch) -> None:
 
 def start_default_kev_prefetch(*, offline: bool) -> KevPrefetch | None:
     """Start fetching the KEV catalog in the background; None when the join needs no network."""
-    if enrichment._offline_enrichment_enabled(offline=offline) or kev_default_join_mode() in {"0", "off", "false", "no", "cache"}:
+    if enrichment._offline_enrichment_enabled(offline=offline) or default_join_mode(_MODE_ENV) in {"0", "off", "false", "no", "cache"}:
         return None
     prefetch = KevPrefetch()
     context = contextvars.copy_context()
@@ -81,7 +82,7 @@ def join_default_kev_catalog(blast_radii: list[BlastRadius], *, offline: bool, p
     """
     if not blast_radii:
         return 0
-    mode = kev_default_join_mode()
+    mode = default_join_mode(_MODE_ENV)
     if mode in {"0", "off", "false", "no"}:
         return 0
     vulns = list({id(br.vulnerability): br.vulnerability for br in blast_radii}.values())

@@ -346,7 +346,8 @@ Use **CLI or GitHub Action**, **REST API**, or **MCP**; export **SARIF, CycloneD
 SPDX, JSON and HTML**. Cloud connectors and fleet sync collect inventory;
 proxy and gateway deployments add runtime evidence.
 
-For other MCP clients, run `agent-bom mcp server`.
+For other MCP clients, run `agent-bom mcp server`, or try its tools first in the
+[Glama MCP server listing](https://glama.ai/mcp/servers/@koda-ai-studio/agent-bom).
 Start with eight focused tools in the default profile.
 [Choose an MCP profile](docs/MCP_SERVER.md) for graph, cloud, runtime or audit work.
 [Try three investigations](docs/MCP_SERVER.md#investigation-workflows): affected agents, exposure receipts and a before/after scan comparison.

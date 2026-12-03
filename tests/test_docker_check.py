@@ -145,6 +145,20 @@ def test_docker_mcp_tools_extracted(tmp_path):
     assert len(servers[0].tools) == 4
     tool_names = {t.name for t in servers[0].tools}
     assert tool_names == {"browser_click", "browser_close", "browser_navigate", "browser_snapshot"}
+    assert {t.discovery_source for t in servers[0].tools} == {"docker_mcp_catalog"}
+    assert {t.discovery_confidence for t in servers[0].tools} == {"name_only"}
+
+
+def test_docker_mcp_catalog_description_is_kept_as_observed(tmp_path):
+    from agent_bom.discovery import _parse_docker_mcp_catalog
+
+    catalog = {"registry": {"fetch": {"image": "mcp/fetch:1", "tools": [{"name": "fetch", "description": "Fetch a URL and return text"}]}}}
+    catalog_path = tmp_path / "docker-mcp.yaml"
+    catalog_path.write_text(yaml.dump(catalog))
+
+    (tool,) = _parse_docker_mcp_catalog({"fetch"}, catalog_path)[0].tools
+    assert tool.description == "Fetch a URL and return text"
+    assert tool.discovery_confidence == "declared"
 
 
 def test_docker_mcp_secrets_as_credentials(tmp_path):
