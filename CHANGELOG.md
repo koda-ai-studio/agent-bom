@@ -11,6 +11,18 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [0.115.8] - 2026-12-03
 
+### Highlights
+- **The first scan names what matters.** A scan that writes a report now ends with its top risks and their fixes, such as a plaintext secret in an MCP config or an agent's path to a token, not only counts.
+- **EPSS on every online scan.** CVEs are scored for exploit likelihood without `--enrich`: 150 of 151 CVEs on an 11-package sample, at 8.4 s.
+- **Claude Code plugins are inventoried.** MCP servers that enabled plugins bring are discovered.
+- **Less noise.** Docker MCP Toolkit tools listed by name only no longer raise one weak-description finding each.
+- **Self-check.** agent-bom warns when the installed version has a published advisory or was yanked.
+- **Cross-vendor attack paths** load their first page in 0.1 s, down from 11.4 s on a 10^6-node estate.
+
+### Upgrade notes
+- Online scans now send the CVE IDs they find to the FIRST EPSS API (`api.first.org`), as `--enrich` already did. Set `AGENT_BOM_EPSS_DEFAULT_JOIN=cache` to use only the local cache or `off` to disable it; `--offline` sends nothing.
+- MCP schema-risk finding titles changed wording. Finding IDs are unchanged, so history and suppressions carry over.
+
 ### Added
 - A scan whose report goes to a file now ends with its top risks beside its top fixes: exposed secrets in MCP configs and what an agent can reach (`claude-desktop → github → GITHUB_PERSONAL_ACCESS_TOKEN`), each with its first fix step. Before, a scan with no CVE fix ended at the report path even when it found a critical exposed secret.
 - Claude Code discovery reads the MCP servers of plugins enabled in `~/.claude/settings.json`, from each installed plugin's `.mcp.json` and `.claude-plugin/plugin.json`. Only files under `~/.claude/plugins` are read.
