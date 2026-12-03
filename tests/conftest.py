@@ -189,6 +189,8 @@ os.environ.setdefault("AGENT_BOM_PUSH_INGEST_ISOLATION", "thread")
 # A plain scan joins the CISA KEV catalog; keep the suite hermetic by reading
 # only local caches (the isolated state dir has none, so KEV reads "unknown").
 os.environ.setdefault("AGENT_BOM_KEV_DEFAULT_JOIN", "cache")
+# The same for the EPSS join a plain scan runs.
+os.environ.setdefault("AGENT_BOM_EPSS_DEFAULT_JOIN", "cache")
 # Fixture scan reports carry fixed historical timestamps; the 90-day whole-run
 # age cap on the local analytics mirror would silently drop them on write.
 # Tests of the cap itself set the variable explicitly.

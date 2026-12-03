@@ -95,3 +95,80 @@ def test_json_written_to_stdout_stays_parseable() -> None:
     payload = json.loads(result.output[result.output.index("{") :])
     assert payload
     assert "Top fixes (" not in result.output
+
+
+def _risk(
+    index: int,
+    severity: str,
+    title: str,
+    *,
+    risk: float,
+    agents: list[str] | None = None,
+    fix: str | None = None,
+    kind: FindingType = FindingType.PROMPT_SECURITY,
+) -> Finding:
+    return Finding(
+        id=f"risk-{index}",
+        finding_type=kind,
+        source=FindingSource.MCP_SCAN,
+        asset=Asset(name=f"server-{index}", asset_type="mcp_server"),
+        severity=severity,
+        title=title,
+        risk_score=risk,
+        affected_agents=agents or [],
+        remediation_guidance=fix,
+    )
+
+
+_REACH = "AI agent can reach a credential or privileged tool: cursor → github → GITHUB_TOKEN"
+
+
+def test_top_risks_list_high_and_critical_reach_findings_first() -> None:
+    from agent_bom.cli.agents.scan_pipeline.top_fixes import top_risk_lines
+
+    report = _report(
+        _risk(0, "high", "MCP plaintext secret on github", risk=8.0, agents=["cursor"], fix="Rotate the value. Then move it."),
+        _risk(1, "critical", "MCP plaintext secret on postgres", risk=9.0, agents=["cursor", "claude-desktop"], fix="Rotate it."),
+        _risk(2, "low", "MCP schema risk MCP-TOOL-07-weak-description on browser_click (tool)", risk=2.0),
+        _risk(3, "high", _REACH, risk=7.5, kind=FindingType.COMBINATION),
+        _risk(4, "high", "MCP plaintext secret on slack", risk=8.0, agents=["cursor"], fix="Rotate the value. Then move it."),
+        _finding(5, "alpha", "critical", "2.0.0"),
+    )
+
+    lines = top_risk_lines(report)
+    text = "\n".join(lines)
+
+    assert lines[0] == "Top risks (3 of 4 high or critical):"
+    numbered = [line for line in lines if line[:3] in {"1. ", "2. ", "3. "}]
+    assert numbered[0] == "1. CRITICAL MCP plaintext secret on postgres (agents: cursor, claude-desktop)"
+    assert numbered[1] == f"2. HIGH {_REACH}", "each kind leads once first"
+    assert numbered[2].startswith("3. HIGH MCP plaintext secret on")
+    assert "   Fix: Rotate it." in lines
+    assert lines.count("   Fix: Rotate the value.") == 1, "first sentence only, and a repeated fix is printed once"
+    assert "browser_click" not in text and "CVE-2026" not in text
+
+
+def test_top_risks_are_empty_without_high_or_critical_non_cve_findings() -> None:
+    from agent_bom.cli.agents.scan_pipeline.top_fixes import top_risk_lines
+
+    assert top_risk_lines(_report(_risk(0, "medium", "MCP over permission on playwright", risk=6.0))) == []
+    assert top_risk_lines(_report(_finding(0, "alpha", "critical", "2.0.0"))) == []
+
+
+def test_reach_only_scan_still_ends_with_risks_and_a_next_step() -> None:
+    from io import StringIO
+
+    from rich.console import Console
+
+    from agent_bom.cli.agents.scan_pipeline.top_fixes import print_top_fixes
+
+    buffer = StringIO()
+    con = Console(file=buffer, width=200, no_color=True)
+    report = _report(_risk(0, "critical", "MCP plaintext secret on postgres", risk=9.0, agents=["cursor"], fix="Rotate it."))
+
+    print_top_fixes(con, report, report_path="agent-bom-report.html", scan_target="")
+
+    out = buffer.getvalue()
+    assert "Top risks (1 of 1 high or critical):" in out
+    assert "Top fixes (" not in out
+    assert "Next: open agent-bom-report.html" in out

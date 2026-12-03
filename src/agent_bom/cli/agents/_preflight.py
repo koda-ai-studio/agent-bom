@@ -185,10 +185,10 @@ def emit_dry_run_plan(
         con.print(line)
     con.print()
     con.print("  [dim]Would query:[/dim]  https://api.osv.dev/v1/querybatch  (batch CVE lookup, no auth required)")
+    con.print("  [dim]Would query:[/dim]  https://api.first.org/data/v1/epss  (exploit probability, CVE IDs only)")
+    con.print("  [dim]Would query:[/dim]  https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json")
     if enrich:
         con.print("  [dim]Would query:[/dim]  https://services.nvd.nist.gov/rest/json/cves/2.0  (CVSS v4)")
-        con.print("  [dim]Would query:[/dim]  https://api.first.org/data/v1/epss  (exploit probability)")
-        con.print("  [dim]Would query:[/dim]  https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json")
     con.print()
 
     con.print("[bold cyan]📋 Data Audit — what is extracted and transmitted[/bold cyan]\n")
@@ -196,7 +196,7 @@ def emit_dry_run_plan(
     con.print('    • Server names (e.g. "filesystem", "github")')
     con.print('    • Commands and arguments (e.g. "npx @modelcontextprotocol/server-filesystem")')
     con.print('    • Environment variable [bold]NAMES only[/bold] (e.g. "OPENAI_API_KEY")')
-    con.print("    • [dim]Values are NEVER read, stored, or logged[/dim]")
+    con.print("    • [dim]Values are read in memory only to spot a literal secret; never stored, logged or sent[/dim]")
     con.print()
     con.print("  [bold]Sent to vulnerability APIs:[/bold]")
     con.print('    • Package name + version only (e.g. "express@4.17.1")')
@@ -206,10 +206,10 @@ def emit_dry_run_plan(
     con.print("    • Credential words: KEY, TOKEN, SECRET, PASSWORD, CREDENTIAL, AUTHORIZATION")
     con.print("    • Credential-shaped names: DATABASE_URL, CONN_STR, CA_CERT, CLIENT_CERTIFICATE")
     con.print("    • AUTH_MODE, CERTIFICATE_PATH, DB_CONNECTION_POOL_SIZE, and KEYBOARD_LAYOUT are not credentials")
-    con.print("    • [dim]Detection is purely on env var names — values are never accessed[/dim]")
+    con.print("    • [dim]Names flag credentials; a value is checked only to tell a literal secret from a ${VAR} reference[/dim]")
     con.print()
     con.print("  [bold green]✓ agent-bom is read-only.[/bold green] It never writes to configs or executes MCP servers.")
-    con.print("  [bold green]✓ Credential values are never read.[/bold green] Only env var names appear in reports.")
+    con.print("  [bold green]✓ Credential values never leave this machine.[/bold green] Only env var names appear in reports.")
     con.print(
         "  See [link=https://github.com/koda-ai-studio/agent-bom/blob/main/docs/PERMISSIONS.md]PERMISSIONS.md[/link] for the trust model."
     )

@@ -141,6 +141,11 @@ class TestWeakDescriptionRule:
         rules = [f for f in evaluate_tool(tool) if f.rule_id == "MCP-TOOL-07-weak-description"]
         assert len(rules) == 1
 
+    def test_silent_when_the_source_never_carried_a_description(self) -> None:
+        # A name-only inventory (a catalog that lists tool names) says nothing about the server's descriptions.
+        tool = MCPTool(name="browser_click", description="", discovery_confidence="name_only")
+        assert not [f for f in evaluate_tool(tool) if f.rule_id == "MCP-TOOL-07-weak-description"]
+
     def test_silent_when_description_is_useful(self) -> None:
         tool = _tool("read_file", file_path={"type": "string", "pattern": "^/safe/"})
         assert not [f for f in evaluate_tool(tool) if f.rule_id == "MCP-TOOL-07-weak-description"]

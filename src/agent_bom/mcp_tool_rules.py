@@ -302,7 +302,8 @@ def evaluate_tool(tool: "MCPTool") -> list[MCPRuleFinding]:
     """
     findings: list[MCPRuleFinding] = []
 
-    findings.extend(_rule_weak_description(tool.name, None, {}, tool_desc=tool.description or ""))
+    if tool.discovery_confidence != "name_only":
+        findings.extend(_rule_weak_description(tool.name, None, {}, tool_desc=tool.description or ""))
 
     schema = tool.input_schema or {}
     properties = schema.get("properties", {}) if isinstance(schema, dict) else {}

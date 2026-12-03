@@ -84,7 +84,7 @@ If a file does not exist, it is silently skipped.
 | Client | macOS path | Linux path |
 |--------|-----------|------------|
 | Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | `~/.config/Claude/claude_desktop_config.json` |
-| Claude Code | `~/.claude/settings.json`, `~/.claude.json` | same |
+| Claude Code | `~/.claude/settings.json`, `~/.claude.json`; for plugins enabled in `settings.json`, `~/.claude/plugins/installed_plugins.json` and each installed plugin's `.mcp.json` and `.claude-plugin/plugin.json` | same |
 | Cursor | `~/Library/Application Support/Cursor/User/globalStorage/cursor.mcp/mcp.json`, `~/.cursor/mcp.json` | `~/.config/Cursor/User/globalStorage/cursor.mcp/mcp.json`, `~/.cursor/mcp.json` |
 | Windsurf | `~/.codeium/windsurf/mcp_config.json`, `~/.codeium/windsurf-next/mcp_config.json`, `~/.codeium/mcp_config.json`, `~/.config/devin/mcp_config.json`, `~/.windsurf/mcp.json`, `~/Library/Application Support/Windsurf/User/globalStorage/windsurf.mcp/mcp.json` | `~/.codeium/windsurf/mcp_config.json`, `~/.codeium/windsurf-next/mcp_config.json`, `~/.codeium/mcp_config.json`, `~/.config/devin/mcp_config.json`, `~/.windsurf/mcp.json` |
 | Cline (VS Code, CLI) | `~/Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json`, `~/.cline/data/settings/cline_mcp_settings.json` | `~/.config/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json`, `~/.cline/data/settings/cline_mcp_settings.json` |
@@ -133,7 +133,7 @@ From each MCP client config, agent-bom extracts:
 
 ### What is NOT extracted
 
-- **Environment variable values** — only names are read, never values
+- **Environment variable values** — read in memory only to recognise a literal secret; never stored, logged, shown or sent (see [Credential Handling](#credential-handling))
 - **File path arguments** — shown in inventory but never traversed or opened
 - **Config file contents** — only the structured server definitions are parsed
 
@@ -145,7 +145,7 @@ Env var names matching these patterns are flagged as credential-like:
 
 **Excluded** (standard system vars): `PATH`, `HOME`, `LANG`, `SHELL`, `USER`, `TERM`, `EDITOR`, `DISPLAY`, `PWD`, `TMPDIR`
 
-Credential values are **never** read, stored, logged, or transmitted. Only names appear in reports as blast-radius indicators.
+Credential values are **never** stored, logged, shown or transmitted. A value is read in memory only to tell a literal secret from a reference such as `${VAR}`; only names appear in reports as blast-radius indicators.
 
 ---
 
@@ -188,7 +188,7 @@ contents or credential values are included in those requests.
 | OSV.dev (advisory and CVE records) | `https://api.osv.dev/v1/vulns/{id}` | Advisory or CVE IDs | Advisory details; for a distro advisory with no severity, the CVSS score and Debian tracker state of each CVE it links to, cached for 7 days | None |
 | OSV bulk archives | `https://osv-vulnerabilities.storage.googleapis.com/all.zip`, or `https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip` for one ecosystem | _(none — full download during `db update` or `--auto-update-db`; the GitHub Action reads the per-ecosystem archives unless `vuln-db-scope: full`)_ | Advisory archives | None |
 | NVD/NIST | `https://services.nvd.nist.gov/rest/json/cves/2.0` | CVE IDs, or a `lastModStartDate`/`lastModEndDate` time window during `db update --source nvd` | CVE records: CVSS scores, CWE IDs, CPE applicability ranges | Optional (NVD_API_KEY for higher rate limits, sent only as the `apiKey` header) |
-| FIRST EPSS | `https://api.first.org/data/v1/epss` | CVE IDs | Exploit probability scores | None |
+| FIRST EPSS | `https://api.first.org/data/v1/epss` | CVE IDs, only for CVEs a scan found that the local cache does not already score (bounded batches; skipped offline and with `AGENT_BOM_EPSS_DEFAULT_JOIN=cache` or `off`) | Exploit probability scores | None |
 | CISA KEV | `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json` | _(none — full download, started at the beginning of every online scan, alongside the vulnerability lookups and before it is known whether any vulnerability will be found; skipped offline and with `AGENT_BOM_KEV_DEFAULT_JOIN=cache` or `off`)_ | KEV catalog | None |
 | npm registry | `https://registry.npmjs.org/{pkg}/{version}` | Package name + version | Package metadata | None |
 | PyPI | `https://pypi.org/pypi/{pkg}/{version}/json` | Package name + version | Package metadata | None |

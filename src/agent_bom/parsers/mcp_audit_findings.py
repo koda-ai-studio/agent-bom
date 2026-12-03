@@ -53,7 +53,12 @@ def enforcement_dict_to_finding(raw: dict) -> "Finding":
     owasp_tags = sorted({*(extra_evidence.get("owasp_tags") or []), *(["LLM01"] if poisoning else [])})
     owasp_mcp_tags = sorted({*(extra_evidence.get("owasp_mcp_tags") or []), *(["MCP03"] if poisoning else [])})
 
-    return Finding(
+    rule_id = sanitize_text(extra_evidence.get("rule_id", ""))
+    surface_part = sanitize_text(extra_evidence.get("property_name") or "tool")
+    identity_title = f"MCP {category.replace('_', ' ')} on {surface_name}" + (
+        f": {rule_id} / {surface_part}" if category == "schema_risk" else ""
+    )
+    finding = Finding(
         finding_type=finding_type,
         source=FindingSource.MCP_SCAN,
         asset=Asset(
@@ -67,14 +72,7 @@ def enforcement_dict_to_finding(raw: dict) -> "Finding":
             ),
         ),
         severity=severity,
-        title=(
-            f"MCP {category.replace('_', ' ')} on {surface_name}"
-            + (
-                f": {sanitize_text(extra_evidence.get('rule_id', ''))} / {sanitize_text(extra_evidence.get('property_name') or 'tool')}"
-                if category == "schema_risk"
-                else ""
-            )
-        ),
+        title=identity_title,
         description=reason,
         remediation_guidance=recommendation or None,
         owasp_tags=owasp_tags,
@@ -93,3 +91,8 @@ def enforcement_dict_to_finding(raw: dict) -> "Finding":
         affected_servers=[server_name],
         exposed_tools=[tool_name] if tool_name and surface_type == "mcp_tool" else [],
     )
+    if category == "schema_risk":
+        # The id was derived from the original wording above, so history stays continuous.
+        # `tool_name: RULE` read as `key: value` and redacted the rule for tools like get_api_key.
+        finding.title = f"MCP schema risk {rule_id} on {surface_name} ({surface_part})"
+    return finding
