@@ -140,12 +140,13 @@ def test_crewai_crew_discovers_manager_workers_and_their_tools():
     assert _tools(agents["Review Manager"]) == set()
 
 
-def test_crewai_crew_links_only_the_listed_workers():
+def test_crewai_hierarchical_crew_links_workers_and_its_manager():
     agents = _by_name(_CREWAI)
 
     assert ("Report Writer", "shares_server") in _edges(agents["Evidence Reader"])
-    assert _edges(agents["crew"]) == {("Evidence Reader", "delegated_to"), ("Report Writer", "delegated_to")}
-    assert not any(edge["target_name"] == "Review Manager" for agent in agents.values() for edge in agent["topology_edges"])
+    workers = {("Evidence Reader", "delegated_to"), ("Report Writer", "delegated_to")}
+    assert _edges(agents["crew"]) == workers | {("Review Manager", "delegated_to")}
+    assert _edges(agents["Review Manager"]) == workers
 
 
 # ── Both repos through the CLI with a pinned manifest ───────────────────────

@@ -109,11 +109,16 @@ def test_tool_team_and_crew_models_only_when_literal_and_overlay_findings(api): 
     crew = _harness(body, "crew")
     assert crew["harness_kind"] == "Crew" and crew["framework"] == "crewai"
     members = {row["label"]: row for row in crew["layers"][1]["agents"]}
-    assert set(members) == {"Evidence Reader", "Report Writer"}
-    assert {row["role"] for row in members.values()} == {"sub_agent"}
-    assert {e["kind"] for e in crew["flow_edges"]} == {"member", "peer"}
+    assert set(members) == {"Evidence Reader", "Report Writer", "Review Manager"}
+    assert {label: row["role"] for label, row in members.items()} == {
+        "Evidence Reader": "sub_agent",
+        "Report Writer": "sub_agent",
+        "Review Manager": "orchestrator",
+    }
+    assert {e["kind"] for e in crew["flow_edges"]} == {"member", "peer", "handoff"}
     assert crew["models"] == []
-    assert "CrewAI manager_agent" in " ".join(body["coverage"]["gaps"])
+    assert "crewai" in body["coverage"]["frameworks_modelled"]
+    assert not any("CrewAI manager_agent" in gap for gap in body["coverage"]["gaps"])
 
 
 def test_empty_and_no_framework_estates_return_an_honest_empty_answer(api):  # noqa: F811

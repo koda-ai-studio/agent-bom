@@ -26,6 +26,7 @@ from agent_bom.ai_components.langgraph_prebuilt import (
 )
 from agent_bom.ai_components.langgraph_topology import collect_langgraph_topology
 from agent_bom.ai_components.local_shadow import declared_python_packages, is_sdk_import
+from agent_bom.ai_components.multi_agent_topology import collect_multi_agent_topology
 from agent_bom.ai_components.project_scope import project_scope
 from agent_bom.ai_components.python_scopes import ScopeIndex
 from agent_bom.ast.source_reader import parse_python_source
@@ -82,20 +83,28 @@ _FRAMEWORK_PACKAGES: dict[str, tuple[str, ...]] = {
     "openai-assistants": ("openai",),
     "claude-agents": ("claude-agent-sdk", "anthropic"),
 }
-_AGENT_CALLS = {
-    "Agent",
-    "AssistantAgent",
-    "UserProxyAgent",
-    "ConversableAgent",
-    "AgentExecutor",
-    "Crew",
-    "GroupChat",
-    "StateGraph",
-    "create_react_agent",
-    "create_openai_functions_agent",
-    "create_agent",
-    *ORCHESTRATOR_CALLS,
-}
+_AGENT_CALLS = frozenset(
+    {
+        "Agent",
+        "AssistantAgent",
+        "UserProxyAgent",
+        "ConversableAgent",
+        "AgentExecutor",
+        "Crew",
+        "GroupChat",
+        "GroupChatManager",
+        "RoundRobinGroupChat",
+        "SelectorGroupChat",
+        "Swarm",
+        "MagenticOneGroupChat",
+        "StateGraph",
+        "create_react_agent",
+        "create_openai_functions_agent",
+        "create_agent",
+        *ORCHESTRATOR_CALLS,
+    }
+)
+_AUTOGEN_CONSTRUCTS = {"GroupChat", "GroupChatManager", "RoundRobinGroupChat", "SelectorGroupChat", "Swarm", "MagenticOneGroupChat"}
 _AGENT_TOOLS_ARG = {"create_react_agent", "create_agent"}
 _TOOL_CALLS = {"Tool", "StructuredTool", "FunctionTool", "tool", "from_function"}
 _TOOL_REGISTRATION_CALLS = {"register_function", "register_for_llm", "register_for_execution", "add_node", "add_tool"}
@@ -219,11 +228,10 @@ def _scan_python_file(filepath: Path, root: Path, declared: frozenset[str] = fro
     prebuilt = PrebuiltTopology()
     if any(marker in content for marker in PREBUILT_MARKERS):
         prebuilt = collect_prebuilt_topology(tree, rel_path, framework_agents, agent_by_binding, agent_by_call_line, facts.aliases)
-    topology_edges = _collect_topology_edges(tree, rel_path, agent_by_binding, agent_by_line) + langgraph.edges + prebuilt.edges
-    unresolved = {
-        key: [*langgraph.unresolved_routes.get(key, []), *prebuilt.unresolved_routes.get(key, [])]
-        for key in {*langgraph.unresolved_routes, *prebuilt.unresolved_routes}
-    }
+    teams = collect_multi_agent_topology(tree, rel_path, agent_by_binding, agent_by_call_line, facts.lists, facts.aliases, _AGENT_CALLS)
+    topology_edges = teams.edges + langgraph.edges + prebuilt.edges
+    sources = (langgraph.unresolved_routes, prebuilt.unresolved_routes, teams.unresolved_routes)
+    unresolved = {key: [route for routes in sources for route in routes.get(key, [])] for key in set().union(*sources)}
     node_tools = {agent_id: _capabilities_from_expr(expr, facts) for agent_id, expr in langgraph.node_tools.items()}
     return _attach_topology(framework_agents, topology_edges, {**langgraph.parent_ids, **prebuilt.parent_ids}, unresolved, node_tools)
 
@@ -326,7 +334,7 @@ def _framework_for_call(imports: set[str], call_name: str, short_name: str) -> s
         return "langgraph"
     if short_name in {"AssistantAgent", "UserProxyAgent", "ConversableAgent"} and "autogen" in imports:
         return "autogen"
-    if short_name == "GroupChat" and "autogen" in imports:
+    if short_name in _AUTOGEN_CONSTRUCTS and "autogen" in imports:
         return "autogen"
     if short_name in {"Crew", "Agent"} and "crewai" in imports:
         return "crewai"
@@ -442,72 +450,6 @@ def _agent_name(node: ast.Call, rel_path: str, framework: str, *, fallback_name:
         if value:
             return value
     return f"{Path(rel_path).stem}:{framework}:{getattr(node, 'lineno', 1)}"
-
-
-def _collect_topology_edges(
-    tree: ast.Module,
-    rel_path: str,
-    agent_by_binding: dict[str, FrameworkAgent],
-    agent_by_line: dict[int, FrameworkAgent],
-) -> list[FrameworkTopologyEdge]:
-    """Crew and GroupChat membership edges; LangGraph wiring lives in ``langgraph_topology``."""
-    edges: list[FrameworkTopologyEdge] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        short_name = _call_name(node.func).split(".")[-1]
-        if short_name not in {"Crew", "GroupChat"}:
-            continue
-        line_number = getattr(node, "lineno", 1)
-        source = agent_by_line.get(line_number)
-        members = _agents_from_expr(_keyword_value(node, "agents"), agent_by_binding)
-        if source:
-            for member in members:
-                edges.append(_topology_edge(source, member, "delegated_to", rel_path, line_number, f"{short_name}(agents=[...])", "high"))
-        for left, right in _member_pairs(members):
-            edges.append(_topology_edge(left, right, "shares_server", rel_path, line_number, f"shared {short_name} membership", "medium"))
-    return edges
-
-
-def _topology_edge(
-    source: FrameworkAgent,
-    target: FrameworkAgent,
-    relationship: str,
-    file_path: str,
-    line_number: int,
-    evidence: str,
-    confidence: str,
-) -> FrameworkTopologyEdge:
-    return FrameworkTopologyEdge(
-        source_id=source.stable_id,
-        source_name=source.name,
-        target_id=target.stable_id,
-        target_name=target.name,
-        relationship=relationship,
-        file_path=file_path,
-        line_number=line_number,
-        framework=source.framework,
-        evidence=evidence,
-        confidence=confidence,
-    )
-
-
-def _agents_from_expr(node: ast.AST | None, agent_by_binding: dict[str, FrameworkAgent]) -> list[FrameworkAgent]:
-    if not isinstance(node, (ast.List, ast.Tuple, ast.Set)):
-        return []
-    agents: list[FrameworkAgent] = []
-    for item in node.elts:
-        if isinstance(item, ast.Name) and item.id in agent_by_binding:
-            agents.append(agent_by_binding[item.id])
-    return agents
-
-
-def _member_pairs(agents: list[FrameworkAgent]) -> list[tuple[FrameworkAgent, FrameworkAgent]]:
-    pairs: list[tuple[FrameworkAgent, FrameworkAgent]] = []
-    for index, left in enumerate(agents):
-        for right in agents[index + 1 :]:
-            pairs.append((left, right))
-    return pairs
 
 
 def _first_target_name(targets: list[ast.expr]) -> str:

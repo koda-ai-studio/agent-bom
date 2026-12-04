@@ -103,7 +103,7 @@ def test_langgraph_tool_team_nests_workers_with_literal_models():
     assert all(placements[a["stable_id"]].harness_id == builder for a in [*nodes, *workers])
 
 
-def test_crewai_crew_is_a_harness_of_its_members_and_manager_is_not_invented():
+def test_crewai_crew_is_a_harness_of_its_members_and_its_manager():
     agents = _scan("crewai_hierarchical")
     placements = placements_from_framework_agents(agents)
     named = _named(agents)
@@ -113,8 +113,9 @@ def test_crewai_crew_is_a_harness_of_its_members_and_manager_is_not_invented():
     for worker in ("Evidence Reader", "Report Writer"):
         placement = placements[named[worker][0]["stable_id"]]
         assert (placement.harness_id, placement.role, placement.layer) == (crew, "sub_agent", 1)
-    # manager_agent= is not a declared delegation edge yet: no placement is invented for it.
-    assert named["Review Manager"][0]["stable_id"] not in placements
+    # A hierarchical crew's manager_agent delegates to every member.
+    manager = placements[named["Review Manager"][0]["stable_id"]]
+    assert (manager.harness_id, manager.role, manager.layer) == (crew, "orchestrator", 1)
 
 
 def test_no_framework_estate_has_no_placements():
