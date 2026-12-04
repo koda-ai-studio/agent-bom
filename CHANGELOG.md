@@ -9,6 +9,48 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.115.8] - 2026-12-03
+
+### Highlights
+- **The first scan names what matters.** A scan that writes a report now ends with its top risks and their fixes, such as a plaintext secret in an MCP config or an agent's path to a token, not only counts.
+- **EPSS on every online scan.** CVEs are scored for exploit likelihood without `--enrich`: 150 of 151 CVEs on an 11-package sample, at 8.4 s.
+- **Claude Code plugins are inventoried.** MCP servers that enabled plugins bring are discovered.
+- **Less noise.** Docker MCP Toolkit tools listed by name only no longer raise one weak-description finding each.
+- **Self-check.** agent-bom warns when the installed version has a published advisory or was yanked.
+- **Cross-vendor attack paths** load their first page in 0.1 s, down from 11.4 s on a 10^6-node estate.
+
+### Upgrade notes
+- Online scans now send the CVE IDs they find to the FIRST EPSS API (`api.first.org`), as `--enrich` already did. Set `AGENT_BOM_EPSS_DEFAULT_JOIN=cache` to use only the local cache or `off` to disable it; `--offline` sends nothing.
+- MCP schema-risk finding titles changed wording. Finding IDs are unchanged, so history and suppressions carry over.
+
+### Added
+- A scan whose report goes to a file now ends with its top risks beside its top fixes: exposed secrets in MCP configs and what an agent can reach (`claude-desktop → github → GITHUB_PERSONAL_ACCESS_TOKEN`), each with its first fix step. Before, a scan with no CVE fix ended at the report path even when it found a critical exposed secret.
+- Claude Code discovery reads the MCP servers of plugins enabled in `~/.claude/settings.json`, from each installed plugin's `.mcp.json` and `.claude-plugin/plugin.json`. Only files under `~/.claude/plugins` are read.
+- agent-bom warns when the installed version is named by a published agent-bom security advisory or was yanked from PyPI, and `agent-bom upgrade --check` reports the same status. Set `AGENT_BOM_FAIL_ON_VULNERABLE_SELF=1` in CI to refuse to run an affected version; `upgrade`, `--version` and `--help` still run.
+
+### Changed
+- Every online scan scores its CVEs with EPSS, not only `--enrich`. It asks FIRST only for CVE IDs the local cache does not already score, in bounded batches with a 15-second budget, and never fails the scan. Offline it reads the local cache only. `AGENT_BOM_EPSS_DEFAULT_JOIN=cache` keeps it local and `off` disables it. On an 11-package sample, a default scan went from 0 to 150 of 151 CVEs scored, at 8.4 s instead of 41 s with `--enrich`.
+- MCP schema-risk titles read `MCP schema risk <rule> on <tool> (<property>)`. Finding IDs are unchanged.
+
+### Fixed
+- Tools listed by name only in the Docker MCP Toolkit catalog no longer raise `MCP-TOOL-07-weak-description`; the catalog carries descriptions for 5 of its 3,844 tools, so every enabled Docker server produced one false low finding per tool.
+- A schema-risk title for a tool named like a credential (`browser_press_key`, `get_api_key`) no longer prints its rule as `<redacted>`.
+
+### Security
+- The `--dry-run` data audit and PERMISSIONS.md said MCP env values are never read. They are read in memory to tell a literal secret from a `${VAR}` reference; they are never stored, logged, shown or sent. The wording now says so.
+- The dashboard's build tooling now uses glob 14.0.6 and minimatch 11.0.5, which apply the brace-expansion limit to `ignore` patterns as well as the search pattern (GHSA-qxr8-q827-836c, a medium-severity advisory in build-time dependencies; the published package and images do not run glob) (#6446).
+- The dashboard's lint tooling now resolves cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, fixed in 7.1.0; build-time only) (#6446).
+- The dashboard's build tooling now resolves minimatch 11.0.8 (GHSA-c859-jr93-m5j4, GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75) and ws 8.23.1 (GHSA-37g9-w4hg-h9qr); both are build- and Storybook-time dependencies that the published package and images do not ship (#6448).
+
+### Performance
+- The cross-vendor attack-path queue reads its page from the vendor index instead of walking the whole queue in rank order. On a 10^6-node estate with 447k stored paths, the first `GET /v1/graph/attack-paths/cross-vendor` request fell from 11.4 s to 0.1 s on SQLite, where the old query opened every path row to find none crossing; on Postgres the page query becomes an index-only scan (200 ms to 50 ms on 300k rows). The snapshot's path total now comes from the count stamped when the paths were written.
+
+### CI
+- The ingest responsiveness budget no longer treats the slowest read as its 95th percentile when an ingest finishes in under 20 reads; that read stays held to twice the budget. The reference-caption layout check waits for the animated fit to settle before measuring.
+- The OSV lockfile gate on pull requests and in the merge queue now fails only on fixable advisories the change introduces. An advisory published against a dependency already on main no longer rejects every queued pull request; pushes to main, the nightly run and the release gate still fail on any fixable advisory, and Dependabot security updates open the fix.
+- Gateway stream cursor handoff tests drain retained events under a controlled clock, including slow ledger reads, without turning the content contract into a 250 ms throughput requirement.
+- Test waits for background scan jobs, report jobs and graph warm-ups use wall-clock deadlines instead of 2-10 s poll counts, which a loaded shared runner outran and bounced unrelated pull requests from the merge queue. Browser tests take one more screenshot after Chromium's transient "Unable to capture screenshot" protocol error; any other screenshot error still fails, and a lint rule keeps new specs on the shared fixture.
+
 ## [0.115.7] - 2026-11-30
 
 ### Highlights
@@ -5381,7 +5423,8 @@ Two new product surfaces (inter-agent firewall + per-run discovery envelope) plu
 
 ---
 
-[Unreleased]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.7...HEAD
+[Unreleased]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.8...HEAD
+[0.115.8]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.7...v0.115.8
 [0.115.7]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.6...v0.115.7
 [0.115.6]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.5...v0.115.6
 [0.115.5]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.4...v0.115.5

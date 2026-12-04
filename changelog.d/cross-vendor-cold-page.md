@@ -1,2 +1,0 @@
-### Performance
-- The cross-vendor attack-path queue reads its page from the vendor index instead of walking the whole queue in rank order. On a 10^6-node estate with 447k stored paths, the first `GET /v1/graph/attack-paths/cross-vendor` request fell from 11.4 s to 0.1 s on SQLite, where the old query opened every path row to find none crossing; on Postgres the page query becomes an index-only scan (200 ms to 50 ms on 300k rows). The snapshot's path total now comes from the count stamped when the paths were written.

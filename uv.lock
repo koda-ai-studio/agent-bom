@@ -25,7 +25,7 @@ overrides = [
 
 [[package]]
 name = "agent-bom"
-version = "0.115.7"
+version = "0.115.8"
 source = { editable = "." }
 default-groups = []
 dependencies = [
