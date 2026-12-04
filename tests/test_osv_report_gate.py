@@ -191,15 +191,17 @@ def test_cli_fails_closed_on_a_bad_baseline_or_arguments(tmp_path, monkeypatch, 
 
 
 @pytest.mark.parametrize(
-    "base,head,passes",
+    "base,head,passes,base_sha",
     [
-        ("fixable", "fixable", True),
-        ("clean", "fixable", False),
-        ("fixable", "clean", True),
-        ("broken", "clean", False),
+        ("fixable", "fixable", True, "HEAD"),
+        ("clean", "fixable", False, "HEAD"),
+        ("fixable", "clean", True, "HEAD"),
+        ("broken", "clean", False, "HEAD"),
+        # A base commit git cannot read is an error, not a base without the lockfile.
+        ("clean", "clean", False, "0" * 40),
     ],
 )
-def test_workflow_wrapper_compares_against_the_base_commit(tmp_path, monkeypatch, base, head, passes):
+def test_workflow_wrapper_compares_against_the_base_commit(tmp_path, monkeypatch, base, head, passes, base_sha):
     import json
     import os
     import subprocess
@@ -224,7 +226,12 @@ def test_workflow_wrapper_compares_against_the_base_commit(tmp_path, monkeypatch
     )
     scanner.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    monkeypatch.setenv("OSV_BASE_SHA", "HEAD")
+    monkeypatch.setenv("OSV_BASE_SHA", base_sha)
+    # Container runners check the repository out as another user; git refuses to read it
+    # unless the checkout is a safe directory.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(root))
     result = subprocess.run(
         ["bash", "-euo", "pipefail", "-c", function + '\nosv_gate uv.lock "$1"', "test", str(tmp_path / "report.json")],
         cwd=root,

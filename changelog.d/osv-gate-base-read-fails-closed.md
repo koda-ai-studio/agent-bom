@@ -1,0 +1,2 @@
+### CI
+- The pull-request OSV gate fails when git cannot read the base commit, instead of scanning the change with no baseline. Before, any git error (an unknown base SHA, or a checkout git refuses to read) counted as "the base has no lockfile", so a broken base scan could pass. The wrapper test now marks the checkout as a safe directory, which the Alpine container runs needed; that test had failed the nightly run since #6447.
