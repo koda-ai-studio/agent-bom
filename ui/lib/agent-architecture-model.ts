@@ -71,7 +71,12 @@ export const FLOW_KIND_LABEL: Record<ArchitectureEdgeKind | "peer", string> = {
   unresolved: "Unresolved route",
 };
 
-const FRAMEWORK_LABEL: Record<string, string> = { langgraph: "LangGraph", crewai: "CrewAI", autogen: "AutoGen" };
+const FRAMEWORK_LABEL: Record<string, string> = {
+  langgraph: "LangGraph",
+  crewai: "CrewAI",
+  autogen: "AutoGen",
+  "openai-agents": "OpenAI Agents SDK",
+};
 const ROLE_LABEL: Record<HarnessRole, string> = { harness: "Harness", orchestrator: "Orchestrator", subgraph: "Subgraph", sub_agent: "Agent" };
 
 export function frameworkLabel(framework: string): string {

@@ -34,8 +34,27 @@ ROLES = ("harness", "orchestrator", "subgraph", "sub_agent")
 FLOW_KINDS = ("entry", "sequential", "conditional", "handoff", "fan_out", "subgraph", "finish", "member", "peer")
 _ROUTING_KINDS = frozenset({"conditional", "handoff", "fan_out"})
 _STRUCTURAL_KINDS = frozenset({"entry", "finish", "subgraph", "fan_out"})
-_MEMBERSHIP_PREFIXES = ("Crew(", "GroupChat(")
-_HANDOFF_PREFIXES = ("Command(", "create_handoff_tool", "create_supervisor(")
+_MEMBERSHIP_PREFIXES = (
+    "Crew(",
+    "GroupChat(",
+    "GroupChatManager(",
+    "RoundRobinGroupChat(",
+    "SelectorGroupChat(",
+    "Swarm(",
+    "MagenticOneGroupChat(",
+    "register_nested_chats(",
+    "as_tool(",
+)
+_HANDOFF_PREFIXES = (
+    "Command(",
+    "create_handoff_tool",
+    "create_supervisor(",
+    "handoffs=",
+    "manager_agent delegates",
+    "allow_delegation=",
+    "allowed speaker transition",
+    "disallowed speaker transition",
+)
 # Nesting deeper than this is not modelled as a real harness layer; placements past it are flagged.
 MAX_LAYER_DEPTH = 32
 

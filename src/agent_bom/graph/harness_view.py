@@ -32,10 +32,11 @@ _NOT_REACH = STRUCTURAL_RELATIONSHIPS | {"uses_framework", "serves_model", "cont
 MAX_AGENTS_PER_HARNESS = 500
 MAX_FLOW_EDGES_PER_HARNESS = 2_000
 MAX_LIST_ITEMS = 50
-MODELLED_FRAMEWORKS = ("langgraph", "crewai")
+MODELLED_FRAMEWORKS = ("langgraph", "crewai", "autogen", "openai-agents")
 COVERAGE_GAPS = (
-    "CrewAI manager_agent, tasks and process order are not modelled as delegation; crews show their declared members only.",
-    "AutoGen speaker selection and OpenAI Agents SDK handoffs are not modelled yet.",
+    "CrewAI task order and task context are listed as edge evidence, not drawn as edges.",
+    "Speaker choice made by a model or a selector function, and handoffs enabled by a run-time condition, are shown as "
+    "declared members and handoffs; which one runs is decided at run time.",
     "Model references are listed only where the source passes a literal model name or a module-level binding to one.",
     "Edges are declared from source code; observed runtime paths are not compared here.",
 )

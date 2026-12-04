@@ -5,11 +5,13 @@
       "framework_agent_cap": 5000,
       "frameworks_modelled": [
         "langgraph",
-        "crewai"
+        "crewai",
+        "autogen",
+        "openai-agents"
       ],
       "gaps": [
-        "CrewAI manager_agent, tasks and process order are not modelled as delegation; crews show their declared members only.",
-        "AutoGen speaker selection and OpenAI Agents SDK handoffs are not modelled yet.",
+        "CrewAI task order and task context are listed as edge evidence, not drawn as edges.",
+        "Speaker choice made by a model or a selector function, and handoffs enabled by a run-time condition, are shown as declared members and handoffs; which one runs is decided at run time.",
         "Model references are listed only where the source passes a literal model name or a module-level binding to one.",
         "Edges are declared from source code; observed runtime paths are not compared here."
       ],
@@ -736,14 +738,14 @@
     "schema_version": "v1",
     "snapshot_generation": "gen-proof-1",
     "summary": {
-      "framework_agents": 18,
-      "frameworks": {
-        "crewai": 3,
-        "langgraph": 14
-      },
       "harnesses": 3,
-      "placed_agents": 17,
-      "unplaced_framework_agents": 1
+      "framework_agents": 18,
+      "placed_agents": 18,
+      "unplaced_framework_agents": 0,
+      "frameworks": {
+        "crewai": 4,
+        "langgraph": 14
+      }
     },
     "tenant_id": "default"
   },
@@ -753,11 +755,13 @@
       "framework_agent_cap": 5000,
       "frameworks_modelled": [
         "langgraph",
-        "crewai"
+        "crewai",
+        "autogen",
+        "openai-agents"
       ],
       "gaps": [
-        "CrewAI manager_agent, tasks and process order are not modelled as delegation; crews show their declared members only.",
-        "AutoGen speaker selection and OpenAI Agents SDK handoffs are not modelled yet.",
+        "CrewAI task order and task context are listed as edge evidence, not drawn as edges.",
+        "Speaker choice made by a model or a selector function, and handoffs enabled by a run-time condition, are shown as declared members and handoffs; which one runs is decided at run time.",
         "Model references are listed only where the source passes a literal model name or a module-level binding to one.",
         "Edges are declared from source code; observed runtime paths are not compared here."
       ],
@@ -766,154 +770,242 @@
     },
     "harnesses": [
       {
-        "agent_count": 3,
-        "declared_in": null,
-        "entry_agent_ids": [],
-        "file_path": "app.py",
-        "flow_edges": [
-          {
-            "branches": [],
-            "conditional": false,
-            "confidence": "medium",
-            "evidence": "shared Crew membership",
-            "file_path": "app.py",
-            "kind": "peer",
-            "line_number": 19,
-            "provenance": "declared",
-            "relationship": "shares_server",
-            "source": "41af73f3-a5ef-55e0-898b-5144d3dbe5eb",
-            "target": "3c12dd54-b349-53a8-a8bf-0a76d220a4e3"
-          },
-          {
-            "branches": [],
-            "conditional": false,
-            "confidence": "high",
-            "evidence": "Crew(agents=[...])",
-            "file_path": "app.py",
-            "kind": "member",
-            "line_number": 19,
-            "provenance": "declared",
-            "relationship": "delegated_to",
-            "source": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
-            "target": "3c12dd54-b349-53a8-a8bf-0a76d220a4e3"
-          },
-          {
-            "branches": [],
-            "conditional": false,
-            "confidence": "high",
-            "evidence": "Crew(agents=[...])",
-            "file_path": "app.py",
-            "kind": "member",
-            "line_number": 19,
-            "provenance": "declared",
-            "relationship": "delegated_to",
-            "source": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
-            "target": "41af73f3-a5ef-55e0-898b-5144d3dbe5eb"
-          }
-        ],
-        "framework": "crewai",
         "harness_id": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
-        "harness_kind": "Crew",
         "label": "crew",
+        "framework": "crewai",
+        "harness_kind": "Crew",
+        "file_path": "app.py",
+        "line_number": 19,
+        "agent_count": 4,
         "layer_count": 2,
+        "entry_agent_ids": [],
+        "orchestrator_ids": [
+          "7416d178-9dea-5e25-9bdb-dd02110e6786"
+        ],
+        "models": [],
         "layers": [
           {
+            "layer": 0,
             "agents": [
               {
-                "credential_refs": [],
-                "dynamic_edges": false,
-                "entry": false,
-                "file_path": "app.py",
-                "framework": "crewai",
                 "id": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
                 "label": "crew",
+                "framework": "crewai",
+                "role": "harness",
                 "layer": 0,
+                "entry": false,
+                "parent_id": "",
+                "file_path": "app.py",
                 "line_number": 19,
                 "model_refs": [],
-                "parent_id": "",
-                "role": "harness",
+                "tools": [],
+                "credential_refs": [],
+                "dynamic_edges": false,
+                "eval_coverage": {
+                  "assessed": false,
+                  "status": "not_run",
+                  "safety_suites": 0,
+                  "suites": []
+                },
                 "security": {
+                  "severity": "",
+                  "risk_score": 0.0,
                   "findings": 0,
                   "max_finding_severity": "",
-                  "reach": {},
-                  "risk_score": 0.0,
-                  "severity": ""
-                },
-                "tools": []
+                  "reach": {}
+                }
               }
-            ],
-            "layer": 0
+            ]
           },
           {
+            "layer": 1,
             "agents": [
               {
-                "credential_refs": [],
-                "dynamic_edges": false,
-                "entry": false,
-                "file_path": "app.py",
-                "framework": "crewai",
                 "id": "41af73f3-a5ef-55e0-898b-5144d3dbe5eb",
                 "label": "Evidence Reader",
+                "framework": "crewai",
+                "role": "sub_agent",
                 "layer": 1,
+                "entry": false,
+                "parent_id": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
+                "file_path": "app.py",
                 "line_number": 15,
                 "model_refs": [],
-                "parent_id": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
-                "role": "sub_agent",
-                "security": {
-                  "findings": 0,
-                  "max_finding_severity": "",
-                  "reach": {},
-                  "risk_score": 0.0,
-                  "severity": ""
-                },
                 "tools": [
                   "read_evidence"
-                ]
-              },
-              {
+                ],
                 "credential_refs": [],
                 "dynamic_edges": false,
-                "entry": false,
-                "file_path": "app.py",
-                "framework": "crewai",
-                "id": "3c12dd54-b349-53a8-a8bf-0a76d220a4e3",
-                "label": "Report Writer",
-                "layer": 1,
-                "line_number": 16,
-                "model_refs": [],
-                "parent_id": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
-                "role": "sub_agent",
+                "eval_coverage": {
+                  "assessed": false,
+                  "status": "not_run",
+                  "safety_suites": 0,
+                  "suites": []
+                },
                 "security": {
+                  "severity": "",
+                  "risk_score": 0.0,
                   "findings": 0,
                   "max_finding_severity": "",
-                  "reach": {},
-                  "risk_score": 0.0,
-                  "severity": ""
-                },
+                  "reach": {}
+                }
+              },
+              {
+                "id": "3c12dd54-b349-53a8-a8bf-0a76d220a4e3",
+                "label": "Report Writer",
+                "framework": "crewai",
+                "role": "sub_agent",
+                "layer": 1,
+                "entry": false,
+                "parent_id": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
+                "file_path": "app.py",
+                "line_number": 16,
+                "model_refs": [],
                 "tools": [
                   "format_report"
-                ]
+                ],
+                "credential_refs": [],
+                "dynamic_edges": false,
+                "eval_coverage": {
+                  "assessed": false,
+                  "status": "not_run",
+                  "safety_suites": 0,
+                  "suites": []
+                },
+                "security": {
+                  "severity": "",
+                  "risk_score": 0.0,
+                  "findings": 0,
+                  "max_finding_severity": "",
+                  "reach": {}
+                }
+              },
+              {
+                "id": "7416d178-9dea-5e25-9bdb-dd02110e6786",
+                "label": "Review Manager",
+                "framework": "crewai",
+                "role": "orchestrator",
+                "layer": 1,
+                "entry": false,
+                "parent_id": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
+                "file_path": "app.py",
+                "line_number": 14,
+                "model_refs": [],
+                "tools": [],
+                "credential_refs": [],
+                "dynamic_edges": false,
+                "eval_coverage": {
+                  "assessed": false,
+                  "status": "not_run",
+                  "safety_suites": 0,
+                  "suites": []
+                },
+                "security": {
+                  "severity": "",
+                  "risk_score": 0.0,
+                  "findings": 0,
+                  "max_finding_severity": "",
+                  "reach": {}
+                }
               }
-            ],
-            "layer": 1
+            ]
           }
         ],
-        "line_number": 19,
-        "models": [],
-        "orchestrator_ids": [],
-        "security": {
-          "agents_with_findings": 0,
-          "credential_refs": [],
-          "findings": 0,
-          "max_risk_score": 0.0,
-          "max_severity": ""
-        },
+        "flow_edges": [
+          {
+            "source": "41af73f3-a5ef-55e0-898b-5144d3dbe5eb",
+            "target": "3c12dd54-b349-53a8-a8bf-0a76d220a4e3",
+            "relationship": "shares_server",
+            "kind": "peer",
+            "conditional": false,
+            "branches": [],
+            "evidence": "shared Crew membership",
+            "provenance": "declared",
+            "confidence": "medium",
+            "file_path": "app.py",
+            "line_number": 19
+          },
+          {
+            "source": "7416d178-9dea-5e25-9bdb-dd02110e6786",
+            "target": "3c12dd54-b349-53a8-a8bf-0a76d220a4e3",
+            "relationship": "delegated_to",
+            "kind": "handoff",
+            "conditional": false,
+            "branches": [],
+            "evidence": "manager_agent delegates (process=hierarchical)",
+            "provenance": "declared",
+            "confidence": "high",
+            "file_path": "app.py",
+            "line_number": 19
+          },
+          {
+            "source": "7416d178-9dea-5e25-9bdb-dd02110e6786",
+            "target": "41af73f3-a5ef-55e0-898b-5144d3dbe5eb",
+            "relationship": "delegated_to",
+            "kind": "handoff",
+            "conditional": false,
+            "branches": [],
+            "evidence": "manager_agent delegates (process=hierarchical)",
+            "provenance": "declared",
+            "confidence": "high",
+            "file_path": "app.py",
+            "line_number": 19
+          },
+          {
+            "source": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
+            "target": "3c12dd54-b349-53a8-a8bf-0a76d220a4e3",
+            "relationship": "delegated_to",
+            "kind": "member",
+            "conditional": false,
+            "branches": [],
+            "evidence": "Crew(agents=[...], process=hierarchical); tasks: report",
+            "provenance": "declared",
+            "confidence": "high",
+            "file_path": "app.py",
+            "line_number": 19
+          },
+          {
+            "source": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
+            "target": "41af73f3-a5ef-55e0-898b-5144d3dbe5eb",
+            "relationship": "delegated_to",
+            "kind": "member",
+            "conditional": false,
+            "branches": [],
+            "evidence": "Crew(agents=[...], process=hierarchical); tasks: review",
+            "provenance": "declared",
+            "confidence": "high",
+            "file_path": "app.py",
+            "line_number": 19
+          },
+          {
+            "source": "d9c60f60-bf46-5944-9d42-dd358f4c55e3",
+            "target": "7416d178-9dea-5e25-9bdb-dd02110e6786",
+            "relationship": "delegated_to",
+            "kind": "member",
+            "conditional": false,
+            "branches": [],
+            "evidence": "Crew(manager_agent=Review Manager, process=hierarchical)",
+            "provenance": "declared",
+            "confidence": "high",
+            "file_path": "app.py",
+            "line_number": 19
+          }
+        ],
+        "unresolved_route_count": 0,
+        "unresolved_routes": [],
         "truncated": {
           "agents": false,
-          "flow_edges": false
+          "flow_edges": false,
+          "depth": false
         },
-        "unresolved_route_count": 0,
-        "unresolved_routes": []
+        "declared_in": null,
+        "security": {
+          "max_severity": "",
+          "max_risk_score": 0.0,
+          "agents_with_findings": 0,
+          "findings": 0,
+          "credential_refs": []
+        }
       }
     ],
     "pagination": {
@@ -929,14 +1021,14 @@
     "schema_version": "v1",
     "snapshot_generation": "gen-proof-1",
     "summary": {
-      "framework_agents": 18,
-      "frameworks": {
-        "crewai": 3,
-        "langgraph": 14
-      },
       "harnesses": 3,
-      "placed_agents": 17,
-      "unplaced_framework_agents": 1
+      "framework_agents": 18,
+      "placed_agents": 18,
+      "unplaced_framework_agents": 0,
+      "frameworks": {
+        "crewai": 4,
+        "langgraph": 14
+      }
     },
     "tenant_id": "default"
   }

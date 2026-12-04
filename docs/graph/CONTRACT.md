@@ -221,8 +221,10 @@ cut short, or a harness on the page lists fewer agents (cap 500), flow edges
 (cap 2,000) or unresolved routes than it has; `coverage.incomplete_reasons`
 names each cut. A harness's `security` totals cover every member, including
 agents past the listing cap. `coverage.gaps` lists what is not modelled yet:
-CrewAI manager and task order, AutoGen speaker selection, OpenAI Agents SDK
-handoffs, and declared-versus-observed path comparison.
+CrewAI task order (listed as evidence), speaker choices and handoff conditions
+decided at run time, and declared-versus-observed path comparison.
+`coverage.frameworks_modelled` names LangGraph, CrewAI, AutoGen and the OpenAI
+Agents SDK.
 
 The dashboard's **Agent architecture** page (`/agents/architecture`, linked
 from Agents) draws this read one harness at a time. *Layered* shows the

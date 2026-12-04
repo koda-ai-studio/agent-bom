@@ -20,9 +20,9 @@ def test_hierarchical_crew_preserves_declared_membership_without_claiming_execut
     assert all(agent["framework"] == "crewai" for agent in agents)
     members = {agent["name"]: agent["topology_edges"] for agent in agents}
     assert any(edge["target_name"] == "Report Writer" and edge["relationship"] == "shares_server" for edge in members["Evidence Reader"])
-    assert members["Review Manager"] == []
+    assert {edge["target_name"] for edge in members["Review Manager"]} == {"Evidence Reader", "Report Writer"}
     assert members["Report Writer"] == []
-    assert {edge["target_name"] for edge in members["crew"]} == {"Evidence Reader", "Report Writer"}
+    assert {edge["target_name"] for edge in members["crew"]} == {"Evidence Reader", "Report Writer", "Review Manager"}
     assert all(edge["relationship"] == "delegated_to" for edge in members["crew"])
     assert all(edge["provenance"] == "declared" for agent in agents for edge in agent["topology_edges"])
     assert not list(FIXTURE.glob("requirements*"))

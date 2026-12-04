@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildArchitectureModel, COLLAPSE_AFTER } from "@/lib/agent-architecture-model";
+import { buildArchitectureModel, COLLAPSE_AFTER, frameworkLabel } from "@/lib/agent-architecture-model";
 import { agentByLabel, crewHarness, supervisorHarness, toolTeamHarness, wideCrew } from "./fixtures/agent-architecture-fixture";
 
 const none = new Set<string>();
@@ -117,5 +117,16 @@ describe("agent architecture model: flow", () => {
     const intoGroup = model.edges.filter(edge => edge.target === group.id);
     expect(intoGroup).toHaveLength(1);
     expect(intoGroup[0]!.declared).toHaveLength(group.memberIds!.length);
+  });
+});
+
+describe("agent architecture model: framework labels", () => {
+  it("names every modelled framework", () => {
+    expect(["langgraph", "crewai", "autogen", "openai-agents"].map(frameworkLabel)).toEqual([
+      "LangGraph",
+      "CrewAI",
+      "AutoGen",
+      "OpenAI Agents SDK",
+    ]);
   });
 });
