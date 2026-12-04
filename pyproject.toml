@@ -80,14 +80,18 @@ api = [
     # API local-path scans use werkzeug.security.safe_join; preserve its security floor.
     "werkzeug>=3.1.9",  # GHSA-g6x2-hccm-hh4m, GHSA-29vq-49wr-vm6x, GHSA-2g68-c3qc-8985, GHSA-87hc-h4r5-73f7, GHSA-f9vj-2wh5-fj8j, GHSA-hgf8-39gv-g3f2, GHSA-hrfv-mqp8-q5rw, GHSA-px8h-6qxv-m22q, GHSA-q34m-jh98-gwm2, GHSA-xg9f-g7g7-2323
     "fastapi>=0.115,!=0.136.3",
+    # FastAPI 0.165 requires opentelemetry-api and passes positional arguments to
+    # opentelemetry._logs.get_logger, which 1.46.0 made keyword-only: every request
+    # answers 500. Lift once FastAPI calls it with keywords.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.49.0",
     "sse-starlette>=2.1",
     "starlette>=1.4.1,<2",  # GZipMiddleware compresses large bodies in a worker thread (1.4.0; default fixed in 1.4.1)
 ]
 otel = [
-    "opentelemetry-api>=1.45.2",
-    "opentelemetry-sdk>=1.45.2",
-    "opentelemetry-exporter-otlp-proto-http>=1.45.2",
+    "opentelemetry-api>=1.45.2,<1.46",  # see the api extra
+    "opentelemetry-sdk>=1.45.2,<1.46",  # see the api extra
+    "opentelemetry-exporter-otlp-proto-http>=1.45.2,<1.46",  # see the api extra
     "protobuf>=6.33.5",  # CVE-2022-1941, CVE-2026-0994 (ParseDict DoS) — transitive via otlp-proto-http
 ]
 ui = [
