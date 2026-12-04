@@ -498,7 +498,12 @@ jobs:
               return
             fi
             base_dir="$(mktemp -d)"; base_status=0
-            if git cat-file -e "${OSV_BASE_SHA}:${lockfile}" 2>/dev/null; then
+            # An unreadable base commit is an error; only a lockfile the base lacks means no baseline.
+            if ! base_entry="$(git ls-tree --name-only "${OSV_BASE_SHA}" -- "$lockfile")"; then
+              echo "::error::cannot read base commit ${OSV_BASE_SHA} for the OSV baseline"
+              return 1
+            fi
+            if [ -n "$base_entry" ]; then
               git show "${OSV_BASE_SHA}:${lockfile}" > "$base_dir/$(basename "$lockfile")"
               osv-scanner scan --format json --config osv-scanner.toml --lockfile="$base_dir/$(basename "$lockfile")" > "$report.base" || base_status=$?
             else
