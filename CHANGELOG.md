@@ -18,6 +18,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Less noise.** Docker MCP Toolkit tools listed by name only no longer raise one weak-description finding each.
 - **Self-check.** agent-bom warns when the installed version has a published advisory or was yanked.
 - **Cross-vendor attack paths** load their first page in 0.1 s, down from 11.4 s on a 10^6-node estate.
+- **Fresh installs answer requests again.** A new `pip install 'agent-bom[ui]'` resolved FastAPI 0.165 with OpenTelemetry 1.46, and every API and dashboard request failed with a 500; 0.115.8 holds OpenTelemetry below 1.46.
+- **Multi-agent delegation.** Agent architecture shows who hands work to whom in CrewAI crews, AutoGen chats and teams, and OpenAI Agents SDK handoffs.
 
 ### Upgrade notes
 - Online scans now send the CVE IDs they find to the FIRST EPSS API (`api.first.org`), as `--enrich` already did. Set `AGENT_BOM_EPSS_DEFAULT_JOIN=cache` to use only the local cache or `off` to disable it; `--offline` sends nothing.
@@ -27,14 +29,21 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - A scan whose report goes to a file now ends with its top risks beside its top fixes: exposed secrets in MCP configs and what an agent can reach (`claude-desktop → github → GITHUB_PERSONAL_ACCESS_TOKEN`), each with its first fix step. Before, a scan with no CVE fix ended at the report path even when it found a critical exposed secret.
 - Claude Code discovery reads the MCP servers of plugins enabled in `~/.claude/settings.json`, from each installed plugin's `.mcp.json` and `.claude-plugin/plugin.json`. Only files under `~/.claude/plugins` are read.
 - agent-bom warns when the installed version is named by a published agent-bom security advisory or was yanked from PyPI, and `agent-bom upgrade --check` reports the same status. Set `AGENT_BOM_FAIL_ON_VULNERABLE_SELF=1` in CI to refuse to run an affected version; `upgrade`, `--version` and `--help` still run.
+- Agent architecture now shows who hands work to whom in CrewAI, AutoGen and the OpenAI Agents SDK, read from source without running it (#5979, #5980):
+  - CrewAI: each crew member's tasks and the crew's process type; a hierarchical crew's `manager_agent` delegates to every member, and `allow_delegation=True` lets an agent hand work to its coworkers.
+  - AutoGen: `GroupChat` speaker selection, declared speaker transitions and round-robin order; `GroupChatManager`; nested chats; the `RoundRobinGroupChat`, `SelectorGroupChat`, `Swarm` and `MagenticOneGroupChat` teams; and `AssistantAgent(handoffs=[...])`.
+  - OpenAI Agents SDK: `Agent(handoffs=[...])`, including `handoff(...)`, and agents used as tools with `as_tool()`.
+- A member, task, manager, handoff or speaker rule the source computes at run time is listed as an unresolved route on its construct, never dropped. The architecture page labels the OpenAI Agents SDK by name.
 
 ### Changed
 - Every online scan scores its CVEs with EPSS, not only `--enrich`. It asks FIRST only for CVE IDs the local cache does not already score, in bounded batches with a 15-second budget, and never fails the scan. Offline it reads the local cache only. `AGENT_BOM_EPSS_DEFAULT_JOIN=cache` keeps it local and `off` disables it. On an 11-package sample, a default scan went from 0 to 150 of 151 CVEs scored, at 8.4 s instead of 41 s with `--enrich`.
 - MCP schema-risk titles read `MCP schema risk <rule> on <tool> (<property>)`. Finding IDs are unchanged.
+- `GET /v1/graph/agent-architecture` lists AutoGen and the OpenAI Agents SDK in `coverage.frameworks_modelled`, and `coverage.gaps` no longer lists the CrewAI manager, AutoGen speaker selection or Agents SDK handoffs.
 
 ### Fixed
 - Tools listed by name only in the Docker MCP Toolkit catalog no longer raise `MCP-TOOL-07-weak-description`; the catalog carries descriptions for 5 of its 3,844 tools, so every enabled Docker server produced one false low finding per tool.
 - A schema-risk title for a tool named like a credential (`browser_press_key`, `get_api_key`) no longer prints its rule as `<redacted>`.
+- `agent-bom serve` and the dashboard answered every request with a 500 on a fresh install of 0.115.7. FastAPI 0.165 requires `opentelemetry-api` and calls `opentelemetry._logs.get_logger` with positional arguments, which OpenTelemetry 1.46.0 made keyword-only. The `api` and `otel` extras now require OpenTelemetry below 1.46 until FastAPI changes the call. Locked installs and the published images resolved older versions and were not affected.
 
 ### Security
 - The `--dry-run` data audit and PERMISSIONS.md said MCP env values are never read. They are read in memory to tell a literal secret from a `${VAR}` reference; they are never stored, logged, shown or sent. The wording now says so.
@@ -51,6 +60,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Gateway stream cursor handoff tests drain retained events under a controlled clock, including slow ledger reads, without turning the content contract into a 250 ms throughput requirement.
 - Test waits for background scan jobs, report jobs and graph warm-ups use wall-clock deadlines instead of 2-10 s poll counts, which a loaded shared runner outran and bounced unrelated pull requests from the merge queue. Browser tests take one more screenshot after Chromium's transient "Unable to capture screenshot" protocol error; any other screenshot error still fails, and a lint rule keeps new specs on the shared fixture.
 
+- The pull-request OSV gate fails when git cannot read the base commit, instead of scanning the change with no baseline. Before, any git error (an unknown base SHA, or a checkout git refuses to read) counted as "the base has no lockfile", so a broken base scan could pass. The wrapper test now marks the checkout as a safe directory, which the Alpine container runs needed; that test had failed the nightly run since #6447.
+- CI and the release workflow install the built wheel with its `api` extra into a clean, unlocked environment, start `agent-bom serve` and check `/health`, `/openapi.json`, an anonymous 401 and an authenticated read. The locked test environment never resolves the newest dependency versions a user's install gets, so it had not seen the OpenTelemetry break.
+- The test that kills the API process no longer fails when an ingest child exits between its existence check and its status read.
 ## [0.115.7] - 2026-11-30
 
 ### Highlights

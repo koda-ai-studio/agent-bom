@@ -155,6 +155,24 @@ os._exit(0)
 """
 
 
+def _running(psutil, pid: int) -> bool:  # noqa: ANN001
+    """Whether ``pid`` is a live, non-zombie process; one that exits mid-check is not."""
+    try:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+
+
+def test_a_child_that_exits_during_the_liveness_check_counts_as_gone(monkeypatch) -> None:
+    psutil = pytest.importorskip("psutil")
+
+    def vanished(pid: int):  # noqa: ANN202
+        raise psutil.NoSuchProcess(pid)
+
+    monkeypatch.setattr(psutil, "Process", vanished)
+    assert _running(psutil, os.getpid()) is False
+
+
 def test_children_exit_when_the_api_process_dies(sqlite_estate, tmp_path) -> None:
     """An API process killed without shutdown leaves no ingest child behind."""
     import subprocess
@@ -173,7 +191,7 @@ def test_children_exit_when_the_api_process_dies(sqlite_estate, tmp_path) -> Non
     assert pids
 
     def alive() -> bool:
-        return any(psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE for pid in pids)
+        return any(_running(psutil, pid) for pid in pids)
 
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline and alive():
