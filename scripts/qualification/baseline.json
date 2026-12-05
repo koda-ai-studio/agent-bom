@@ -4,7 +4,7 @@
     "accuracy/juice-shop-v15.0.0/peak_rss_mb": 275.6,
     "accuracy/langchain-v0.0.300/duration_seconds": 108.45,
     "accuracy/langchain-v0.0.300/peak_rss_mb": 470.6,
-    "accuracy/nginx-1.21.6/duration_seconds": 10.33,
+    "accuracy/nginx-1.21.6/duration_seconds": 26.72,
     "accuracy/nginx-1.21.6/peak_rss_mb": 125.6,
     "accuracy/redis-7.0.11/duration_seconds": 33.67,
     "accuracy/redis-7.0.11/peak_rss_mb": 199.7,
@@ -47,7 +47,7 @@
     "performance/sqlite/small-25-agents/graph_p95_ms": 481.628,
     "performance/sqlite/small-25-agents/ingest_seconds": 1.299
   },
-  "source": "runs 42320666303, 42327264329 on ubuntu-latest, highest value per metric; findings_cold_ms and the large estate's findings_p95_ms from run 44114756713",
+  "source": "runs 42320666303, 42327264329 on ubuntu-latest, highest value per metric; findings_cold_ms and the large estate's findings_p95_ms from run 44114756713; nginx-1.21.6 duration_seconds from run 47560139927 (highest of six runs of an unrelated branch, 10.2 to 26.7 s: registry pull and advisory lookups dominate it)",
   "tolerance": 2.0,
   "latency_slack_ms": 150,
   "latency_slack_reason": "Run 42394835726 measured 146 ms against a 33 ms baseline from one slow sample in 20; another run of the same commit measured 33 ms.",
