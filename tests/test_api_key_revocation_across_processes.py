@@ -62,7 +62,9 @@ def _wait_ready(process: subprocess.Popen[bytes], base: str, log: Path) -> None:
             if httpx.get(f"{base}/health", timeout=5).status_code == 200:
                 return
         except httpx.HTTPError:
-            pass
+            # During startup, health checks may fail until the server is listening.
+            # Ignore transient HTTP/connection errors and retry until the deadline.
+            continue
         time.sleep(0.5)
     raise AssertionError(f"{base} did not become healthy:\n{log.read_text(errors='replace')[-4000:]}")
 
