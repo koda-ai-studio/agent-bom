@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import yaml
 QUALIFICATION = Path(__file__).resolve().parents[1] / "scripts" / "qualification"
 sys.path.insert(0, str(QUALIFICATION))
 
+import browser_smoke  # noqa: E402
 import common  # noqa: E402
 import summarize  # noqa: E402
 
@@ -214,3 +216,78 @@ def test_published_helm_run_builds_nothing_and_installs_the_pins(monkeypatch) ->
         image.startswith(f"{deploy.API_REPOSITORY}:") and deploy.LOCAL_TAG not in image
         for image in result.measurements["helm_pilot_images"]
     )
+
+
+def test_workflow_installs_chromium_and_runs_the_browser_smoke_in_both_deploy_lanes() -> None:
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["deploy"]
+    assert set(job["strategy"]["matrix"]["variant"]) == {"compose", "helm"}
+    names = [step.get("name") or step.get("uses") for step in job["steps"]]
+    install = job["steps"][names.index("Install the browser smoke")]
+    assert install["working-directory"] == "ui"
+    assert "npm ci" in install["run"] and "playwright install --with-deps chromium" in install["run"]
+    assert names.index("./.github/actions/setup-ui") < names.index("Install the browser smoke") < names.index("Run the deploy lane")
+    assert job["steps"][names.index("Run the deploy lane")]["run"].endswith("--browser-smoke")
+    upload = next(step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact"))
+    assert upload["with"]["path"] == "qualification-results/"  # holds the Playwright traces and screenshots
+
+
+def test_kind_ui_proxies_the_api_to_the_in_cluster_service() -> None:
+    values = yaml.safe_load(deploy.UI_SAME_ORIGIN_VALUES.read_text(encoding="utf-8"))
+    env = {entry["name"]: entry["value"] for entry in values["controlPlane"]["ui"]["env"]}
+    chart = yaml.safe_load((deploy.CHART / "values.yaml").read_text(encoding="utf-8"))
+    api_port = chart["controlPlane"]["api"]["port"]
+    assert env["AGENT_BOM_API_URL"] == f"http://agent-bom-api.{deploy.NAMESPACE}.svc.cluster.local:{api_port}"
+    assert env["NEXT_PUBLIC_API_URL"] == ""  # the browser stays on the UI origin
+
+
+def test_helm_pilot_install_and_smoke_use_the_ui_origin_only() -> None:
+    source = (QUALIFICATION / "deploy.py").read_text(encoding="utf-8")
+    assert '"-f", str(UI_SAME_ORIGIN_VALUES)' in source
+    assert 'run_browser_smoke(result, "helm", ui_base, api_key)' in source
+    assert not hasattr(browser_smoke, "PathRouter")
+
+
+def _smoke(monkeypatch, tmp_path: Path, output: str, returncode: int = 0) -> tuple[common.LaneResult, list[dict[str, str]]]:
+    envs: list[dict[str, str]] = []
+
+    def fake_run(command: list[str], *, env: dict[str, str], **_kwargs) -> common.RunResult:
+        assert command == ["npx", "playwright", "test", "--config", "playwright.deployed.config.ts"]
+        envs.append(env)
+        return common.RunResult(returncode=returncode, seconds=1.0, peak_rss_mb=None, stdout=output, stderr="")
+
+    monkeypatch.setattr(browser_smoke, "run_measured", fake_run)
+    monkeypatch.setattr(browser_smoke.shutil, "which", lambda _name: "/usr/bin/npx")
+    monkeypatch.setattr(browser_smoke, "UI_DIR", tmp_path)
+    (tmp_path / "node_modules" / "@playwright" / "test").mkdir(parents=True)
+    return common.LaneResult("deploy", "helm"), envs
+
+
+def test_browser_smoke_passes_only_when_the_deployment_journey_ran(monkeypatch, tmp_path: Path) -> None:
+    key = "placeholder-" + "k" * 8
+    result, envs = _smoke(monkeypatch, tmp_path, f"  1 skipped\n  1 passed (9s)\nfilled {key}\n")
+    assert browser_smoke.run_browser_smoke(result, "helm", "http://127.0.0.1:1", key)
+    assert envs[0]["AGENT_BOM_SMOKE_BASE_URL"] == "http://127.0.0.1:1" and envs[0]["AGENT_BOM_SMOKE_API_KEY"] == key
+    assert key not in json.dumps(result.checks)
+
+
+@pytest.mark.parametrize(("output", "code"), [("  2 skipped\n", 0), ("  1 failed\n  1 passed\n", 1), ("", 0)])
+def test_browser_smoke_fails_when_skipped_or_failed(monkeypatch, tmp_path: Path, output: str, code: int) -> None:
+    result, envs = _smoke(monkeypatch, tmp_path, output, code)
+    assert not browser_smoke.run_browser_smoke(result, "compose", "http://127.0.0.1:3000")
+    assert "AGENT_BOM_SMOKE_API_KEY" not in envs[0]
+    assert not result.passed
+
+
+def test_browser_smoke_without_playwright_fails_the_check(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(browser_smoke, "UI_DIR", tmp_path)
+    result = common.LaneResult("deploy", "compose")
+    assert not browser_smoke.run_browser_smoke(result, "compose", "http://127.0.0.1:3000")
+    assert "npm ci" in result.checks[0]["detail"]
+
+
+def test_lane_without_the_flag_records_the_smoke_as_not_tested() -> None:
+    result = common.LaneResult("deploy", "compose")
+    deploy.skip_browser_smoke(result, "compose")
+    assert result.not_tested == [{"area": "compose_browser_login_smoke", "reason": result.not_tested[0]["reason"]}]
+    assert "--browser-smoke" in result.not_tested[0]["reason"]
