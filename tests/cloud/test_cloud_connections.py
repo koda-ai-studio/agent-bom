@@ -244,16 +244,16 @@ def test_db_column_holds_ciphertext_not_plaintext(tmp_path: Any) -> None:
 
 
 def test_encrypt_decrypt_round_trip() -> None:
-    token = connection_crypto.encrypt_secret("value-123")
+    token = connection_crypto.encrypt_secret("value-123", tenant_id="tenant-test", record_id="row-test")
     assert token != "value-123"
-    assert connection_crypto.decrypt_secret(token) == "value-123"
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "value-123"
 
 
 def test_missing_key_refuses_to_encrypt() -> None:
     os.environ.pop(connection_crypto.CONNECTIONS_KEY_ENV, None)
     assert connection_crypto.connections_key_configured() is False
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("would-be-plaintext")
+        connection_crypto.encrypt_secret("would-be-plaintext", tenant_id="tenant-test", record_id="row-test")
 
 
 def test_invalid_key_raises_clear_error() -> None:
@@ -263,7 +263,7 @@ def test_invalid_key_raises_clear_error() -> None:
     # exercises the invalid material installed above, independent of fixture order.
     connection_crypto.reset_key_cache()
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("x")
+        connection_crypto.encrypt_secret("x", tenant_id="tenant-test", record_id="row-test")
 
 
 # --------------------------------------------------------------------------- #
@@ -315,8 +315,8 @@ def test_aws_secrets_provider_round_trip(monkeypatch: Any) -> None:
     connection_crypto.reset_key_cache()
 
     assert connection_crypto.connections_key_configured() is True
-    token = connection_crypto.encrypt_secret("ext-id")
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    token = connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
     # Resolved once, then served from cache (decrypt did not re-fetch).
     assert fake.calls == 1
 
@@ -330,7 +330,7 @@ def test_aws_secrets_missing_ref_fails_closed(monkeypatch: Any) -> None:
 
     assert connection_crypto.connections_key_configured() is False
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     # Never attempted a provider call without a ref.
     assert fake.calls == 0
 
@@ -344,7 +344,7 @@ def test_aws_secrets_denial_fails_closed_without_leaking(monkeypatch: Any) -> No
     connection_crypto.reset_key_cache()
 
     with pytest.raises(connection_crypto.ConnectionSecretError) as excinfo:
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     message = str(excinfo.value)
     assert "conn-key" not in message
     assert "AccessDenied" not in message
@@ -361,8 +361,8 @@ def test_aws_kms_provider_unwraps_data_key(monkeypatch: Any) -> None:
     connection_crypto.reset_key_cache()
 
     assert connection_crypto.connections_key_configured() is True
-    token = connection_crypto.encrypt_secret("ext-id")
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    token = connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
     assert fake.calls == 1
 
 
@@ -375,7 +375,7 @@ def test_aws_kms_denial_fails_closed_without_leaking(monkeypatch: Any) -> None:
     connection_crypto.reset_key_cache()
 
     with pytest.raises(connection_crypto.ConnectionSecretError) as excinfo:
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     message = str(excinfo.value)
     assert "arn:aws:kms" not in message
     assert "AccessDenied" not in message
@@ -389,7 +389,7 @@ def test_aws_kms_malformed_wrapped_key_fails_closed(monkeypatch: Any) -> None:
     connection_crypto.reset_key_cache()
 
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     # Malformed base64 is rejected before any KMS call.
     assert fake.calls == 0
 
@@ -401,13 +401,15 @@ def test_resolved_key_cached_until_reset(monkeypatch: Any) -> None:
     _patch_client(monkeypatch, fake)
     connection_crypto.reset_key_cache()
 
-    connection_crypto.encrypt_secret("a")
-    connection_crypto.encrypt_secret("b")
-    connection_crypto.decrypt_secret(connection_crypto.encrypt_secret("c"))
+    connection_crypto.encrypt_secret("a", tenant_id="tenant-test", record_id="row-test")
+    connection_crypto.encrypt_secret("b", tenant_id="tenant-test", record_id="row-test")
+    connection_crypto.decrypt_secret(
+        connection_crypto.encrypt_secret("c", tenant_id="tenant-test", record_id="row-test"), tenant_id="tenant-test", record_id="row-test"
+    )
     assert fake.calls == 1  # one fetch served every operation
 
     connection_crypto.reset_key_cache()
-    connection_crypto.encrypt_secret("d")
+    connection_crypto.encrypt_secret("d", tenant_id="tenant-test", record_id="row-test")
     assert fake.calls == 2  # reset forces a fresh resolution
 
 
@@ -417,7 +419,7 @@ def test_unknown_provider_fails_closed() -> None:
 
     assert connection_crypto.connections_key_configured() is False
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
 
 
 # --------------------------------------------------------------------------- #
@@ -477,8 +479,8 @@ def test_vault_provider_round_trip(monkeypatch: Any) -> None:
     captured = _patch_vault_get(monkeypatch, _FakeVaultResponse(payload=_vault_payload(_TEST_KEY)))
 
     assert connection_crypto.connections_key_configured() is True
-    token = connection_crypto.encrypt_secret("ext-id")
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    token = connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
     # KV v2 data path + token header; resolved once then served from cache.
     assert captured["url"] == "https://vault.internal:8200/v1/secret/data/agent-bom/conn-key"
     assert captured["headers"]["X-Vault-Token"] == "s.super-secret-vault-token"
@@ -489,8 +491,8 @@ def test_vault_custom_field(monkeypatch: Any) -> None:
     _configure_vault(monkeypatch, ref="secret/agent-bom/conn#fernet")
     _patch_vault_get(monkeypatch, _FakeVaultResponse(payload=_vault_payload(_TEST_KEY, field="fernet")))
 
-    token = connection_crypto.encrypt_secret("ext-id")
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    token = connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
 
 
 def test_vault_missing_addr_fails_closed(monkeypatch: Any) -> None:
@@ -501,7 +503,7 @@ def test_vault_missing_addr_fails_closed(monkeypatch: Any) -> None:
 
     assert connection_crypto.connections_key_configured() is False
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     assert captured["calls"] == 0  # never reached the network without an address
 
 
@@ -513,7 +515,7 @@ def test_vault_missing_token_fails_closed(monkeypatch: Any) -> None:
 
     assert connection_crypto.connections_key_configured() is False
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     assert captured["calls"] == 0
 
 
@@ -523,7 +525,7 @@ def test_vault_missing_field_fails_closed(monkeypatch: Any) -> None:
     _patch_vault_get(monkeypatch, _FakeVaultResponse(payload=_vault_payload(_TEST_KEY, field="other")))
 
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
 
 
 def test_vault_non_200_fails_closed_without_leaking(monkeypatch: Any) -> None:
@@ -531,7 +533,7 @@ def test_vault_non_200_fails_closed_without_leaking(monkeypatch: Any) -> None:
     _patch_vault_get(monkeypatch, _FakeVaultResponse(status_code=403, payload={"errors": ["permission denied"]}))
 
     with pytest.raises(connection_crypto.ConnectionSecretError) as excinfo:
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     message = str(excinfo.value)
     assert "s.super-secret-vault-token" not in message
     assert _TEST_KEY not in message
@@ -543,7 +545,7 @@ def test_vault_malformed_body_fails_closed(monkeypatch: Any) -> None:
     _patch_vault_get(monkeypatch, _FakeVaultResponse(payload="not-a-dict"))
 
     with pytest.raises(connection_crypto.ConnectionSecretError) as excinfo:
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     assert "s.super-secret-vault-token" not in str(excinfo.value)
 
 
@@ -553,7 +555,7 @@ def test_vault_unreachable_fails_closed_without_leaking(monkeypatch: Any) -> Non
     _patch_vault_get(monkeypatch, None)
 
     with pytest.raises(connection_crypto.ConnectionSecretError) as excinfo:
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     assert "s.super-secret-vault-token" not in str(excinfo.value)
 
 
@@ -563,7 +565,7 @@ def test_vault_transport_error_does_not_leak_token(monkeypatch: Any) -> None:
     _patch_vault_get(monkeypatch, boom)
 
     with pytest.raises(connection_crypto.ConnectionSecretError) as excinfo:
-        connection_crypto.encrypt_secret("ext-id")
+        connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     assert "s.super-secret-vault-token" not in str(excinfo.value)
 
 
@@ -579,12 +581,12 @@ def test_rotation_old_ciphertext_decrypts_after_new_primary() -> None:
     # Encrypt under the original single key.
     os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = old_key
     connection_crypto.reset_key_cache()
-    token = connection_crypto.encrypt_secret("ext-id")
+    token = connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
 
     # Rotate: new key becomes primary, old key retained for decrypt.
     os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = f"{new_key},{old_key}"
     connection_crypto.reset_key_cache()
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
 
 
 def test_rotation_encrypts_with_primary_key() -> None:
@@ -593,17 +595,17 @@ def test_rotation_encrypts_with_primary_key() -> None:
 
     os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = f"{new_key},{old_key}"
     connection_crypto.reset_key_cache()
-    token = connection_crypto.encrypt_secret("ext-id")
+    token = connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
 
     # The token must decrypt under the primary (new) key alone...
     os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = new_key
     connection_crypto.reset_key_cache()
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
     # ...and NOT under the retired (old) key alone.
     os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = old_key
     connection_crypto.reset_key_cache()
     with pytest.raises(connection_crypto.ConnectionSecretError):
-        connection_crypto.decrypt_secret(token)
+        connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test")
 
 
 def test_rotation_round_trip_with_multiple_keys() -> None:
@@ -611,9 +613,9 @@ def test_rotation_round_trip_with_multiple_keys() -> None:
     os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = keys
     connection_crypto.reset_key_cache()
 
-    token = connection_crypto.encrypt_secret("value-123")
+    token = connection_crypto.encrypt_secret("value-123", tenant_id="tenant-test", record_id="row-test")
     assert token != "value-123"
-    assert connection_crypto.decrypt_secret(token) == "value-123"
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "value-123"
 
 
 def test_single_key_unchanged_is_plain_fernet() -> None:
@@ -635,12 +637,12 @@ def test_rotation_via_vault_resolved_list(monkeypatch: Any) -> None:
     _configure_vault(monkeypatch)
     _patch_vault_get(monkeypatch, _FakeVaultResponse(payload=_vault_payload(f"{new_key},{old_key}")))
 
-    token = connection_crypto.encrypt_secret("ext-id")
+    token = connection_crypto.encrypt_secret("ext-id", tenant_id="tenant-test", record_id="row-test")
     # Primary (new) key encrypts; round-trips through the rotation list.
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
     _patch_vault_get(monkeypatch, _FakeVaultResponse(payload=_vault_payload(new_key)))
     connection_crypto.reset_key_cache()
-    assert connection_crypto.decrypt_secret(token) == "ext-id"
+    assert connection_crypto.decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "ext-id"
 
 
 # --------------------------------------------------------------------------- #

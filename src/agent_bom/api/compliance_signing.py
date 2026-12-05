@@ -25,7 +25,8 @@ Old bundles remain verifiable against the old public key (which auditors
 should retain). The ``key_id`` in the bundle tells verifiers which key to
 use.
 
-Hybrid post-quantum signing (opt-in, needs Ed25519 active):
+Hybrid post-quantum signing (opt-in, needs Ed25519 active; an ML-DSA key
+without a usable Ed25519 key stops API startup):
 - Set ``AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM`` (or ``_FILE``) to an
   ML-DSA-65 PKCS#8 PEM. Bundles then also carry ``signature_pq`` (ML-DSA-65
   over the body without ``signature`` and ``signature_pq``) plus its
@@ -53,8 +54,8 @@ from agent_bom.api.compliance_bundle_crypto import SignatureResult as SignatureR
 from agent_bom.api.compliance_bundle_crypto import canonical_bundle_payload as canonical_bundle_payload
 from agent_bom.api.compliance_bundle_crypto import pq_canonical_bundle_payload as pq_canonical_bundle_payload
 from agent_bom.api.compliance_bundle_crypto import verify_hmac_with_secret, verify_with_trusted_keys
-from agent_bom.api.secret_source import resolve_secret
-from agent_bom.core.settings import env_int
+from agent_bom.api.secret_source import resolve_secret, secret_is_configured
+from agent_bom.core.settings import env_int, env_raw
 from agent_bom.evidence.hybrid_signing import (
     COMPLIANCE_MLDSA65_ENV,
     ED25519,
@@ -201,6 +202,24 @@ def _load_pq_signer() -> _MLDSASigner | None:
     _pq_signer_cache = _MLDSASigner(private_key)
     logger.info("compliance evidence signing: ML-DSA-65 companion enabled (key_id=%s)", _pq_signer_cache.key_id)
     return _pq_signer_cache
+
+
+class ComplianceSigningConfigError(RuntimeError):
+    """The compliance signing keys are configured in a combination that cannot sign as intended."""
+
+
+def validate_compliance_signing_config() -> None:
+    """Fail closed when an ML-DSA-65 key is configured without a usable Ed25519 key.
+
+    The post-quantum key only signs next to Ed25519, so on its own it would be
+    ignored and bundles would silently ship without it.
+    """
+    pq_configured = secret_is_configured(COMPLIANCE_MLDSA65_ENV) or bool((env_raw(f"{COMPLIANCE_MLDSA65_ENV}_FILE") or "").strip())
+    if pq_configured and _load_ed25519_signer() is None:
+        raise ComplianceSigningConfigError(
+            f"{COMPLIANCE_MLDSA65_ENV} is set but {_ED25519_ENV_VAR} is unset or unusable; ML-DSA-65 compliance "
+            f"signatures are only produced next to Ed25519. Set a valid {_ED25519_ENV_VAR} or unset {COMPLIANCE_MLDSA65_ENV}."
+        )
 
 
 def reset_signer_cache_for_tests() -> None:

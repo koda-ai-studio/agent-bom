@@ -38,8 +38,8 @@ VALID_STATUSES: tuple[str, ...] = (STATUS_PENDING, STATUS_ACTIVE, STATUS_ERROR, 
 class ExportDestinationRecord:
     """One connect-once export destination for a tenant.
 
-    ``secret_encrypted`` holds the Fernet ciphertext of the destination secret
-    (the warehouse access token) — never plaintext. :meth:`to_public_dict` omits
+    ``secret_encrypted`` holds the destination secret (the warehouse access
+    token) sealed to this tenant and record id — never plaintext. :meth:`to_public_dict` omits
     it. ``config`` is non-secret and is returned in API responses.
     """
 
@@ -62,6 +62,15 @@ class ExportDestinationRecord:
         data.pop("secret_encrypted", None)
         data["has_secret"] = bool(self.secret_encrypted)
         return data
+
+
+def open_destination_secret(record: ExportDestinationRecord) -> str | None:
+    """Decrypt the destination secret under its own tenant and record id; None when it has none."""
+    if not record.secret_encrypted:
+        return None
+    from agent_bom.api.stored_secrets.binding import EXPORT_DESTINATION, open_stored_secret
+
+    return open_stored_secret(record.secret_encrypted, kind=EXPORT_DESTINATION, tenant_id=record.tenant_id, record_id=record.id)
 
 
 class ExportDestinationStore(Protocol):

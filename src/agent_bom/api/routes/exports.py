@@ -33,6 +33,7 @@ from agent_bom.api.export_destination_store import (
     ExportDestinationRecord,
     get_export_destination_store,
     is_supported_kind,
+    open_destination_secret,
 )
 from agent_bom.api.export_schedule_store import ExportSchedule, get_export_schedule_store
 from agent_bom.api.read_models import admin as m
@@ -110,6 +111,7 @@ def create_export_destination(request: Request, body: ExportDestinationCreate, _
     if kind in {"snowflake", "databricks"} and (not body.secret or not body.secret.strip()):
         raise HTTPException(status_code=422, detail=f"{kind.title()} export destination requires a write-only secret")
 
+    destination_id = str(uuid.uuid4())
     secret_encrypted = ""
     if body.secret:
         if not connections_key_configured():
@@ -118,13 +120,13 @@ def create_export_destination(request: Request, body: ExportDestinationCreate, _
                 detail="Destination secret encryption is not configured (AGENT_BOM_CONNECTIONS_KEY unset); refusing to store a secret.",
             )
         try:
-            secret_encrypted = encrypt_secret(body.secret.strip())
+            secret_encrypted = encrypt_secret(body.secret.strip(), tenant_id=tenant_id, record_id=destination_id)
         except ConnectionSecretError as exc:
             raise HTTPException(status_code=503, detail=sanitize_error(exc, generic=True)) from exc
 
     now = _now()
     record = ExportDestinationRecord(
-        id=str(uuid.uuid4()),
+        id=destination_id,
         tenant_id=tenant_id,
         kind=kind,
         display_name=body.display_name.strip(),
@@ -184,7 +186,6 @@ def run_export_destination(request: Request, destination_id: str, _role: Any = _
 
 def _run_export_sync(tenant_id: str, destination_id: str, run_id: str) -> None:
     """Blocking one-off export executed on the shared worker pool."""
-    from agent_bom.api.connection_crypto import decrypt_secret
     from agent_bom.export.runner import run_findings_export
 
     store = get_export_destination_store()
@@ -192,7 +193,7 @@ def _run_export_sync(tenant_id: str, destination_id: str, run_id: str) -> None:
     if record is None:
         return
     try:
-        secret = decrypt_secret(record.secret_encrypted) if record.secret_encrypted else None
+        secret = open_destination_secret(record)
         run_findings_export(
             tenant_id=tenant_id,
             kind=record.kind,

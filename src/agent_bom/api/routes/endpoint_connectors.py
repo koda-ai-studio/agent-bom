@@ -80,7 +80,7 @@ def devices(request: Request, connection_id: str, limit: int = Query(100, ge=1, 
 
 @router.patch("/{connection_id}", response_model=Connection, dependencies=[_permission("config")])
 def update(request: Request, connection_id: str, body: ConnectionUpdate) -> Connection:
-    from agent_bom.api.connection_crypto import encrypt_secret
+    from agent_bom.connectors.endpoints.service import seal_client_secret
 
     store = EndpointStore()
     tenant = require_request_tenant_id(request)
@@ -90,7 +90,7 @@ def update(request: Request, connection_id: str, body: ConnectionUpdate) -> Conn
     connection, encrypted = record
     try:
         if body.client_secret is not None:
-            encrypted = encrypt_secret(body.client_secret.get_secret_value())
+            encrypted = seal_client_secret(connection, body.client_secret.get_secret_value())
         if body.enabled is not None:
             connection.enabled = body.enabled
         store.update(connection, encrypted)
