@@ -90,6 +90,16 @@ class TcpRelay:
 
 
 def start_server(tmp_path: Path, name: str, env: dict[str, str]) -> tuple[subprocess.Popen[bytes], str, Path]:
+    # free_port() releases the port before the server binds it, so a parallel
+    # test can take it first; only that bind failure is retried on a new port.
+    for attempt in range(3):
+        started = _start_once(tmp_path, f"{name}-{attempt}" if attempt else name, env)
+        if started is not None:
+            return started
+    raise AssertionError(f"{name}: no free port after 3 attempts")
+
+
+def _start_once(tmp_path: Path, name: str, env: dict[str, str]) -> tuple[subprocess.Popen[bytes], str, Path] | None:
     port = free_port()
     state = tmp_path / name
     state.mkdir()
@@ -113,7 +123,11 @@ def start_server(tmp_path: Path, name: str, env: dict[str, str]) -> tuple[subpro
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
-        assert process.poll() is None, log_path.read_text(errors="replace")[-4000:]
+        if process.poll() is not None:
+            log = log_path.read_text(errors="replace")
+            if "address already in use" in log.lower():
+                return None
+            raise AssertionError(log[-4000:])
         try:
             if httpx.get(f"{base}/health", timeout=5).status_code == 200:
                 return process, base, log_path
