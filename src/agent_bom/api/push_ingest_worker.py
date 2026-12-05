@@ -26,7 +26,14 @@ from agent_bom.api.observability_events import _logger, _now
 from agent_bom.api.pipeline import register_push_ingest_handler
 from agent_bom.api.posture_counts_cache import announce_scan_evidence
 from agent_bom.api.push_evidence import normalize_pushed_report
-from agent_bom.api.push_ingest_process import ChildIngestError, child_timeout_seconds, process_isolation_enabled, run_ingest_child
+from agent_bom.api.push_ingest_process import (
+    CONCURRENCY_ENV,
+    ChildIngestError,
+    child_timeout_seconds,
+    ingest_workers,
+    process_isolation_enabled,
+    run_ingest_child,
+)
 from agent_bom.api.stores import _get_graph_store, _get_store
 from agent_bom.api.trend_comparison import push_scope_id
 from agent_bom.api.trend_recording import record_scan_trend_best_effort
@@ -127,9 +134,6 @@ def writer_wait_seconds() -> float:
     return env_float(WRITER_WAIT_ENV, 600.0, minimum=10.0, maximum=3600.0, on_invalid="default")
 
 
-CONCURRENCY_ENV = "AGENT_BOM_PUSH_INGEST_CONCURRENCY"
-
-
 def ingest_concurrency() -> int:
     """How many admitted pushes one API process ingests at once.
 
@@ -139,8 +143,9 @@ def ingest_concurrency() -> int:
     from SQLite wait for the interpreter behind them. Children have their own
     interpreter, so two build while a third push waits; graph writes stay single.
     """
-    default = 2 if process_isolation_enabled() else 1
-    return env_int(CONCURRENCY_ENV, default, minimum=1, maximum=16, on_invalid="default")
+    if process_isolation_enabled():
+        return ingest_workers()
+    return env_int(CONCURRENCY_ENV, 1, minimum=1, maximum=16, on_invalid="default")
 
 
 class IngestTurnTimeoutError(TimeoutError):

@@ -712,13 +712,17 @@ tenants without naming them or carrying source errors. The warm-up never blocks
 start-up or the event loop and does not run while the demo estate is seeding.
 `AGENT_BOM_CURRENT_GRAPH_PREWARM=0` turns it off.
 
-Where current-estate rebuilds run in a child process (pushes ingest in children,
-see `AGENT_BOM_PUSH_INGEST_ISOLATION`) and the job store holds a completed scan,
-start-up also starts that rebuild child on a daemon thread, whether or not the
-prewarm is on. It holds about 200 MiB idle (the first push started it before),
-and a rebuild before any push in the process no longer pays its 3 s start
-inside a read's wait. A warm-up that fails is logged by exception type only;
-the first rebuild then starts the child.
+Where pushes ingest in child processes (see `AGENT_BOM_PUSH_INGEST_ISOLATION`),
+start-up also starts the ingest children and the rebuild child on a daemon
+thread, whether or not the prewarm is on and whether or not any scan is stored.
+Each holds about 185 MiB idle; in exchange neither the first push nor a rebuild
+before any push pays a 3-5 s interpreter start. Until they have imported,
+`/readyz` answers 503 `{"status": "not_ready", "reason":
+"ingest_children_starting"}`, for at most
+`AGENT_BOM_PUSH_INGEST_CHILD_READY_SECONDS` (default 60). A warm-up that fails
+is logged by exception type only; the first push or rebuild then starts its
+child. API shutdown stops the children; an ingest a child had not committed
+rolls back and its job stays admitted for a retry with the same key.
 
 While the warm-up runs, `/readyz` answers 503
 `{"status": "not_ready", "reason": "current_graph_prewarming"}`, so the chart's
