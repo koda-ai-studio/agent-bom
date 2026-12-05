@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import http.server
+import json
 import shutil
 import subprocess
 import sys
+import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -13,6 +18,7 @@ import yaml
 QUALIFICATION = Path(__file__).resolve().parents[1] / "scripts" / "qualification"
 sys.path.insert(0, str(QUALIFICATION))
 
+import browser_smoke  # noqa: E402
 import common  # noqa: E402
 import summarize  # noqa: E402
 
@@ -214,3 +220,132 @@ def test_published_helm_run_builds_nothing_and_installs_the_pins(monkeypatch) ->
         image.startswith(f"{deploy.API_REPOSITORY}:") and deploy.LOCAL_TAG not in image
         for image in result.measurements["helm_pilot_images"]
     )
+
+
+def test_workflow_installs_chromium_and_runs_the_browser_smoke_in_both_deploy_lanes() -> None:
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["deploy"]
+    assert set(job["strategy"]["matrix"]["variant"]) == {"compose", "helm"}
+    names = [step.get("name") or step.get("uses") for step in job["steps"]]
+    install = job["steps"][names.index("Install the browser smoke")]
+    assert install["working-directory"] == "ui"
+    assert "npm ci" in install["run"] and "playwright install --with-deps chromium" in install["run"]
+    assert names.index("./.github/actions/setup-ui") < names.index("Install the browser smoke") < names.index("Run the deploy lane")
+    assert job["steps"][names.index("Run the deploy lane")]["run"].endswith("--browser-smoke")
+    upload = next(step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact"))
+    assert upload["with"]["path"] == "qualification-results/"  # holds the Playwright traces and screenshots
+
+
+def test_router_paths_match_the_pilot_ingress_api_paths() -> None:
+    values = yaml.safe_load(deploy.PILOT_VALUES.read_text(encoding="utf-8"))
+    api_paths = [entry["path"] for entry in values["controlPlane"]["ingress"]["hosts"][0]["apiPaths"]]
+    assert tuple(api_paths) == browser_smoke.PILOT_API_PATHS
+
+
+@pytest.mark.parametrize(
+    ("path", "to_api"),
+    [
+        ("/v1/auth/session", True),
+        ("/v1", True),
+        ("/health?x=1", True),
+        ("/ws/feed", True),
+        ("/", False),
+        ("/login?returnTo=%2Fagents", False),
+        ("/agents", False),
+        ("/v1x/secret", False),
+        ("/_next/static/chunk.js", False),
+    ],
+)
+def test_router_splits_paths_on_whole_segments(path: str, to_api: bool) -> None:
+    assert browser_smoke.routes_to_api(path) is to_api
+
+
+def _upstream(name: str, seen: list[tuple[str, str, str, bytes]]) -> http.server.ThreadingHTTPServer:
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _reply(self) -> None:
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            seen.append((name, self.command, self.path, body))
+            self.send_response(201 if name == "api" else 200)
+            self.send_header("Set-Cookie", f"from={name}; HttpOnly")
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        do_GET = do_POST = _reply  # noqa: N815 - BaseHTTPRequestHandler dispatch names
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_path_router_forwards_method_body_cookies_and_status() -> None:
+    seen: list[tuple[str, str, str, bytes]] = []
+    api, ui = _upstream("api", seen), _upstream("ui", seen)
+    try:
+        api_base, ui_base = (f"http://127.0.0.1:{server.server_address[1]}" for server in (api, ui))
+        with browser_smoke.PathRouter(api_base, ui_base) as router:
+            request = urllib.request.Request(f"{router.base}/v1/auth/session", data=b'{"k":1}', method="POST")
+            with urllib.request.urlopen(request) as posted:  # noqa: S310 - loopback test server
+                assert posted.status == 201 and posted.headers["Set-Cookie"] == "from=api; HttpOnly"
+            with urllib.request.urlopen(f"{router.base}/login?returnTo=%2Fagents") as page:  # noqa: S310
+                assert page.status == 200 and page.read() == b"ok"
+    finally:
+        api.shutdown()
+        ui.shutdown()
+    assert seen == [("api", "POST", "/v1/auth/session", b'{"k":1}'), ("ui", "GET", "/login?returnTo=%2Fagents", b"")]
+
+
+def test_path_router_answers_502_when_the_upstream_is_down() -> None:
+    dead = f"http://127.0.0.1:{common.free_port()}"
+    with browser_smoke.PathRouter(dead, dead) as router:
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(f"{router.base}/v1/agents")  # noqa: S310 - loopback test server
+    assert caught.value.code == 502
+
+
+def _smoke(monkeypatch, tmp_path: Path, output: str, returncode: int = 0) -> tuple[common.LaneResult, list[dict[str, str]]]:
+    envs: list[dict[str, str]] = []
+
+    def fake_run(command: list[str], *, env: dict[str, str], **_kwargs) -> common.RunResult:
+        assert command == ["npx", "playwright", "test", "--config", "playwright.deployed.config.ts"]
+        envs.append(env)
+        return common.RunResult(returncode=returncode, seconds=1.0, peak_rss_mb=None, stdout=output, stderr="")
+
+    monkeypatch.setattr(browser_smoke, "run_measured", fake_run)
+    monkeypatch.setattr(browser_smoke.shutil, "which", lambda _name: "/usr/bin/npx")
+    monkeypatch.setattr(browser_smoke, "UI_DIR", tmp_path)
+    (tmp_path / "node_modules" / "@playwright" / "test").mkdir(parents=True)
+    return common.LaneResult("deploy", "helm"), envs
+
+
+def test_browser_smoke_passes_only_when_the_deployment_journey_ran(monkeypatch, tmp_path: Path) -> None:
+    key = "placeholder-" + "k" * 8
+    result, envs = _smoke(monkeypatch, tmp_path, f"  1 skipped\n  1 passed (9s)\nfilled {key}\n")
+    assert browser_smoke.run_browser_smoke(result, "helm", "http://127.0.0.1:1", key)
+    assert envs[0]["AGENT_BOM_SMOKE_BASE_URL"] == "http://127.0.0.1:1" and envs[0]["AGENT_BOM_SMOKE_API_KEY"] == key
+    assert key not in json.dumps(result.checks)
+
+
+@pytest.mark.parametrize(("output", "code"), [("  2 skipped\n", 0), ("  1 failed\n  1 passed\n", 1), ("", 0)])
+def test_browser_smoke_fails_when_skipped_or_failed(monkeypatch, tmp_path: Path, output: str, code: int) -> None:
+    result, envs = _smoke(monkeypatch, tmp_path, output, code)
+    assert not browser_smoke.run_browser_smoke(result, "compose", "http://127.0.0.1:3000")
+    assert "AGENT_BOM_SMOKE_API_KEY" not in envs[0]
+    assert not result.passed
+
+
+def test_browser_smoke_without_playwright_fails_the_check(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(browser_smoke, "UI_DIR", tmp_path)
+    result = common.LaneResult("deploy", "compose")
+    assert not browser_smoke.run_browser_smoke(result, "compose", "http://127.0.0.1:3000")
+    assert "npm ci" in result.checks[0]["detail"]
+
+
+def test_lane_without_the_flag_records_the_smoke_as_not_tested() -> None:
+    result = common.LaneResult("deploy", "compose")
+    deploy.skip_browser_smoke(result, "compose")
+    assert result.not_tested == [{"area": "compose_browser_login_smoke", "reason": result.not_tested[0]["reason"]}]
+    assert "--browser-smoke" in result.not_tested[0]["reason"]
