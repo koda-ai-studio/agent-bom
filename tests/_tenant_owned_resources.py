@@ -12,6 +12,7 @@ which ones did not come through the API.
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -186,7 +187,7 @@ def _secret_backed_family(estate: Estate, marker: str) -> list[Owned]:
     endpoint = _post(
         estate,
         "/v1/endpoint-connectors",
-        {"name": marker, "provider": "crowdstrike", "account_id": "a" * 32, "client_id": "probe", "client_secret": canary},
+        {"name": marker, "provider": "crowdstrike", "account_id": secrets.token_hex(16), "client_id": "probe", "client_secret": canary},
     )
     webhook = _post(estate, "/v1/webhooks", {"url": "https://hooks.example.com/probe", "description": marker})
     sub_id = webhook["subscription"]["subscription_id"]
