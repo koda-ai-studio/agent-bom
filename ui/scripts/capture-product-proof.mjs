@@ -175,6 +175,22 @@ function buildFindings() {
   }));
 }
 
+/** Whole-query facets derived from the same fixture rows; the fixture models no KEV or graph reachability. */
+function buildFindingFacets(findings) {
+  const severity = { critical: 0, high: 0, medium: 0, low: 0, info: 0, unknown: 0 };
+  for (const item of findings) severity[item.severity in severity ? item.severity : "unknown"] += 1;
+  const total = findings.length;
+  return {
+    finding_class: { vulnerability: total, misconfiguration: 0, secret: 0, pii: 0, identity: 0, unclassified: 0 },
+    severity,
+    status: { open: total, resolved: 0 },
+    domain: { cspm: 0, vuln: total, aspm: 0, dspm: 0, aispm: 0 },
+    freshness: { last_24_hours: total, last_7_days: 0, last_30_days: 0, older: 0, unavailable: 0 },
+    reachability: { reachable: 0, unreachable: 0, unassessed: total },
+    exploit_intelligence: { kev_and_epss: 0, kev_only: 0, epss_only: 0, unavailable: total },
+  };
+}
+
 function scanSummary(agentCount) {
   const findings = buildBlastRadius();
   const count = (severity) => findings.filter((item) => item.severity === severity).length;
@@ -1590,6 +1606,7 @@ export async function installRoutes(page, fixtureGraph = graph) {
     return fulfill(route, {
       schema_version: "findings.v1",
       findings,
+      facets: buildFindingFacets(findings),
       count: findings.length,
       total: findings.length,
       limit: 50,
@@ -2615,6 +2632,12 @@ async function writeScreenshotManifest(outputDir = IMAGE_DIR) {
       scope: "Findings queue with seeded package and CVE evidence from the demo estate",
     },
     {
+      path: "findings-queue-light-live.png",
+      page: "/findings?capture=1",
+      scope: "Findings queue in the light theme with whole-query severity counts above the page",
+      presentation: "light desktop",
+    },
+    {
       path: "remediation-live.png",
       page: "/remediation?capture=1",
       scope: "Fix-first remediation table with prioritized packages and framework context",
@@ -3545,6 +3568,14 @@ async function main() {
       await capture(horizontalPage, CONTEXT_MAP_PAGE, `context-map-horizontal-${theme}-live.png`, prepareHorizontalNeighborhood, contextNeighborhoodAssertions);
       await horizontalPage.close();
     }
+    await capture(lightPage, "/findings?capture=1", "findings-queue-light-live.png", async (findingsPage) => {
+      await findingsPage.getByRole("row").filter({ hasText: "CVE-2025-29927" }).first().waitFor({ state: "visible", timeout: 10_000 });
+      await scrollTo(findingsPage, 0);
+    }, {
+      expectedText: ["Findings", "15 findings", "Critical", "Unscored", "CVE-2025-29927"],
+      expectedApiPaths: ["/v1/findings", "/v1/findings/triage"],
+      rejectedText: ["No verify command", "Attestation unavailable"],
+    });
     await capture(lightPage, "/remediation?capture=1", "remediation-light-live.png", undefined, {
       expectedText: ["Package remediation plan", "next", "15.2.3", "CVE-2025-29927", "Campaign workflow and verification"],
       rejectedText: [/Loading prioritized campaigns/i, "42.5% modeled window risk"],

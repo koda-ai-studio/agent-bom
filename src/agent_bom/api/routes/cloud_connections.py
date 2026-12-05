@@ -142,6 +142,7 @@ def create_connection(request: Request, body: CloudConnectionCreate, _role: Any 
     from agent_bom.cloud.connection_broker import ConnectionBrokerError
     from agent_bom.cloud.connection_workload import resolve_binding, workload_mode
 
+    connection_id = str(uuid.uuid4())
     try:
         mode = workload_mode(provider, auth_params)
         if mode:
@@ -165,16 +166,15 @@ def create_connection(request: Request, body: CloudConnectionCreate, _role: Any 
                 raise HTTPException(status_code=400, detail="A credential is required for this connection authentication mode.")
             if not connections_key_configured():
                 raise HTTPException(status_code=503, detail="Connection secret encryption is not configured; refusing to store a secret.")
-            external_id_encrypted = encrypt_secret(body.external_id.strip())
+            external_id_encrypted = encrypt_secret(body.external_id.strip(), tenant_id=tenant_id, record_id=connection_id)
     except ConnectionBrokerError as exc:
         raise HTTPException(status_code=400, detail="Workload connection configuration is invalid or unavailable.") from exc
     except ConnectionSecretError as exc:
         _logger.warning("Connection secret encryption unavailable")
         raise HTTPException(status_code=503, detail=sanitize_error(exc, generic=True)) from exc
 
-    now = _now()
     record = CloudConnectionRecord(
-        id=str(uuid.uuid4()),
+        id=connection_id,
         tenant_id=tenant_id,
         provider=provider,
         display_name=body.display_name.strip(),
@@ -183,7 +183,7 @@ def create_connection(request: Request, body: CloudConnectionCreate, _role: Any 
         regions=regions,
         status=STATUS_PENDING,
         status_detail="",
-        created_at=now,
+        created_at=(now := _now()),
         updated_at=now,
         last_scan_at=None,
         scan_interval_minutes=scan_interval_minutes,

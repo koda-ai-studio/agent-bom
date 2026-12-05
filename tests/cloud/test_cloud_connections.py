@@ -91,14 +91,20 @@ def _connection_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         set_connection_store(None)
 
 
+def _seal(record: CloudConnectionRecord, value: str) -> str:
+    """Encrypt a connection secret bound to the record's tenant and id, as the API does."""
+    return connection_crypto.encrypt_secret(value, tenant_id=record.tenant_id, record_id=record.id)
+
+
 def _record(tenant_id: str, *, provider: str = "aws") -> CloudConnectionRecord:
+    record_id = str(uuid.uuid4())
     return CloudConnectionRecord(
-        id=str(uuid.uuid4()),
+        id=record_id,
         tenant_id=tenant_id,
         provider=provider,
         display_name="prod-readonly",
         role_ref="arn:aws:iam::123456789012:role/agent-bom-readonly",
-        external_id_encrypted=connection_crypto.encrypt_secret("super-secret-external-id"),
+        external_id_encrypted=connection_crypto.encrypt_secret("super-secret-external-id", tenant_id=tenant_id, record_id=record_id),
         regions=["us-east-1"],
         status=STATUS_PENDING,
         created_at="2026-06-26T00:00:00+00:00",
@@ -234,7 +240,7 @@ def test_db_column_holds_ciphertext_not_plaintext(tmp_path: Any) -> None:
     assert "super-secret-external-id" not in stored
     assert stored == record.external_id_encrypted
     # And it decrypts back to the plaintext.
-    assert connection_crypto.decrypt_secret(stored) == "super-secret-external-id"
+    assert connection_crypto.decrypt_secret(stored, tenant_id=record.tenant_id, record_id=record.id) == "super-secret-external-id"
 
 
 def test_encrypt_decrypt_round_trip() -> None:
@@ -590,7 +596,9 @@ def test_rotation_encrypts_with_primary_key() -> None:
     token = connection_crypto.encrypt_secret("ext-id")
 
     # The token must decrypt under the primary (new) key alone...
-    assert Fernet(new_key.encode("ascii")).decrypt(token.encode("ascii")).decode() == "ext-id"
+    os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = new_key
+    connection_crypto.reset_key_cache()
+    assert connection_crypto.decrypt_secret(token) == "ext-id"
     # ...and NOT under the retired (old) key alone.
     os.environ[connection_crypto.CONNECTIONS_KEY_ENV] = old_key
     connection_crypto.reset_key_cache()
@@ -628,9 +636,11 @@ def test_rotation_via_vault_resolved_list(monkeypatch: Any) -> None:
     _patch_vault_get(monkeypatch, _FakeVaultResponse(payload=_vault_payload(f"{new_key},{old_key}")))
 
     token = connection_crypto.encrypt_secret("ext-id")
-    # Primary (new) key encrypts; round-trips through the MultiFernet.
+    # Primary (new) key encrypts; round-trips through the rotation list.
     assert connection_crypto.decrypt_secret(token) == "ext-id"
-    assert Fernet(new_key.encode("ascii")).decrypt(token.encode("ascii")).decode() == "ext-id"
+    _patch_vault_get(monkeypatch, _FakeVaultResponse(payload=_vault_payload(new_key)))
+    connection_crypto.reset_key_cache()
+    assert connection_crypto.decrypt_secret(token) == "ext-id"
 
 
 # --------------------------------------------------------------------------- #
@@ -1130,7 +1140,7 @@ def _install_fake_module(monkeypatch: pytest.MonkeyPatch, dotted: str, leaf: typ
 def _azure_record() -> CloudConnectionRecord:
     record = _record("tenant-a", provider="azure")
     record.role_ref = "app-client-id-123"
-    record.external_id_encrypted = connection_crypto.encrypt_secret("super-secret-client-secret")
+    record.external_id_encrypted = _seal(record, "super-secret-client-secret")
     record.auth_params = {"tenant_id": "tenant-guid", "subscription_id": "sub-guid"}
     return record
 
@@ -1138,7 +1148,7 @@ def _azure_record() -> CloudConnectionRecord:
 def _gcp_record() -> CloudConnectionRecord:
     record = _record("tenant-a", provider="gcp")
     record.role_ref = "sa@project.iam.gserviceaccount.com"
-    record.external_id_encrypted = connection_crypto.encrypt_secret('{"type": "service_account", "project_id": "proj"}')
+    record.external_id_encrypted = _seal(record, '{"type": "service_account", "project_id": "proj"}')
     record.auth_params = {"project_id": "proj"}
     return record
 
@@ -1146,7 +1156,7 @@ def _gcp_record() -> CloudConnectionRecord:
 def _snowflake_record(pem: str) -> CloudConnectionRecord:
     record = _record("tenant-a", provider="snowflake")
     record.role_ref = "ACME-ACCT"
-    record.external_id_encrypted = connection_crypto.encrypt_secret(pem)
+    record.external_id_encrypted = _seal(record, pem)
     record.auth_params = {"user": "ABOM_SVC", "role": "ABOM_READONLY", "warehouse": "ABOM_WH"}
     return record
 
@@ -1220,7 +1230,7 @@ def test_broker_gcp_bad_key_json_fails_closed(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(sys.modules["google.oauth2"], "service_account", sa_mod, raising=False)
 
     record = _gcp_record()
-    record.external_id_encrypted = connection_crypto.encrypt_secret("not-json-at-all")
+    record.external_id_encrypted = _seal(record, "not-json-at-all")
     with pytest.raises(connection_broker.ConnectionBrokerError) as exc:
         connection_broker.broker_session(record)
     assert "not-json-at-all" not in str(exc.value)
@@ -2138,7 +2148,7 @@ def test_create_503_on_encryption_failure_never_leaks_exception(monkeypatch: Any
     from agent_bom.api.connection_crypto import ConnectionSecretError
     from agent_bom.api.routes import cloud_connections as routes
 
-    def _boom(_value: str) -> str:
+    def _boom(_value: str, **_context: str) -> str:
         raise ConnectionSecretError(_LEAKY_SECRET)
 
     monkeypatch.setattr(routes, "encrypt_secret", _boom)
@@ -2338,7 +2348,10 @@ def test_databricks_create_encrypts_and_preserves_tenant_boundary() -> None:
     record = get_connection_store().get("tenant-alpha", result["id"])
     assert record is not None
     assert record.external_id_encrypted != body["external_id"]
-    assert connection_crypto.decrypt_secret(record.external_id_encrypted) == body["external_id"]
+    assert (
+        connection_crypto.decrypt_secret(record.external_id_encrypted, tenant_id=record.tenant_id, record_id=record.id)
+        == body["external_id"]
+    )
     assert client.get(f"/v1/cloud/connections/{record.id}", headers=_proxy_headers(tenant="other")).status_code == 404
     for patch in ({"scan_mode": "continuous"}, {"inventory_scope": "organization"}):
         assert client.patch(f"/v1/cloud/connections/{record.id}", json=patch, headers=_proxy_headers()).status_code == 400

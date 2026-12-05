@@ -91,7 +91,9 @@ class Nist80053DrillResponse(ReadResponse):
 
 
 class ComplianceVerificationKeyResponse(ReadResponse):
+    additional_keys: list[dict[str, str]] = []
     algorithm: str
+    hybrid_required: bool = False
     key_distribution: str
     key_id: str | None
     persists_across_restart: bool
@@ -138,6 +140,10 @@ class ComplianceEvidencePackResponse(ReadResponse):
     signature_disclosure: dict[str, Any]
     signature_key_id: str | None = None
     signature_public_key_pem: str | None = None
+    signature_pq: str | None = None
+    signature_pq_algorithm: str | None = None
+    signature_pq_key_id: str | None = None
+    signature_pq_public_key_pem: str | None = None
     summary: dict[str, Num | None]
     tenant_id: str
 

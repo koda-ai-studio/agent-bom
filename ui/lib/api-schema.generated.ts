@@ -2305,6 +2305,8 @@ export interface paths {
          *       - ``remediation``: operator action to make evidence verifiable, or null when it already is
          *       - ``key_id``: stable 16-hex prefix of SHA-256(DER public key) — identifies the key across rotations
          *       - ``public_key_pem``: PEM-encoded public key (Ed25519 only)
+         *       - ``additional_keys``: companion post-quantum keys (``ML-DSA-65``) with algorithm, key_id and PEM
+         *       - ``hybrid_required``: whether this deployment's verifiers demand both signatures
          *       - ``key_distribution``: guidance for verifiers
          */
         get: operations["get_compliance_verification_key_v1_compliance_verification_key_get"];
@@ -11847,6 +11849,14 @@ export interface components {
             };
             /** Signature Key Id */
             signature_key_id?: string | null;
+            /** Signature Pq */
+            signature_pq?: string | null;
+            /** Signature Pq Algorithm */
+            signature_pq_algorithm?: string | null;
+            /** Signature Pq Key Id */
+            signature_pq_key_id?: string | null;
+            /** Signature Pq Public Key Pem */
+            signature_pq_public_key_pem?: string | null;
             /** Signature Public Key Pem */
             signature_public_key_pem?: string | null;
             /** Summary */
@@ -11903,9 +11913,23 @@ export interface components {
              */
             schema_version: string;
             scope: components["schemas"]["ComplianceReportScope"];
+            /** Signature */
+            signature?: string | null;
             /** Signature Algorithm */
             signature_algorithm: string;
             signature_disclosure: components["schemas"]["ComplianceSignatureDisclosure"];
+            /** Signature Key Id */
+            signature_key_id?: string | null;
+            /** Signature Pq */
+            signature_pq?: string | null;
+            /** Signature Pq Algorithm */
+            signature_pq_algorithm?: string | null;
+            /** Signature Pq Key Id */
+            signature_pq_key_id?: string | null;
+            /** Signature Pq Public Key Pem */
+            signature_pq_public_key_pem?: string | null;
+            /** Signature Public Key Pem */
+            signature_public_key_pem?: string | null;
             summary: components["schemas"]["ComplianceReportSummary"];
             /** Tenant Id */
             tenant_id: string;
@@ -12141,8 +12165,20 @@ export interface components {
         };
         /** ComplianceVerificationKeyResponse */
         ComplianceVerificationKeyResponse: {
+            /**
+             * Additional Keys
+             * @default []
+             */
+            additional_keys: {
+                [key: string]: string;
+            }[];
             /** Algorithm */
             algorithm: string;
+            /**
+             * Hybrid Required
+             * @default false
+             */
+            hybrid_required: boolean;
             /** Key Distribution */
             key_distribution: string;
             /** Key Id */

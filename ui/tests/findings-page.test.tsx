@@ -158,7 +158,7 @@ describe("FindingsPage", () => {
     apiMock.listFindings.mockResolvedValue({ findings: [{ ...canonicalFinding, finding_class: "misconfiguration", evidence: { repository_relative_path: "infra/main.tf", file_path: "/private/host/main.tf" } }], total: 1, has_more: false });
     render(<FindingsPage />);
     await screen.findAllByText("CVE-2026-1234");
-    fireEvent.click(screen.getAllByRole("button", { name: "Investigate" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Open details for / })[0]!);
     fireEvent.click(screen.getByRole("tab", { name: "Evidence" }));
     expect(screen.getByText("infra/main.tf")).toBeVisible();
     expect(screen.queryByText("/private/host/main.tf")).not.toBeInTheDocument();
@@ -171,7 +171,7 @@ describe("FindingsPage", () => {
     }], total: 1, has_more: false });
     render(<FindingsPage />);
     expect(await screen.findAllByText("Unreconfirmed")).not.toHaveLength(0);
-    fireEvent.click(screen.getAllByRole("button", { name: "Investigate" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Open details for / })[0]!);
     expect(await screen.findByRole("note", { name: "Unreconfirmed collection evidence" })).toHaveTextContent("denied-attempt");
     expect(screen.getByText("Collection permission denied")).toBeVisible();
   });
@@ -244,7 +244,7 @@ describe("FindingsPage", () => {
       ),
     );
     expect(await screen.findByText(/1 finding.*Last 90 days/)).toBeInTheDocument();
-    const expander = await screen.findByRole("button", { name: "Show 2 findings by asset" });
+    const expander = await screen.findByRole("button", { name: "Show 2 assets" });
     expect(screen.queryByText("api-image")).not.toBeInTheDocument();
 
     fireEvent.click(expander);
@@ -360,7 +360,8 @@ describe("FindingsPage", () => {
     apiMock.createException.mockResolvedValue({ exception_id: "exc-pending", status: "pending" });
     render(<FindingsPage />);
     await screen.findByText("CVE-2026-1234");
-    fireEvent.click(screen.getByRole("button", { name: "Request false-positive review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for CVE-2026-1234" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Request exception" }));
     expect(await screen.findByText("Approval pending")).toBeInTheDocument();
     expect(screen.getByText("CVE-2026-1234")).toBeInTheDocument();
     expect(apiMock.createException).toHaveBeenCalledWith(expect.objectContaining({ vuln_id: "CVE-2026-1234" }));
@@ -372,7 +373,9 @@ describe("FindingsPage", () => {
     render(<FindingsPage />);
 
     expect(await screen.findByText("CVE-2026-1234")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Request false-positive review" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for CVE-2026-1234" }));
+    expect(screen.getByRole("menuitem", { name: "Request exception" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Open details for CVE-2026-1234" }));
     const drawer = await screen.findByRole("dialog", { name: "Finding details for CVE-2026-1234" });
     fireEvent.click(within(drawer).getByRole("tab", { name: "Triage" }));
@@ -755,7 +758,7 @@ describe("FindingsPage", () => {
 
     render(<FindingsPage />);
 
-    const unrated = await screen.findByRole("button", { name: "Unrated (3)" });
+    const unrated = await screen.findByRole("button", { name: "Unscored 3" });
     fireEvent.click(unrated);
 
     await waitFor(() =>
@@ -840,7 +843,7 @@ describe("FindingsPage", () => {
 
     expect(await screen.findByText("CVE-2026-1234")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Columns", { exact: true }));
-    expect(screen.getByText("Reachable · 2 hops · via developer-copilot")).toBeInTheDocument();
+    expect(screen.getByText("Reachable · 2 hops")).toHaveAttribute("title", expect.stringContaining("(via developer-copilot)"));
   });
 
   it("preserves workload-only reach sources in the vulnerabilities lane", async () => {
@@ -855,7 +858,8 @@ describe("FindingsPage", () => {
     }], total: 1 });
     render(<FindingsPage />);
     expect(await screen.findByText("CVE-2026-1234")).toBeVisible();
-    expect(screen.getByText("Reachable · 3 hops · via checkout")).toBeVisible();
+    expect(screen.getByText("Reachable · 3 hops")).toBeVisible();
+    expect(screen.getByText("Reachable · 3 hops")).toHaveAttribute("title", expect.stringContaining("(via checkout)"));
     expect(apiMock.listFindings).toHaveBeenLastCalledWith(expect.objectContaining({ lane: "vulnerabilities" }));
   });
 
@@ -920,7 +924,7 @@ describe("FindingsPage", () => {
     expect(screen.getByRole("columnheader", { name: "Finding" })).toHaveAttribute("scope", "col");
     expect(screen.queryByRole("columnheader", { name: "Reach / exploit" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Investigate" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Open details for / }));
     fireEvent.click(await screen.findByRole("tab", { name: "Evidence" }));
     const drawer = await screen.findByRole("dialog", { name: "Finding details for Public storage policy" });
     expect(within(drawer).getByRole("tab", { name: "Evidence" })).toHaveAttribute("aria-selected", "true");

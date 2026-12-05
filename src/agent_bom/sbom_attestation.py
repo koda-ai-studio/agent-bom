@@ -16,9 +16,7 @@ import json
 import os
 import re
 import secrets
-import sqlite3
 import tempfile
-import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -26,11 +24,33 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Protocol
 from urllib.parse import urlparse
 
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
 
 from agent_bom import __version__
+from agent_bom.evidence.attestation_replay import AttestationReplayStore as AttestationReplayStore
+from agent_bom.evidence.attestation_replay import MemoryAttestationReplayStore as MemoryAttestationReplayStore
+from agent_bom.evidence.hybrid_signing import (
+    COMPLIANCE_MLDSA65_ENV,
+    ED25519,
+    MLDSA65,
+    envelope_metadata,
+    envelope_pq_outcome,
+    hybrid_signatures_required,
+    load_ed25519_private_key,
+    load_mldsa65_signing_key,
+    parse_trusted_public_keys,
+    resolve_key,
+    validate_pq_policy,
+    verify_detached_pq,
+)
+from agent_bom.evidence.hybrid_signing import AttestationSigningError as AttestationSigningError
+from agent_bom.evidence.hybrid_signing import AttestationTrustError as AttestationTrustError
+from agent_bom.evidence.hybrid_signing import TrustedEd25519Key as _TrustedEd25519Key
+from agent_bom.evidence.hybrid_signing import TrustedMLDSAKey as _TrustedMLDSAKey
+from agent_bom.evidence.hybrid_signing import public_key_id as _public_key_id
+from agent_bom.evidence.hybrid_signing import verify_ed25519 as _verify_ed25519
 
 _STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
 _PREDICATE_TYPE = "https://slsa.dev/provenance/v1"
@@ -58,36 +78,8 @@ _NONCE_RE = re.compile(r"^[0-9a-f]{32}$")
 _EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$")
 
 
-class AttestationSigningError(RuntimeError):
-    """Controlled signing configuration failure with no secret-bearing detail."""
-
-
-class AttestationTrustError(ValueError):
-    """Controlled caller trust-policy configuration failure."""
-
-
 class _DuplicateJsonKeyError(ValueError):
     pass
-
-
-@dataclass(frozen=True, slots=True)
-class _TrustedEd25519Key:
-    key_id: str
-    public_key: Ed25519PublicKey
-
-
-class AttestationReplayStore(Protocol):
-    """Consume a signed evidence identity once until its expiry."""
-
-    def consume(
-        self,
-        *,
-        tenant_id: str,
-        evidence_id: str,
-        nonce: str,
-        expires_at: datetime,
-        now: datetime,
-    ) -> str: ...
 
 
 class SigstoreVerificationAdapter(Protocol):
@@ -103,86 +95,6 @@ class SigstoreVerificationAdapter(Protocol):
         identity_regexp: str,
         issuer: str,
     ) -> bool: ...
-
-
-class MemoryAttestationReplayStore:
-    """Bounded process-local replay guard for library callers and tests."""
-
-    def __init__(self, *, max_entries: int = 10_000) -> None:
-        if max_entries < 1 or max_entries > 1_000_000:
-            raise AttestationTrustError("replay_store_size_invalid")
-        self._max_entries = max_entries
-        self._entries: dict[tuple[str, str, str], float] = {}
-        self._lock = threading.Lock()
-
-    def consume(
-        self,
-        *,
-        tenant_id: str,
-        evidence_id: str,
-        nonce: str,
-        expires_at: datetime,
-        now: datetime,
-    ) -> str:
-        key = (tenant_id, evidence_id, nonce)
-        now_epoch = now.timestamp()
-        with self._lock:
-            self._entries = {entry: expiry for entry, expiry in self._entries.items() if expiry > now_epoch}
-            if key in self._entries:
-                return "replay"
-            if len(self._entries) >= self._max_entries:
-                return "full"
-            self._entries[key] = expires_at.timestamp()
-        return "accepted"
-
-
-class SQLiteAttestationReplayStore:
-    """SQLite-backed replay guard shared safely across CLI processes."""
-
-    def __init__(self, path: str | Path, *, max_entries: int = 100_000) -> None:
-        if max_entries < 1 or max_entries > 1_000_000:
-            raise AttestationTrustError("replay_store_size_invalid")
-        self._path = Path(path)
-        self._max_entries = max_entries
-
-    def consume(
-        self,
-        *,
-        tenant_id: str,
-        evidence_id: str,
-        nonce: str,
-        expires_at: datetime,
-        now: datetime,
-    ) -> str:
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with sqlite3.connect(self._path, timeout=5) as connection:
-                connection.execute(
-                    "CREATE TABLE IF NOT EXISTS attestation_replay ("
-                    "tenant_id TEXT NOT NULL, evidence_id TEXT NOT NULL, nonce TEXT NOT NULL, "
-                    "expires_at REAL NOT NULL, PRIMARY KEY (tenant_id, evidence_id, nonce))"
-                )
-                connection.execute("BEGIN IMMEDIATE")
-                connection.execute("DELETE FROM attestation_replay WHERE expires_at <= ?", (now.timestamp(),))
-                existing = connection.execute(
-                    "SELECT 1 FROM attestation_replay WHERE tenant_id = ? AND evidence_id = ? AND nonce = ?",
-                    (tenant_id, evidence_id, nonce),
-                ).fetchone()
-                if existing is not None:
-                    connection.rollback()
-                    return "replay"
-                count = int(connection.execute("SELECT COUNT(*) FROM attestation_replay").fetchone()[0])
-                if count >= self._max_entries:
-                    connection.rollback()
-                    return "full"
-                connection.execute(
-                    "INSERT INTO attestation_replay (tenant_id, evidence_id, nonce, expires_at) VALUES (?, ?, ?, ?)",
-                    (tenant_id, evidence_id, nonce, expires_at.timestamp()),
-                )
-                connection.commit()
-            return "accepted"
-        except sqlite3.Error:
-            return "unavailable"
 
 
 def _validate_policy_text(value: str, field_name: str, max_bytes: int) -> None:
@@ -211,8 +123,14 @@ class AttestationTrustPolicy:
     sigstore_issuer: str | None = None
     sigstore_trusted_root: bytes | None = None
     sigstore_trusted_root_sha256: str | None = None
+    pq_keys: tuple[_TrustedMLDSAKey, ...] = ()
+    require_hybrid: bool | None = None
 
     def __post_init__(self) -> None:
+        if self.require_hybrid is None:
+            # The strict hybrid policy governs key-pinned trust; Sigstore is keyless.
+            strict = self.sigstore_identity_regexp is None and hybrid_signatures_required()
+            object.__setattr__(self, "require_hybrid", strict)
         _validate_policy_text(self.expected_tenant_id, "expected_tenant_id", _MAX_TENANT_ID_BYTES)
         _validate_policy_text(self.expected_builder_id, "expected_builder_id", _MAX_POLICY_TEXT_BYTES)
         _validate_policy_text(self.expected_predicate_type, "expected_predicate_type", _MAX_POLICY_TEXT_BYTES)
@@ -234,10 +152,13 @@ class AttestationTrustPolicy:
                 self.sigstore_trusted_root_sha256,
             )
         )
-        if self.keys and sigstore_configured:
+        if (self.keys or self.pq_keys) and sigstore_configured:
             raise AttestationTrustError("ambiguous_signer_policy")
         if not self.keys and not sigstore_configured:
             raise AttestationTrustError("trusted_public_key_required")
+        if sigstore_configured and self.require_hybrid:
+            raise AttestationTrustError("hybrid_policy_requires_key_signers")
+        validate_pq_policy(self.keys, self.pq_keys, self.require_hybrid, max_keys=_MAX_TRUSTED_KEYS)
         if sigstore_configured:
             identity = self.sigstore_identity_regexp or ""
             issuer = self.sigstore_issuer or ""
@@ -264,24 +185,14 @@ class AttestationTrustPolicy:
         max_age_seconds: int = 60 * 60,
         clock_skew_seconds: int = 60,
         replay_store: AttestationReplayStore | None = None,
+        require_hybrid: bool | None = None,
     ) -> AttestationTrustPolicy:
-        by_id: dict[str, _TrustedEd25519Key] = {}
-        for pem in public_key_pems:
-            try:
-                loaded = serialization.load_pem_public_key(str(pem).encode("utf-8"))
-            except (TypeError, ValueError):
-                raise AttestationTrustError("trusted_public_key_invalid") from None
-            if not isinstance(loaded, Ed25519PublicKey):
-                raise AttestationTrustError("trusted_public_key_not_ed25519")
-            key_id = _public_key_id(loaded)
-            existing = by_id.get(key_id)
-            if existing is not None and _public_der(existing.public_key) != _public_der(loaded):
-                raise AttestationTrustError("ambiguous_trusted_key_id")
-            by_id[key_id] = _TrustedEd25519Key(key_id=key_id, public_key=loaded)
-            if len(by_id) > _MAX_TRUSTED_KEYS:
-                raise AttestationTrustError("too_many_trusted_public_keys")
+        """Trust Ed25519 and, optionally, ML-DSA-65 keys; ``require_hybrid=None`` follows the env policy."""
+        keys, pq_keys = parse_trusted_public_keys(public_key_pems, max_keys=_MAX_TRUSTED_KEYS)
         return cls(
-            keys=tuple(by_id[key_id] for key_id in sorted(by_id)),
+            keys=keys,
+            pq_keys=pq_keys,
+            require_hybrid=require_hybrid,
             expected_tenant_id=expected_tenant_id,
             expected_builder_id=expected_builder_id,
             expected_predicate_type=expected_predicate_type,
@@ -329,8 +240,10 @@ class AttestationTrustPolicy:
         )
 
     def resolve(self, key_id: str) -> Ed25519PublicKey | None:
-        matches = [key.public_key for key in self.keys if key.key_id == key_id]
-        return matches[0] if len(matches) == 1 else None
+        return resolve_key(self.keys, key_id)
+
+    def resolve_pq(self, key_id: str) -> MLDSA65PublicKey | None:
+        return resolve_key(self.pq_keys, key_id)
 
     @property
     def signer_mode(self) -> str:
@@ -358,6 +271,8 @@ class AttestationResult:
     signature_path: str
     attestation_path: str
     public_key_pem: str | None = None
+    algorithms: tuple[str, ...] = (ED25519,)
+    pq_key_id: str | None = None
 
 
 @dataclass
@@ -382,6 +297,8 @@ class VerificationResult:
     evidence_id: str = ""
     issued_at: str = ""
     expires_at: str = ""
+    algorithms: list[str] = field(default_factory=list)
+    pq_key_id: str | None = None
 
 
 def _canonical_bytes(obj: Mapping[str, Any]) -> bytes:
@@ -485,33 +402,41 @@ def _validate_signed_metadata(
         _normalize_datetime(issued_at)
 
 
-def _public_der(public_key: Ed25519PublicKey) -> bytes:
-    return public_key.public_bytes(
-        encoding=serialization.Encoding.DER,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    )
-
-
-def _public_key_id(public_key: Ed25519PublicKey) -> str:
-    return hashlib.sha256(_public_der(public_key)).hexdigest()
-
-
-def _load_private_signer() -> Ed25519PrivateKey:
+def _resolve_pem(env_name: str, invalid: str) -> str:
     from agent_bom.api.secret_source import resolve_secret
 
     try:
-        pem = resolve_secret(_PRIVATE_KEY_ENV)
+        return resolve_secret(env_name)
     except (OSError, ValueError):
-        raise AttestationSigningError("ed25519_signing_key_invalid") from None
+        raise AttestationSigningError(invalid) from None
+
+
+def _load_private_signer() -> Ed25519PrivateKey:
+    pem = _resolve_pem(invalid="ed25519_signing_key_invalid", env_name=_PRIVATE_KEY_ENV)
     if not pem:
         raise AttestationSigningError("ed25519_signing_key_required")
-    try:
-        loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
-    except (TypeError, ValueError):
-        raise AttestationSigningError("ed25519_signing_key_invalid") from None
-    if not isinstance(loaded, Ed25519PrivateKey):
-        raise AttestationSigningError("ed25519_signing_key_not_ed25519")
-    return loaded
+    return load_ed25519_private_key(pem, invalid="ed25519_signing_key_invalid", wrong_type="ed25519_signing_key_not_ed25519")
+
+
+def _load_pq_signer(env_name: str = COMPLIANCE_MLDSA65_ENV) -> MLDSA65PrivateKey | None:
+    return load_mldsa65_signing_key(_resolve_pem(env_name, "mldsa65_signing_key_invalid"))
+
+
+def _detached_signature(
+    name: str, digest: str, sbom_bytes: bytes, *, signer: Ed25519PrivateKey, key_id: str, pq_signer: MLDSA65PrivateKey | None
+) -> dict[str, Any]:
+    detached: dict[str, Any] = {
+        "_type": _DETACHED_TYPE,
+        "subject": name,
+        "sha256": digest,
+        "algorithm": ED25519,
+        "keyId": key_id,
+        "signature": base64.b64encode(signer.sign(sbom_bytes)).decode("ascii"),
+    }
+    if pq_signer is not None:
+        pq_sig = base64.b64encode(pq_signer.sign(sbom_bytes)).decode("ascii")
+        detached["additionalSignatures"] = [{"algorithm": MLDSA65, "keyId": _public_key_id(pq_signer.public_key()), "signature": pq_sig}]
+    return detached
 
 
 def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
@@ -552,6 +477,7 @@ def sign_sbom_file(
     except OSError:
         raise AttestationSigningError("sbom_file_unreadable") from None
     signer = _load_private_signer()
+    pq_signer = _load_pq_signer()
     public_key = signer.public_key()
     key_id = _public_key_id(public_key)
     public_pem = public_key.public_bytes(
@@ -577,25 +503,14 @@ def sign_sbom_file(
     payload = _canonical_bytes(statement)
     if len(payload) > _MAX_PAYLOAD_BYTES:
         raise AttestationSigningError("attestation_payload_too_large")
+    signed_pae = dsse_pae(_DSSE_PAYLOAD_TYPE, payload)
     envelope = {
         "payloadType": _DSSE_PAYLOAD_TYPE,
         "payload": base64.b64encode(payload).decode("ascii"),
-        "signatures": [
-            {
-                "keyid": key_id,
-                "sig": base64.b64encode(signer.sign(dsse_pae(_DSSE_PAYLOAD_TYPE, payload))).decode("ascii"),
-            }
-        ],
-        "_agentBom": {"schemaVersion": _DSSE_SCHEMA_VERSION},
+        "signatures": [{"keyid": key_id, "sig": base64.b64encode(signer.sign(signed_pae)).decode("ascii")}],
+        "_agentBom": envelope_metadata(_DSSE_SCHEMA_VERSION, primary_key_id=key_id, pq_key=pq_signer, signed=signed_pae),
     }
-    detached = {
-        "_type": _DETACHED_TYPE,
-        "subject": src.name,
-        "sha256": digest,
-        "algorithm": "Ed25519",
-        "keyId": key_id,
-        "signature": base64.b64encode(signer.sign(sbom_bytes)).decode("ascii"),
-    }
+    detached = _detached_signature(src.name, digest, sbom_bytes, signer=signer, key_id=key_id, pq_signer=pq_signer)
     try:
         _atomic_write_json(sig_out, detached)
         _atomic_write_json(att_out, envelope)
@@ -615,6 +530,8 @@ def sign_sbom_file(
         signature_path=str(sig_out),
         attestation_path=str(att_out),
         public_key_pem=public_pem,
+        algorithms=(ED25519, MLDSA65) if pq_signer is not None else (ED25519,),
+        pq_key_id=_public_key_id(pq_signer.public_key()) if pq_signer is not None else None,
     )
 
 
@@ -721,19 +638,6 @@ def _semantic_policy_result(
     )
 
 
-def _verify_ed25519(public_key: Ed25519PublicKey, signature_b64: Any, signed: bytes) -> bool:
-    if not isinstance(signature_b64, str):
-        return False
-    try:
-        signature = base64.b64decode(signature_b64, validate=True)
-        if len(signature) != 64:
-            return False
-        public_key.verify(signature, signed)
-        return True
-    except (binascii.Error, InvalidSignature, ValueError):
-        return False
-
-
 def _legacy_result(
     result: VerificationResult,
     envelope: Mapping[str, Any],
@@ -766,6 +670,8 @@ def _verify_detached(
     actual_digest: str,
     key_id: str,
     public_key: Ed25519PublicKey,
+    trust_policy: AttestationTrustPolicy,
+    checks: list[str],
 ) -> tuple[bool, str]:
     try:
         if path.stat().st_size > _MAX_SIGNATURE_FILE_BYTES:
@@ -781,7 +687,68 @@ def _verify_detached(
         return False, "detached_digest_mismatch"
     if not _verify_ed25519(public_key, detached.get("signature"), sbom_bytes):
         return False, "detached_signature_invalid"
-    return True, ""
+    return verify_detached_pq(detached, signed=sbom_bytes, policy=trust_policy, checks=checks)
+
+
+def _verify_sigstore_signature(
+    result: VerificationResult,
+    signature_b64: Any,
+    key_id: str,
+    signed_pae: bytes,
+    trust_policy: AttestationTrustPolicy,
+    sigstore_bundle_path: str | Path | None,
+    sigstore_verifier: SigstoreVerificationAdapter | None,
+) -> str:
+    """Check the DSSE signature against the pinned Sigstore policy; return a failure reason or ``""``."""
+    if sigstore_bundle_path is None:
+        return "sigstore_bundle_required"
+    if sigstore_verifier is None:
+        return "sigstore_verifier_required"
+    if key_id != trust_policy.sigstore_key_id:
+        result.checks.append("signer_trust=untrusted")
+        return "untrusted_signer"
+    try:
+        signature_bytes = base64.b64decode(signature_b64, validate=True) if isinstance(signature_b64, str) else b""
+    except (binascii.Error, ValueError):
+        signature_bytes = b""
+    if not signature_bytes or len(signature_bytes) > _MAX_SIGNATURE_BYTES:
+        return "signature_invalid"
+    assert isinstance(signature_b64, str)
+    trusted_root_bytes = trust_policy.sigstore_trusted_root
+    if trusted_root_bytes is None:
+        return "sigstore_trusted_root_required"
+    bundle_path = Path(sigstore_bundle_path)
+    try:
+        if not bundle_path.is_file() or bundle_path.stat().st_size > _MAX_SIGSTORE_BUNDLE_BYTES:
+            return "sigstore_bundle_invalid"
+        bundle_bytes = bundle_path.read_bytes()
+        message_signature = _load_json_object(bundle_bytes).get("messageSignature")
+        if not isinstance(message_signature, Mapping) or message_signature.get("signature") != signature_b64:
+            return "sigstore_bundle_signature_mismatch"
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError, _DuplicateJsonKeyError):
+        return "sigstore_bundle_invalid"
+    result.signature_valid = sigstore_verifier.verify(
+        signed_bytes=signed_pae,
+        signature_b64=signature_b64,
+        bundle_bytes=bundle_bytes,
+        trusted_root_bytes=trusted_root_bytes,
+        identity_regexp=trust_policy.sigstore_identity_regexp or "",
+        issuer=trust_policy.sigstore_issuer or "",
+    )
+    return ""
+
+
+def _apply_pq_policy(
+    result: VerificationResult, metadata: Mapping[str, Any], key_id: str, signed_pae: bytes, trust_policy: AttestationTrustPolicy
+) -> str:
+    """Record verified algorithms and enforce the ML-DSA-65 companion policy for key-pinned trust."""
+    if trust_policy.signer_mode != "ed25519":
+        result.algorithms = [result.algorithm]
+        return ""
+    reason, result.algorithms, result.pq_key_id = envelope_pq_outcome(
+        metadata, primary_key_id=key_id, signed=signed_pae, policy=trust_policy, checks=result.checks
+    )
+    return reason
 
 
 def verify_sbom_attestation(
@@ -872,7 +839,7 @@ def verify_sbom_attestation(
     signed_pae = dsse_pae(_DSSE_PAYLOAD_TYPE, payload)
     public_key: Ed25519PublicKey | None = None
     if trust_policy.signer_mode == "ed25519":
-        result.algorithm = "Ed25519"
+        result.algorithm = ED25519
         public_key = trust_policy.resolve(key_id)
         if public_key is None:
             result.reason = "untrusted_signer"
@@ -881,59 +848,20 @@ def verify_sbom_attestation(
         result.signature_valid = _verify_ed25519(public_key, signature.get("sig"), signed_pae)
     else:
         result.algorithm = "Sigstore"
-        if sigstore_bundle_path is None:
-            result.reason = "sigstore_bundle_required"
-            return result
-        if sigstore_verifier is None:
-            result.reason = "sigstore_verifier_required"
-            return result
-        if key_id != trust_policy.sigstore_key_id:
-            result.reason = "untrusted_signer"
-            result.checks.append("signer_trust=untrusted")
-            return result
-        signature_b64 = signature.get("sig")
-        try:
-            signature_bytes = base64.b64decode(signature_b64, validate=True) if isinstance(signature_b64, str) else b""
-        except (binascii.Error, ValueError):
-            signature_bytes = b""
-        if not signature_bytes or len(signature_bytes) > _MAX_SIGNATURE_BYTES:
-            result.reason = "signature_invalid"
-            return result
-        assert isinstance(signature_b64, str)
-        identity = trust_policy.sigstore_identity_regexp or ""
-        issuer = trust_policy.sigstore_issuer or ""
-        trusted_root_bytes = trust_policy.sigstore_trusted_root
-        if trusted_root_bytes is None:
-            result.reason = "sigstore_trusted_root_required"
-            return result
-        bundle_path = Path(sigstore_bundle_path)
-        try:
-            if not bundle_path.is_file() or bundle_path.stat().st_size > _MAX_SIGSTORE_BUNDLE_BYTES:
-                result.reason = "sigstore_bundle_invalid"
-                return result
-            bundle_bytes = bundle_path.read_bytes()
-            bundle = _load_json_object(bundle_bytes)
-            message_signature = bundle.get("messageSignature")
-            if not isinstance(message_signature, Mapping) or message_signature.get("signature") != signature_b64:
-                result.reason = "sigstore_bundle_signature_mismatch"
-                return result
-        except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError, _DuplicateJsonKeyError):
-            result.reason = "sigstore_bundle_invalid"
-            return result
-        result.signature_valid = sigstore_verifier.verify(
-            signed_bytes=signed_pae,
-            signature_b64=signature_b64,
-            bundle_bytes=bundle_bytes,
-            trusted_root_bytes=trusted_root_bytes,
-            identity_regexp=identity,
-            issuer=issuer,
+        sigstore_reason = _verify_sigstore_signature(
+            result, signature.get("sig"), key_id, signed_pae, trust_policy, sigstore_bundle_path, sigstore_verifier
         )
+        if sigstore_reason:
+            result.reason = sigstore_reason
+            return result
     result.key_id = key_id
     result.trust_status = "trusted"
     result.checks.append("dsse_signature=" + ("ok" if result.signature_valid else "FAIL"))
-
-    if not result.signature_valid:
-        result.reason = "signature_invalid"
+    signed_reason = (
+        _apply_pq_policy(result, metadata_map, key_id, signed_pae, trust_policy) if result.signature_valid else "signature_invalid"
+    )
+    if signed_reason:
+        result.reason = signed_reason
         return result
 
     try:
@@ -962,6 +890,8 @@ def verify_sbom_attestation(
             actual_digest=actual_digest,
             key_id=key_id,
             public_key=public_key,
+            trust_policy=trust_policy,
+            checks=result.checks,
         )
         result.checks.append("detached_signature=" + ("ok" if detached_ok else "FAIL"))
 

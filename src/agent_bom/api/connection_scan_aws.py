@@ -112,7 +112,7 @@ def _collect_aws_inventory_cis(
     member_role = ""
     try:
         if org_fanout:
-            external_id = decrypt_secret(record.external_id_encrypted)
+            external_id = decrypt_secret(record.external_id_encrypted, tenant_id=record.tenant_id, record_id=record.id)
             member_role = str(record.auth_params.get("member_role_name") or "").strip() or "agent-bom-readonly"
             inventory_payloads = aws_inventory.discover_all_account_inventories(
                 region=region,

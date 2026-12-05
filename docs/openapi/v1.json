@@ -8306,6 +8306,50 @@
             ],
             "title": "Signature Key Id"
           },
+          "signature_pq": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq"
+          },
+          "signature_pq_algorithm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq Algorithm"
+          },
+          "signature_pq_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq Key Id"
+          },
+          "signature_pq_public_key_pem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq Public Key Pem"
+          },
           "signature_public_key_pem": {
             "anyOf": [
               {
@@ -8465,12 +8509,89 @@
           "scope": {
             "$ref": "#/components/schemas/ComplianceReportScope"
           },
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature"
+          },
           "signature_algorithm": {
             "title": "Signature Algorithm",
             "type": "string"
           },
           "signature_disclosure": {
             "$ref": "#/components/schemas/ComplianceSignatureDisclosure"
+          },
+          "signature_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Key Id"
+          },
+          "signature_pq": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq"
+          },
+          "signature_pq_algorithm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq Algorithm"
+          },
+          "signature_pq_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq Key Id"
+          },
+          "signature_pq_public_key_pem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Pq Public Key Pem"
+          },
+          "signature_public_key_pem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature Public Key Pem"
           },
           "summary": {
             "$ref": "#/components/schemas/ComplianceReportSummary"
@@ -9051,9 +9172,25 @@
       "ComplianceVerificationKeyResponse": {
         "additionalProperties": true,
         "properties": {
+          "additional_keys": {
+            "default": [],
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Additional Keys",
+            "type": "array"
+          },
           "algorithm": {
             "title": "Algorithm",
             "type": "string"
+          },
+          "hybrid_required": {
+            "default": false,
+            "title": "Hybrid Required",
+            "type": "boolean"
           },
           "key_distribution": {
             "title": "Key Distribution",
@@ -60588,7 +60725,7 @@
     },
     "/v1/compliance/verification-key": {
       "get": {
-        "description": "Return the key material \u2014 and the verifiability posture \u2014 for evidence bundles.\n\nSafe to expose: the only key it can return is a public key. Auditors and\nexternal SIEM systems use this endpoint to fetch the verification key\nwithout operator hand-off.\n\nIt answers \"can I verify a bundle from this deployment?\", not just \"which\nalgorithm was used\". By default ``agent-bom serve`` has no\n``AGENT_BOM_AUDIT_HMAC_KEY``, so the HMAC key is generated per-process and\nnever leaves it \u2014 bundles signed with it are unverifiable by anyone, and\nreporting only ``algorithm: HMAC-SHA256`` sent auditors after a key that\ndoes not exist.\n\nResponse shape:\n  - ``algorithm``: \"Ed25519\" when asymmetric signing is configured, else \"HMAC-SHA256\"\n  - ``signature_verifiable``: whether ANY verifier can check a bundle from this deployment\n  - ``persists_across_restart``: whether the signing key survives a restart\n  - ``verification_status``: verifiable_public_key | verifiable_shared_secret | unverifiable_ephemeral_key\n  - ``remediation``: operator action to make evidence verifiable, or null when it already is\n  - ``key_id``: stable 16-hex prefix of SHA-256(DER public key) \u2014 identifies the key across rotations\n  - ``public_key_pem``: PEM-encoded public key (Ed25519 only)\n  - ``key_distribution``: guidance for verifiers",
+        "description": "Return the key material \u2014 and the verifiability posture \u2014 for evidence bundles.\n\nSafe to expose: the only key it can return is a public key. Auditors and\nexternal SIEM systems use this endpoint to fetch the verification key\nwithout operator hand-off.\n\nIt answers \"can I verify a bundle from this deployment?\", not just \"which\nalgorithm was used\". By default ``agent-bom serve`` has no\n``AGENT_BOM_AUDIT_HMAC_KEY``, so the HMAC key is generated per-process and\nnever leaves it \u2014 bundles signed with it are unverifiable by anyone, and\nreporting only ``algorithm: HMAC-SHA256`` sent auditors after a key that\ndoes not exist.\n\nResponse shape:\n  - ``algorithm``: \"Ed25519\" when asymmetric signing is configured, else \"HMAC-SHA256\"\n  - ``signature_verifiable``: whether ANY verifier can check a bundle from this deployment\n  - ``persists_across_restart``: whether the signing key survives a restart\n  - ``verification_status``: verifiable_public_key | verifiable_shared_secret | unverifiable_ephemeral_key\n  - ``remediation``: operator action to make evidence verifiable, or null when it already is\n  - ``key_id``: stable 16-hex prefix of SHA-256(DER public key) \u2014 identifies the key across rotations\n  - ``public_key_pem``: PEM-encoded public key (Ed25519 only)\n  - ``additional_keys``: companion post-quantum keys (``ML-DSA-65``) with algorithm, key_id and PEM\n  - ``hybrid_required``: whether this deployment's verifiers demand both signatures\n  - ``key_distribution``: guidance for verifiers",
         "operationId": "get_compliance_verification_key_v1_compliance_verification_key_get",
         "parameters": [
           {

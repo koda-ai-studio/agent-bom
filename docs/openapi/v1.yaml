@@ -5578,6 +5578,26 @@ components:
           - type: string
           - type: 'null'
           title: Signature Key Id
+        signature_pq:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq
+        signature_pq_algorithm:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq Algorithm
+        signature_pq_key_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq Key Id
+        signature_pq_public_key_pem:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq Public Key Pem
         signature_public_key_pem:
           anyOf:
           - type: string
@@ -5688,11 +5708,46 @@ components:
           type: string
         scope:
           $ref: '#/components/schemas/ComplianceReportScope'
+        signature:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature
         signature_algorithm:
           title: Signature Algorithm
           type: string
         signature_disclosure:
           $ref: '#/components/schemas/ComplianceSignatureDisclosure'
+        signature_key_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Key Id
+        signature_pq:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq
+        signature_pq_algorithm:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq Algorithm
+        signature_pq_key_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq Key Id
+        signature_pq_public_key_pem:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Pq Public Key Pem
+        signature_public_key_pem:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Signature Public Key Pem
         summary:
           $ref: '#/components/schemas/ComplianceReportSummary'
         tenant_id:
@@ -6103,9 +6158,21 @@ components:
     ComplianceVerificationKeyResponse:
       additionalProperties: true
       properties:
+        additional_keys:
+          default: []
+          items:
+            additionalProperties:
+              type: string
+            type: object
+          title: Additional Keys
+          type: array
         algorithm:
           title: Algorithm
           type: string
+        hybrid_required:
+          default: false
+          title: Hybrid Required
+          type: boolean
         key_distribution:
           title: Key Distribution
           type: string
@@ -40794,8 +40861,10 @@ paths:
         \  - ``remediation``: operator action to make evidence verifiable, or null\
         \ when it already is\n  - ``key_id``: stable 16-hex prefix of SHA-256(DER\
         \ public key) \u2014 identifies the key across rotations\n  - ``public_key_pem``:\
-        \ PEM-encoded public key (Ed25519 only)\n  - ``key_distribution``: guidance\
-        \ for verifiers"
+        \ PEM-encoded public key (Ed25519 only)\n  - ``additional_keys``: companion\
+        \ post-quantum keys (``ML-DSA-65``) with algorithm, key_id and PEM\n  - ``hybrid_required``:\
+        \ whether this deployment's verifiers demand both signatures\n  - ``key_distribution``:\
+        \ guidance for verifiers"
       operationId: get_compliance_verification_key_v1_compliance_verification_key_get
       parameters:
       - in: header

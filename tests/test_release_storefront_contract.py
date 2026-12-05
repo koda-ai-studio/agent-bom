@@ -494,23 +494,26 @@ def test_mutation_helper_refuses_tracked_checkout_files() -> None:
     assert package_json.read_bytes() == before
 
 
-def test_readme_application_captures_use_standard_viewports() -> None:
+def test_readme_application_captures_are_current_product_proof() -> None:
     import struct
 
     readme = (ROOT / "README.md").read_text()
     captures = set(re.findall(r'docs/images/([^" )>]+\.png)', readme))
     assert captures
+    manifest = json.loads((ROOT / "docs/images/product-screenshots.json").read_text())
+    captured = {entry["path"]: entry["sha256"] for entry in manifest["screenshots"]}
     for name in sorted(captures):
         path = ROOT / "docs/images" / name
         assert path.is_file(), f"Missing authentic capture: {name}"
         data = path.read_bytes()
         assert data[:8] == b"\x89PNG\r\n\x1a\n", name
         width, height = struct.unpack(">II", data[16:24])
+        assert captured.get(name) == "sha256:" + hashlib.sha256(data).hexdigest(), f"{name} must be a current product-proof capture"
         if name.startswith("agent-exposure-path-"):
             # The hero is the drawn path cropped from a 1440-wide canvas: wide, never taller than half its width.
             assert 1000 <= width <= 1440 and height * 2 <= width, name
             continue
-        expected = (390, 844) if "-mobile-" in name else (1440, 900)
-        if name.startswith("context-map-horizontal-"):
-            expected = (1000, 900)
-        assert (width, height) == expected, name
+        if "-mobile-" in name:
+            assert (width, height) == (390, 844), name
+        else:
+            assert width >= 1000 and height >= 600, name

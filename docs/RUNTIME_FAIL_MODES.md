@@ -228,6 +228,9 @@ revocation, expiry, rotation overlap and operator-key retirement on that fresh
 record, and the entry must match the record's exact `key_id`, salt and hash.
 Revocation, rotation and deletion therefore take effect on the next request in
 every replica; the cache adds no revocation window beyond the key-store read.
+`tests/test_api_key_revocation_across_processes.py` revokes a key through one
+`agent-bom serve` process and checks that a second process sharing the Postgres
+key store refuses it on the next request.
 An entry never outlives the key's `expires_at`.
 
 Entries are keyed by HMAC-SHA-256 of the presented key under a random

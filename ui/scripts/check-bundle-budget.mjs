@@ -207,7 +207,11 @@ const BUDGETS = {
   // comb-routed attack-path card measure 4680.7 KiB with no new dependency.
   // Keep ~16 KiB of bounded headroom at 4696 KiB; the largest-chunk and
   // shared-runtime ceilings stay fixed.
-  totalClientJsBytes: 4_808_704,
+  // The triage findings queue (severity strip, grouping, bulk bar, row menu,
+  // selection export) measures 4698.7 KiB on Linux CI with no new dependency.
+  // Keep ~13 KiB of bounded headroom at 4712 KiB; the largest-chunk and
+  // shared-runtime ceilings stay fixed.
+  totalClientJsBytes: 4_825_088,
   largestChunkBytes: 950_000,
   // The patched Next 16.4.2 runtime measures 442.1 KiB on macOS and Linux CI.
   // Keep 3.9 KiB of bounded headroom; total and largest-chunk ceilings stay fixed.

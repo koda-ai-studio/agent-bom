@@ -13,6 +13,7 @@ const UI_ROOT = path.resolve(__dirname, "..");
 const ALLOWED: Record<string, string> = {
   "app/compliance/page.tsx|const stamp = new Date().toISOString().slice(0, 10);": "export file name date",
   "app/findings/page.tsx|downloadJson(exported, `finding-triage-openvex-${new Date().toISOString().slice(0, 10)}.json`);": "export file name date",
+  "components/findings-queue.tsx|const stamp = () => new Date().toISOString().slice(0, 10);": "export file name date",
   "app/fleet/page.tsx|onClick={() => downloadJson(filtered, `fleet-${new Date().toISOString().slice(0, 10)}.json`)}": "export file name date",
   "app/jobs/page.tsx|downloadJson(exported, `jobs-${new Date().toISOString().slice(0, 10)}.json`);": "export file name date",
   "app/remediation/page.tsx|`remediation-plan-${new Date().toISOString().slice(0, 10)}.json`": "export file name date",

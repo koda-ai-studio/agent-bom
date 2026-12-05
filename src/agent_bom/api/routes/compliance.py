@@ -483,9 +483,8 @@ def export_compliance_report(
     # are part of the canonical body that gets signed — verifiers read the
     # same fields and reconstruct the exact canonical form.
     from agent_bom.api.compliance_signing import (
-        canonical_bundle_payload,
         describe_signer_disclosure,
-        sign_compliance_bundle,
+        sign_compliance_body,
     )
 
     signer = describe_signer_disclosure()
@@ -552,9 +551,7 @@ def export_compliance_report(
     # (compliance_signing.canonical_bundle_payload) — the same canonical form for
     # both the json and jsonl renderings, so either saved artifact verifies
     # identically and byte-preserving the HTTP stream is no longer required.
-    canonical = canonical_bundle_payload(body)
-    bundle_signature = sign_compliance_bundle(canonical)
-    body["signature"] = bundle_signature.signature_hex
+    bundle_signature = sign_compliance_body(body)
 
     log_action(
         "compliance.report_exported",
@@ -668,9 +665,8 @@ def export_compliance_pack(
     expires_at = now + timedelta(seconds=bundle_ttl_seconds)
 
     from agent_bom.api.compliance_signing import (
-        canonical_bundle_payload,
         describe_signer_disclosure,
-        sign_compliance_bundle,
+        sign_compliance_body,
     )
 
     signer = describe_signer_disclosure()
@@ -732,8 +728,7 @@ def export_compliance_pack(
 
     # Same embedded-signature contract as the single-framework bundle: the pack
     # carries its own signature so a saved file is verifiable off-line.
-    sig_result = sign_compliance_bundle(canonical_bundle_payload(body))
-    body["signature"] = sig_result.signature_hex
+    sig_result = sign_compliance_body(body)
 
     log_action(
         "compliance.pack_exported",

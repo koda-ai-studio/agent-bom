@@ -73,10 +73,19 @@ def test_readme_first_screen_states_audience_and_visible_quick_start() -> None:
     first = _first_screen(text)
     assert "## Quick start" in first, "Quick start must be the first README section"
     quick_start = first[first.index("## Quick start") :]
-    visible = quick_start.split("<details>", 1)[0]
-    for command in ("uvx agent-bom scan .", "uvx agent-bom scan --demo --offline"):
-        assert command in visible, f"uncollapsed quick start is missing {command!r}"
-    assert "Exit `1` is expected" in visible, "the visible demo command must explain its security-gate exit"
+    visible, _, collapsed = quick_start.partition("<details>")
+    commands = re.findall(r"```bash\n(.*?)```", visible, re.S)
+    assert len(commands) == 2, "the uncollapsed quick start offers exactly two paths: CLI report and dashboard"
+    assert commands[0].strip() == "uvx agent-bom scan -f html -o agent-bom-report.html"
+    assert commands[1].strip().splitlines()[-1] == "agent-bom quickstart --run --open"
+    for kept in (
+        "uvx agent-bom scan .",
+        "uvx agent-bom scan --demo --offline",
+        "Exit `1` is expected",
+        "Missing evidence is reported as partial",
+        "uses: koda-ai-studio/agent-bom@v0",
+    ):
+        assert kept in collapsed, f"quick start details lost {kept!r}"
     intro = first[: first.index("## Quick start")]
     assert re.search(r"\bfor (security|AppSec)", intro, re.I), "intro must say who the tool is for"
     assert "Source version:" not in first, "release plumbing does not belong on the first screen"

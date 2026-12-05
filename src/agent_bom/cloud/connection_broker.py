@@ -116,7 +116,7 @@ def _broker_aws(record: CloudConnectionRecord, *, session_name: str, duration_se
         raise CloudDiscoveryError("boto3 is required to broker AWS connections. Install with: pip install 'agent-bom[aws]'") from exc
 
     try:
-        external_id = decrypt_secret(record.external_id_encrypted)
+        external_id = decrypt_secret(record.external_id_encrypted, tenant_id=record.tenant_id, record_id=record.id)
     except ConnectionSecretError as exc:
         # Surface the failure mode, never the ciphertext or key detail.
         raise ConnectionBrokerError(f"Unable to access connection secret for {record.id}: {exc}") from exc
@@ -188,7 +188,7 @@ def _decrypt_or_fail(record: CloudConnectionRecord) -> str:
     clear the local reference as soon as the provider call returns.
     """
     try:
-        return decrypt_secret(record.external_id_encrypted)
+        return decrypt_secret(record.external_id_encrypted, tenant_id=record.tenant_id, record_id=record.id)
     except ConnectionSecretError as exc:
         # Surface the failure mode, never the ciphertext or key detail.
         raise ConnectionBrokerError(f"Unable to access connection secret for {record.id}: {exc}") from exc
