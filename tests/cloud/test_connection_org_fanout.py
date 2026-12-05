@@ -59,13 +59,14 @@ def _connection_env() -> Iterator[None]:
 
 
 def _aws_record(*, inventory_scope: str = "account", auth_params: dict[str, Any] | None = None) -> CloudConnectionRecord:
+    record_id = str(uuid.uuid4())
     return CloudConnectionRecord(
-        id=str(uuid.uuid4()),
+        id=record_id,
         tenant_id="tenant-alpha",
         provider="aws",
         display_name="mgmt-readonly",
         role_ref="arn:aws:iam::111111111111:role/agent-bom-readonly",
-        external_id_encrypted=connection_crypto.encrypt_secret("ext-id-for-tests"),
+        external_id_encrypted=connection_crypto.encrypt_secret("ext-id-for-tests", tenant_id="tenant-alpha", record_id=record_id),
         regions=["us-east-1"],
         status=STATUS_ACTIVE,
         created_at="2026-07-24T00:00:00+00:00",

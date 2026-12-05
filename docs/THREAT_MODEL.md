@@ -449,3 +449,78 @@ the key store, outside the API, and crosses the operator-to-tenant credential bo
 
 Regression coverage: `tests/test_hosted_admin_key_bootstrap.py`, including
 `test_refused_key_file_never_mints_and_failed_mint_keeps_the_old_file`.
+
+## Cryptography inventory and quantum readiness
+
+A large quantum computer would break the public-key algorithms below (Shor);
+symmetric primitives keep roughly half their key length (Grover). The real risk
+is to signatures that must stay valid for years and to data recorded today and
+decrypted later.
+
+| Use | Algorithm | Quantum exposure | Status |
+|---|---|---|---|
+| SBOM attestations, MCP scan attestations, compliance bundles, VEX exports | Ed25519, plus optional ML-DSA-65 | Ed25519 is forgeable once quantum attacks are practical; these artifacts are long-lived evidence | Hybrid signing available (below) |
+| Compliance bundles without an Ed25519 key, export signatures | HMAC-SHA256 (`AGENT_BOM_AUDIT_HMAC_KEY`) | Symmetric; stays strong with a key of 32 bytes or more | Unchanged |
+| Audit log hash chain | AES-CMAC with a 128- to 256-bit key from `AGENT_BOM_AUDIT_HMAC_KEY`, or HMAC-SHA256 | Symmetric; use a 32-byte key so CMAC runs with AES-256 | Unchanged |
+| Stored cloud connection, endpoint connector, webhook, model-key and export secrets | AES-256-GCM `v2:` envelope; legacy Fernet (AES-128-CBC + HMAC) still read | AES-256 holds; AES-128 Fernet tokens drop to about 64-bit quantum security | New writes use v2 |
+| OAuth authorization server access tokens | RS256 | RSA is breakable, but tokens live 1 hour by default (24 hours maximum), so a future break cannot replay old ones | Documented only, unchanged |
+| TLS to the API, UI and gateway | Terminated at the reverse proxy | Recorded traffic is exposed if the key exchange is classical | Operator configuration (below) |
+
+### Hybrid Ed25519 + ML-DSA-65 signing
+
+ML-DSA-65 (FIPS 204) is opt-in and always signs next to Ed25519, never alone:
+
+- `AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM` (or `_FILE`) signs compliance
+  bundles, VEX exports and SBOM attestations. It is used only when
+  `AGENT_BOM_COMPLIANCE_ED25519_PRIVATE_KEY_PEM` is also set.
+- `AGENT_BOM_MCP_SCAN_MLDSA65_PRIVATE_KEY_PEM` (or `_FILE`) signs MCP scan
+  attestations next to the dedicated MCP Ed25519 key.
+- `AGENT_BOM_REQUIRE_HYBRID_SIGNATURES=true` makes verifiers reject an artifact
+  without a valid ML-DSA-65 signature from a trusted key. The CLI verify
+  commands also accept `--require-hybrid`.
+
+Keys are unencrypted PKCS#8 PEM. To create one:
+`python -c "from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey as K; from cryptography.hazmat.primitives import serialization as s; print(K.generate().private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode())"`.
+A key that is set but unusable is logged by reason code, never by value.
+
+Ed25519-only verifiers keep working. DSSE envelopes keep exactly one Ed25519
+entry in `signatures`; the ML-DSA-65 signature and the signer list
+(`algorithm` and `keyid`, the SHA-256 of the public key) ride in
+`_agentBom.additionalSignatures` and `_agentBom.signers`. A compliance bundle
+gains `signature_pq` over the body without `signature` and `signature_pq`;
+Ed25519 then signs the body without `signature`, so it also covers the ML-DSA
+signature and the existing auditor recipe is unchanged. Verifiers choose the
+algorithm from the trusted key's type, never from unsigned metadata.
+`GET /v1/compliance/verification-key` lists the ML-DSA-65 public key under
+`additional_keys` and reports `hybrid_required`.
+
+### Stored secret envelope
+
+New stored secrets are `v2:` + base64url(nonce ‖ ciphertext ‖ tag), AES-256-GCM
+with a random 96-bit nonce. The key is derived with HKDF-SHA-256 from each
+configured `AGENT_BOM_CONNECTIONS_KEY` key under its own info string, so the
+Fernet key is never reused for GCM. Cloud connection secrets bind the tenant id
+and connection id as associated data, so a ciphertext copied to another
+tenant's or connection's record fails to decrypt. Fernet tokens still decrypt,
+and `needs_reencrypt` identifies them for re-encryption.
+
+### Post-quantum TLS at the reverse proxy
+
+OpenSSL 3.5.0 added ML-KEM and changed its default TLS keyshares to offer
+X25519MLKEM768 and X25519, preferring the hybrid group. A reverse proxy built
+against OpenSSL 3.5 or later therefore negotiates hybrid post-quantum key
+exchange with clients that support it, unless its configuration overrides the
+group list. If yours sets one, keep `X25519MLKEM768` first, followed by
+`X25519`. Clients without support fall back to X25519.
+
+| STRIDE | Threat and control | Residual risk |
+|---|---|---|
+| Spoofing | Verification trusts only operator-pinned Ed25519 and ML-DSA-65 keys; an ML-DSA key id that does not match a trusted key fails, and a signer list that claims the wrong algorithm for a key fails. | Without the strict policy, an artifact with its ML-DSA signature removed still verifies with Ed25519 alone. |
+| Tampering | Tampering with the payload breaks both signatures. A changed ML-DSA signature fails when its key is trusted. GCM authenticates each stored secret and its tenant and connection binding. | Secrets outside cloud connections are encrypted with v2 but without bound context. |
+| Repudiation | Each artifact records every signer's algorithm and key id, and verification reports which algorithms were checked. | None beyond key custody. |
+| Information disclosure | Private keys and plaintext are never logged; errors carry reason codes only. | Legacy Fernet tokens remain until they are re-encrypted. |
+| Denial of service | Additional signatures are capped and size-checked before verification. | An ML-DSA-65 signature adds about 3.3 KB per artifact. |
+| Elevation of privilege | No new endpoint or role; the verification-key endpoint returns public keys only. | None. |
+
+Regression coverage: `tests/test_hybrid_signing.py`,
+`tests/test_connection_crypto_v2.py`, `tests/test_compliance_signing.py`.

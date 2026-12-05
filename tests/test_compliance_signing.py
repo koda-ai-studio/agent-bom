@@ -255,3 +255,55 @@ def test_describe_signing_posture_reports_ed25519(monkeypatch: pytest.MonkeyPatc
     assert posture["max_age_days"] == 180
     assert posture["last_rotated"] == rotated
     assert posture["age_days"] == 45
+
+
+def test_hybrid_bundle_over_http_verifies_with_keys_from_verification_endpoint(
+    monkeypatch: pytest.MonkeyPatch, clean_signer_env: None
+) -> None:
+    from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
+
+    from agent_bom.api.compliance_signing import compliance_bundle_verification
+
+    pem, _ = _generate_ed25519_pem()
+    pq = MLDSA65PrivateKey.generate()
+    pq_pem = pq.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    monkeypatch.setenv("AGENT_BOM_COMPLIANCE_ED25519_PRIVATE_KEY_PEM", pem)
+    monkeypatch.setenv("AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM", pq_pem)
+    monkeypatch.delenv("AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM_FILE", raising=False)
+    reset_signer_cache_for_tests()
+
+    previous_store = _stores._store
+    set_job_store(_seed_tagged_scan())
+    try:
+        client = TestClient(app)
+        key_body = client.get("/v1/compliance/verification-key", headers=proxy_headers(tenant="tenant-alpha")).json()
+        assert key_body["algorithm"] == "Ed25519"
+        [extra] = key_body["additional_keys"]
+        assert extra["algorithm"] == "ML-DSA-65"
+        assert "PUBLIC KEY" in extra["public_key_pem"]
+
+        resp = client.get("/v1/compliance/owasp-llm/report", headers=proxy_headers(tenant="tenant-alpha"))
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["signature_pq_algorithm"] == "ML-DSA-65"
+        assert body["signature_pq_key_id"] == extra["key_id"]
+        assert resp.headers["X-Agent-Bom-Compliance-Signature-Pq-KeyId"] == extra["key_id"]
+
+        trusted = [key_body["public_key_pem"], extra["public_key_pem"]]
+        assert compliance_bundle_verification(body, trusted_public_key_pems=trusted, require_hybrid=True) == (
+            True,
+            "verified",
+            ["Ed25519", "ML-DSA-65"],
+        )
+        # Pre-hybrid recipe: Ed25519 over the body minus `signature` still holds.
+        pinned = serialization.load_pem_public_key(key_body["public_key_pem"].encode())
+        assert isinstance(pinned, Ed25519PublicKey)
+        canonical = json.dumps({k: v for k, v in body.items() if k != "signature"}, sort_keys=True).encode()
+        pinned.verify(bytes.fromhex(body["signature"]), canonical)
+
+        pack = client.get("/v1/compliance/report/pack", headers=proxy_headers(tenant="tenant-alpha"))
+        assert pack.status_code == 200
+        assert compliance_bundle_verification(pack.json(), trusted_public_key_pems=trusted, require_hybrid=True)[0] is True
+    finally:
+        _stores._store = previous_store
+        reset_signer_cache_for_tests()

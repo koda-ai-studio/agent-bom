@@ -15,6 +15,7 @@ from pathlib import Path
 
 import click
 
+from agent_bom.cli._compliance_bundle_io import compliance_trusted_pems, load_compliance_bundle
 from agent_bom.mcp_scan_attestation import (
     Ed25519MCPScanSigner,
     MCPScanTrustPolicy,
@@ -33,6 +34,13 @@ from agent_bom.sbom_attestation import (
     SQLiteAttestationReplayStore,
     sign_sbom_file,
     verify_sbom_attestation,
+)
+
+_require_hybrid_option = click.option(
+    "--require-hybrid/--no-require-hybrid",
+    "require_hybrid",
+    default=None,
+    help="Require a valid ML-DSA-65 signature next to Ed25519 (default: AGENT_BOM_REQUIRE_HYBRID_SIGNATURES).",
 )
 
 
@@ -87,6 +95,8 @@ def sign_cmd(
                     "algorithm": result.algorithm,
                     "cryptographic": result.cryptographic,
                     "key_id": result.key_id,
+                    "algorithms": list(result.algorithms),
+                    "pq_key_id": result.pq_key_id,
                     "signature": result.signature_path,
                     "attestation": result.attestation_path,
                 },
@@ -99,6 +109,8 @@ def sign_cmd(
     click.echo(f"  algorithm:   {result.algorithm}")
     if result.key_id:
         click.echo(f"  key_id:      {result.key_id}")
+    if result.pq_key_id:
+        click.echo(f"  pq_key_id:   {result.pq_key_id} (ML-DSA-65)")
     click.echo(f"  signature:   {result.signature_path}")
     click.echo(f"  attestation: {result.attestation_path}")
 
@@ -124,9 +136,10 @@ def sign_cmd(
     "public_key_paths",
     type=click.Path(exists=True, dir_okay=False, readable=True),
     multiple=True,
-    help="Trusted Ed25519 public-key PEM file. Repeat for key rotation; embedded envelope keys are never trusted.",
+    help="Trusted Ed25519 or ML-DSA-65 public-key PEM file. Repeat for rotation or hybrid trust; embedded envelope keys are never trusted.",
 )
 @click.option("--tenant-id", required=True, help="Expected signed tenant boundary.")
+@_require_hybrid_option
 @click.option("--max-age-seconds", type=click.IntRange(1, 2_592_000), default=3600, show_default=True)
 @click.option("--clock-skew-seconds", type=click.IntRange(0, 300), default=60, show_default=True)
 @click.option(
@@ -142,6 +155,7 @@ def verify_cmd(
     sig_path: str | None,
     public_key_paths: tuple[str, ...],
     tenant_id: str,
+    require_hybrid: bool | None,
     max_age_seconds: int,
     clock_skew_seconds: int,
     replay_cache: str | None,
@@ -164,6 +178,7 @@ def verify_cmd(
                 max_age_seconds=max_age_seconds,
                 clock_skew_seconds=clock_skew_seconds,
                 replay_store=replay_store,
+                require_hybrid=require_hybrid,
             )
         except (OSError, UnicodeError, AttestationTrustError) as exc:
             reason = str(exc) if isinstance(exc, AttestationTrustError) else "trusted_public_key_unreadable"
@@ -185,6 +200,8 @@ def verify_cmd(
                     "sbom": result.sbom_path,
                     "verified": result.verified,
                     "algorithm": result.algorithm,
+                    "algorithms": result.algorithms,
+                    "pq_key_id": result.pq_key_id,
                     "cryptographic": result.cryptographic,
                     "digest_matches": result.digest_matches,
                     "signature_valid": result.signature_valid,
@@ -214,55 +231,6 @@ def verify_cmd(
         raise SystemExit(1)
 
 
-_MAX_BUNDLE_BYTES = 256 * 1024 * 1024
-_MAX_PUBLIC_KEY_BYTES = 64 * 1024
-
-
-def _load_compliance_bundle(path: Path) -> dict:
-    """Load a compliance bundle from its ``json`` or ``jsonl`` rendering.
-
-    The jsonl rendering streams ``{"meta": ...}`` then one ``{"control": ...}``
-    / ``{"audit": ...}`` per line. Both renderings cover the SAME canonical
-    body, so reassembling meta + controls + audit_events reproduces exactly
-    what the signature was computed over.
-    """
-    if path.stat().st_size > _MAX_BUNDLE_BYTES:
-        raise ValueError("bundle_too_large")
-    text = path.read_text(encoding="utf-8")
-    try:
-        loaded = json.loads(text)
-    except json.JSONDecodeError:
-        loaded = None
-    if isinstance(loaded, dict):
-        return loaded
-    if loaded is not None:
-        raise ValueError("bundle_unreadable")
-
-    body: dict = {}
-    controls: list = []
-    audit_events: list = []
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            raise ValueError("bundle_unreadable") from None
-        if not isinstance(record, dict):
-            raise ValueError("bundle_unreadable")
-        if "meta" in record and isinstance(record["meta"], dict):
-            body = dict(record["meta"])
-        elif "control" in record:
-            controls.append(record["control"])
-        elif "audit" in record:
-            audit_events.append(record["audit"])
-    if not body:
-        raise ValueError("bundle_unreadable")
-    body["controls"] = controls
-    body["audit_events"] = audit_events
-    return body
-
-
 @attest_group.command("compliance-verify")
 @click.argument("bundle_path", type=click.Path(exists=True, dir_okay=False, readable=True))
 @click.option(
@@ -270,8 +238,9 @@ def _load_compliance_bundle(path: Path) -> dict:
     "public_key_paths",
     type=click.Path(exists=True, dir_okay=False, readable=True),
     multiple=True,
-    help="Trusted Ed25519 public-key PEM (from GET /v1/compliance/verification-key). Repeat for key rotation.",
+    help="Trusted Ed25519 or ML-DSA-65 public-key PEM (from GET /v1/compliance/verification-key). Repeat for rotation or hybrid trust.",
 )
+@_require_hybrid_option
 @click.option(
     "--trust-embedded-key",
     is_flag=True,
@@ -283,6 +252,7 @@ def compliance_verify_cmd(
     bundle_path: str,
     public_key_paths: tuple[str, ...],
     trust_embedded_key: bool,
+    require_hybrid: bool | None,
     as_json: bool,
 ) -> None:
     """Verify a compliance evidence bundle from /v1/compliance/*/report.
@@ -291,7 +261,7 @@ def compliance_verify_cmd(
     self-attesting and is never trusted by default. HMAC bundles are verified
     with the shared secret in ``AGENT_BOM_AUDIT_HMAC_KEY``.
     """
-    from agent_bom.api.compliance_signing import UNVERIFIABLE_EPHEMERAL_KEY, verify_compliance_bundle
+    from agent_bom.api.compliance_signing import UNVERIFIABLE_EPHEMERAL_KEY, compliance_bundle_verification
 
     path = Path(bundle_path)
     checks: list[str] = []
@@ -322,7 +292,7 @@ def compliance_verify_cmd(
             raise SystemExit(1)
 
     try:
-        body = _load_compliance_bundle(path)
+        body = load_compliance_bundle(path)
     except (OSError, UnicodeError, ValueError) as exc:
         _emit(False, str(exc) if isinstance(exc, ValueError) else "bundle_unreadable")
         return
@@ -358,30 +328,13 @@ def compliance_verify_cmd(
             checks.append(f"expires_at:{'past' if expired else 'valid'}")
 
     if algorithm == "Ed25519":
-        pems: list[str] = []
-        for raw_path in public_key_paths:
-            key_path = Path(raw_path)
-            if key_path.stat().st_size > _MAX_PUBLIC_KEY_BYTES:
-                _emit(False, "trusted_public_key_file_too_large", algorithm, declared_verifiable)
-                return
-            try:
-                pems.append(key_path.read_text(encoding="utf-8"))
-            except (OSError, UnicodeError):
-                _emit(False, "trusted_public_key_unreadable", algorithm, declared_verifiable)
-                return
-        if not pems and trust_embedded_key:
-            embedded = body.get("signature_public_key_pem")
-            if not isinstance(embedded, str) or not embedded:
-                _emit(False, "no_trusted_public_key", algorithm, declared_verifiable)
-                return
-            checks.append("trust:embedded_key_self_attesting")
-            pems = [embedded]
-        if not pems:
-            checks.append("trust:embedded_key_rejected")
-            _emit(False, "no_trusted_public_key", algorithm, declared_verifiable)
+        pems, failure = compliance_trusted_pems(public_key_paths, body, trust_embedded_key=trust_embedded_key, checks=checks)
+        if failure:
+            _emit(False, failure, algorithm, declared_verifiable)
             return
-        ok = verify_compliance_bundle(body, trusted_public_key_pems=pems)
-        _emit(ok, "verified" if ok else "signature_mismatch", algorithm, declared_verifiable)
+        ok, reason, algorithms = compliance_bundle_verification(body, trusted_public_key_pems=pems, require_hybrid=require_hybrid)
+        checks.append("algorithms:" + ",".join(algorithms))
+        _emit(ok, reason, algorithm, declared_verifiable)
         return
 
     if algorithm == "HMAC-SHA256":
@@ -394,8 +347,8 @@ def compliance_verify_cmd(
         if not secret:
             _emit(False, "no_shared_secret", algorithm, declared_verifiable)
             return
-        ok = verify_compliance_bundle(body, shared_secret=secret)
-        _emit(ok, "verified" if ok else "signature_mismatch", algorithm, declared_verifiable)
+        ok, reason, _algorithms = compliance_bundle_verification(body, shared_secret=secret, require_hybrid=require_hybrid)
+        _emit(ok, reason, algorithm, declared_verifiable)
         return
 
     _emit(False, "unsupported_algorithm", algorithm, declared_verifiable)
@@ -480,6 +433,7 @@ def mcp_sign_cmd(
                     "instance_digest": evidence.instance_digest,
                     "attestation": str(destination),
                     "key_id": envelope["signatures"][0]["keyid"],
+                    "signers": envelope["_agentBom"]["signers"],
                 },
                 indent=2,
             )
@@ -500,9 +454,10 @@ def mcp_sign_cmd(
     type=click.Path(exists=True, dir_okay=False, readable=True),
     multiple=True,
     required=True,
-    help="Trusted Ed25519 public-key PEM file. Repeat for key rotation; embedded envelope keys are never trusted.",
+    help="Trusted Ed25519 or ML-DSA-65 public-key PEM file. Repeat for rotation or hybrid trust; embedded envelope keys are never trusted.",
 )
 @click.option("--tenant-id", required=True, help="Expected signed tenant boundary.")
+@_require_hybrid_option
 @click.option("--max-age-seconds", type=click.IntRange(1, 2_592_000), default=86_400, show_default=True)
 @click.option("--clock-skew-seconds", type=click.IntRange(0, 300), default=60, show_default=True)
 @click.option(
@@ -522,6 +477,7 @@ def mcp_verify_cmd(
     attestation_path: str,
     public_key_paths: tuple[str, ...],
     tenant_id: str,
+    require_hybrid: bool | None,
     max_age_seconds: int,
     clock_skew_seconds: int,
     replay_cache: str | None,
@@ -544,6 +500,7 @@ def mcp_verify_cmd(
             expected_tenant_id=tenant_id,
             max_age_seconds=max_age_seconds,
             clock_skew_seconds=clock_skew_seconds,
+            require_hybrid=require_hybrid,
         )
         if do_accept:
             replay_store = SQLiteAttestationReplayStore(replay_cache) if replay_cache else MemoryAttestationReplayStore()

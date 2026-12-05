@@ -83,7 +83,10 @@ def test_sign_emits_versioned_dsse_without_embedded_trust_material(tmp_path: Pat
     assert result.attestation_path.endswith(_ATTESTATION_SUFFIX)
     envelope = json.loads(Path(result.attestation_path).read_text())
     assert envelope["payloadType"] == _DSSE_PAYLOAD_TYPE
-    assert envelope["_agentBom"] == {"schemaVersion": _DSSE_SCHEMA_VERSION}
+    assert envelope["_agentBom"] == {
+        "schemaVersion": _DSSE_SCHEMA_VERSION,
+        "signers": [{"keyid": result.key_id, "algorithm": "Ed25519"}],
+    }
     assert "publicKeyPem" not in json.dumps(envelope)
     assert len(envelope["signatures"]) == 1
     assert len(base64.b64decode(envelope["signatures"][0]["sig"], validate=True)) == 64

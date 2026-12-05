@@ -30,12 +30,29 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping
 
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
 
 from agent_bom import __version__
+from agent_bom.hybrid_signing import (
+    MCP_SCAN_MLDSA65_ENV,
+    AttestationSigningError,
+    AttestationTrustError,
+    TrustedEd25519Key,
+    TrustedMLDSAKey,
+    envelope_metadata,
+    envelope_pq_outcome,
+    hybrid_signatures_required,
+    load_ed25519_private_key,
+    parse_trusted_public_keys,
+    public_key_id,
+    resolve_key,
+    validate_pq_policy,
+    verify_ed25519,
+)
+from agent_bom.mcp_scan_report_select import default_verdict, findings_for_server, match_mcp_server
 from agent_bom.sbom_attestation import (
     _MAX_PAYLOAD_BYTES,
     _MAX_TENANT_ID_BYTES,
@@ -43,19 +60,15 @@ from agent_bom.sbom_attestation import (
     _NONCE_RE,
     _SHA256_RE,
     AttestationReplayStore,
-    AttestationSigningError,
-    AttestationTrustError,
     MemoryAttestationReplayStore,
     _canonical_bytes,
+    _decode_payload,
     _DuplicateJsonKeyError,
-    _load_json_object,
+    _load_pq_signer,
     _normalize_datetime,
     _parse_signed_datetime,
-    _public_der,
-    _public_key_id,
-    _TrustedEd25519Key,
+    _resolve_pem,
     _validate_policy_text,
-    _verify_ed25519,
     dsse_pae,
 )
 
@@ -165,125 +178,6 @@ def _sha256_obj(value: Any) -> str:
     return hashlib.sha256(_canonical_bytes(value)).hexdigest()
 
 
-def _iter_mcp_servers(report: Mapping[str, Any]) -> list[dict[str, Any]]:
-    servers: list[dict[str, Any]] = []
-    agents = report.get("agents") or []
-    if not isinstance(agents, list):
-        return servers
-    for agent in agents:
-        if not isinstance(agent, dict):
-            continue
-        nested = agent.get("mcp_servers") or []
-        if not isinstance(nested, list):
-            continue
-        for server in nested:
-            if isinstance(server, dict):
-                servers.append(server)
-    return servers
-
-
-def _match_mcp_server(report: Mapping[str, Any], server: str) -> dict[str, Any]:
-    needle = server.strip()
-    if not needle:
-        raise AttestationSigningError("mcp_server_required")
-    matches: list[dict[str, Any]] = []
-    for candidate in _iter_mcp_servers(report):
-        names = {
-            str(candidate.get("name") or ""),
-            str(candidate.get("stable_id") or ""),
-            str(candidate.get("canonical_id") or ""),
-            str(candidate.get("registry_id") or ""),
-        }
-        if needle in names:
-            matches.append(candidate)
-    if not matches:
-        raise AttestationSigningError("mcp_server_not_found")
-    if len(matches) > 1:
-        raise AttestationSigningError("mcp_server_ambiguous")
-    return matches[0]
-
-
-def _normalize_finding_for_digest(finding: Mapping[str, Any]) -> dict[str, str] | None:
-    finding_id = finding.get("finding_id") or finding.get("id")
-    if not isinstance(finding_id, str) or not finding_id:
-        return None
-    rule_id = finding.get("rule_id") or finding.get("vulnerability_id") or finding.get("cve_id") or ""
-    category = finding.get("category") or finding.get("finding_category") or finding.get("finding_type") or ""
-    return {
-        "finding_id": str(finding_id),
-        "rule_id": str(rule_id),
-        "severity": str(finding.get("severity") or ""),
-        "category": str(category),
-    }
-
-
-def _findings_for_server(report: Mapping[str, Any], server: Mapping[str, Any]) -> list[dict[str, str]]:
-    server_name = str(server.get("name") or "")
-    server_ids = {
-        server_name,
-        str(server.get("stable_id") or ""),
-        str(server.get("canonical_id") or ""),
-    }
-    server_ids.discard("")
-    packages_raw = server.get("packages")
-    packages: list[Any] = packages_raw if isinstance(packages_raw, list) else []
-    package_names = {str(pkg.get("name") or "").lower() for pkg in packages if isinstance(pkg, dict) and pkg.get("name")}
-    related: list[dict[str, str]] = []
-    seen: set[str] = set()
-    findings_raw_value = report.get("findings")
-    findings_raw: list[Any] = findings_raw_value if isinstance(findings_raw_value, list) else []
-    for finding in findings_raw:
-        if not isinstance(finding, Mapping):
-            continue
-        normalized = _normalize_finding_for_digest(finding)
-        if normalized is None or normalized["finding_id"] in seen:
-            continue
-        matched = False
-        affected = finding.get("affected_servers") or []
-        if isinstance(affected, list) and server_name and server_name in affected:
-            matched = True
-        asset = finding.get("asset")
-        if isinstance(asset, Mapping):
-            asset_keys = {
-                str(asset.get("name") or ""),
-                str(asset.get("stable_id") or ""),
-                str(asset.get("canonical_id") or ""),
-            }
-            if server_ids & asset_keys:
-                matched = True
-        title = str(finding.get("title") or "").lower()
-        for pkg_name in package_names:
-            if pkg_name and pkg_name in title:
-                matched = True
-                break
-        if matched:
-            seen.add(normalized["finding_id"])
-            related.append(normalized)
-    if not related:
-        # Bind the whole finding set when linkage fields are absent so the digest
-        # still covers scan evidence for the selected instance.
-        for finding in findings_raw:
-            if not isinstance(finding, Mapping):
-                continue
-            normalized = _normalize_finding_for_digest(finding)
-            if normalized is None or normalized["finding_id"] in seen:
-                continue
-            seen.add(normalized["finding_id"])
-            related.append(normalized)
-    return related
-
-
-def _default_verdict(server: Mapping[str, Any], findings: Sequence[Mapping[str, Any]]) -> str:
-    if server.get("security_blocked") is True:
-        return "BLOCK"
-    severities = {str(f.get("severity") or "").lower() for f in findings}
-    if "critical" in severities:
-        return "FAIL"
-    if "high" in severities or findings:
-        return "WARN"
-    return "PASS"
-
-
 def evidence_from_scan_report(
     report: Mapping[str, Any],
     *,
@@ -300,9 +194,9 @@ def evidence_from_scan_report(
     reference the server. Verdict defaults from ``security_blocked`` and finding
     severity unless overridden.
     """
-    selected = _match_mcp_server(report, server)
+    selected = match_mcp_server(report, server)
     packages = selected.get("packages") if isinstance(selected.get("packages"), list) else []
-    related = _findings_for_server(report, selected)
+    related = findings_for_server(report, selected)
     catalog_id = (
         str(selected.get("registry_id") or "").strip()
         or str(selected.get("stable_id") or "").strip()
@@ -352,7 +246,7 @@ def evidence_from_scan_report(
         observed_at = _parse_signed_datetime(observed_raw) or now
     else:
         observed_at = now
-    resolved_verdict = (verdict or _default_verdict(selected, related)).upper()
+    resolved_verdict = (verdict or default_verdict(selected, related)).upper()
     return MCPScanEvidence(
         tenant_id=tenant_id,
         scan_id=scan_id,
@@ -471,36 +365,27 @@ class Ed25519MCPScanSigner:
 
     Private keys are file/secret-manager references resolved from
     ``AGENT_BOM_MCP_SCAN_ED25519_PRIVATE_KEY_PEM`` (or its ``_FILE`` variant),
-    never raw env/API/log/artifact values, and never the compliance key.
+    never raw env/API/log/artifact values, and never the compliance key; the
+    optional ML-DSA-65 companion comes from ``AGENT_BOM_MCP_SCAN_MLDSA65_PRIVATE_KEY_PEM``.
     """
 
-    def __init__(self, private_key: Ed25519PrivateKey) -> None:
+    def __init__(self, private_key: Ed25519PrivateKey, *, pq_private_key: MLDSA65PrivateKey | None = None) -> None:
         if not isinstance(private_key, Ed25519PrivateKey):
             raise AttestationSigningError("mcp_signing_key_not_ed25519")
+        if pq_private_key is not None and not isinstance(pq_private_key, MLDSA65PrivateKey):
+            raise AttestationSigningError("mldsa65_signing_key_not_mldsa65")
         self._private_key = private_key
-        self._key_id = _public_key_id(private_key.public_key())
+        self.key_id: str = public_key_id(private_key.public_key())
+        self.pq_private_key = pq_private_key
+        self.pq_key_id = public_key_id(pq_private_key.public_key()) if pq_private_key is not None else None
 
     @classmethod
     def from_env(cls) -> Ed25519MCPScanSigner:
-        from agent_bom.api.secret_source import resolve_secret
-
-        try:
-            pem = resolve_secret(_MCP_PRIVATE_KEY_ENV)
-        except (OSError, ValueError):
-            raise AttestationSigningError("mcp_signing_key_invalid") from None
+        pem = _resolve_pem(_MCP_PRIVATE_KEY_ENV, "mcp_signing_key_invalid")
         if not pem:
             raise AttestationSigningError("mcp_signing_key_required")
-        try:
-            loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
-        except (TypeError, ValueError):
-            raise AttestationSigningError("mcp_signing_key_invalid") from None
-        if not isinstance(loaded, Ed25519PrivateKey):
-            raise AttestationSigningError("mcp_signing_key_not_ed25519")
-        return cls(loaded)
-
-    @property
-    def key_id(self) -> str:
-        return self._key_id
+        loaded = load_ed25519_private_key(pem, invalid="mcp_signing_key_invalid", wrong_type="mcp_signing_key_not_ed25519")
+        return cls(loaded, pq_private_key=_load_pq_signer(MCP_SCAN_MLDSA65_ENV))
 
     def sign(self, message: bytes) -> bytes:
         return self._private_key.sign(message)
@@ -520,12 +405,14 @@ def sign_mcp_scan_attestation(
     payload = _canonical_bytes(statement)
     if len(payload) > _MAX_PAYLOAD_BYTES:
         raise AttestationSigningError("attestation_payload_too_large")
-    signature = active_signer.sign(dsse_pae(_MCP_PAYLOAD_TYPE, payload))
+    signed = dsse_pae(_MCP_PAYLOAD_TYPE, payload)
     return {
         "payloadType": _MCP_PAYLOAD_TYPE,
         "payload": base64.b64encode(payload).decode("ascii"),
-        "signatures": [{"keyid": active_signer.key_id, "sig": base64.b64encode(signature).decode("ascii")}],
-        "_agentBom": {"schemaVersion": _MCP_SCHEMA_VERSION},
+        "signatures": [{"keyid": active_signer.key_id, "sig": base64.b64encode(active_signer.sign(signed)).decode("ascii")}],
+        "_agentBom": envelope_metadata(
+            _MCP_SCHEMA_VERSION, primary_key_id=active_signer.key_id, pq_key=active_signer.pq_private_key, signed=signed
+        ),
     }
 
 
@@ -533,7 +420,7 @@ def sign_mcp_scan_attestation(
 class MCPScanTrustPolicy:
     """Operator-controlled verifier policy: which signers/tenant/freshness."""
 
-    keys: tuple[_TrustedEd25519Key, ...]
+    keys: tuple[TrustedEd25519Key, ...]
     expected_tenant_id: str
     expected_builder_id: str = _MCP_BUILDER_ID
     expected_predicate_type: str = _MCP_PREDICATE_TYPE
@@ -541,16 +428,19 @@ class MCPScanTrustPolicy:
     clock_skew_seconds: int = 60
     policy_id: str = "default"
     policy_version: str = "1"
+    pq_keys: tuple[TrustedMLDSAKey, ...] = ()
+    require_hybrid: bool | None = None
 
     def __post_init__(self) -> None:
+        if self.require_hybrid is None:
+            object.__setattr__(self, "require_hybrid", hybrid_signatures_required())
         _validate_policy_text(self.expected_tenant_id, "expected_tenant_id", _MAX_TENANT_ID_BYTES)
         if not self.keys:
             raise AttestationTrustError("trusted_public_key_required")
-        if len(self.keys) > _MAX_TRUSTED_KEYS:
-            raise AttestationTrustError("too_many_trusted_public_keys")
         key_ids = [key.key_id for key in self.keys]
         if len(key_ids) != len(set(key_ids)):
             raise AttestationTrustError("ambiguous_trusted_key_id")
+        validate_pq_policy(self.keys, self.pq_keys, self.require_hybrid, max_keys=_MAX_TRUSTED_KEYS)
         if not 1 <= self.max_age_seconds <= _MAX_MCP_MAX_AGE_SECONDS:
             raise AttestationTrustError("max_age_seconds_invalid")
         if not 0 <= self.clock_skew_seconds <= _MAX_MCP_CLOCK_SKEW_SECONDS:
@@ -568,24 +458,14 @@ class MCPScanTrustPolicy:
         clock_skew_seconds: int = 60,
         policy_id: str = "default",
         policy_version: str = "1",
+        require_hybrid: bool | None = None,
     ) -> MCPScanTrustPolicy:
-        by_id: dict[str, _TrustedEd25519Key] = {}
-        for pem in public_key_pems:
-            try:
-                loaded = serialization.load_pem_public_key(str(pem).encode("utf-8"))
-            except (TypeError, ValueError):
-                raise AttestationTrustError("trusted_public_key_invalid") from None
-            if not isinstance(loaded, Ed25519PublicKey):
-                raise AttestationTrustError("trusted_public_key_not_ed25519")
-            key_id = _public_key_id(loaded)
-            existing = by_id.get(key_id)
-            if existing is not None and _public_der(existing.public_key) != _public_der(loaded):
-                raise AttestationTrustError("ambiguous_trusted_key_id")
-            by_id[key_id] = _TrustedEd25519Key(key_id=key_id, public_key=loaded)
-            if len(by_id) > _MAX_TRUSTED_KEYS:
-                raise AttestationTrustError("too_many_trusted_public_keys")
+        """Trust Ed25519 and, optionally, ML-DSA-65 keys; ``require_hybrid=None`` follows the env policy."""
+        keys, pq_keys = parse_trusted_public_keys(public_key_pems, max_keys=_MAX_TRUSTED_KEYS)
         return cls(
-            keys=tuple(by_id[key_id] for key_id in sorted(by_id)),
+            keys=keys,
+            pq_keys=pq_keys,
+            require_hybrid=require_hybrid,
             expected_tenant_id=expected_tenant_id,
             expected_builder_id=expected_builder_id,
             expected_predicate_type=expected_predicate_type,
@@ -596,8 +476,10 @@ class MCPScanTrustPolicy:
         )
 
     def resolve(self, key_id: str) -> Ed25519PublicKey | None:
-        matches = [key.public_key for key in self.keys if key.key_id == key_id]
-        return matches[0] if len(matches) == 1 else None
+        return resolve_key(self.keys, key_id)
+
+    def resolve_pq(self, key_id: str) -> MLDSA65PublicKey | None:
+        return resolve_key(self.pq_keys, key_id)
 
 
 @dataclass
@@ -627,16 +509,8 @@ class MCPScanVerification:
     policy_version: str = ""
     checks: list[str] = field(default_factory=list)
     references: dict[str, str] = field(default_factory=dict)
-
-
-def _decode_payload(envelope: Mapping[str, Any]) -> tuple[bytes, dict[str, Any]]:
-    encoded = envelope.get("payload")
-    if not isinstance(encoded, str):
-        raise ValueError
-    payload = base64.b64decode(encoded, validate=True)
-    if len(payload) > _MAX_PAYLOAD_BYTES:
-        raise OverflowError
-    return payload, _load_json_object(payload)
+    algorithms: list[str] = field(default_factory=list)
+    pq_key_id: str | None = None
 
 
 def _fail(result: MCPScanVerification, *, trust_state: str, reason: str, check: str | None = None) -> MCPScanVerification:
@@ -646,6 +520,31 @@ def _fail(result: MCPScanVerification, *, trust_state: str, reason: str, check: 
     if check:
         result.checks.append(check)
     return result
+
+
+def _check_signatures(
+    result: MCPScanVerification,
+    trust_policy: MCPScanTrustPolicy,
+    key_id: str,
+    sig: Any,
+    metadata: Mapping[str, Any],
+    payload: bytes,
+) -> str:
+    """Ed25519 against the pinned signer, then the ML-DSA-65 companion policy; returns a failure reason or ``""``."""
+    public_key = trust_policy.resolve(key_id)
+    if public_key is None:
+        result.checks.append("signer_trust=untrusted")
+        return "untrusted_signer"
+    signed = dsse_pae(_MCP_PAYLOAD_TYPE, payload)
+    result.signature_valid = verify_ed25519(public_key, sig, signed)
+    result.checks.append("dsse_signature=" + ("ok" if result.signature_valid else "FAIL"))
+    if not result.signature_valid:
+        return "signature_invalid"
+    result.key_id = key_id
+    reason, result.algorithms, result.pq_key_id = envelope_pq_outcome(
+        metadata, primary_key_id=key_id, signed=signed, policy=trust_policy, checks=result.checks
+    )
+    return reason
 
 
 def verify_mcp_scan_attestation(
@@ -714,16 +613,9 @@ def verify_mcp_scan_attestation(
     if trust_policy is None:
         return _fail(result, trust_state="unknown", reason="trust_policy_required", check="signer_trust=missing")
 
-    public_key = trust_policy.resolve(key_id)
-    if public_key is None:
-        return _fail(result, trust_state="invalid", reason="untrusted_signer", check="signer_trust=untrusted")
-
-    signature_valid = _verify_ed25519(public_key, signature.get("sig"), dsse_pae(_MCP_PAYLOAD_TYPE, payload))
-    result.signature_valid = signature_valid
-    result.checks.append("dsse_signature=" + ("ok" if signature_valid else "FAIL"))
-    if not signature_valid:
-        return _fail(result, trust_state="invalid", reason="signature_invalid")
-    result.key_id = key_id
+    signature_reason = _check_signatures(result, trust_policy, key_id, signature.get("sig"), metadata_map, payload)
+    if signature_reason:
+        return _fail(result, trust_state="invalid", reason=signature_reason)
 
     # Signature is authentic; now populate authenticated fields (verdict included
     # verbatim — it is orthogonal to signature trust).
@@ -906,6 +798,8 @@ def mcp_catalog_attestation_receipt(verification: MCPScanVerification) -> dict[s
         "evidence_digest": verification.evidence_digest,
         "scanner_version": verification.scanner_version,
         "signer_key_id": verification.key_id,
+        "signature_algorithms": list(verification.algorithms),
+        "pq_signer_key_id": verification.pq_key_id,
         "policy_id": verification.policy_id,
         "policy_version": verification.policy_version,
         "issued_at": verification.issued_at,
