@@ -18,7 +18,7 @@ it("groups factual detection, optional dates, and unverified remediation without
   expect(screen.getByText("Source: SBOM")).toBeInTheDocument();
   expect(screen.getByText("Type: CVE")).toBeInTheDocument();
   expect(screen.queryByText("Source: OSV")).not.toBeInTheDocument();
-  expect(screen.getByText("First: Unavailable")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "First observation not recorded" }).parentElement).toHaveTextContent("First: —");
   expect(screen.getByText("Upgrade 2.0")).toBeInTheDocument();
   expect(screen.getByText("Reported resolved · verification not provided")).toBeInTheDocument();
 });
@@ -35,7 +35,8 @@ it("persists only valid column preferences and supports visibility, order and re
   fireEvent.click(screen.getByText("Columns", { exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
   expect(screen.getByRole("columnheader", { name: "Detection" })).toBeInTheDocument();
-  expect(screen.getAllByRole("columnheader")[0]).toHaveTextContent("Finding");
+  expect(screen.getAllByRole("columnheader")[0]).toContainElement(screen.getByRole("checkbox", { name: "Select all findings on this page" }));
+  expect(screen.getAllByRole("columnheader")[1]).toHaveTextContent("Finding");
   expect(screen.getAllByRole("columnheader").at(-1)).toHaveTextContent("Action");
 });
 it("ignores malformed, unknown and duplicate column storage", () => {
@@ -58,8 +59,9 @@ it("applies visibility and keyboard-button order to mobile evidence cards", () =
     fireEvent.click(screen.getByRole("checkbox", { name: "Detection" }));
     fireEvent.click(screen.getByRole("button", { name: "Move Observed up" }));
     expect([...article.querySelectorAll("dt")].map(cell => cell.textContent)).toEqual(["Priority", "Affected asset", "Observed", "Detection", "Remediation"]);
-    expect(within(article).getByRole("button", { name: "Open details for CVE-fixture" })).toBeInTheDocument();
-    expect(within(article).getByRole("button", { name: "Investigate" })).toBeInTheDocument();
+    expect(within(article).getByRole("button", { name: "Fixture finding" })).toBeInTheDocument();
+    expect(within(article).getByRole("button", { name: "Actions for CVE-fixture" })).toBeInTheDocument();
+    expect(within(article).getByRole("checkbox", { name: "Select CVE-fixture" })).toBeInTheDocument();
   } finally { view.unmount(); vi.unstubAllGlobals(); }
 });
 
@@ -81,7 +83,7 @@ it("gives vulnerabilities their own evidence columns and scoped saved preference
   const savedAll = localStorage.getItem("agent-bom:findings-columns:v1");
   all.unmount();
   const view = mount("vulnerabilities");
-  expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Finding", "Priority", "Affected asset", "Reach / exploit", "Remediation", "Action"]);
+  expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["", "Finding", "Priority", "Affected asset", "Reach / exploit", "Remediation", "Action"]);
   expect(screen.getByText("example@1.0")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Columns" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Detection" }));

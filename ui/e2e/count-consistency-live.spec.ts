@@ -47,7 +47,7 @@ test("critical, high, medium and KEV issues read the same on overview, nav and f
   await open(page, "/findings?lane=all");
   await expect(page.getByRole("tab", { name: `All findings ${issues.total.toLocaleString()}` })).toBeVisible({ timeout: 120_000 });
   for (const [label, value] of [["Critical", issues.critical], ["High", issues.high], ["Medium", issues.medium]] as const) {
-    await expect(page.getByRole("button", { name: `${label} (${value})` })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("group", { name: "Severity and signal counts" }).getByRole("button", { name: `${label} ${value.toLocaleString()}` })).toBeVisible({ timeout: 60_000 });
   }
 });
 

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 const source = fs.readFileSync(path.join(process.cwd(), "scripts", "capture-product-proof.mjs"), "utf8");
 const provenanceSource = fs.readFileSync(path.join(process.cwd(), "scripts", "product-proof-provenance.mjs"), "utf8");
-const findingsQueue = fs.readFileSync(path.join(process.cwd(), "components", "findings-queue.tsx"), "utf8");
+const findingsQueue = ["findings-queue.tsx", "findings/finding-identity.tsx", "findings/finding-queue-cells.tsx"]
+  .map(file => fs.readFileSync(path.join(process.cwd(), "components", file), "utf8")).join("\n");
 const graphPage = ["app/graph/graph-page-client.tsx", "hooks/use-graph-page-data.tsx", "hooks/use-graph-canvas-model.tsx", "hooks/use-graph-page-actions.tsx", "components/graph-page-view.tsx", "lib/graph-display-elements.ts"]
   .map(file => fs.readFileSync(path.join(process.cwd(), file), "utf8")).join("\n");
 const exposurePath = fs.readFileSync(path.join(process.cwd(), "components", "exposure-path-command-center.tsx"), "utf8");
@@ -304,11 +305,11 @@ describe("product proof capture contract", () => {
     expect(findingsQueue).not.toContain("https://osv.dev/vulnerability/${v.id}");
   });
 
-  it("explains why a finding cannot be verified", () => {
+  it("offers fix verification only when a command exists, never as filler", () => {
     expect(findingsQueue).not.toContain('"Verify unavailable"');
-    expect(findingsQueue).toContain(">No verify command</span>");
+    expect(findingsQueue).not.toContain("No verify command");
     expect(findingsQueue).not.toContain("No scanner-provided verification command");
-    expect(findingsQueue).toContain(") : vuln.fixed_version ? (");
+    expect(findingsQueue).toContain("{verify ? <VerifyFixButton command={verify} /> : null}");
   });
 
   it("leaves remediation cells blank instead of printing filler for unknown status", () => {
