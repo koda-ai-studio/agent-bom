@@ -1,0 +1,10 @@
+# kind has no ingress controller. The UI image's same-origin API proxy
+# (ui/server/runtime-api-proxy.ts) forwards /v1, /health, /version and /ws to
+# this server-side upstream, so the browser smoke needs only the UI port.
+controlPlane:
+  ui:
+    env:
+      - name: NEXT_PUBLIC_API_URL
+        value: ""
+      - name: AGENT_BOM_API_URL
+        value: http://agent-bom-api.agent-bom.svc.cluster.local:8422

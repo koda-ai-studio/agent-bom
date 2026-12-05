@@ -38,10 +38,13 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from browser_smoke import run_browser_smoke  # noqa: E402
 from common import REPO_ROOT, RESULTS_DIR, LaneResult, free_port, http_json, run_measured, tail, wait_for_http  # noqa: E402
 
 CHART = REPO_ROOT / "deploy" / "helm" / "agent-bom"
 PILOT_VALUES = CHART / "examples" / "eks-control-plane-sqlite-pilot-values.yaml"
+# Points the UI's same-origin API proxy at the in-cluster API service (kind has no ingress).
+UI_SAME_ORIGIN_VALUES = Path(__file__).resolve().parent / "kind-ui-same-origin-values.yaml"
 NAMESPACE = "agent-bom"
 KIND_CLUSTER = "qualification"
 API_REPOSITORY = "agentbom/agent-bom"
@@ -178,7 +181,11 @@ def assert_api(result: LaneResult, prefix: str, base: str, *, expect_write: bool
     result.check(f"{prefix}_findings_read", status == 200 and isinstance(findings, dict), f"HTTP {status} {str(findings)[:300]}")
 
 
-def run_compose(result: LaneResult, mode: str) -> None:
+def skip_browser_smoke(result: LaneResult, prefix: str) -> None:
+    result.skip(f"{prefix}_browser_login_smoke", "run with --browser-smoke (needs npm ci and Playwright Chromium in ui/)")
+
+
+def run_compose(result: LaneResult, mode: str, *, browser_smoke: bool = False) -> None:
     compose = ["docker", "compose", "-f", str(REPO_ROOT / "compose.yaml")]
     env = compose_env(mode)
     if mode == "local" and not build_local_images(result):
@@ -196,6 +203,11 @@ def run_compose(result: LaneResult, mode: str) -> None:
         result.check("compose_ui_serves", status == 200 and "<html" in str(page).lower(), f"HTTP {status}")
         status, jobs, _size = http_json("http://127.0.0.1:3000/v1/jobs", timeout=30)
         result.check("compose_ui_proxies_api", status == 200 and isinstance(jobs, (dict, list)), f"HTTP {status} {str(jobs)[:200]}")
+        # The loopback pilot documents no-auth browser access, so the smoke runs its no-auth journey.
+        if browser_smoke:
+            run_browser_smoke(result, "compose", "http://127.0.0.1:3000")
+        else:
+            skip_browser_smoke(result, "compose")
     finally:
         logs = run_measured([*compose, "logs", "--no-color", "--tail", "200"], env=env, cwd=REPO_ROOT, timeout=120)
         (RESULTS_DIR / "logs").mkdir(parents=True, exist_ok=True)
@@ -267,18 +279,34 @@ def dump_cluster_state(name: str) -> str:
     return tail(pods, 15)
 
 
-def port_forward_api() -> tuple[subprocess.Popen[bytes], str]:
+def port_forward(component: str = "api") -> tuple[subprocess.Popen[bytes], str]:
+    """Forward a loopback port to the control plane's API or UI service."""
     services = json.loads(kubectl("get", "svc", "-n", NAMESPACE, "-o", "json").stdout)
-    names = [item["metadata"]["name"] for item in services["items"] if "api" in item["metadata"]["name"]]
-    if not names:
-        raise RuntimeError(f"no API service in {[item['metadata']['name'] for item in services['items']]}")
+    matches = [item for item in services["items"] if item["metadata"]["name"].endswith(f"-{component}")]
+    if component == "api" and not matches:
+        matches = [item for item in services["items"] if "api" in item["metadata"]["name"]]
+    if not matches:
+        raise RuntimeError(f"no {component} service in {[item['metadata']['name'] for item in services['items']]}")
+    service = matches[0]
+    target = 8422 if component == "api" else int(service["spec"]["ports"][0]["port"])
     port = free_port()
     process = subprocess.Popen(
-        ["kubectl", "port-forward", "-n", NAMESPACE, f"svc/{names[0]}", f"{port}:8422"],
+        ["kubectl", "port-forward", "-n", NAMESPACE, f"svc/{service['metadata']['name']}", f"{port}:{target}"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )  # noqa: S603, S607
     return process, f"http://127.0.0.1:{port}"
+
+
+def helm_browser_smoke(result: LaneResult, api_key: str) -> None:
+    """Sign in through the UI service alone; its same-origin proxy forwards the API paths in-cluster."""
+    forward, ui_base = port_forward("ui")
+    try:
+        if not result.check("helm_ui_serves", wait_for_http(f"{ui_base}/", timeout=120), ui_base):
+            return
+        run_browser_smoke(result, "helm", ui_base, api_key)
+    finally:
+        forward.terminate()
 
 
 def helm_uninstall(result: LaneResult, release: str, namespace: str) -> None:
@@ -299,7 +327,7 @@ def helm_uninstall(result: LaneResult, release: str, namespace: str) -> None:
     run_measured(["helm", "uninstall", release, "--namespace", namespace, "--no-hooks", "--wait", "--timeout", "3m"], timeout=240)
 
 
-def run_helm(result: LaneResult, mode: str) -> None:
+def run_helm(result: LaneResult, mode: str, *, browser_smoke: bool = False) -> None:
     tools = {
         name: subprocess.run(command, capture_output=True, text=True).stdout.strip()[:120]
         for name, command in (("kind", ["kind", "version"]), ("helm", ["helm", "version", "--short"]))
@@ -310,7 +338,7 @@ def run_helm(result: LaneResult, mode: str) -> None:
         f"{COLLECTOR_REPOSITORY} keeps the chart's pin: only the scanner CronJob runs it and the lane never triggers that CronJob",
     )
     overrides = helm_image_overrides(mode)
-    pilot_values = ["-f", str(PILOT_VALUES), *overrides]
+    pilot_values = ["-f", str(PILOT_VALUES), "-f", str(UI_SAME_ORIGIN_VALUES), *overrides]
     if not (
         record_images(result, "helm_default", helm_rendered_images(*overrides), mode)
         and record_images(result, "helm_pilot", helm_rendered_images(*pilot_values), mode)
@@ -337,7 +365,8 @@ def run_helm(result: LaneResult, mode: str) -> None:
 
     # The default and pilot releases both own the cluster-scoped agent-bom-reader ClusterRole.
     helm_uninstall(result, "scanner", "scanner-only")
-    headers = {"Authorization": f"Bearer {prepare_pilot_namespace()}"}
+    api_key = prepare_pilot_namespace()
+    headers = {"Authorization": f"Bearer {api_key}"}
     stock = helm_install("agent-bom", NAMESPACE, *pilot_values)
     result.measurements["helm_pilot_install_seconds"] = stock.seconds
     stock_error = stock.stdout + stock.stderr
@@ -358,10 +387,15 @@ def run_helm(result: LaneResult, mode: str) -> None:
         "helm_pilot_install", stock.returncode == 0, f"exit {stock.returncode}\n{tail(stock.stdout + stock.stderr)}\n{state}"
     ):
         return
-    forward, base = port_forward_api()
+    forward, base = port_forward("api")
     try:
         time.sleep(3)
         assert_api(result, "helm_api", base, expect_write=True, headers=headers)
+        # The pilot profile documents sign-in at /login with the seeded API key.
+        if browser_smoke:
+            helm_browser_smoke(result, api_key)
+        else:
+            skip_browser_smoke(result, "helm")
     finally:
         forward.terminate()
     helm_uninstall(result, "agent-bom", NAMESPACE)
@@ -377,13 +411,18 @@ def main() -> int:
         help="local builds the API and UI images from this checkout; published uses the pinned tags; "
         "auto is published on a refs/tags/ ref and local otherwise",
     )
+    parser.add_argument(
+        "--browser-smoke",
+        action="store_true",
+        help="also sign in from Chromium against the deployed UI (ui/e2e-deployed; needs npm ci and Playwright in ui/)",
+    )
     args = parser.parse_args()
     result = LaneResult("deploy", args.variant)
     mode = resolve_image_mode(args.images, os.environ.get("GITHUB_REF", ""))
     result.measurements["image_mode"] = mode
     print(f"image mode: {mode} (requested {args.images})", flush=True)
     try:
-        (run_compose if args.variant == "compose" else run_helm)(result, mode)
+        (run_compose if args.variant == "compose" else run_helm)(result, mode, browser_smoke=args.browser_smoke)
     except Exception as exc:  # noqa: BLE001 - a lane records its own failure before exiting
         result.check("lane_completed", False, f"{type(exc).__name__}: {exc}")
     finally:
