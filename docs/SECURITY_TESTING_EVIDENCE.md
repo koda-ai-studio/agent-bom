@@ -40,7 +40,7 @@ Recommended release-review commands:
 ```bash
 gh pr checks <pr-number> --repo koda-ai-studio/agent-bom
 gh run view <run-id> --repo koda-ai-studio/agent-bom --log-failed
-uv run pytest tests/api/test_api_hardening.py tests/api/test_api_privacy.py tests/api/test_api_cross_tenant_matrix.py -q
+uv run pytest tests/api/test_api_hardening.py tests/api/test_api_privacy.py tests/api/test_api_cross_tenant_matrix.py tests/api/test_http_tenant_isolation_matrix.py -q
 uv run pytest tests/test_proxy_sandbox.py tests/test_proxy_scanner.py tests/test_runtime_detectors.py -q
 ```
 
@@ -50,7 +50,7 @@ uv run pytest tests/test_proxy_sandbox.py tests/test_proxy_scanner.py tests/test
 |---|---|---|
 | API authentication | API-key hashing, browser-session signing, OIDC/SAML/trusted-proxy auth, CSRF checks | `tests/api/test_api_hardening.py`, `tests/api/test_api_operator_policy.py`, `tests/api/test_api_oidc.py`, `tests/api/test_api_saml.py` |
 | Authorization and scopes | route role rules, scope rules, tenant-aware request state | `tests/api/test_api_operator_policy.py`, `tests/test_gateway_auth_tenant_e2e.py` |
-| Tenant isolation | same-tenant enforcement, cross-tenant rejection, tenant-scoped exports | `tests/api/test_api_cross_tenant_matrix.py`, `tests/test_cross_tenant_leakage.py`, `tests/api/test_api_privacy.py` |
+| Tenant isolation | same-tenant enforcement, cross-tenant rejection, tenant-scoped exports; every mounted `/v1` GET read with two tenant-scoped API keys over same-named seeded evidence, cross-tenant writes by id, viewer-key refusal on every write, anonymous refusal on every non-public route, and a canary secret checked in responses, logs and audit records | `tests/api/test_http_tenant_isolation_matrix.py` (real app, real API keys), `tests/api/test_api_cross_tenant_matrix.py` (compliance and posture via trusted proxy), `tests/test_cross_tenant_leakage.py`, `tests/api/test_api_privacy.py` |
 | Audit integrity | HMAC chaining, restart hydration, signed audit export, tamper rejection | `tests/test_audit_chain.py`, `tests/api/test_api_enterprise_tenant.py`, `tests/test_compliance_report.py` |
 | Runtime proxy detection | prompt/tool-call detectors, Unicode-normalized payload handling, audit records | `tests/test_proxy_scanner.py`, `tests/test_runtime_detectors.py`, `tests/test_proxy.py` |
 | MCP sandbox | isolated Docker/Podman runtime, sensitive mount rejection, caps, egress posture, digest-aware images | `tests/test_proxy_sandbox.py`, `src/agent_bom/proxy_sandbox.py` |
