@@ -28,6 +28,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
+from concurrent.futures import wait as futures_wait
 from concurrent.futures.process import BrokenProcessPool
 from typing import Any
 
@@ -90,6 +91,22 @@ _warm_started_at: list[float] = []
 # Pools past their recycle count, with their children: shutdown drops the pool's own references to them.
 _retiring: dict[ProcessPoolExecutor, list[Any]] = {}
 _pool_lock = threading.Lock()
+_count_lock = threading.Lock()
+# Each pool's start-up no-op: a task queued while it runs would make the pool start a second child.
+_pool_warm: dict[ProcessPoolExecutor, Future[Any]] = {}
+
+
+class _CountingPool(ProcessPoolExecutor):
+    """A pool that counts the children it starts, including those it starts on demand."""
+
+    def __init__(self, name: str, **kwargs: Any) -> None:
+        self._pool_name = name
+        super().__init__(**kwargs)
+
+    def _spawn_process(self) -> None:
+        super()._spawn_process()  # type: ignore[misc]
+        with _count_lock:
+            _spawned[self._pool_name] = _spawned.get(self._pool_name, 0) + 1
 
 
 def _recycle_after() -> int:
@@ -100,17 +117,20 @@ def _start_pool(name: str, workers: int) -> ProcessPoolExecutor:
     """A new pool whose children start importing now; call with ``_pool_lock`` held."""
     # Children write the graph and projection files; from now on this process takes the same lock.
     share_writer_lock_across_processes()
-    pool = _pools[name] = ProcessPoolExecutor(
+    pool = _pools[name] = _CountingPool(
+        name,
         max_workers=workers,
         mp_context=multiprocessing.get_context("spawn"),
         # A process boundary: the child imports its set-up by name and runs it (push_ingest_child).
         initializer=_initialize_child,
     )
     _tasks[name] = 0
-    _spawned[name] = _spawned.get(name, 0) + workers
-    # Each no-op starts one child and completes once its initializer has run.
+    # One idle child (about 185 MiB) per pool; the pool starts more only when tasks overlap.
+    # The no-op completes once the child's initializer has run.
     _warming[:] = [future for future in _warming if not future.done()]
-    _warming.extend(pool.submit(os.getpid) for _ in range(workers))
+    warm = pool.submit(os.getpid)
+    _warming.append(warm)
+    _pool_warm[pool] = warm
     return pool
 
 
@@ -127,7 +147,13 @@ def _submit(name: str, workers: int, entry: Callable[..., Any], *args: Any) -> t
     pool exits once that task is done, so no later task waits on a start.
     """
     with _pool_lock:
+        warm = _pool_warm.get(_pools.get(name) or _start_pool(name, workers))
+    if warm is not None:
+        # The task would wait for this child's import anyway; waiting here keeps the pool at one child.
+        futures_wait([warm], timeout=child_timeout_seconds())
+    with _pool_lock:
         pool = _pools.get(name) or _start_pool(name, workers)
+        _pool_warm.pop(pool, None)
         future = pool.submit(entry, *args)
         _tasks[name] += 1
         if _tasks[name] >= _recycle_after() * workers:
@@ -155,6 +181,7 @@ def _discard_pool(pool: ProcessPoolExecutor, *, kill: bool) -> None:
             if held is pool:
                 del _pools[name]
         children = _retiring.pop(pool, None) or _children(pool)
+        _pool_warm.pop(pool, None)
     if kill:
         for process in children:
             try:
@@ -167,9 +194,10 @@ def _discard_pool(pool: ProcessPoolExecutor, *, kill: bool) -> None:
 def shutdown_pool() -> None:
     with _pool_lock:
         pools = [*_pools.values(), *_retiring]
-        _spawned.clear()
         _warming.clear()
         _warm_started_at.clear()
+    with _count_lock:
+        _spawned.clear()
     for pool in pools:
         _discard_pool(pool, kill=True)
 
@@ -212,11 +240,12 @@ def _warm_rebuild_child() -> None:
     _get_pool(1, REBUILD_POOL)
 
 
-def warm_children() -> bool:
-    """Start the ingest and rebuild children now where pushes ingest in children; never waits for them.
+def warm_children(*, with_rebuild: bool = False) -> bool:
+    """Start one ingest child now where pushes ingest in children, and the rebuild child when asked; never waits.
 
-    Each child holds about 200 MiB idle; in exchange no push or rebuild pays the
-    interpreter start (3-5 s) after the API starts.
+    Each idle child holds about 185 MiB; in exchange the first push does not pay
+    the interpreter start (3-5 s). The rebuild child otherwise starts with the
+    first push, beside its ingest, and is ready before that ingest commits.
     """
     if not process_isolation_enabled():
         return False
@@ -224,7 +253,8 @@ def warm_children() -> bool:
         if not _warm_started_at:
             _warm_started_at.append(time.monotonic())
     _get_pool(ingest_workers(), INGEST_POOL)
-    _warm_rebuild_child()
+    if with_rebuild:
+        _warm_rebuild_child()
     return True
 
 
@@ -251,7 +281,7 @@ def children_ready(timeout: float) -> bool:
 
 def spawn_counts() -> dict[str, int]:
     """Children started per pool since the last :func:`shutdown_pool`."""
-    with _pool_lock:
+    with _count_lock:
         return dict(_spawned)
 
 
@@ -265,9 +295,9 @@ def _rebuild_in_child_where_isolated(entry: Callable[..., Any], *args: Any) -> A
     return run_rebuild_child(entry, *args) if process_isolation_enabled() else None
 
 
-def _warm_children_where_isolated() -> bool:
-    """The start-up warmer: the ingest and rebuild children where pushes ingest in children."""
-    return warm_children()
+def _warm_children_where_isolated(*, with_rebuild: bool = False) -> bool:
+    """The start-up warmer: an ingest child, and the rebuild child when asked, where pushes ingest in children."""
+    return warm_children(with_rebuild=with_rebuild)
 
 
 register_child_runner(_rebuild_in_child_where_isolated)

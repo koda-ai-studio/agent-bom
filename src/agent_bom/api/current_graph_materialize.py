@@ -39,18 +39,18 @@ def register_child_runner(runner: Callable[..., Any]) -> None:
     _child_runner = runner
 
 
-# Registered beside the runner: starts the ingest and rebuild children now where they are used, True when they are.
-_child_warmer: Callable[[], bool] | None = None
+# Registered beside the runner: starts an ingest child (and the rebuild child when asked) where they are used.
+_child_warmer: Callable[..., bool] | None = None
 
 
-def register_child_warmer(warmer: Callable[[], bool]) -> None:
+def register_child_warmer(warmer: Callable[..., bool]) -> None:
     global _child_warmer  # noqa: PLW0603
     _child_warmer = warmer
 
 
-def warm_children() -> bool:
-    """Start the ingest and rebuild children without waiting, so no first push or rebuild pays an interpreter start."""
-    return bool(_child_warmer is not None and _child_warmer())
+def warm_children(*, with_rebuild: bool = False) -> bool:
+    """Start an ingest child, and the rebuild child when asked, without waiting; True where children are used."""
+    return bool(_child_warmer is not None and _child_warmer(with_rebuild=with_rebuild))
 
 
 class EvidenceMovedError(Exception):

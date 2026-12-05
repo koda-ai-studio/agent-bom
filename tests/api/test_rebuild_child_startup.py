@@ -25,28 +25,35 @@ def test_warm_starts_one_rebuild_child_only_where_rebuilds_run_in_children(monke
         assert _rebuild_pids() == []
 
         monkeypatch.setattr(push_ingest_process, "process_isolation_enabled", lambda: True)
-        assert current_graph_materialize.warm_children() is True
+        assert current_graph_materialize.warm_children(with_rebuild=True) is True
         deadline = time.monotonic() + 30
         while not _rebuild_pids() and time.monotonic() < deadline:
             time.sleep(0.05)
         started = _rebuild_pids()
         assert len(started) == 1
-        assert current_graph_materialize.warm_children() is True
+        assert current_graph_materialize.warm_children(with_rebuild=True) is True
         assert _rebuild_pids() == started, "a second warm-up must not start another child"
     finally:
         push_ingest_process.shutdown_pool()
 
 
-def test_start_up_warms_the_children_before_any_scan(monkeypatch):
+def test_start_up_warms_the_rebuild_child_only_with_a_completed_scan(monkeypatch):
+    from agent_bom.api.store import InMemoryJobStore
+    from tests.api.test_scan_job_sla_history import job
+
     warmed = []
 
-    def warm() -> bool:
-        warmed.append(True)
+    def warm(*, with_rebuild: bool = False) -> bool:
+        warmed.append(with_rebuild)
         return True
 
     monkeypatch.setattr(current_graph_materialize, "warm_children", warm)
-    assert rebuild_child_warm.warm_children_at_start_up() is True
-    assert warmed == [True]
+    jobs = InMemoryJobStore()
+    assert rebuild_child_warm.warm_children_at_start_up(jobs) is True
+    jobs.put(job(9, tenant="tenant-a", target="repo-a", findings=[]))
+    assert rebuild_child_warm.warm_children_at_start_up(jobs) is True
+    # The ingest child always; the rebuild child only where a rebuild can come before any push.
+    assert warmed == [False, True]
 
 
 def test_api_start_up_warms_the_rebuild_child_even_with_prewarm_off(monkeypatch):
@@ -58,7 +65,7 @@ def test_api_start_up_warms_the_rebuild_child_even_with_prewarm_off(monkeypatch)
     warmed = threading.Event()
     monkeypatch.setenv("AGENT_BOM_CURRENT_GRAPH_PREWARM", "0")
 
-    def warm() -> bool:
+    def warm(_jobs: object = None) -> bool:
         warmed.set()
         return False
 
@@ -69,8 +76,10 @@ def test_api_start_up_warms_the_rebuild_child_even_with_prewarm_off(monkeypatch)
 
 
 def test_a_failed_warm_up_never_fails_start_up(monkeypatch):
-    def broken() -> bool:
+    from agent_bom.api.store import InMemoryJobStore
+
+    def broken(*, with_rebuild: bool = False) -> bool:
         raise OSError("cannot spawn")
 
     monkeypatch.setattr(current_graph_materialize, "warm_children", broken)
-    assert rebuild_child_warm.warm_children_at_start_up() is False
+    assert rebuild_child_warm.warm_children_at_start_up(InMemoryJobStore()) is False

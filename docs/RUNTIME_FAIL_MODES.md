@@ -713,10 +713,13 @@ start-up or the event loop and does not run while the demo estate is seeding.
 `AGENT_BOM_CURRENT_GRAPH_PREWARM=0` turns it off.
 
 Where pushes ingest in child processes (see `AGENT_BOM_PUSH_INGEST_ISOLATION`),
-start-up also starts the ingest children and the rebuild child on a daemon
-thread, whether or not the prewarm is on and whether or not any scan is stored.
-Each holds about 185 MiB idle; in exchange neither the first push nor a rebuild
-before any push pays a 3-5 s interpreter start. Until they have imported,
+start-up also starts one ingest child on a daemon thread, whether or not the
+prewarm is on, so the first push does not pay a 3-5 s interpreter start. A
+second ingest child starts only when two pushes overlap. The rebuild child
+starts at start-up only when the job store holds a completed scan (a restart's
+first rebuild can then come before any push); otherwise it starts with the
+first push, beside that ingest. An idle child holds about 185 MiB, so a fresh
+install idles at the API process plus one child. Until the started children have imported,
 `/readyz` answers 503 `{"status": "not_ready", "reason":
 "ingest_children_starting"}`, for at most
 `AGENT_BOM_PUSH_INGEST_CHILD_READY_SECONDS` (default 60). A warm-up that fails

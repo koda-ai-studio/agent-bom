@@ -570,10 +570,12 @@ a spawned child process:
 
 The current-estate refresh that each commit schedules (loading the tenant's
 sources, deriving the merged view and writing it) runs in one more child, the
-rebuild child. The ingest and rebuild children start with the API, on a
-daemon thread, so `/health` answers at once; `/readyz` reports
-`ingest_children_starting` until they have imported (about 4 s), so no routed
-push waits for an interpreter start. The API process keeps
+rebuild child. One ingest child starts with the API, on a daemon thread, so
+`/health` answers at once; `/readyz` reports `ingest_children_starting` until
+it has imported (about 4 s), so no routed push waits for an interpreter start.
+A second ingest child starts only when two pushes overlap. The rebuild child
+starts with the API only when a completed scan is stored, and otherwise with
+the first push. The API process keeps
 promotion, retirement and freshness labels, and readers are served the previous
 generation while a refresh runs.
 
@@ -585,8 +587,10 @@ A child exits on its own when the API process dies, and each is replaced after
 replacement starts when the old child takes its last job, so the next push
 finds it started; for that job's length both are alive.
 
-Memory: with the defaults there are four processes, from start-up: each idle
-child holds about 185 MiB before its first job. Measured over 36 pushes of
+Memory: an idle child holds about 185 MiB before its first job. A fresh
+install idles at the API process plus one ingest child; with stored scans the
+rebuild child starts too. Under overlapping pushes, with the defaults, there are
+four processes. Measured over 36 pushes of
 200 agents, until each of three tenants held 2,400 agents beside the
 100,000-node seed: API process up to 0.8 GiB, each ingest child about 0.5 GiB,
 the rebuild child up to 0.7 GiB, 2.4 GiB in all. Children grow with the largest

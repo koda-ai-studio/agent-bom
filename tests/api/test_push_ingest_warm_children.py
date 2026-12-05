@@ -20,16 +20,38 @@ def no_pools():
     push_ingest_process.shutdown_pool()
 
 
-def test_warming_starts_ready_ingest_and_rebuild_children_where_isolated(no_pools, monkeypatch) -> None:
+def test_warming_starts_one_ready_ingest_child_where_isolated(no_pools, monkeypatch) -> None:
     monkeypatch.setattr(push_ingest_process, "process_isolation_enabled", lambda: True)
+    assert push_ingest_process.ingest_workers() == 2
     assert push_ingest_process.warm_children() is True
     assert push_ingest_process.children_ready(120)
-    started = {"ingest": push_ingest_process.ingest_workers(), "rebuild": 1}
-    assert push_ingest_process.spawn_counts() == started
-    pools = push_ingest_process.pool_workers()["pools"]
-    assert len(pools["ingest"]) == started["ingest"] and len(pools["rebuild"]) == 1
+    # One idle child, not one per worker: the second starts when two pushes overlap.
+    assert push_ingest_process.spawn_counts() == {"ingest": 1}
+    assert len(push_ingest_process.pool_workers()["pools"]["ingest"]) == 1
     assert push_ingest_process.warm_children() is True
-    assert push_ingest_process.spawn_counts() == started, "a second warm-up starts nothing"
+    assert push_ingest_process.spawn_counts() == {"ingest": 1}, "a second warm-up starts nothing"
+
+
+def test_warming_with_rebuilds_due_also_starts_the_rebuild_child(no_pools, monkeypatch) -> None:
+    monkeypatch.setattr(push_ingest_process, "process_isolation_enabled", lambda: True)
+    assert push_ingest_process.warm_children(with_rebuild=True) is True
+    assert push_ingest_process.children_ready(120)
+    assert push_ingest_process.spawn_counts() == {"ingest": 1, "rebuild": 1}
+
+
+def test_a_second_ingest_child_starts_only_when_pushes_overlap(no_pools) -> None:
+    import threading
+
+    assert push_ingest_process.run_in_pool(push_ingest_process.INGEST_POOL, 2, os.getpid)
+    assert push_ingest_process.run_in_pool(push_ingest_process.INGEST_POOL, 2, os.getpid)
+    assert push_ingest_process.spawn_counts() == {"ingest": 1}, "sequential pushes reuse the idle child"
+    overlap = (push_ingest_process.INGEST_POOL, 2, time.sleep, 3)
+    threads = [threading.Thread(target=push_ingest_process.run_in_pool, args=overlap) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(120)
+    assert push_ingest_process.spawn_counts() == {"ingest": 2}
 
 
 def test_thread_mode_starts_no_child(no_pools, monkeypatch) -> None:
@@ -42,12 +64,12 @@ def test_thread_mode_starts_no_child(no_pools, monkeypatch) -> None:
 def test_the_first_push_after_start_up_starts_no_child(sqlite_estate) -> None:  # noqa: F811
     assert push_ingest_process.warm_children() is True
     assert push_ingest_process.children_ready(120)
-    spawned, pids = push_ingest_process.spawn_counts(), push_ingest_process.pool_workers()["pids"]
+    pids = push_ingest_process.pool_workers()["pools"]["ingest"]
     client = TestClient(app, raise_server_exceptions=False)
     receipt = client.post("/v1/results/push", json=_payload("warm-1"), headers=ASYNC).json()
     assert _wait_status(client, receipt["status_url"], {"stored", "failed"}) == "stored"
-    assert push_ingest_process.spawn_counts() == spawned
-    assert push_ingest_process.pool_workers()["pids"] == pids
+    assert push_ingest_process.spawn_counts()["ingest"] == 1
+    assert push_ingest_process.pool_workers()["pools"]["ingest"] == pids
 
 
 def test_a_recycled_pool_starts_its_successor_before_the_old_child_retires(no_pools, monkeypatch) -> None:
