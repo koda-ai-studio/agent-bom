@@ -9,9 +9,9 @@ Scope note: only routes protected by the RBAC dependency
 `X-Agent-Bom-Tenant-ID` proxy header, so this matrix covers the
 compliance, posture, and compliance-export surfaces. Fleet and scan
 routes are covered at the handler level in
-`tests/test_api_tenant_isolation.py` — they authenticate tenant via API
-key middleware, which requires a seeded key store that isn't part of
-this matrix.
+`tests/api/test_api_tenant_isolation.py`. The HTTP sweep over every
+mounted `/v1` route with real tenant-scoped API keys is
+`tests/api/test_http_tenant_isolation_matrix.py`.
 
 Complements:
 - tests/test_api_tenant_isolation.py (handler-level unit tests, all routes)
