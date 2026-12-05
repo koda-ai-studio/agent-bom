@@ -124,6 +124,6 @@ test("AI owner: the agent drawer's per-finding credentials equal the exploit sto
 
 test("AppSec: a workload-reached finding names its reacher, never 'Agent unavailable'", async ({ page }) => {
   await open(page, "/findings");
-  await expect(page.getByRole("button", { name: "Investigate" }).first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole("button", { name: /^Open details for / }).first()).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText("Agent unavailable", { exact: true })).toHaveCount(0);
 });

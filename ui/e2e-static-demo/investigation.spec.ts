@@ -158,7 +158,7 @@ for (const theme of ["dark", "light"]) {
   test(`findings drill-down and installation links stay usable in the static demo (${theme})`, async ({ page }, testInfo) => {
     await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
     await page.goto(url("/findings?lane=all"), { waitUntil: "networkidle" });
-    await expect(page.getByRole("button", { name: "Low (0)", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Low 0", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /undefined/ })).toHaveCount(0);
     const assets = page.locator('a[href*="/findings?q="]');
     expect(await assets.count()).toBeGreaterThan(0);

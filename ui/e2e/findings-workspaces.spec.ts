@@ -273,7 +273,7 @@ for (const theme of ["light", "dark"] as const) {
     const title = "Policy document grants unrestricted administrative access to a workload identity across every resource in the account";
     await routeFindings(page, { ...finding, cve_id: "", title, asset: { ...finding.asset, name: "cloud:role:synthetic-account:clinical-analytics-reader-development-workload-identity" } });
     await page.goto("/findings?lane=all");
-    const action = page.getByRole("button", { name: "Investigate", exact: true });
+    const action = page.getByRole("button", { name: /^Actions for / }).first();
     await expect(action).toBeVisible();
     expect((await action.boundingBox())!.x + (await action.boundingBox())!.width).toBeLessThanOrEqual(1440);
     const table = page.getByRole("table", { name: "Findings and supporting evidence" });
@@ -295,7 +295,7 @@ for (const theme of ["light", "dark"] as const) {
       await routeFindings(page, sample);
       await page.goto("/findings");
       await expect(page.getByText("Unreconfirmed", { exact: true }).filter({ visible: true })).toBeVisible();
-      await page.getByRole("button", { name: "Investigate", exact: true }).filter({ visible: true }).click();
+      await page.getByRole("button", { name: /^Open details for / }).filter({ visible: true }).first().click();
       const drawer = page.getByRole("dialog");
       await expect(drawer).toHaveCSS("opacity", "1");
       await expect.poll(() => drawer.locator("aside").evaluate((node) => {

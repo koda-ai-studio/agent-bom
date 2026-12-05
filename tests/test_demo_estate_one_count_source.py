@@ -170,6 +170,25 @@ def _check_unique_credentials_match_the_posture_dimension_on_the_same_inventory(
     assert details.startswith(f"{len(names)} unique credentials"), (sorted(names), details)
 
 
+def _check_signal_facets_partition_the_issue_population(client: TestClient) -> None:
+    """KEV and reachability beside the severity strip count the same issues, in the same lane."""
+    for lane in (None, "vulnerabilities", "cloud", "secrets"):
+        params = {"lane": lane} if lane else {}
+        page = _get(client, "/v1/findings", group_occurrences="true", include_facets="true", limit=1, **params)
+        facets = page["facets"]
+        issues = sum(int(value) for value in facets["severity"].values())
+        assert sum(facets["reachability"].values()) == issues, (lane, facets["reachability"], issues)
+        assert sum(facets["exploit_intelligence"].values()) == issues, (lane, facets["exploit_intelligence"], issues)
+        assert page["facet_metadata"]["signal_basis"] == "canonical issue groups"
+        if lane == "vulnerabilities":
+            kev = facets["exploit_intelligence"]["kev_and_epss"] + facets["exploit_intelligence"]["kev_only"]
+            assert 0 < kev <= issues
+            assert kev == page["grouping"]["kev_issue_total"]
+            assert 0 < facets["reachability"]["reachable"] <= issues
+        critical = _get(client, "/v1/findings", group_occurrences="true", include_facets="true", limit=1, severity="critical", **params)
+        assert sum(critical["facets"]["reachability"].values()) == critical["facets"]["severity"]["critical"] == critical["total"], lane
+
+
 def test_every_surface_reads_one_count_source(demo_estate_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     """One bootstrap, every check: the seed is the expensive part."""
     # This compares counts. A stalled runner passing the facet deadline is labelled partial, which is correct.
@@ -185,3 +204,4 @@ def test_every_surface_reads_one_count_source(demo_estate_client: TestClient, mo
     _check_graph_snapshot_severity_names_its_unit(surfaces)
     _check_agent_counts_carry_their_scope(surfaces)
     _check_unique_credentials_match_the_posture_dimension_on_the_same_inventory(surfaces)
+    _check_signal_facets_partition_the_issue_population(demo_estate_client)

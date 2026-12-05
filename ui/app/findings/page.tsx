@@ -35,7 +35,6 @@ import { collectUnifiedFindings } from "@/lib/findings-adapter";
 import {
 formatFindingsTotal,
 serverFindingsSort,
-severityFilterDefinitions,
 vulnRowKey,
 type EnrichedVuln,
 type SeverityFilter,
@@ -49,6 +48,7 @@ import { usePathname,useRouter,useSearchParams } from "next/navigation";
 import { Suspense,useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { DEFAULT_FINDINGS_WINDOW_DAYS } from "@/lib/findings-default-query";
 import { FindingsSignalFilterNotes, useFindingSignals } from "@/components/findings/findings-kev-filter";
+import { SeverityCountStrip } from "@/components/findings/severity-count-strip";
 import { FindingsGraphFreshnessNote } from "@/components/graph-projection-notice";
 import type { GraphFreshness } from "@/lib/api-contracts/findings";
 
@@ -644,7 +644,6 @@ function FindingsPage() {
   const findingsTotalLabel = findingsTotal == null
     ? "Total unavailable"
     : formatFindingsTotal(findingsTotal, findingsTotalApproximate);
-  const findingsFilterTotalLabel = findingsTotal == null ? "unknown total" : findingsTotalLabel;
   const findingsWindowLabel = appliedWindow?.label ??
     WINDOW_OPTIONS.find((option) => option.value === windowDays)?.label ??
     "Last 90 days";
@@ -719,8 +718,6 @@ function FindingsPage() {
     setWindowDays(90);
     signals.clear();
   };
-
-  const FILTERS = severityFilterDefinitions(findingFacetsApproximate || !findingFacets?.severity ? null : findingFacets, findingsFilterTotalLabel);
 
   return (
     <div className="space-y-6">
@@ -888,24 +885,17 @@ function FindingsPage() {
                 <div id="findings-table-controls" />
               </div>
 
-              <div className="flex flex-wrap items-center gap-1">
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-1 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Severity</span>
-                  {FILTERS?.map(({ key, label, color }) => (
-                    <button
-                      key={key}
-                      onClick={() => setFilter(key)}
-                      className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors ${
-                        filter === key
-                          ? `${color} border-outline-strong bg-surface-elevated`
-                          : "text-ink-tertiary border-outline hover:border-outline-strong hover:text-ink-secondary"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <SeverityCountStrip
+                facets={findingFacets}
+                approximate={findingFacetsApproximate}
+                totalLabel={findingsTotal == null ? "—" : findingsTotalLabel}
+                severity={filter}
+                onSeverity={setFilter}
+                kevOnly={signals.kevOnly}
+                onKevOnly={signals.setKevOnly}
+                reachableOnly={reachabilityFilter === "reachable"}
+                onReachableOnly={(next) => setReachabilityFilter(next ? "reachable" : "")}
+              />
             </div>
 
             {/* Active advanced-filter chips — removable, keep state visible
