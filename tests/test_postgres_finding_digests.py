@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from contextlib import contextmanager
 from uuid import uuid4
 
@@ -37,7 +38,7 @@ def store(monkeypatch):
     from agent_bom.api.postgres_common import _new_application_pool
     from agent_bom.api.postgres_job_store import PostgresJobStore
 
-    monkeypatch.setattr(finding_fold_jobs, "_fallback_logged", False)
+    monkeypatch.setattr(finding_fold_jobs, "_fallback_logged", threading.Event())
     pool = _new_application_pool(min_size=1, max_size=2)
     original = stores._store
     live = PostgresJobStore(pool=pool)

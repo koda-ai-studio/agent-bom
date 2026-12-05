@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from datetime import datetime, timezone
 
 import pytest
@@ -26,7 +27,7 @@ def sqlite_store(tmp_path, monkeypatch):
     from agent_bom.api.store import SQLiteJobStore
 
     monkeypatch.setattr("agent_bom.api.campaign_reconciliation.poll_campaign_reconciliation", lambda: None)
-    monkeypatch.setattr(finding_fold_jobs, "_fallback_logged", False)
+    monkeypatch.setattr(finding_fold_jobs, "_fallback_logged", threading.Event())
     original = stores._store
     store = SQLiteJobStore(str(tmp_path / "jobs.db"))
     stores.set_job_store(store)

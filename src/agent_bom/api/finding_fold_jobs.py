@@ -87,7 +87,7 @@ MAX_DIGEST_ROWS = 400_000
 DIGEST_ROW_SCHEMA = 1
 
 _logger = logging.getLogger(__name__)
-_fallback_logged = False
+_fallback_logged = threading.Event()
 
 
 def row_schema() -> str:
@@ -185,10 +185,9 @@ def _stored(
 
 
 def _note_fallback(count: int) -> None:
-    global _fallback_logged
-    if _fallback_logged:
+    if _fallback_logged.is_set():
         return
-    _fallback_logged = True
+    _fallback_logged.set()
     _logger.info("findings digest not stored for %d scan(s); decoding the full report (logged once per process)", count)
 
 
