@@ -1,0 +1,27 @@
+{
+  "source": "Synthetic code written for this corpus; each line was labelled by hand before the detector ran.",
+  "labelled": [
+    {"file": "app/crypto_mixed.py", "line": 25, "algorithm": "MD5", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 26, "algorithm": "SHA-1", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 27, "algorithm": "RSA", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 28, "algorithm": "AES", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 29, "algorithm": "AES", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 30, "algorithm": "3DES", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 31, "algorithm": "SHA-1", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 32, "algorithm": "TLSv1.1", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 33, "algorithm": "AES", "class": "weak-now"},
+    {"file": "app/crypto_mixed.py", "line": 38, "algorithm": "RSA", "class": "vulnerable-to-quantum"},
+    {"file": "app/crypto_mixed.py", "line": 39, "algorithm": "ECDSA", "class": "vulnerable-to-quantum"},
+    {"file": "app/crypto_mixed.py", "line": 40, "algorithm": "DH", "class": "vulnerable-to-quantum"},
+    {"file": "app/crypto_mixed.py", "line": 41, "algorithm": "Ed25519", "class": "vulnerable-to-quantum"},
+    {"file": "app/crypto_mixed.py", "line": 42, "algorithm": "RSA", "class": "vulnerable-to-quantum"},
+    {"file": "app/crypto_mixed.py", "line": 43, "algorithm": "RSA", "class": "vulnerable-to-quantum"},
+    {"file": "app/crypto_mixed.py", "line": 44, "algorithm": "RSA", "class": "vulnerable-to-quantum"},
+    {"file": "app/crypto_mixed.py", "line": 49, "algorithm": "ML-KEM", "class": "pq-ready"},
+    {"file": "app/crypto_mixed.py", "line": 50, "algorithm": "ML-DSA", "class": "pq-ready"}
+  ],
+  "negative_lines": [
+    {"file": "app/crypto_mixed.py", "lines": [15, 20, 55, 56, 57, 58, 59, 60, 61, 62, 63], "why": "SHA-256, usedforsecurity=False MD5, HMAC-SHA1 digestmod reference, local md5/RSA lookalikes, random IV, GCM, default TLS context, a string"},
+    {"file": "app/crypto_mixed.py", "lines": [68, 70, 72], "why": "isinstance checks inspect a key type; they do not use the algorithm"}
+  ]
+}

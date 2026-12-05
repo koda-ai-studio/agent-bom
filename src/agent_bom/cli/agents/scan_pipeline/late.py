@@ -7,12 +7,16 @@ from typing import Any
 
 from rich.markup import escape
 
+from agent_bom.cbom.classify import QUANTUM_VULNERABLE, WEAK_NOW
+from agent_bom.cbom.scanner import scan_crypto
 from agent_bom.cli._common import logger
 from agent_bom.cli.agents.scan_pipeline.options import ScanOptions
 from agent_bom.cli.agents.scan_pipeline.state import ScanState
 from agent_bom.core.scan_budget import budget_stop_summary
+from agent_bom.evidence.scan_run import ScanIssue
 from agent_bom.output.graph_coverage_panel import print_scan_input_gaps
 from agent_bom.scanners import consume_coverage_warnings
+from agent_bom.security import sanitize_error
 
 
 def _detect_model_dirs(opts: ScanOptions, st: ScanState) -> None:
@@ -353,6 +357,48 @@ def _scan_secrets(opts: ScanOptions, st: ScanState) -> None:
             )
 
 
+def _scan_crypto(opts: ScanOptions, st: ScanState) -> None:
+    # ── Step 1o: Cryptographic inventory (CBOM) over the same project ──────
+    if opts.skill_only or opts.no_discover or not opts.project or opts.dry_run:
+        return
+    try:
+        packages = [pkg for agent in st.report.agents for server in agent.mcp_servers for pkg in server.packages]
+        result = scan_crypto(opts.project, packages=packages)
+        # Library post-quantum status is derived from the packages at export time; a block
+        # holding only that would add an empty AI-inventory section to every report.
+        if result.assets or result.warnings or result.unsupported:
+            st.report.ai_inventory_data = st.report.ai_inventory_data or {}
+            st.report.ai_inventory_data["crypto_bom"] = result.to_dict()
+            st.scan_sources.append("crypto_scan")
+        counts = result.counts()
+        if counts.get(WEAK_NOW) or counts.get(QUANTUM_VULNERABLE):
+            st.con.print(
+                f"  [yellow]![/yellow] Cryptography: {counts.get(WEAK_NOW, 0)} weak-now, "
+                f"{counts.get(QUANTUM_VULNERABLE, 0)} quantum-vulnerable uses ({len(result.assets)} crypto assets)"
+            )
+        for warning in result.warnings:
+            st.report.scan_run.add_issue(
+                ScanIssue(
+                    code="scanner_coverage_gap",
+                    stage="scanning",
+                    source="crypto-scan",
+                    message=f"Crypto inventory incomplete: {warning}",
+                    affects_coverage=True,
+                )
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Crypto inventory unavailable: %s", sanitize_error(exc, generic=True))
+        st.report.scan_run.add_issue(
+            ScanIssue(
+                code="scanner_unavailable",
+                stage="scanning",
+                source="crypto-scan",
+                message="Crypto inventory could not complete.",
+                affects_coverage=True,
+            )
+        )
+
+
 def _summarize_model_supply_chain(opts: ScanOptions, st: ScanState) -> None:
     # AST source-budget diagnostics are recorded after the early scanner-state
     # drain above. Fold that late evidence into the report at the last producer
@@ -407,5 +453,6 @@ def run_ai_asset_scanners(opts: ScanOptions, st: ScanState) -> None:
     _scan_training_pipelines(opts, st)
     _analyze_source(opts, st)
     _scan_secrets(opts, st)
+    _scan_crypto(opts, st)
     _summarize_model_supply_chain(opts, st)
     _report_budget_stops(st)

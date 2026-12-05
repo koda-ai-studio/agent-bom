@@ -38,10 +38,6 @@ def test_new_writes_use_v2_and_round_trip() -> None:
     assert cc.decrypt_secret(token, tenant_id="tenant-a", record_id="conn-1") == "value-123"
 
 
-def test_v2_without_context_round_trips() -> None:
-    assert cc.decrypt_secret(cc.encrypt_secret("value-123")) == "value-123"
-
-
 def test_legacy_fernet_token_still_decrypts(_key: str) -> None:
     legacy = Fernet(_key.encode("ascii")).encrypt(b"legacy-secret").decode("ascii")
 
@@ -63,12 +59,12 @@ def test_wrong_tenant_or_record_fails(tenant_id: str, record_id: str) -> None:
 
 
 def test_tampered_ciphertext_fails() -> None:
-    raw = bytearray(_raw(cc.encrypt_secret("value-123")))
+    raw = bytearray(_raw(cc.encrypt_secret("value-123", tenant_id="tenant-test", record_id="row-test")))
     raw[-1] ^= 0x01
     forged = cc.V2_PREFIX + base64.urlsafe_b64encode(bytes(raw)).decode("ascii")
 
     with pytest.raises(cc.ConnectionSecretError):
-        cc.decrypt_secret(forged)
+        cc.decrypt_secret(forged, tenant_id="tenant-test", record_id="row-test")
 
 
 def test_truncated_or_malformed_v2_token_fails() -> None:
@@ -109,7 +105,7 @@ def test_needs_reencrypt_flags_only_legacy(_key: str) -> None:
     legacy = Fernet(_key.encode("ascii")).encrypt(b"x").decode("ascii")
 
     assert cc.needs_reencrypt(legacy) is True
-    assert cc.needs_reencrypt(cc.encrypt_secret("x")) is False
+    assert cc.needs_reencrypt(cc.encrypt_secret("x", tenant_id="tenant-test", record_id="row-test")) is False
 
 
 def test_no_key_or_plaintext_in_logs(caplog: pytest.LogCaptureFixture, _key: str) -> None:

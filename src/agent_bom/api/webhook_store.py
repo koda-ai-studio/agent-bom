@@ -24,8 +24,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Protocol
 
-from agent_bom.api.connection_crypto import ConnectionSecretError, connections_key_configured, decrypt_secret, encrypt_secret
+from agent_bom.api.connection_crypto import ConnectionSecretError, connections_key_configured, encrypt_secret
 from agent_bom.api.storage.registry_sqlite import SQLiteRegistryStore
+from agent_bom.api.stored_secrets.binding import WEBHOOK_SIGNING_SECRET, open_stored_secret
 from agent_bom.security import redact_secret_url
 from agent_bom.storage.base import BackendKind
 from agent_bom.storage.factory import resolve_backend
@@ -91,8 +92,8 @@ _SEALED_PREFIX = "enc:v1:"
 _plaintext_warning_emitted = False
 
 
-def seal_signing_secret(secret: str) -> str:
-    """Encrypt a signing secret for storage; plaintext only when no at-rest key is configured."""
+def seal_signing_secret(secret: str, *, tenant_id: str, record_id: str) -> str:
+    """Encrypt a signing secret bound to its subscription; plaintext only when no at-rest key is configured."""
     global _plaintext_warning_emitted
     if not secret or secret.startswith(_SEALED_PREFIX):
         return secret
@@ -101,12 +102,14 @@ def seal_signing_secret(secret: str) -> str:
             _plaintext_warning_emitted = True
             logger.warning("Webhook signing secrets are stored unencrypted; configure AGENT_BOM_CONNECTIONS_KEY to seal them at rest")
         return secret
-    return _SEALED_PREFIX + encrypt_secret(secret)
+    return _SEALED_PREFIX + encrypt_secret(secret, tenant_id=tenant_id, record_id=record_id)
 
 
 def storage_payload(subscription: WebhookSubscription) -> dict[str, Any]:
     payload = asdict(subscription)
-    payload["signing_secret"] = seal_signing_secret(subscription.signing_secret)
+    payload["signing_secret"] = seal_signing_secret(
+        subscription.signing_secret, tenant_id=subscription.tenant_id, record_id=subscription.subscription_id
+    )
     return payload
 
 
@@ -114,7 +117,12 @@ def unseal_subscription(subscription: WebhookSubscription) -> WebhookSubscriptio
     """Decrypt a stored signing secret in place; an undecryptable one is dropped, never surfaced."""
     if subscription.signing_secret.startswith(_SEALED_PREFIX):
         try:
-            subscription.signing_secret = decrypt_secret(subscription.signing_secret[len(_SEALED_PREFIX) :])
+            subscription.signing_secret = open_stored_secret(
+                subscription.signing_secret[len(_SEALED_PREFIX) :],
+                kind=WEBHOOK_SIGNING_SECRET,
+                tenant_id=subscription.tenant_id,
+                record_id=subscription.subscription_id,
+            )
         except ConnectionSecretError:
             logger.warning("webhook subscription %s signing secret could not be decrypted", subscription.subscription_id)
             subscription.signing_secret = ""

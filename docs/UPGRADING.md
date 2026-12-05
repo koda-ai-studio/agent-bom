@@ -229,6 +229,39 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
 See [ENV_VARS](operations/ENV_VARS.md) for `AGENT_BOM_EXEC_PREWARM` and the
 other new settings.
 
+## Stored secrets: rebind and key rotation
+
+New writes seal every stored secret (cloud connection, endpoint connector,
+export destination, model provider key, ticketing connection and webhook
+signing secret) to its tenant and record id. Rows written by earlier releases
+keep working through a fallback that logs once per type:
+`stored secret read through the legacy fallback (type=...)`. Rewrite them once
+after the upgrade, and again whenever you put a new primary key first in
+`AGENT_BOM_CONNECTIONS_KEY` (`<new>,<old>`):
+
+```bash
+agent-bom db reencrypt-secrets --dry-run   # counts per type and form, no values, no writes
+agent-bom db reencrypt-secrets             # rewrite; exits 1 if any row will not decrypt
+agent-bom db reencrypt-secrets --dry-run   # verify: stale_key, unbound, legacy and plaintext are all 0
+```
+
+Run it with the same key configuration as the API. On Postgres it uses
+`AGENT_BOM_POSTGRES_MAINTENANCE_URL` and visits one tenant at a time
+(`--tenant` limits it); on SQLite it uses `AGENT_BOM_DB` or `--db`. Batches
+(`--batch-size`, default 500) commit separately, so it is safe to stop and
+rerun, and it never overwrites a row the API changed meanwhile. Each run
+writes one `stored_secrets.reencrypt` audit entry with the counts. A row
+reported as `undecryptable` was sealed under a key that is no longer
+configured: restore that key to the list and rerun, or reconnect that record.
+
+When the verify run shows nothing pending, you may remove the retired key from
+`AGENT_BOM_CONNECTIONS_KEY` and set `AGENT_BOM_STORED_SECRETS_REQUIRE_BOUND=true`
+so legacy and unbound ciphertext is refused.
+
+An ML-DSA-65 compliance key (`AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM`)
+set without a usable `AGENT_BOM_COMPLIANCE_ED25519_PRIVATE_KEY_PEM` now stops
+API startup; it was previously ignored.
+
 ## Verify the upgraded scope
 
 Run `agent-bom doctor --offline` to inspect local setup, then follow

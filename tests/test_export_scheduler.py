@@ -113,10 +113,14 @@ def test_disabled_schedule_is_not_claimed():
 # --------------------------------------------------------------------------
 def test_run_due_exports_streams_to_destination_using_stored_secret(monkeypatch):
     decrypted: list[str] = []
-    monkeypatch.setattr(
-        "agent_bom.api.connection_crypto.decrypt_secret",
-        lambda token: decrypted.append(token) or "plain-token",
-    )
+    opened: list[tuple[str, str, str]] = []
+
+    def fake_open(token, *, kind, tenant_id, record_id):
+        decrypted.append(token)
+        opened.append((kind, tenant_id, record_id))
+        return "plain-token"
+
+    monkeypatch.setattr("agent_bom.api.stored_secrets.binding.open_stored_secret", fake_open)
     captured: dict[str, Any] = {}
 
     def fake_run(**kwargs):
@@ -139,6 +143,7 @@ def test_run_due_exports_streams_to_destination_using_stored_secret(monkeypatch)
     # Connect-once: the stored ciphertext was decrypted and the plaintext passed
     # through to the runner — never a per-run credential param.
     assert decrypted == ["enc-token"]
+    assert opened == [("export_destination", "tenant-a", "dest-1")]
     assert captured["secret"] == "plain-token"
     assert captured["tenant_id"] == "tenant-a"
     assert captured["context_tenant"] == "tenant-a"

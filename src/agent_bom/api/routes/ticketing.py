@@ -24,6 +24,7 @@ UI action button are tracked follow-ups (see #4004).
 
 from __future__ import annotations
 
+import functools
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -174,6 +175,7 @@ async def create_connection(request: Request, body: TicketingConnectionCreate, _
         if not body.secret.strip():
             raise HTTPException(status_code=400, detail="A REST api_token connection requires a secret (the API token).")
 
+    connection_id = str(uuid.uuid4())
     secret_encrypted = ""
     if body.secret.strip():
         if not connections_key_configured():
@@ -182,14 +184,16 @@ async def create_connection(request: Request, body: TicketingConnectionCreate, _
                 detail="Connection secret encryption is not configured (AGENT_BOM_CONNECTIONS_KEY unset); refusing to store a secret.",
             )
         try:
-            secret_encrypted = await anyio.to_thread.run_sync(encrypt_secret, body.secret.strip())
+            secret_encrypted = await anyio.to_thread.run_sync(
+                functools.partial(encrypt_secret, body.secret.strip(), tenant_id=tenant_id, record_id=connection_id)
+            )
         except ConnectionSecretError as exc:
             _logger.warning("Ticketing secret encryption unavailable")
             raise HTTPException(status_code=503, detail=sanitize_error(exc, generic=True)) from exc
 
     now = _now()
     record = TicketingConnectionRecord(
-        id=str(uuid.uuid4()),
+        id=connection_id,
         tenant_id=tenant_id,
         provider=provider,
         transport=transport,

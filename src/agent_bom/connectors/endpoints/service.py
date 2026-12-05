@@ -7,7 +7,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from agent_bom.api.connection_crypto import ConnectionSecretError, decrypt_secret, encrypt_secret
+from agent_bom.api.stored_secrets.binding import ENDPOINT_CONNECTOR, ConnectionSecretError, encrypt_secret, open_stored_secret
 from agent_bom.device_posture import DeviceSignal
 
 from .models import Connection, ConnectionCreate, ConnectionSpec, EndpointCoverage, SyncRequest, SyncState, now
@@ -16,15 +16,24 @@ from .store import EndpointStore
 from .transport import CollectionError, EndpointClient
 
 
+def seal_client_secret(connection: Connection, client_secret: str) -> str:
+    """Encrypt the vendor client secret bound to the connection's tenant and id."""
+    return encrypt_secret(client_secret, tenant_id=connection.tenant_id, record_id=connection.id)
+
+
+def open_client_secret(connection: Connection, encrypted: str) -> str:
+    """Decrypt the vendor client secret under the connection's own tenant and id."""
+    return open_stored_secret(encrypted, kind=ENDPOINT_CONNECTOR, tenant_id=connection.tenant_id, record_id=connection.id)
+
+
 def create_connection(store: EndpointStore, tenant: str, body: ConnectionCreate) -> Connection:
-    encrypted = encrypt_secret(body.client_secret.get_secret_value())
     connection = Connection(
         **ConnectionSpec.model_validate(body.model_dump(exclude={"client_secret"})).model_dump(),
         id=str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([tenant, body.provider, body.account_id, body.origin]))),
         tenant_id=tenant,
         created_at=now(),
     )
-    store.create(connection, encrypted)
+    store.create(connection, seal_client_secret(connection, body.client_secret.get_secret_value()))
     return connection
 
 
@@ -59,7 +68,7 @@ def sync_connection(store: EndpointStore, tenant: str, connection_id: str, reque
         state = _resume_state(store, connection, request.restart)
         store.checkpoint(state, [], owner)
         try:
-            client = EndpointClient(connection, decrypt_secret(encrypted))
+            client = EndpointClient(connection, open_client_secret(connection, encrypted))
         except ConnectionSecretError:
             raise CollectionError("credential_decryption_unavailable") from None
         started = time.monotonic()

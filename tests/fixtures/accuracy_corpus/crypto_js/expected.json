@@ -1,0 +1,25 @@
+{
+  "source": "Synthetic code written for this corpus; each line was labelled by hand before the detector ran.",
+  "labelled": [
+    {"file": "src/tokens.ts", "line": 9, "algorithm": "MD5", "class": "weak-now"},
+    {"file": "src/tokens.ts", "line": 10, "algorithm": "SHA-1", "class": "weak-now"},
+    {"file": "src/tokens.ts", "line": 11, "algorithm": "AES", "class": "weak-now"},
+    {"file": "src/tokens.ts", "line": 12, "algorithm": "AES", "class": "weak-now"},
+    {"file": "src/tokens.ts", "line": 13, "algorithm": "RSA", "class": "weak-now"},
+    {"file": "src/tokens.ts", "line": 14, "algorithm": "SHA-1", "class": "weak-now"},
+    {"file": "src/tokens.ts", "line": 15, "algorithm": "3DES", "class": "weak-now"},
+    {"file": "src/tokens.ts", "line": 20, "algorithm": "ECDSA", "class": "vulnerable-to-quantum"},
+    {"file": "src/tokens.ts", "line": 21, "algorithm": "ECDH", "class": "vulnerable-to-quantum"},
+    {"file": "src/tokens.ts", "line": 22, "algorithm": "RSA", "class": "vulnerable-to-quantum"},
+    {"file": "src/tokens.ts", "line": 23, "algorithm": "DH", "class": "vulnerable-to-quantum"},
+    {"file": "src/tokens.ts", "line": 24, "algorithm": "RSA", "class": "vulnerable-to-quantum"},
+    {"file": "src/tokens.ts", "line": 25, "algorithm": "X25519", "class": "vulnerable-to-quantum"},
+    {"file": "src/tokens.ts", "line": 30, "algorithm": "ML-DSA", "class": "pq-ready"},
+    {"file": "src/tokens.ts", "line": 31, "algorithm": "ML-KEM+X25519", "class": "hybrid"},
+    {"file": "src/tokens.ts", "line": 32, "algorithm": "ML-DSA", "class": "pq-ready"}
+  ],
+  "negative_lines": [
+    {"file": "src/tokens.ts", "lines": [37, 38, 39, 40, 41, 42], "why": "SHA-256, AES-GCM with a random IV, WebCrypto SHA-256, a local md5 lookalike, a string"},
+    {"file": "src/tokens.ts", "lines": [47], "why": "an instanceof check and an algorithm-name comparison inspect a key; they do not use the algorithm"}
+  ]
+}

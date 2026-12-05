@@ -79,9 +79,13 @@ Ciphertext format (v2)
 
 New writes use ``v2:`` + base64url(nonce || ciphertext || tag): AES-256-GCM
 with a random 96-bit nonce, under a key derived with HKDF-SHA-256 from each
-configured Fernet key (distinct info string, no new operator secret). Call
-sites that know the owning tenant and record id bind them as associated data.
-Reads accept v2 and legacy Fernet tokens; the rotation list applies to both.
+configured Fernet key (distinct info string, no new operator secret). Every
+write binds the owning tenant and record id as associated data, so a ciphertext
+copied to another tenant's or record's row does not decrypt.
+
+Callers read through :func:`agent_bom.api.stored_secrets.binding.open_stored_secret`,
+which also opens rows written before binding and counts them;
+``agent-bom db reencrypt-secrets`` rewrites those rows.
 """
 
 from __future__ import annotations
@@ -415,17 +419,19 @@ def _v2_aad(tenant_id: str, record_id: str) -> bytes:
     return json.dumps([_V2_AAD_DOMAIN, tenant_id, record_id], separators=(",", ":")).encode("utf-8")
 
 
-def encrypt_secret(plaintext: str, *, tenant_id: str = "", record_id: str = "") -> str:
+def encrypt_secret(plaintext: str, *, tenant_id: str, record_id: str) -> str:
     """Encrypt a stored secret into the v2 envelope: ``v2:`` + base64url(nonce || ciphertext || tag).
 
     AES-256-GCM with a random 96-bit nonce. ``tenant_id`` and ``record_id`` are
     bound as associated data, so a ciphertext copied to another tenant or row
-    does not decrypt; callers that pass them on write must pass the same values
-    on read. Raises :class:`ConnectionSecretError` when no key is configured, so
-    an unconfigured deployment fails closed instead of persisting plaintext.
+    does not decrypt; both are required, so no new write is unbound. Raises
+    :class:`ConnectionSecretError` when no key is configured, so an unconfigured
+    deployment fails closed instead of persisting plaintext.
     """
     if plaintext == "":
         raise ConnectionSecretError("Refusing to encrypt an empty connection secret.")
+    if not tenant_id or not record_id:
+        raise ConnectionSecretError("A stored secret must be bound to its owning tenant and record id.")
 
     nonce = os.urandom(_V2_NONCE_BYTES)
     sealed = AESGCM(_aead_keys()[0]).encrypt(nonce, plaintext.encode("utf-8"), _v2_aad(tenant_id, record_id))
@@ -437,8 +443,8 @@ def needs_reencrypt(token: str) -> bool:
     return bool(token) and not token.startswith(V2_PREFIX)
 
 
-def _decrypt_v2(token: str, tenant_id: str, record_id: str) -> str:
-
+def open_v2(token: str, tenant_id: str, record_id: str) -> tuple[str, int]:
+    """Return the plaintext and the index of the configured key that opened it."""
     try:
         raw = base64.urlsafe_b64decode(token[len(V2_PREFIX) :].encode("ascii"))
     except (ValueError, UnicodeEncodeError):
@@ -447,12 +453,16 @@ def _decrypt_v2(token: str, tenant_id: str, record_id: str) -> str:
         raise ConnectionSecretError("Connection secret ciphertext is malformed.")
     nonce, sealed = raw[:_V2_NONCE_BYTES], raw[_V2_NONCE_BYTES:]
     aad = _v2_aad(tenant_id, record_id)
-    for key in _aead_keys():
+    for index, key in enumerate(_aead_keys()):
         try:
-            return AESGCM(key).decrypt(nonce, sealed, aad).decode("utf-8")
+            return AESGCM(key).decrypt(nonce, sealed, aad).decode("utf-8"), index
         except InvalidTag:
             continue
     raise ConnectionSecretError("Connection secret ciphertext could not be decrypted with the configured key and context.")
+
+
+def _decrypt_v2(token: str, tenant_id: str, record_id: str) -> str:
+    return open_v2(token, tenant_id, record_id)[0]
 
 
 def seed_local_connection_key(directory: Path) -> Path:

@@ -30,6 +30,7 @@ from agent_bom.api.export_destination_store import (
     ExportDestinationRecord,
     ExportDestinationStore,
     get_export_destination_store,
+    open_destination_secret,
 )
 from agent_bom.api.export_schedule_store import (
     ExportSchedule,
@@ -84,7 +85,7 @@ def execute_export(
         return False
 
     try:
-        secret = _decrypt_secret(record.secret_encrypted)
+        secret = open_destination_secret(record)
         result: ExportResult = run_findings_export(
             tenant_id=schedule.tenant_id,
             kind=record.kind,
@@ -110,14 +111,6 @@ def execute_export(
     _mark_destination(destination_store, schedule.tenant_id, record, "active", "")
     _persist_run(store, schedule, now_iso, status="success", row_count=result.row_count)
     return True
-
-
-def _decrypt_secret(secret_encrypted: str) -> str | None:
-    if not secret_encrypted:
-        return None
-    from agent_bom.api.connection_crypto import decrypt_secret
-
-    return decrypt_secret(secret_encrypted)
 
 
 def _mark_destination(store: ExportDestinationStore, tenant_id: str, record: ExportDestinationRecord, status: str, detail: str) -> None:

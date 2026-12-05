@@ -174,6 +174,70 @@ Config files are parsed for server definitions. Environment variable **values** 
 - Connection strings with embedded passwords
 - Private keys (PEM headers)
 
+## Cryptographic inventory and quantum readiness
+
+A project scan (`agent-bom scan -p <dir>`) also inventories the cryptography the
+code uses. It reads files only; nothing runs and nothing is sent anywhere.
+
+| Source | What is read |
+|---|---|
+| Python | `cryptography` (hazmat), `hashlib`, `ssl`, PyCryptodome / PyCryptodomex and liboqs (`oqs`) calls that generate, load, sign, verify, encrypt, decrypt, derive or hash |
+| JS / TS | Node `crypto` (imported or required), WebCrypto `crypto.subtle`, `node-forge`, `@noble/post-quantum`, `@noble/curves` |
+| Files | PEM, DER and SSH public keys; certificates and public keys are parsed with `cryptography` |
+| Dependencies | Resolved versions of known crypto libraries, and whether that version offers ML-KEM, ML-DSA or SLH-DSA |
+
+Every item carries its file and line. Algorithm, key size, curve, mode, padding
+and IV are taken only from literals in the call; a key size held in a variable
+is reported as unknown. A call counts only when its name resolves through an
+import to the crypto module, so a local function called `md5` is not a finding.
+A type check such as `isinstance(key, rsa.RSAPublicKey)` inspects a key
+without using the algorithm, so it is neither an asset nor a finding.
+
+Each item gets a quantum-readiness class, kept separate from CVE severity:
+
+| Class | Covers | Finding |
+|---|---|---|
+| `weak-now` | MD5, SHA-1 for signatures or integrity, DES/3DES/RC4, RSA/DSA/DH under 2048 bits, ECB, a constant IV, SSLv3/TLS 1.0/1.1, certificates signed with MD5/SHA-1 | `QUANTUM_READINESS`, severity `high` or `medium` (below); gates |
+| `vulnerable-to-quantum` | RSA, DSA, DH and all elliptic-curve schemes (ECDSA, ECDH, Ed25519, X25519) | `QUANTUM_READINESS`, severity `low`; informational, never gates |
+| `pq-ready` / `hybrid` | ML-KEM, ML-DSA, SLH-DSA, and classical + post-quantum combinations | none; inventory only |
+| `not-affected` / `non-security-use` | SHA-256, AES-GCM and similar; `usedforsecurity=False` digests and the RFC 6455 WebSocket handshake | none |
+
+Findings appear in `/v1/findings`, the Findings page (**Other** lane, ASPM
+domain, misconfiguration class), JSON, SARIF and MCP `findings_query`.
+
+Severity policy:
+
+- **`weak-now`, high:** MD5, MD4, SHA-1 used for signatures or integrity,
+  DES/3DES, RC4/RC2, RSA/DSA/DH under 2048 bits, certificates signed with
+  MD5/SHA-1.
+- **`weak-now`, medium:** ECB mode, a constant IV or nonce, SSLv3/TLS 1.0/1.1.
+- **`vulnerable-to-quantum`:** low and informational.
+
+`weak-now` findings gate `--fail-on-severity` like any other misconfiguration
+(`--fail-on-severity high` fails on MD5 or RSA-1024; `medium` also fails on
+ECB). `vulnerable-to-quantum`, `pq-ready` and `hybrid` never gate. Within the
+quantum class, key exchange and encryption
+rank above signatures (recorded traffic can be decrypted later), and an item
+inside a discovered MCP server's working directory is linked to that server and
+its agents. No other reach is inferred.
+
+**Keys are never read.** Certificates and public keys report algorithm, size,
+subject, issuer, validity, self-signed status and signature algorithm. A private
+key is never loaded or decrypted: for an unencrypted PKCS#8 file only the
+algorithm identifier at its start is decoded; encrypted keys and OpenSSH private
+keys are reported as present and unreadable. PKCS#12 bundles are never opened,
+because reading one loads its private key; they are listed as present and
+unreadable. JKS keystores are listed as unsupported.
+
+**Bounds.** The walk uses the secret scanner's pruning (vendored trees,
+worktrees, `tests`, `fixtures`) and the repository ignore files; at most 10,000
+files, 2,000 certificate or key files, 1 MiB per file and 5,000 assets. Hitting
+a bound records a coverage warning on the scan.
+
+**Not in this release:** Go and Java source, TLS probing of reachable
+endpoints (it will need an opt-in and an entry in `docs/PERMISSIONS.md`
+first), and a dashboard view.
+
 ## Container image scanning
 
 ```bash

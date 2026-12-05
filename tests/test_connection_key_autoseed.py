@@ -71,8 +71,8 @@ def test_loopback_seed_enables_encrypt_decrypt_roundtrip(monkeypatch: pytest.Mon
     assert seeded is not None
     assert os.environ[_KEY_FILE_ENV] == seeded
     assert connection_crypto.connections_key_configured()
-    token = encrypt_secret("external-id-abc")
-    assert decrypt_secret(token) == "external-id-abc"
+    token = encrypt_secret("external-id-abc", tenant_id="tenant-test", record_id="row-test")
+    assert decrypt_secret(token, tenant_id="tenant-test", record_id="row-test") == "external-id-abc"
 
 
 def test_loopback_seed_honors_state_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

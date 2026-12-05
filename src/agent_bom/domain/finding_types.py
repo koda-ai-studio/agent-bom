@@ -70,6 +70,7 @@ class FindingType(str, Enum):
     PII_EXPOSURE = "PII_EXPOSURE"  # Personal data literal committed in source/config (not a credential)
     SHADOW_AI = "SHADOW_AI"  # Agent or tool observed at runtime with no exact inventory match
     EVAL_COVERAGE_GAP = "EVAL_COVERAGE_GAP"  # High-risk agent with no linked safety/red-team eval in the scanned files
+    QUANTUM_READINESS = "QUANTUM_READINESS"  # Weak-now or quantum-vulnerable cryptography (CBOM); not a CVE
 
 
 class FindingSource(str, Enum):
@@ -93,6 +94,7 @@ class FindingSource(str, Enum):
     DSPM = "DSPM"  # data security posture content classifier (S3/GCS/Azure Blob/database sampling)
     MODEL_SCAN = "MODEL_SCAN"  # static model-artifact safety scanner
     EVAL_SCAN = "EVAL_SCAN"  # eval-suite detection over project files (read-only, never executed)
+    CRYPTO_SCAN = "CRYPTO_SCAN"  # cryptographic inventory over source, certificates and keys (public metadata only)
 
 
 @dataclass(frozen=True)

@@ -104,6 +104,7 @@ _MISCONFIGURATION_TYPES = {
     "BROWSER_EXT",
     "SHADOW_AI",
     "EVAL_COVERAGE_GAP",
+    "QUANTUM_READINESS",
 }
 # Cloud best-practice results are cloud posture whichever source carried them
 # (an imported scanner report arrives as EXTERNAL).
@@ -113,6 +114,7 @@ _SECRET_TYPES = {"CREDENTIAL_EXPOSURE"}
 # the secret scanner as a *source*, so it must be decided by type first.
 _PII_TYPES = {"PII_EXPOSURE", "SENSITIVE_DATA"}
 _IDENTITY_TYPES = {"CIEM_OVER_PRIVILEGE"}
+_CODE_OR_SECRET_TYPES = {"SAST", "CREDENTIAL_EXPOSURE", "PII_EXPOSURE", "QUANTUM_READINESS"}  # application-security posture
 
 # Back-compat: rows persisted under the pre-rename ``appsec_sca`` key still
 # resolve to the ``aspm`` lane so historical findings are never dropped.
@@ -275,7 +277,7 @@ def _security_domain(
     if finding_type is FindingType.CIEM_OVER_PRIVILEGE:
         return "cspm"
 
-    if finding_type in (FindingType.SAST, FindingType.CREDENTIAL_EXPOSURE, FindingType.PII_EXPOSURE):
+    if finding_type.value in _CODE_OR_SECRET_TYPES:
         return "aspm"
 
     if source is None:
@@ -428,9 +430,10 @@ def _security_lenses(
     if primary is not None:
         lenses.add(primary)
 
-    is_code_or_secret = finding_type in (FindingType.SAST, FindingType.CREDENTIAL_EXPOSURE, FindingType.PII_EXPOSURE) or source in (
+    is_code_or_secret = finding_type.value in _CODE_OR_SECRET_TYPES or source in (
         FindingSource.SAST,
         FindingSource.SECRET_SCAN,
+        FindingSource.CRYPTO_SCAN,
     )
 
     # Vulnerability-management lens.

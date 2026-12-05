@@ -115,7 +115,7 @@ class ModelKeyBrokerError(RuntimeError):
 class ModelProviderKey:
     """A registered real model-provider credential, sealed at rest.
 
-    ``secret_encrypted`` holds the Fernet ciphertext of the real API key — never
+    ``secret_encrypted`` holds the sealed (tenant- and record-bound) API key — never
     the plaintext. :meth:`to_public_dict` is the only shape that leaves the process
     and it omits that column entirely.
     """
@@ -492,15 +492,16 @@ def register_provider_key(
             "Model-key sealing is not configured (AGENT_BOM_CONNECTIONS_KEY unset); refusing to store a provider key.",
             reason="sealing_unconfigured",
         )
+    provider_key_id = f"mpk_{secrets.token_hex(8)}"
     try:
-        secret_encrypted = encrypt_secret(api_key.strip())
+        secret_encrypted = encrypt_secret(api_key.strip(), tenant_id=tenant_id, record_id=provider_key_id)
     except ConnectionSecretError as exc:
         # Never echo the key or sealing detail — only the failure mode.
         raise ModelKeyBrokerError("Unable to seal the provider key at rest.", reason="sealing_failed") from exc
 
     now = _iso(_now())
     record = ModelProviderKey(
-        provider_key_id=f"mpk_{secrets.token_hex(8)}",
+        provider_key_id=provider_key_id,
         tenant_id=tenant_id,
         provider=normalized,
         display_name=(display_name or "").strip()[:200],
@@ -598,8 +599,6 @@ def resolve_virtual_key(
     The returned :class:`ResolvedModelKey` carries the plaintext key for the
     in-process model-call path only; callers must never serialize it.
     """
-    from agent_bom.api.connection_crypto import ConnectionSecretError, decrypt_secret
-
     now = at or _now()
     vk = store.get_virtual_key_by_hash(hash_token(raw_token), tenant_id=tenant_id)
     if vk is None:
@@ -623,11 +622,9 @@ def resolve_virtual_key(
     if provider_key.status != STATUS_ACTIVE:
         raise ModelKeyBrokerError("Underlying provider key is disabled.", reason="provider_key_disabled")
 
-    try:
-        api_key = decrypt_secret(provider_key.secret_encrypted)
-    except ConnectionSecretError as exc:
-        # Never echo the ciphertext or sealing detail — only the failure mode.
-        raise ModelKeyBrokerError("Unable to unseal the provider key.", reason="sealing_failed") from exc
+    from agent_bom.api.model_key_sealing import unseal_provider_key
+
+    api_key = unseal_provider_key(provider_key)
 
     if record_usage:
         record_virtual_key_usage(store, vk, at=now)

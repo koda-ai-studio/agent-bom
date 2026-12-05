@@ -119,7 +119,7 @@ def _record(
         provider=provider,
         display_name="prod-readonly",
         role_ref="arn:aws:iam::123456789012:role/agent-bom-readonly",
-        external_id_encrypted=connection_crypto.encrypt_secret("super-secret-external-id"),
+        external_id_encrypted=connection_crypto.encrypt_secret("super-secret-external-id", tenant_id="tenant-test", record_id="row-test"),
         regions=["us-east-1"],
         status=status,
         created_at="2026-06-26T00:00:00+00:00",

@@ -75,6 +75,7 @@
  "agent-bom db freshness": "07df2fa6b507078c",
  "agent-bom db path": "1b80c17673db9b85",
  "agent-bom db prune": "01bf153f0c0854e9",
+ "agent-bom db reencrypt-secrets": "87a9d4b4a5bd1825",
  "agent-bom db status": "7ce72dac88698823",
  "agent-bom db update": "985e5693161d5b5e",
  "agent-bom db update-frameworks": "13a192a206b27fdc",

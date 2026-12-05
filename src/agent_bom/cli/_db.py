@@ -5,6 +5,7 @@ Commands:
     agent-bom db update-frameworks — refresh local MITRE framework catalogs
     agent-bom db status   — show DB stats and last-sync timestamps
     agent-bom db path     — print the DB file path
+    agent-bom db reencrypt-secrets — rebind stored secrets to their tenant and record
 """
 
 from __future__ import annotations
@@ -561,6 +562,8 @@ def db_path_cmd(db_path: str | None) -> None:
 
 from agent_bom.cli._db_advisory import advisory_group  # noqa: E402
 from agent_bom.cli._db_prune import db_prune_cmd  # noqa: E402
+from agent_bom.cli._db_reencrypt import db_reencrypt_secrets_cmd  # noqa: E402
 
 db_cmd.add_command(advisory_group)
 db_cmd.add_command(db_prune_cmd)
+db_cmd.add_command(db_reencrypt_secrets_cmd)

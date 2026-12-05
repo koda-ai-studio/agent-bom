@@ -102,7 +102,7 @@ def _collect_aws_inventory_cis(
     record: CloudConnectionRecord, session: Any, all_regions: bool, region: str | None, org_fanout: bool
 ) -> tuple[Any, Any]:
     """Collect through the brokered session while bounding secret lifetime."""
-    from agent_bom.api.connection_crypto import decrypt_secret
+    from agent_bom.api.stored_secrets.binding import CLOUD_CONNECTION, open_stored_secret
     from agent_bom.cloud import aws_inventory
     from agent_bom.cloud.aws_cis_benchmark import run_all_account_benchmarks
     from agent_bom.cloud.aws_cis_benchmark import run_benchmark as run_aws_cis
@@ -112,7 +112,9 @@ def _collect_aws_inventory_cis(
     member_role = ""
     try:
         if org_fanout:
-            external_id = decrypt_secret(record.external_id_encrypted, tenant_id=record.tenant_id, record_id=record.id)
+            external_id = open_stored_secret(
+                record.external_id_encrypted, kind=CLOUD_CONNECTION, tenant_id=record.tenant_id, record_id=record.id
+            )
             member_role = str(record.auth_params.get("member_role_name") or "").strip() or "agent-bom-readonly"
             inventory_payloads = aws_inventory.discover_all_account_inventories(
                 region=region,

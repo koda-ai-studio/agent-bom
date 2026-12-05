@@ -27,6 +27,7 @@ from agent_bom.api import scan_queue as _scan_queue_module
 from agent_bom.api import stores as _stores
 from agent_bom.api.audit_log import warn_if_ephemeral_hmac_key
 from agent_bom.api.auth import Role, get_key_store
+from agent_bom.api.compliance_signing import validate_compliance_signing_config
 from agent_bom.api.dev_auth_state import get_dev_api_key as get_dev_api_key
 from agent_bom.api.dev_auth_state import get_dev_api_role as get_dev_api_role
 from agent_bom.api.dev_auth_state import set_dev_api_key
@@ -204,6 +205,7 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     _log_control_plane_auth_posture()
     _host_guard.log_host_policy()
     warn_if_ephemeral_hmac_key()
+    validate_compliance_signing_config()
     _apply_worker_thread_limit()
     configure_otel_tracing()
     _preflight_postgres_tenant_isolation()
@@ -277,11 +279,7 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     # batch; it never groups tenant-latest rows, recurring source ids, mutable
     # tags, or similar labels. Unsupported stores no-op with a bounded metric.
     global _auto_correlation_task
-    from agent_bom.api.auto_correlation import (
-        auto_correlation_enabled,
-        auto_correlation_job_store_skip_reason,
-        auto_correlation_loop,
-    )
+    from agent_bom.api.auto_correlation import auto_correlation_enabled, auto_correlation_job_store_skip_reason, auto_correlation_loop
 
     if auto_correlation_enabled():
         auto_correlation_job_store = _get_store()
