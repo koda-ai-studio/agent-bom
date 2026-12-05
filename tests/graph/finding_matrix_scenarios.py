@@ -77,6 +77,18 @@ def scenario_secrets(work: Path, monkeypatch: Any) -> dict[str, Any]:
     return _cli(work, monkeypatch, "secrets", "--no-scan", "-p", str(src))
 
 
+def scenario_crypto(work: Path, monkeypatch: Any) -> dict[str, Any]:
+    src = work / "crypto-src"
+    _write(
+        src / "keys.py",
+        "import hashlib\n"
+        "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+        "key = rsa.generate_private_key(public_exponent=65537, key_size=1024)\n"
+        "digest = hashlib.md5(b'payload')\n",
+    )
+    return _cli(work, monkeypatch, "crypto", "--no-scan", "-p", str(src))
+
+
 def scenario_skill(work: Path, monkeypatch: Any) -> dict[str, Any]:
     skill = work / "skill" / "SKILL.md"
     skill.parent.mkdir(parents=True, exist_ok=True)
@@ -337,6 +349,7 @@ SCENARIOS = {
     "shadow": scenario_shadow,
     "demo": scenario_demo,
     "secrets": scenario_secrets,
+    "crypto": scenario_crypto,
     "skill": scenario_skill,
     "mcp": scenario_mcp,
     "models": scenario_models,

@@ -22,6 +22,32 @@ agent-bom scan . -f spdx2 -o sbom.spdx2.json
 generate_sbom(format="cyclonedx")
 ```
 
+## Cryptographic assets (CBOM)
+
+When a project scan found cryptography, the CycloneDX output also carries a
+cryptographic bill of materials:
+
+- one `cryptographic-asset` component per algorithm variant (`RSA-2048`,
+  `AES-ECB`, `ML-KEM-768`) with `cryptoProperties.assetType: algorithm`,
+  `algorithmProperties` (primitive, parameter set, curve, mode, padding,
+  classical and NIST quantum security level) and each source location under
+  `evidence.occurrences`;
+- certificates as `assetType: certificate` with `certificateProperties`
+  (subject, issuer, validity, format) referencing their signature-algorithm and
+  public-key components; keys as `related-crypto-material`;
+- weak and deprecated protocol settings as `assetType: protocol`;
+- a `file` component per source or key file that `dependsOn` the crypto it uses,
+  and a `provides` entry from a resolved crypto library to the algorithms called
+  through its API;
+- `agent-bom:quantum-readiness` on each crypto component, and
+  `agent-bom:crypto-library` / `agent-bom:pq-algorithms-status` on library
+  components.
+
+The fields used exist in both CycloneDX 1.6 and 1.7, and the output is checked
+against the vendored 1.7 schema. The matching findings use type
+`QUANTUM_READINESS` and source `CRYPTO_SCAN`; see
+[Scanning](scanning.md#cryptographic-inventory-and-quantum-readiness).
+
 ## Inspect component hierarchy
 
 Open `sbom.json` and follow its `dependencies` references from an agent or

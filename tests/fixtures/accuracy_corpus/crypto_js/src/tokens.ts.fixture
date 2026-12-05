@@ -1,0 +1,48 @@
+import * as nodeCrypto from "node:crypto";
+import forge from "node-forge";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
+
+const { createHash, createCipheriv, randomBytes } = require("crypto");
+
+export function weakNow(key: Buffer) {
+  const a = createHash("md5").update("x").digest("hex");
+  const b = nodeCrypto.createSign("RSA-SHA1");
+  const c = createCipheriv("aes-256-ecb", key, null);
+  const d = createCipheriv("aes-256-cbc", key, Buffer.from("0123456789abcdef"));
+  const e = nodeCrypto.generateKeyPairSync("rsa", { modulusLength: 1024 });
+  const f = forge.md.sha1.create();
+  const g = forge.cipher.createCipher("3DES-CBC", key);
+  return [a, b, c, d, e, f, g];
+}
+
+export async function quantumVulnerable() {
+  const h = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const i = nodeCrypto.createECDH("secp384r1");
+  const j = await crypto.subtle.generateKey({ name: "RSA-PSS", modulusLength: 3072, hash: "SHA-256" }, true, ["sign"]);
+  const k = nodeCrypto.getDiffieHellman("modp14");
+  const l = forge.pki.rsa.generateKeyPair({ bits: 2048 });
+  const m = nodeCrypto.generateKeyPairSync("x25519");
+  return [h, i, j, k, l, m];
+}
+
+export function pqReady() {
+  const n = ml_dsa65.keygen();
+  const o = ml_kem768_x25519.keygen();
+  const p = nodeCrypto.generateKeyPairSync("ml-dsa-65");
+  return [n, o, p];
+}
+
+export async function notFindings(key: Buffer, data: Uint8Array) {
+  const q = createHash("sha256").update("x").digest("hex");
+  const r = createCipheriv("aes-256-gcm", key, randomBytes(12));
+  const s = await crypto.subtle.digest("SHA-256", data);
+  const md5 = (v: string) => v;
+  const t = md5("value");
+  const u = "createHash('md5') appears only in this string";
+  return [q, r, s, t, u];
+}
+
+export function typeChecksOnly(key: unknown) {
+  return key instanceof CryptoKey && (key as CryptoKey).algorithm.name === "RSA-OAEP";
+}

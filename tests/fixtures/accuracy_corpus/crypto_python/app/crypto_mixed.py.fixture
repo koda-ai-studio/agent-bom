@@ -1,0 +1,72 @@
+import hashlib
+import hmac
+import os
+import ssl
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import dh, ec, ed25519, mldsa, mlkem, padding, rsa
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from Crypto.Cipher import AES, DES3, PKCS1_OAEP
+from Crypto.Hash import SHA1
+from Crypto.PublicKey import RSA as PyRSA
+
+
+def md5(value):
+    return value
+
+
+class RSA:
+    @staticmethod
+    def generate(bits):
+        return bits
+
+
+def weak_now():
+    a = hashlib.md5(b"payload")
+    b = hashlib.new("sha1", b"payload")
+    c = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    d = Cipher(algorithms.AES(os.urandom(32)), modes.ECB())
+    e = Cipher(algorithms.AES(os.urandom(32)), modes.CBC(b"\x00" * 16))
+    f = DES3.new(os.urandom(24), DES3.MODE_CBC, iv=os.urandom(8))
+    g = SHA1.new(b"payload")
+    h = ssl.SSLContext(ssl.PROTOCOL_TLSv1_1)
+    i = AES.new(os.urandom(16), AES.MODE_ECB)
+    return a, b, c, d, e, f, g, h, i
+
+
+def quantum_vulnerable():
+    j = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    k = ec.generate_private_key(ec.SECP384R1())
+    m = dh.generate_parameters(generator=2, key_size=2048)
+    n = ed25519.Ed25519PrivateKey.generate()
+    o = PyRSA.generate(4096)
+    p = PKCS1_OAEP.new(o)
+    q = j.public_key().encrypt(b"m", padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+    return j, k, m, n, o, p, q
+
+
+def pq_ready():
+    r = mlkem.MLKEM1024PrivateKey.generate()
+    s = mldsa.MLDSA87PrivateKey.generate()
+    return r, s
+
+
+def not_findings(key):
+    t = hashlib.sha256(b"payload")
+    u = hashlib.md5(b"cache-key", usedforsecurity=False)
+    v = hmac.new(key, b"msg", hashlib.sha1)
+    w = md5("not hashlib")
+    x = RSA.generate(512)
+    y = Cipher(algorithms.AES(key), modes.CBC(os.urandom(16)))
+    z = AES.new(key, AES.MODE_GCM)
+    ctx = ssl.create_default_context()
+    label = "md5 and des are only words in this string"
+    return t, u, v, w, x, y, z, ctx, label
+
+
+def type_checks_only(key):
+    if isinstance(key, (rsa.RSAPublicKey, ec.EllipticCurvePrivateKey)):
+        return "classical"
+    if isinstance(key, ed25519.Ed25519PrivateKey):
+        return "edwards"
+    return isinstance(key, mldsa.MLDSA65PrivateKey)
