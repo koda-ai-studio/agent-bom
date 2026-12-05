@@ -438,3 +438,88 @@ def test_issue_counts_preserve_groups_without_unused_facets_or_path_projection(m
     monkeypatch.setattr(finding_page_read, "_project_findings_reachability", unused_detail)
     actual = finding_snapshot_read.issue_severity_counts(request)
     assert {k: v for k, v in actual.items() if k != "window"} == {k: v for k, v in expected.items() if k != "window"}
+
+
+def _credential(server: str) -> dict[str, object]:
+    return {
+        **Finding(
+            finding_type=FindingType.CREDENTIAL_EXPOSURE,
+            source=FindingSource.MCP_SCAN,
+            asset=Asset(name="env", asset_type="mcp_server", identifier=f"server:{server}"),
+            severity="high",
+            title="Exposed API key",
+        ).to_dict(),
+        "evidence": {"graph_reachable": True},
+    }
+
+
+def _signal_job(tenant: str) -> None:
+    set_job_store(InMemoryJobStore())
+    job = ScanJob(job_id=f"scan-{tenant}", tenant_id=tenant, created_at="2026-08-20T12:00:00Z", request=ScanRequest())
+    job.status = JobStatus.DONE
+    job.completed_at = "2026-08-20T12:01:00Z"
+    job.result = {
+        "findings": [
+            # One KEV issue with three occurrences; only the last is reachable and carries EPSS.
+            {**_finding("pkg:pypi/requests@2.0.0?image=api"), "is_kev": True},
+            {**_finding("pkg:pypi/requests@2.0.0?image=worker"), "is_kev": True},
+            {**_finding("pkg:pypi/requests@2.0.0?image=batch"), "is_kev": True, "epss_score": 0.4, "evidence": {"graph_reachable": True}},
+            # A second, unreachable issue in the same lane.
+            {
+                **_finding("pkg:pypi/requests@2.0.0?image=api", severity="critical", cve_id="CVE-2026-2000"),
+                "evidence": {"graph_reachable": False},
+            },
+            # Two reachable credential issues in the secrets lane, one per server.
+            _credential("a"),
+            _credential("b"),
+        ]
+    }
+    _get_store().put(job)
+
+
+def _partition_total(buckets: dict[str, int]) -> int:
+    return sum(int(value) for value in buckets.values())
+
+
+def test_grouped_signal_facets_count_issues_in_the_lane_and_reconcile_with_severity() -> None:
+    tenant = "finding-group-signal-facets"
+    _signal_job(tenant)
+    client = TestClient(app)
+    headers = proxy_headers(role="analyst", tenant=tenant)
+    query = "/v1/findings?group_occurrences=true&include_facets=true&limit=10&window_days=0"
+
+    vulns = client.get(f"{query}&lane=vulnerabilities", headers=headers).json()
+    facets = vulns["facets"]
+    assert vulns["total"] == 2
+    assert _partition_total(facets["severity"]) == 2
+    # Issue units, lane-scoped: the reachable KEV issue counts once, not per occurrence,
+    # and the reachable credential issue in the secrets lane is excluded.
+    assert facets["reachability"] == {"reachable": 1, "unreachable": 1, "unassessed": 0}
+    assert facets["exploit_intelligence"] == {"kev_and_epss": 1, "kev_only": 0, "epss_only": 0, "unavailable": 1}
+    assert vulns["facet_metadata"]["signal_basis"] == "canonical issue groups"
+
+    secrets = client.get(f"{query}&lane=secrets", headers=headers).json()["facets"]
+    assert _partition_total(secrets["severity"]) == _partition_total(secrets["reachability"]) == 2
+    assert secrets["reachability"]["reachable"] == 2
+
+    everything = client.get(query, headers=headers).json()["facets"]
+    assert _partition_total(everything["reachability"]) == _partition_total(everything["severity"]) == 4
+
+    # Under a severity filter the signals partition the selected band (the histogram excludes its own filter).
+    critical = client.get(f"{query}&lane=vulnerabilities&severity=critical", headers=headers).json()["facets"]
+    assert _partition_total(critical["reachability"]) == critical["severity"]["critical"] == 1
+    assert critical["reachability"]["unreachable"] == 1
+
+
+def test_grouped_signal_facets_stay_tenant_scoped() -> None:
+    _signal_job("finding-group-signal-owner")
+    other = (
+        TestClient(app)
+        .get(
+            "/v1/findings?group_occurrences=true&include_facets=true&limit=10&window_days=0",
+            headers=proxy_headers(role="analyst", tenant="finding-group-signal-other"),
+        )
+        .json()
+    )
+    assert other["total"] == 0
+    assert _partition_total(other.get("facets", {}).get("reachability", {})) == 0

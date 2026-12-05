@@ -24,7 +24,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.addInitScript((mode) => localStorage.setItem("agent-bom-theme", mode), theme);
       await page.goto("/findings");
       await expect(page.getByRole("status").filter({ hasText: /AI advice|AI run/ })).toHaveText(STATUS[expected]!, { timeout: 30_000 });
-      await expect(page.getByRole("button", { name: "Investigate" }).first()).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole("button", { name: /^Open details for / }).first()).toBeVisible({ timeout: 60_000 });
       await page.screenshot({ path: testInfo.outputPath(`${label}-findings-${theme}-${width}.png`), fullPage: width > 500 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       const badges = page.getByLabel(/^AI advice: /);
@@ -32,7 +32,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(badges.first()).toBeVisible({ timeout: 30_000 });
       const row = page.getByRole("button", { name: /^Open details for / }).filter({ has: badges.first() }).first();
       if (await row.count()) await row.click();
-      else await page.locator("tr", { has: badges.first() }).getByRole("button", { name: "Investigate" }).first().click();
+      else await page.locator("tr", { has: badges.first() }).getByRole("button", { name: /^Open details for / }).first().click();
       const section = page.getByRole("region", { name: "AI advice" });
       await expect(section).toContainText("confidence");
       await expect(section).toContainText("ollama/qwen2.5:3b");

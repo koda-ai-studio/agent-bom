@@ -222,7 +222,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("findings-filters-toggle").click();
     await expect(page.getByText(/26 issues/).first()).toBeVisible();
     await expect(page.getByText("Page 1 of 2 (26 issues)")).toBeVisible();
-    const occurrences = page.getByRole("button", { name: "Show 3 findings by asset" });
+    const occurrences = page.getByRole("button", { name: "Show 3 assets" });
     await expect(occurrences).toBeVisible();
     await occurrences.click();
     await expect(page.getByText("Findings by asset")).toBeVisible();

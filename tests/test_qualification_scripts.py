@@ -348,7 +348,12 @@ def test_workflow_is_manual_and_path_limited_with_read_only_permissions() -> Non
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     triggers = workflow[True]
     assert set(triggers) == {"workflow_dispatch", "pull_request"}
-    assert set(triggers["pull_request"]["paths"]) == {".github/workflows/qualification.yml", "scripts/qualification/**"}
+    assert set(triggers["pull_request"]["paths"]) == {
+        ".github/workflows/qualification.yml",
+        "scripts/qualification/**",
+        "ui/e2e-deployed/**",
+        "ui/playwright.deployed.config.ts",
+    }
     assert "lanes" in triggers["workflow_dispatch"]["inputs"]
     assert workflow["permissions"] == {"contents": "read"}
 

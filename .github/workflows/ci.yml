@@ -2115,6 +2115,7 @@ jobs:
             tests/test_audit_checkpoint_backfill_4294.py
             tests/test_audit_ledger_tamper_evidence.py
             tests/test_api_key_revocation_across_processes.py
+            tests/test_postgres_outage_live.py
             tests/test_audit_reads_bind_their_tenant.py
             tests/test_fleet_agents_tenant_scoped_key.py
             tests/test_hub_ingest_atomic.py

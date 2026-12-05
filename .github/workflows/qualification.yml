@@ -29,6 +29,8 @@ on:
     paths:
       - .github/workflows/qualification.yml
       - scripts/qualification/**
+      - ui/e2e-deployed/**
+      - ui/playwright.deployed.config.ts
 
 permissions:
   contents: read
@@ -323,6 +325,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-ui
+      # Chromium for the browser sign-in smoke (ui/e2e-deployed) against the deployed stack.
+      - name: Install the browser smoke
+        shell: bash
+        working-directory: ui
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps chromium
       # PRs and branches test images built from this checkout: a version bump
       # pins tags that only the release publishes. A dispatch on a release tag
       # tests the published images (see scripts/qualification/deploy.py).
@@ -331,7 +342,7 @@ jobs:
         env:
           DEPLOY_VARIANT: ${{ matrix.variant }}
           DEPLOY_IMAGES: ${{ inputs.images || 'auto' }}
-        run: uv run --no-project python scripts/qualification/deploy.py --variant "$DEPLOY_VARIANT" --images "$DEPLOY_IMAGES"
+        run: uv run --no-project python scripts/qualification/deploy.py --variant "$DEPLOY_VARIANT" --images "$DEPLOY_IMAGES" --browser-smoke
       - name: Summarize
         if: always()
         shell: bash
