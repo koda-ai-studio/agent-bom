@@ -43,9 +43,10 @@ const COLUMN_WIDTH_REM: Record<FindingColumnKey, number> = {
   priority: 5.5, asset: 10, detection: 8, observed: 9.5, remediation: 10,
   reach: 10, owner: 10, controls: 11, disposition: 12, scope: 12,
 };
-const SELECT_REM = 2.25;
-const ACTION_REM = 8;
-const FINDING_REM = 23;
+const SELECT_REM = 2;
+const ACTION_REM = 6.5;
+/** Minimum width of the flexible Finding column. */
+const FINDING_REM = 16;
 
 function exceptionKey(vuln: EnrichedVuln): string {
   return `${vuln.id}:${vuln.packages[0] ?? ""}`;
@@ -160,7 +161,7 @@ export function FindingsQueueTable({
             <FindingIdentityBlock vuln={vuln} onOpen={handlers.onSelect} occurrencesExpanded={handlers.occurrencesExpanded} onToggleOccurrences={handlers.onToggleOccurrences} />
           </td>
           <EvidenceCells vuln={vuln} columns={columns} triage={triageForFinding(vuln, triageByKey)} onSelect={handlers.onSelect} />
-          <td className="px-3 py-2.5">
+          <td className="px-2 py-2.5">
             <div className="flex flex-wrap items-center justify-end gap-1">
               {verify ? <VerifyFixButton command={verify} /> : null}
               {handlers.pendingException ? <PendingChip /> : null}
