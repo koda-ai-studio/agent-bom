@@ -31,8 +31,12 @@ estate data.
 - API keys, OIDC sessions, SAML assertions, and SCIM tokens are validated
   before route handlers run. Anonymous access is opt-in for local development
   only.
-- Audit log entries are append-only and can be signed for tamper evidence
-  (see compliance export paths).
+- The application only appends to the audit log; no API or code path edits or
+  deletes an entry. Entries are HMAC-chained, so an edited row, a deleted row or
+  a cut tail made directly in the database fails integrity verification
+  (`tests/test_audit_ledger_tamper_evidence.py`). The database itself does not
+  refuse such changes: restrict who holds write access to it. Compliance
+  exports can be signed.
 
 ## What we store (and do not)
 
