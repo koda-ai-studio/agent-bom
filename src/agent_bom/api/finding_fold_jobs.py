@@ -18,6 +18,13 @@ resident memory that every full garbage collection walked, freezing every
 request for seconds while a scan landed. Each fold decodes the rows it reads, so
 callers get rows of their own and nothing they do reaches the digest.
 
+The ingest also stores each scan's digest (see
+:mod:`agent_bom.api.finding_digest_persist`), so a process that has not built
+one loads the stored slim job and packed rows instead of decoding the report.
+A stored digest serves only the job row version, row schema and row-input
+fingerprint it was built under; anything else decodes as before, and the first
+such decode in a process is logged.
+
 Stores without row versions, and the opt-in snapshot read modes (which read
 other stores per job), keep the full decode. ``AGENT_BOM_FINDING_WALK_CACHE=0``
 turns this off with the rest of the cross-request finding reuse.
@@ -26,6 +33,7 @@ turns this off with the rest of the cross-request finding reuse.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from collections import OrderedDict
@@ -36,6 +44,7 @@ from typing import Any
 import zstandard as zstd
 from pydantic_core import from_json
 
+from agent_bom import __version__
 from agent_bom.api.finding_row_inputs import history_ledger_reads_enabled
 from agent_bom.api.finding_walk_cache import reuse_enabled
 from agent_bom.api.models import JobStatus, ScanJob
@@ -74,6 +83,15 @@ HISTORY_ROW_KEYS = frozenset(
 )
 #: Upper bound on retained-history plus projected rows held across all digests in a process.
 MAX_DIGEST_ROWS = 400_000
+#: Bump when projected rows change shape; a stored digest from another schema or release is rebuilt.
+DIGEST_ROW_SCHEMA = 1
+
+_logger = logging.getLogger(__name__)
+_fallback_logged = threading.Event()
+
+
+def row_schema() -> str:
+    return f"{DIGEST_ROW_SCHEMA}:{__version__}"
 
 
 @dataclass
@@ -140,6 +158,39 @@ def _resize(version: str, digest: _Digest, size: int) -> None:
             _held -= evicted.size
 
 
+def _stored(
+    tenant_id: str, store: Any, listed: dict[str, str], wanted: list[str], fingerprint: tuple[Any, ...]
+) -> dict[str, tuple[str, _Digest]]:
+    """Digests the ingest stored for ``wanted`` at their listed row version; rows only under ``fingerprint``."""
+    read = getattr(store, "finding_digests", None)
+    if not callable(read) or not wanted:
+        return {}
+    found: dict[str, tuple[str, _Digest]] = {}
+    schema = row_schema()
+    for row in read(tenant_id, wanted):
+        job_id = str(row["job_id"])
+        version = listed.get(job_id)
+        if version is None or row["job_version"] != version or row["row_schema"] != schema:
+            continue
+        slim = ScanJob.model_validate_json(row["slim_job"])
+        if slim.status != JobStatus.DONE or not slim.result:
+            continue
+        history = int(row["history_rows"])
+        digest = _Digest(slim, history)
+        if tuple(json.loads(row["inputs"])) == fingerprint:
+            digest.packed, digest.row_count = row["packed_rows"], int(row["row_count"])
+            digest.inputs, digest.horizon = fingerprint, row["horizon"]
+        found[job_id] = (version, digest)
+    return found
+
+
+def _note_fallback(count: int) -> None:
+    if _fallback_logged.is_set():
+        return
+    _fallback_logged.set()
+    _logger.info("findings digest not stored for %d scan(s); decoding the full report (logged once per process)", count)
+
+
 def _history_row(row: Any) -> Any:
     """Only what retained history reads: identity, environment, first sighting, deadline and KEV date."""
     if not isinstance(row, dict):
@@ -195,6 +246,12 @@ def fold_jobs(
         _resize(version, digest, history)
 
     missing = [job_id for job_id, _ in versions if job_id not in held]
+    for job_id, (version, digest) in _stored(tenant_id, store, dict(versions), missing, fingerprint).items():
+        held[job_id] = (version, digest)
+        _resize(version, digest, digest.size + digest.row_count)
+    missing = [job_id for job_id in missing if job_id not in held]
+    if missing and callable(getattr(store, "finding_digests", None)):
+        _note_fallback(len(missing))
     for version, job in load(tenant_id, missing) if missing else ():
         keep(version, job)
     ordered = [held[job_id] for job_id, _ in versions if job_id in held]
@@ -221,4 +278,4 @@ def fold_jobs(
     return [digest.job for _, digest in ordered], rows_for
 
 
-__all__ = ["FOLD_RESULT_KEYS", "MAX_DIGEST_ROWS", "clear", "fold_jobs"]
+__all__ = ["DIGEST_ROW_SCHEMA", "FOLD_RESULT_KEYS", "MAX_DIGEST_ROWS", "clear", "fold_jobs", "row_schema"]

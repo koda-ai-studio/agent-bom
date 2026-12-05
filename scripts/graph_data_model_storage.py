@@ -55,7 +55,7 @@ _DOMAIN_SPECS: tuple[tuple[str, str, str, str], ...] = (
         "scans",
         "Scans, jobs and reports",
         "jobs report_jobs side_scan_execution_state skills_scan_run mcp_scan_results job_queue",
-        "scan_ job_overview_",
+        "scan_ job_overview_ job_row_",
     ),
     (
         "inventory",

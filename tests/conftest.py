@@ -630,6 +630,15 @@ def _drain_scan_executor() -> None:
 _DRAIN_SECONDS = 60
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _posture_precompute_starts_at_once():
+    """In process the precompute waits for requests to pause; teardown drains it, so every test would wait that pause."""
+    from agent_bom.api import posture_counts_cache
+
+    posture_counts_cache.PRECOMPUTE_QUIET_SECONDS = 0.0
+    yield
+
+
 def _drain_graph_warmups() -> None:
     # A scan commit queues background readers that resolve the active stores.
     # Finish them before restoring those stores: otherwise an earlier test's
@@ -638,6 +647,7 @@ def _drain_graph_warmups() -> None:
         "agent_bom.api.graph_rollup_prewarm",
         "agent_bom.api.finding_reachability_prewarm",
         "agent_bom.api.exec_read_prewarm",
+        "agent_bom.api.findings_first_page_prewarm",
     ):
         module = sys.modules.get(name)
         if module is not None:

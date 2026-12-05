@@ -157,24 +157,35 @@ def test_history_uses_existing_tenant_read_and_does_not_mutate_snapshots(scan_st
     scan_store.put(old)
     scan_store.put(new)
     before = [row.model_dump(mode="json") for row in scan_store.list_all(tenant_id="history-tenant")]
-    calls = []
+    calls: list[tuple[str, object]] = []
     original = scan_store.list_all
 
-    def record_read(tenant_id=None, **kwargs):
-        calls.append(tenant_id)
-        return original(tenant_id=tenant_id, **kwargs)
+    def recording(name):
+        real = getattr(scan_store, name)
 
-    monkeypatch.setattr(scan_store, "list_all", record_read)
+        def record_read(tenant_id=None, *args, **kwargs):
+            calls.append((name, tenant_id))
+            return real(tenant_id, *args, **kwargs)
+
+        return record_read
+
+    # Stores with versioned job reads fold through those; the rest list every job.
+    for name in ("list_all", "done_job_versions", "jobs_with_versions"):
+        if callable(getattr(scan_store, name, None)):
+            monkeypatch.setattr(scan_store, name, recording(name))
     with TestClient(app) as client:
         client.headers.update(proxy_headers(role="analyst", tenant="history-tenant"))
         calls.clear()  # Application startup restores jobs independently of this read route.
         response = client.get("/v1/findings", params={"window_days": 0})
         assert response.status_code == 200 and len(response.json()["findings"]) == 1
+
     from agent_bom.core.settings import env_flag
 
-    assert calls == (
-        [] if isinstance(scan_store, SQLiteJobStore) and env_flag("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS") else ["history-tenant"]
-    )
+    if isinstance(scan_store, SQLiteJobStore) and env_flag("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS"):
+        assert calls == []  # served from the tenant's projected snapshot
+    else:
+        assert calls, "the history read went through no tenant job read"
+        assert {tenant for _, tenant in calls} == {"history-tenant"}
     assert [row.model_dump(mode="json") for row in original(tenant_id="history-tenant")] == before
 
 

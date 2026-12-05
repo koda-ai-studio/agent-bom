@@ -190,10 +190,15 @@ def _overview_singleflight_timeout() -> float:
 
 
 def scan_aggregate_key(store: Any, tenant_id: str, fallback: str, hub_revision: Any) -> str:
-    """Cache key of the scan aggregate: completed scans, hub evidence revision and the findings window."""
+    """Cache key of the scan aggregate: completed scans, hub evidence revision, suppressions and the findings window.
+
+    Approving or revoking an exception changes the counts without writing a scan
+    or the hub, so the suppression revision is part of the key.
+    """
     from agent_bom.api.time_window import default_window_days
 
-    return f"{tenant_id}|{scan_evidence_key(store, tenant_id, fallback)}|{hub_revision}|{default_window_days()}"
+    scans = scan_evidence_key(store, tenant_id, fallback)
+    return f"{tenant_id}|{scans}|{hub_revision}|{suppression_revision(tenant_id)}|{default_window_days()}"
 
 
 def scan_evidence_key(store: Any, tenant_id: str, fallback: str) -> str:

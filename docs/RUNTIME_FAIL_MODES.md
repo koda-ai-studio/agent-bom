@@ -718,13 +718,51 @@ tenants without naming them or carrying source errors. The warm-up never blocks
 start-up or the event loop and does not run while the demo estate is seeding.
 `AGENT_BOM_CURRENT_GRAPH_PREWARM=0` turns it off.
 
-Where current-estate rebuilds run in a child process (pushes ingest in children,
-see `AGENT_BOM_PUSH_INGEST_ISOLATION`) and the job store holds a completed scan,
-start-up also starts that rebuild child on a daemon thread, whether or not the
-prewarm is on. It holds about 200 MiB idle (the first push started it before),
-and a rebuild before any push in the process no longer pays its 3 s start
-inside a read's wait. A warm-up that fails is logged by exception type only;
-the first rebuild then starts the child.
+### Stored findings digests
+
+The ingest writes each completed scan's findings digest (the job trimmed to the
+fields the findings fold reads, and its projected finding rows as zstd JSON) in
+the same transaction as the scan's terminal job row, on SQLite and Postgres.
+A findings read in any process loads the digest instead of decoding and
+projecting the whole report. A digest serves only the job row version it was
+written for, the release and row schema that built it, and the tenant's
+current row inputs (suppressions, owners, runtime evidence); otherwise the read
+rebuilds from the report as before. Digests are read a batch of 16 scans at a
+time, by `(tenant_id, job_id)`, under tenant RLS on Postgres.
+
+Failure modes:
+
+- Building the digest fails: the scan is stored without one and the ingest
+  logs `findings digest not built`; reads rebuild.
+- Writing the digest fails: the transaction rolls back and the ingest fails as
+  any job write failure does; retry the push with the same idempotency key.
+- A scan without a digest (ingested before `20261205_01`, or by a store that
+  keeps none): the first read in each process decodes it and logs `findings
+  digest not stored for N scan(s)` once at info level.
+- Any later write to or delete of the job row deletes its digest (trigger on
+  `jobs` / `scan_jobs`), so retention, deletion and rewrites leave no orphan
+  and a stale digest is never served.
+
+The posture-counts precompute that follows an ingest now waits until requests
+have paused for 1 s, for at most 60 s. It decodes every retained scan in one
+step, and run beside the first reads after an ingest it multiplied their
+latency. A posture read that arrives first computes its own counts, as it
+would without the precompute.
+
+Where pushes ingest in child processes (see `AGENT_BOM_PUSH_INGEST_ISOLATION`),
+start-up also starts one ingest child on a daemon thread, whether or not the
+prewarm is on, so the first push does not pay a 3-5 s interpreter start. A
+second ingest child starts only when two pushes overlap. The rebuild child
+starts at start-up only when the job store holds a completed scan (a restart's
+first rebuild can then come before any push); otherwise it starts with the
+first push, beside that ingest. An idle child holds about 185 MiB, so a fresh
+install idles at the API process plus one child. Until the started children have imported,
+`/readyz` answers 503 `{"status": "not_ready", "reason":
+"ingest_children_starting"}`, for at most
+`AGENT_BOM_PUSH_INGEST_CHILD_READY_SECONDS` (default 60). A warm-up that fails
+is logged by exception type only; the first push or rebuild then starts its
+child. API shutdown stops the children; an ingest a child had not committed
+rolls back and its job stays admitted for a retry with the same key.
 
 While the warm-up runs, `/readyz` answers 503
 `{"status": "not_ready", "reason": "current_graph_prewarming"}`, so the chart's
@@ -935,6 +973,16 @@ Public keys are cached for five minutes with refresh rate limiting. Subject
 allowlist changes require restart. Issuer administrators and a compromised
 resource-server process remain trusted boundaries; token checks do not prove
 protection against either administrator rewriting policy or stored evidence.
+
+- After each committed push, one background thread per process folds the
+  tenant's default findings view into the cross-request cache. Pushes for the
+  same tenant coalesce; a failure is logged at debug and the first read builds
+  the view itself. `AGENT_BOM_FINDING_WALK_CACHE=0` turns it off.
+- An ingest child watches the pid the API handed it from before its import
+  starts, so an API killed while a child is still starting no longer leaves
+  that child running. After a restart, a push the killed API was ingesting
+  settles to a terminal state, and no partial digest is served for it.
+
 
 ### STRIDE assessment
 

@@ -1,0 +1,2 @@
+### Performance
+- The qualification regression budget now covers the first findings read after an ingest, and the 5,000-agent estate's findings reads, on SQLite and Postgres. Before, it checked only a 20-sample p95, so the first read after a push on SQLite could reach 4.9 s (1.2 s at 1,000 agents) against 80 ms (64 ms) on 2026-11-17, with no failure. Against the 2026-12-05 run the budget now flags those reads as well as the slower first ingest (5.5 s against 1.3 s at 25 agents).
