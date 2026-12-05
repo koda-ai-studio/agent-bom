@@ -64,12 +64,15 @@ class TrustedMLDSAKey:
 
 class PqTrust(Protocol):
     @property
-    def pq_keys(self) -> tuple[TrustedMLDSAKey, ...]: ...
+    def pq_keys(self) -> tuple[TrustedMLDSAKey, ...]:
+        raise NotImplementedError
 
     @property
-    def require_hybrid(self) -> bool | None: ...
+    def require_hybrid(self) -> bool | None:
+        raise NotImplementedError
 
-    def resolve_pq(self, key_id: str) -> MLDSA65PublicKey | None: ...
+    def resolve_pq(self, key_id: str) -> MLDSA65PublicKey | None:
+        raise NotImplementedError
 
 
 def public_der(public_key: PublicKey) -> bytes:
