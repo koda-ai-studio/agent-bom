@@ -2,6 +2,7 @@ import { humanizeEnum } from "@/lib/enum-labels";
 import { findingSecondaryText, type EnrichedVuln } from "@/lib/findings-view";
 
 const PLACEHOLDER_PACKAGE = "asset";
+const ADVISORY_ID = /^(CVE|GHSA|OSV|PYSEC|RUSTSEC|GO|MAL)-/i;
 
 export interface FindingRowTitle {
   /** One human line built only from row data. */
@@ -14,18 +15,34 @@ function firstLine(text: string): string {
   return text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
 }
 
-/** Summary or description, else "<package> <version>: <type>", else the bare id. Never invents text. */
+const VULNERABILITY_TYPES = new Set(["cve", "vulnerability", "vuln"]);
+
+function bareName(pkg: string, version: string | undefined): string {
+  return version && pkg.endsWith(`@${version}`) ? pkg.slice(0, -(version.length + 1)) : pkg;
+}
+
+/**
+ * Summary or description; else "Vulnerable package: <name> <version>" for a
+ * vulnerability; else a descriptive (non-advisory) id; else "<package>: <type>";
+ * else the bare id. Never invents text.
+ */
 export function findingRowTitle(vuln: EnrichedVuln): FindingRowTitle {
   const id = (vuln.id ?? "").trim();
   const secondary = findingSecondaryText(vuln);
   const summary = secondary ? firstLine(secondary) : "";
   if (summary) return { title: summary, advisoryId: id || null };
   const pkg = vuln.packages[0]?.trim();
-  const type = vuln.finding_type?.trim();
-  if (pkg && pkg !== PLACEHOLDER_PACKAGE && type) {
-    const version = vuln.current_version?.trim();
-    const name = version && !pkg.endsWith(`@${version}`) ? `${pkg} ${version}` : pkg;
-    return { title: `${name}: ${humanizeEnum(type)}`, advisoryId: id || null };
+  const realPackage = pkg && pkg !== PLACEHOLDER_PACKAGE ? pkg : "";
+  const type = vuln.finding_type?.trim() ?? "";
+  const version = vuln.current_version?.trim();
+  if (realPackage && VULNERABILITY_TYPES.has(type.toLowerCase())) {
+    const name = bareName(realPackage, version);
+    return { title: `Vulnerable package: ${version ? `${name} ${version}` : name}`, advisoryId: id || null };
+  }
+  if (/\s/.test(id) && !ADVISORY_ID.test(id)) return { title: id, advisoryId: null };
+  if (realPackage && type) {
+    const name = bareName(realPackage, version);
+    return { title: `${version ? `${name} ${version}` : name}: ${humanizeEnum(type)}`, advisoryId: id || null };
   }
   return { title: id, advisoryId: null };
 }

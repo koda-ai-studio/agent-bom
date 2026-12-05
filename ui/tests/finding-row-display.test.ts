@@ -26,13 +26,28 @@ describe("findingRowTitle", () => {
     expect(findingRowTitle(row({ description: "  Heap overflow in decoder.\nLong body text" })).title).toBe("Heap overflow in decoder.");
   });
 
-  it("builds '<package> <version>: <type>' from row data when no summary exists", () => {
-    expect(findingRowTitle(row({ finding_type: "CVE" }))).toEqual({ title: "requests 2.0: CVE", advisoryId: "CVE-2025-0001" });
+  it("names a vulnerable package plainly when no summary exists, never '<pkg>: CVE'", () => {
+    expect(findingRowTitle(row({ packages: ["langchain"], current_version: "0.0.150", finding_type: "CVE" }))).toEqual({
+      title: "Vulnerable package: langchain 0.0.150",
+      advisoryId: "CVE-2025-0001",
+    });
+    expect(findingRowTitle(row({ packages: ["langchain@0.0.150"], current_version: "0.0.150", finding_type: "vulnerability" })).title)
+      .toBe("Vulnerable package: langchain 0.0.150");
+    expect(findingRowTitle(row({ finding_type: "CVE" })).title).not.toMatch(/: CVE$/);
+  });
+
+  it("uses a descriptive non-advisory id as the title instead of '<pkg>: <type>'", () => {
+    const id = "Write-capable tool returned regulated data to a model context: attach_document";
+    expect(findingRowTitle(row({ id, packages: ["attach_document"], finding_type: "EXFILTRATION" }))).toEqual({ title: id, advisoryId: null });
+  });
+
+  it("falls back to '<package>: <type>' for an opaque id with no summary", () => {
+    expect(findingRowTitle(row({ id: "f-91c2", packages: ["bucket-7"], current_version: undefined, finding_type: "CIS_FAIL" })).title).toBe("bucket-7: CIS fail");
   });
 
   it("never invents text: falls back to the bare id and drops the duplicate secondary line", () => {
     expect(findingRowTitle(row({ packages: [], finding_type: "CVE" }))).toEqual({ title: "CVE-2025-0001", advisoryId: null });
-    expect(findingRowTitle(row({ summary: "CVE-2025-0001" }))).toEqual({ title: "CVE-2025-0001", advisoryId: null });
+    expect(findingRowTitle(row({ summary: "CVE-2025-0001", packages: [] }))).toEqual({ title: "CVE-2025-0001", advisoryId: null });
     expect(findingRowTitle(row({ packages: ["asset"], finding_type: "MISCONFIGURATION" })).advisoryId).toBeNull();
   });
 });

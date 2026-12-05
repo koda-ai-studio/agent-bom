@@ -15,6 +15,7 @@ from agent_bom.api.finding_list_helpers import _FINDING_GROUP_MAX_OCCURRENCES, _
 from agent_bom.api.finding_scope_filters import _finding_identity as _finding_identity
 from agent_bom.api.finding_view_filters import _copy_first_page_metadata as _copy_first_page_metadata
 from agent_bom.api.hub_reference_payload import payload_is_kev
+from agent_bom.core.reachability import reachability_bucket
 from agent_bom.core.severity import severity_rank
 from agent_bom.evidence.finding_lanes import finding_lane, lane_counts
 
@@ -97,6 +98,8 @@ def _group_occurrence_rows(rows: list[dict[str, Any]], *, cloud_controls: bool =
                 unreconfirmed_occurrence_count=0,
                 _lifecycle=new_group_lifecycle(),
                 _occurrence_rows=[],
+                _reach_rank=0,
+                _has_epss=False,
                 occurrences_truncated=False,
                 package_versions=[],
                 _package_version_set=set(),
@@ -115,6 +118,8 @@ def _group_occurrence_rows(rows: list[dict[str, Any]], *, cloud_controls: bool =
                     "unreconfirmed_occurrence_count",
                     "_lifecycle",
                     "_occurrence_rows",
+                    "_reach_rank",
+                    "_has_epss",
                     "occurrences_truncated",
                     "package_versions",
                     "_package_version_set",
@@ -125,6 +130,9 @@ def _group_occurrence_rows(rows: list[dict[str, Any]], *, cloud_controls: bool =
             group.update(aggregate)
         if any_kev:
             group["is_kev"] = True
+        # Issue-level signals see every occurrence, not only the bounded sample.
+        group["_reach_rank"] = max(int(group["_reach_rank"]), _REACH_RANK[reachability_bucket(row)])
+        group["_has_epss"] = bool(group["_has_epss"]) or _has_epss(row)
         group["occurrence_count"] = int(group["occurrence_count"]) + 1
         record_group_occurrence(group["_lifecycle"], row)
         _record_package_version(group, row)
@@ -144,6 +152,32 @@ def _group_occurrence_rows(rows: list[dict[str, Any]], *, cloud_controls: bool =
     for group in grouped.values():
         group.update(group_lifecycle_fields(group["_lifecycle"]))
     return list(grouped.values())
+
+
+_REACH_RANK = {"unassessed": 0, "unreachable": 1, "reachable": 2}
+_REACH_BUCKETS = {rank: bucket for bucket, rank in _REACH_RANK.items()}
+
+
+def _has_epss(row: dict[str, Any]) -> bool:
+    epss = row.get("epss_score")
+    return isinstance(epss, (int, float)) and not isinstance(epss, bool)
+
+
+def attach_signal_facets(envelope: dict[str, Any], groups: list[dict[str, Any]]) -> None:
+    """Count reachability and exploit intelligence per issue group, like the severity facet.
+
+    ``groups`` is the lane- and severity-filtered set the page total counts, so
+    each partition sums to the self-excluded severity band. An issue is
+    reachable when any occurrence is; it is KEV when any occurrence is.
+    """
+    reachability = {"reachable": 0, "unreachable": 0, "unassessed": 0}
+    exploit = {"kev_and_epss": 0, "kev_only": 0, "epss_only": 0, "unavailable": 0}
+    for group in groups:
+        reachability[_REACH_BUCKETS[int(group.get("_reach_rank") or 0)]] += 1
+        kev, epss = payload_is_kev(group), bool(group.get("_has_epss"))
+        exploit["kev_and_epss" if kev and epss else "kev_only" if kev else "epss_only" if epss else "unavailable"] += 1
+    envelope.setdefault("facets", {}).update(reachability=reachability, exploit_intelligence=exploit)
+    envelope.setdefault("facet_metadata", {})["signal_basis"] = "canonical issue groups"
 
 
 def _grouped_severity_counts(groups: list[dict[str, Any]]) -> dict[str, int]:
@@ -171,6 +205,9 @@ def _attach_grouping_metadata(
         "occurrence_sample_limit": _FINDING_GROUP_OCCURRENCE_SAMPLE,
     }
     _copy_first_page_metadata(envelope, first_page, ("facets", "facets_approximate", "facet_metadata", "scope_completeness"))
+    if severity_counts is not None:
+        # Reachability and exploit facets partition the same issue groups the page total counts.
+        attach_signal_facets(envelope, groups)
     if first_page and severity_counts is not None:
         envelope.setdefault("facets", {})["severity"] = severity_counts
         envelope.setdefault("facet_metadata", {})["severity_basis"] = "canonical issue groups"

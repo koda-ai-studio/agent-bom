@@ -47,7 +47,7 @@ describe("row identity", () => {
 
   it("falls back to package, version and type when no summary is recorded", () => {
     mount([rows[2]!]);
-    expect(screen.getByRole("button", { name: "left-pad 1.0: CVE" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vulnerable package: left-pad 1.0" })).toBeInTheDocument();
   });
 
   it("shows occurrences as a compact asset badge that still expands the list", () => {
@@ -86,6 +86,28 @@ describe("quiet cells", () => {
     mount([rows[1]!], { columnProfile: "vulnerabilities" });
     const reach = screen.getByText("2 agents · 1 credential");
     expect(reach).toHaveAttribute("title", expect.stringContaining("OPENAI_API_KEY"));
+  });
+});
+
+describe("compact evidence", () => {
+  it("keeps the reach badge to reach and hops, with the reaching source in the tooltip", () => {
+    mount([row({ graph_reachable: true, graph_min_hop_distance: 2, graph_reachable_from: ["agent:member-copilot-ui-02"], epss_score: 0.011, agents: ["cursor"] })], { columnProfile: "vulnerabilities" });
+    const badge = screen.getByText("Reachable · 2 hops");
+    expect(badge.textContent).toBe("Reachable · 2 hops");
+    expect(badge).toHaveAttribute("title", expect.stringContaining("member-copilot-ui-02"));
+    expect(screen.queryByText(/via /)).not.toBeInTheDocument();
+    // Exploit score and reach summary share one line under the badge.
+    expect(screen.getByText("EPSS 1.1%").parentElement).toContainElement(screen.getByText("1 agent"));
+  });
+
+  it("shows the remediation lifecycle only when it adds information", () => {
+    const { rerender } = mount([row({ lifecycle_status: "open" })]);
+    expect(within(screen.getByRole("table")).queryByText("Open")).not.toBeInTheDocument();
+    for (const [status, extra, text] of [["reopened", {}, "Reopened"], ["open", { stale: true }, "Stale"], ["resolved", { resolved_at: "2026-09-01T00:00:00Z" }, /^Resolved · /]] as const) {
+      rerender(<FindingsQueueTable columnProfile="all" vulns={[row({ lifecycle_status: status, ...extra })]} sortKey="severity" sortDir="desc" handleSort={vi.fn()}
+        pendingExceptions={new Set()} onMarkFP={vi.fn()} selectedId={null} onSelect={vi.fn()} />);
+      expect(within(screen.getByRole("table")).getByText(text)).toBeInTheDocument();
+    }
   });
 });
 
@@ -146,6 +168,11 @@ describe("grouping", () => {
     const toggle = screen.getByRole("radiogroup", { name: "Group findings" });
     expect(within(toggle).getByRole("radio", { name: "All" })).toBeChecked();
     fireEvent.click(within(toggle).getByRole("radio", { name: "By agent" }));
+    const active = within(toggle).getByRole("radio", { name: "By agent" });
+    expect(active.className).toMatch(/border-outline-strong/);
+    expect(active.className).toMatch(/bg-surface-elevated/);
+    expect(active.className).toMatch(/text-foreground/);
+    expect(within(toggle).getByRole("radio", { name: "All" }).className).toMatch(/border-transparent/);
     expect(screen.getByText(/grouped within this page/i)).toBeInTheDocument();
     const cursor = screen.getByRole("button", { name: /^Cursor/ });
     expect(cursor).toHaveAttribute("aria-expanded", "true");

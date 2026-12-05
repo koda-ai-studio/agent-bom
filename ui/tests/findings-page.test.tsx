@@ -843,7 +843,7 @@ describe("FindingsPage", () => {
 
     expect(await screen.findByText("CVE-2026-1234")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Columns", { exact: true }));
-    expect(screen.getByText("Reachable · 2 hops · via developer-copilot")).toBeInTheDocument();
+    expect(screen.getByText("Reachable · 2 hops")).toHaveAttribute("title", expect.stringContaining("(via developer-copilot)"));
   });
 
   it("preserves workload-only reach sources in the vulnerabilities lane", async () => {
@@ -858,7 +858,8 @@ describe("FindingsPage", () => {
     }], total: 1 });
     render(<FindingsPage />);
     expect(await screen.findByText("CVE-2026-1234")).toBeVisible();
-    expect(screen.getByText("Reachable · 3 hops · via checkout")).toBeVisible();
+    expect(screen.getByText("Reachable · 3 hops")).toBeVisible();
+    expect(screen.getByText("Reachable · 3 hops")).toHaveAttribute("title", expect.stringContaining("(via checkout)"));
     expect(apiMock.listFindings).toHaveBeenLastCalledWith(expect.objectContaining({ lane: "vulnerabilities" }));
   });
 

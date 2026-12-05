@@ -15,8 +15,10 @@ export function FindingGroupingToggle({ value, onChange }: { value: FindingGroup
           role="radio"
           aria-checked={value === option.key}
           onClick={() => onChange(option.key)}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-            value === option.key ? "bg-surface-elevated text-foreground shadow-sm" : "text-ink-tertiary hover:text-ink-secondary"
+          className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
+            value === option.key
+              ? "border-outline-strong bg-surface-elevated font-medium text-foreground shadow-sm"
+              : "border-transparent text-ink-tertiary hover:text-ink-secondary"
           }`}
         >
           {option.label}

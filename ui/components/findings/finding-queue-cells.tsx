@@ -43,13 +43,13 @@ function ReachabilityBadge({ vuln }: { vuln: EnrichedVuln }) {
   if (vuln.graph_reachable === true) {
     const hops = vuln.graph_min_hop_distance;
     const hopLabel = typeof hops === "number" && hops > 0 ? ` · ${hops} hop${hops === 1 ? "" : "s"}` : "";
-    const viaLabel = source ? ` · via ${reachabilitySourceLabel(source)}` : "";
+    const title = source
+      ? `An inbound graph path from ${readableNodeId(source)} reaches this finding (via ${reachabilitySourceLabel(source)})`
+      : "An inbound graph path reaches this finding";
     return (
-      <span
-        title={source ? `An inbound graph path from ${readableNodeId(source)} reaches this finding` : "An inbound graph path reaches this finding"}
-        className={`${BADGE} border-[color:var(--severity-medium-border)] bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)]`}
-      >
-        Reachable{hopLabel}{viaLabel}
+      <span title={title}
+        className={`${BADGE} whitespace-nowrap border-[color:var(--severity-medium-border)] bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)]`}>
+        Reachable{hopLabel}
       </span>
     );
   }
@@ -89,8 +89,13 @@ function ReachCell({ vuln }: { vuln: EnrichedVuln }) {
         <ReachabilityBadge vuln={vuln} />
         {isKev(vuln) ? <span className={`${BADGE} border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)]`}>KEV</span> : null}
       </div>
-      {exploit ? <span className="font-mono text-[11px] text-ink-secondary">{exploit}</span> : null}
-      <ReachSummaryLine vuln={vuln} />
+      {exploit || findingReachSummary(vuln) ? (
+        <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-ink-secondary">
+          {exploit ? <span className="font-mono">{exploit}</span> : null}
+          {exploit && findingReachSummary(vuln) ? <span aria-hidden="true" className="text-ink-tertiary">·</span> : null}
+          <ReachSummaryLine vuln={vuln} />
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -130,8 +135,14 @@ export function SeverityChip({ vuln }: { vuln: EnrichedVuln }) {
   );
 }
 
+/** Lifecycle line for a queue row: silent for a plain open finding, since the status filter already says so. */
+export function queueLifecycleLine(vuln: EnrichedVuln): string | null {
+  if (vuln.lifecycle_status === "open") return vuln.stale ? "Stale" : null;
+  return lifecycleSummary(vuln);
+}
+
 export function RemediationEvidence({ vuln }: { vuln: EnrichedVuln }) {
-  const lifecycle = lifecycleSummary(vuln);
+  const lifecycle = queueLifecycleLine(vuln);
   return (
     <div className="flex flex-col gap-1 text-xs">
       {vuln.fixed_version ? <span className="font-mono text-[color:var(--status-success)]">Upgrade {vuln.fixed_version}</span> : <QuietDash reason={QUIET.fix} />}

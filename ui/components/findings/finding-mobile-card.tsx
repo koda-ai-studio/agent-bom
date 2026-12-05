@@ -2,11 +2,10 @@
 
 import type { ReactNode } from "react";
 
-import { lifecycleSummary } from "@/components/finding-lifecycle";
 import { FindingIdentityBlock, OccurrenceList } from "@/components/findings/finding-identity";
 import {
   ControlEvidence, DetectionEvidence, DispositionEvidence, ObservedEvidence, OwnerEvidence, QUIET, ReachSummaryLine,
-  SeverityChip, affectedScope, reachText,
+  SeverityChip, affectedScope, queueLifecycleLine, reachText,
 } from "@/components/findings/finding-queue-cells";
 import { FindingRowMenu, VerifyFixButton } from "@/components/findings/finding-row-actions";
 import { QuietDash } from "@/components/findings/quiet-dash";
@@ -51,7 +50,7 @@ export function MobileFindingCard({ vuln, columns, triage, handlers }: {
     asset: asset || <QuietDash reason={QUIET.asset} />,
     detection: <DetectionEvidence vuln={vuln} />,
     observed: <ObservedEvidence vuln={vuln} />,
-    remediation: vuln.fixed_version ? [`Upgrade ${vuln.fixed_version}`, lifecycleSummary(vuln)].filter(Boolean).join(" · ") : <QuietDash reason={QUIET.fix} />,
+    remediation: vuln.fixed_version ? [`Upgrade ${vuln.fixed_version}`, queueLifecycleLine(vuln)].filter(Boolean).join(" · ") : <QuietDash reason={QUIET.fix} />,
     reach: reach || findingHasReach(vuln) ? <span className="flex flex-col gap-0.5">{reach}<ReachSummaryLine vuln={vuln} /></span> : <QuietDash reason={QUIET.reach} />,
     owner: <OwnerEvidence vuln={vuln} triage={triage} />,
     controls: <ControlEvidence vuln={vuln} />,
