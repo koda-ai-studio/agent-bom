@@ -7,12 +7,12 @@ Every table agent-bom creates, read from the DDL in the code: the Postgres contr
 
 ## Overview
 
-176 tables in 10 domains. 18 declared foreign keys; 45 logical joins derived from shared key-column names. Arrows count relations that cross domains.
+179 tables in 10 domains. 18 declared foreign keys; 47 logical joins derived from shared key-column names. Arrows count relations that cross domains.
 
 ```mermaid
 flowchart LR
   tenancy["Tenancy, identity and access<br/>25 tables"]
-  scans["Scans, jobs and reports<br/>15 tables"]
+  scans["Scans, jobs and reports<br/>18 tables"]
   inventory["Inventory and assets<br/>16 tables"]
   findings["Findings, triage and VEX<br/>28 tables"]
   graph["Graph nodes, edges, snapshots and attack paths<br/>27 tables"]
@@ -34,7 +34,7 @@ flowchart LR
 | Domain | Tables | Page |
 |---|---|---|
 | Tenancy, identity and access | 25 | [storage-erd/tenancy.md](storage-erd/tenancy.md) |
-| Scans, jobs and reports | 15 | [storage-erd/scans.md](storage-erd/scans.md) |
+| Scans, jobs and reports | 18 | [storage-erd/scans.md](storage-erd/scans.md) |
 | Inventory and assets | 16 | [storage-erd/inventory.md](storage-erd/inventory.md) |
 | Findings, triage and VEX | 28 | [storage-erd/findings.md](storage-erd/findings.md) |
 | Graph nodes, edges, snapshots and attack paths | 27 | [storage-erd/graph.md](storage-erd/graph.md) |
@@ -184,6 +184,8 @@ Excluded:
 | `job_overview_identity` | [Scans, jobs and reports](storage-erd/scans.md) | SQLite | `singleton` | `singleton` | **none** | persistent | `api/store.py` |
 | `job_overview_revisions` | [Scans, jobs and reports](storage-erd/scans.md) | Postgres, SQLite | `tenant_id` | `tenant_id` | `tenant_id` | persistent | `deploy/supabase/postgres/runtime-schema.sql`, `api/storage/job_revisions.py`, `api/store.py` |
 | `job_queue` | [Scans, jobs and reports](storage-erd/scans.md) | Postgres | `job_id` | `job_id`, `team_id` | `team_id` | persistent | `deploy/supabase/postgres/init.sql` |
+| `job_row_version_counter` | [Scans, jobs and reports](storage-erd/scans.md) | Postgres | `singleton` | `singleton` | **none** | persistent | `api/storage/finding_digest_schema.py` |
+| `job_row_versions` | [Scans, jobs and reports](storage-erd/scans.md) | Postgres | `tenant_id`, `job_id` | `tenant_id`, `job_id` | `tenant_id` | persistent | `api/storage/finding_digest_schema.py` |
 | `jobs` | [Scans, jobs and reports](storage-erd/scans.md) | SQLite | `job_id` | `job_id`, `tenant_id`, `schedule_id` | `tenant_id` | persistent | `api/store.py` |
 | `kev_entries` | [Vulnerability intelligence (local database)](storage-erd/vulndb.md) | SQLite | `cve_id` | `cve_id` | **none** | persistent | `db/schema.py` |
 | `kspm_cluster_posture` | [Inventory and assets](storage-erd/inventory.md) | Postgres, SQLite | `tenant_id`, `run_id` | `tenant_id`, `run_id` | `tenant_id` | persistent | `deploy/supabase/postgres/runtime-schema.sql`, `api/kspm_posture_store.py`, `api/storage/registry_schema.py` |
@@ -218,6 +220,7 @@ Excluded:
 | `runtime_trace_imports` | [Runtime, gateway and traces](storage-erd/runtime.md) | Postgres | `tenant_id`, `import_id` | `tenant_id`, `import_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20261012_02_runtime_trace_imports.py`, `api/storage/runtime_trace_imports.py` |
 | `runtime_workload_evidence` | [Runtime, gateway and traces](storage-erd/runtime.md) | Postgres, SQLite | `tenant_id`, `provider`, `account_id`, `workload_ref`, `dedup_key` | `tenant_id`, `provider`, `account_id`, `workload_ref`, `dedup_key` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20260724_01_runtime_workload_evidence_authority.py`, `deploy/supabase/postgres/runtime-schema.sql`, `cloud/runtime_workload_evidence_store.py` |
 | `scan_dispatch_queue` | [Scans, jobs and reports](storage-erd/scans.md) | Postgres | `tenant_id`, `job_id` | `job_id`, `tenant_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20260728_03_trusted_maintenance_rls.py`, `deploy/supabase/postgres/runtime-schema.sql`, `api/storage/postgres_job_dispatch.py` |
+| `scan_finding_digests` | [Scans, jobs and reports](storage-erd/scans.md) | Postgres | `tenant_id`, `job_id` | `tenant_id`, `job_id` | `tenant_id` | persistent | `deploy/supabase/postgres/runtime-schema.sql`, `api/storage/finding_digest_schema.py` |
 | `scan_findings` | [Findings, triage and VEX](storage-erd/findings.md) | SQLite | `run_id`, `finding_key` | `run_id`, `scan_id`, `finding_key`, `canonical_id`, `asset_canonical_id` | **none** | persistent | `db/local_analytics.py` |
 | `scan_jobs` | [Scans, jobs and reports](storage-erd/scans.md) | Postgres, Snowflake | `team_id`, `job_id` | `job_id`, `team_id`, `schedule_id` | `team_id` | persistent | `deploy/snowflake/native-app/dcm/V001__core_schema.sql`, `deploy/snowflake/setup.sql`, `deploy/supabase/postgres/init.sql` (+2) |
 | `scan_metadata` | [Scans, jobs and reports](storage-erd/scans.md) | ClickHouse | `tenant_id`, `scan_id` | `scan_id`, `tenant_id` | `tenant_id` | persistent | `deploy/supabase/clickhouse/init.sql`, `cloud/clickhouse.py` |
@@ -281,6 +284,7 @@ Rows in these tables are not scoped by `tenant_id` / `team_id`. Many are global 
 | `graph_schema_version` | Schema metadata and maintenance | SQLite |
 | `graph_tenant_backfill` | Graph nodes, edges, snapshots and attack paths | SQLite |
 | `job_overview_identity` | Scans, jobs and reports | SQLite |
+| `job_row_version_counter` | Scans, jobs and reports | Postgres |
 | `kev_entries` | Vulnerability intelligence (local database) | SQLite |
 | `local_schema_meta` | Schema metadata and maintenance | SQLite |
 | `merged_nodes` | Graph nodes, edges, snapshots and attack paths | SQLite |

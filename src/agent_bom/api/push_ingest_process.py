@@ -123,6 +123,7 @@ def _start_pool(name: str, workers: int) -> ProcessPoolExecutor:
         mp_context=multiprocessing.get_context("spawn"),
         # A process boundary: the child imports its set-up by name and runs it (push_ingest_child).
         initializer=_initialize_child,
+        initargs=(os.getpid(),),
     )
     _tasks[name] = 0
     # One idle child (about 185 MiB) per pool; the pool starts more only when tasks overlap.
@@ -166,9 +167,9 @@ def _submit(name: str, workers: int, entry: Callable[..., Any], *args: Any) -> t
     return pool, future
 
 
-def _initialize_child() -> None:
-    """The pool initializer: make the new process an ingest child. Top level, so spawn can pickle it."""
-    importlib.import_module("agent_bom.api.push_ingest_child").initialize()
+def _initialize_child(parent: int) -> None:
+    """The pool initializer: make the new process an ingest child of ``parent``. Top level, so spawn can pickle it."""
+    importlib.import_module("agent_bom.api.push_ingest_child").initialize(parent)
 
 
 def _children(pool: ProcessPoolExecutor) -> list[Any]:

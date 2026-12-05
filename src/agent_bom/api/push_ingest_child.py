@@ -40,18 +40,22 @@ def _cap_memory() -> None:
 
 
 def _exit_with_parent(parent: int) -> None:
-    while True:
+    while os.getppid() == parent:
         time.sleep(1.0)
-        if os.getppid() != parent:
-            os._exit(0)
+    os._exit(0)
 
 
-def initialize() -> None:
-    """Make this process an ingest child; call only in a child the pool started."""
+def initialize(parent: int | None = None) -> None:
+    """Make this process an ingest child; call only in a child the pool started.
+
+    ``parent`` is the API's pid as the pool saw it. The watch starts before the
+    import (seconds), so an API that dies meanwhile still ends this child.
+    """
+    watched = os.getppid() if parent is None else parent
+    threading.Thread(target=_exit_with_parent, args=(watched,), daemon=True, name="push-ingest-parent-watch").start()
     os.environ["AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK"] = "1"
     importlib.import_module("agent_bom.api.server")  # graph-input overlays and the push handler
     _cap_memory()
-    threading.Thread(target=_exit_with_parent, args=(os.getppid(),), daemon=True, name="push-ingest-parent-watch").start()
     graph_commit_hooks._HOOKS.clear()
     job_store_module.announce_scan_evidence = lambda *_args, **_kwargs: None  # type: ignore[assignment]
 

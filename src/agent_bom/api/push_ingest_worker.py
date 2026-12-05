@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from time import monotonic
 from typing import Any
 
+from agent_bom.api.finding_digest_persist import store_job_with_digest
 from agent_bom.api.graph_commit_hooks import run_commit_hooks
 from agent_bom.api.graph_persistence import persist_graph_snapshot
 from agent_bom.api.graph_warmup_slot import foreground_graph_work
@@ -75,7 +76,8 @@ def _store_pushed_job(store: Any, job: ScanJob) -> None:
     needs its own snapshot to keep concurrent current-estate readers stable.
     """
     stored = job.model_copy(deep=True) if getattr(store, "retains_job_objects_in_memory", False) else job
-    store.put(stored)
+    # Its findings digest commits with the row, so the first findings read never decodes the report.
+    store_job_with_digest(store, stored)
 
 
 def _graph_snapshot_exists(tenant_id: str, scan_id: str) -> bool:

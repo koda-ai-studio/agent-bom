@@ -587,6 +587,15 @@ A child exits on its own when the API process dies, and each is replaced after
 replacement starts when the old child takes its last job, so the next push
 finds it started; for that job's length both are alive.
 
+Each ingest also stores the scan's findings digest beside its job row, in the
+same transaction: the projected finding rows, compressed. The first findings
+read after an ingest, or in a new process, loads it instead of decoding the
+report. On the 5,000-agent estate (4,725 findings) building it takes 0.74 s
+in the ingest child, and it stores 196 KB beside a 1.86 MB job payload (10.5%).
+After the commit the API also folds the default findings view once in the
+background, so the first read is served from that: 49 ms cold and 52 ms warm
+p95 on that estate locally (SQLite qualification lane).
+
 Memory: an idle child holds about 185 MiB before its first job. A fresh
 install idles at the API process plus one ingest child; with stored scans the
 rebuild child starts too. Under overlapping pushes, with the defaults, there are

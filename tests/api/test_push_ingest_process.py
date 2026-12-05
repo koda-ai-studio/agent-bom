@@ -8,7 +8,7 @@ import time
 import pytest
 from starlette.testclient import TestClient
 
-from agent_bom.api import push_ingest_process, push_ingest_worker, stores
+from agent_bom.api import finding_fold_jobs, push_ingest_process, push_ingest_worker, stores
 from agent_bom.api.fleet_store import InMemoryFleetStore
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.idempotency_store import InMemoryIdempotencyStore
@@ -119,6 +119,18 @@ def test_a_child_commits_the_push_and_the_api_process_reacts(sqlite_estate) -> N
     )
     assert generation
     assert committed == ["default"]
+
+
+def test_the_child_stores_the_findings_digest_of_the_row_it_committed(sqlite_estate) -> None:
+    client = TestClient(app, raise_server_exceptions=False)
+    receipt = client.post("/v1/results/push", json=_payload("child-digest"), headers=ASYNC).json()
+    # The digest commits with the job row: the first moment the push reads as stored, it is there.
+    assert _wait_status(client, receipt["status_url"], {"stored", "failed"}) == "stored"
+    job_id = receipt["job_id"]
+    version = dict(sqlite_estate.done_job_versions("default"))[job_id]
+    digests = list(sqlite_estate.finding_digests("default", [job_id]))
+    assert [(row["job_id"], row["job_version"]) for row in digests] == [(job_id, version)]
+    assert digests[0]["row_schema"] == finding_fold_jobs.row_schema()
 
 
 def test_a_crashed_child_fails_the_job_and_the_same_key_recovers(sqlite_estate, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -322,3 +334,40 @@ def test_importing_the_child_set_up_changes_nothing_in_this_process() -> None:
     assert graph_commit_hooks._HOOKS == hooks and hooks
     assert os.environ.get("AGENT_BOM_GRAPH_WRITER_PROCESS_LOCK") == env
     assert not any(thread.name == "push-ingest-parent-watch" for thread in threading.enumerate())
+
+
+def test_a_child_whose_api_died_before_it_finished_starting_exits(tmp_path) -> None:
+    """The child watches the pid the API handed it, so dying during the child's import still ends the child."""
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    # A pid that is not this process's parent stands in for an API that died before ``initialize`` ran.
+    script = "import time\nfrom agent_bom.api import push_ingest_child\npush_ingest_child.initialize(1 << 22)\ntime.sleep(120)\n"
+    child = subprocess.Popen([sys.executable, "-c", script], env=env, cwd=tmp_path)
+    try:
+        assert child.wait(90) == 0
+    finally:
+        if child.poll() is None:
+            child.kill()
+
+
+def test_the_pool_hands_its_children_the_api_pid(monkeypatch) -> None:
+    from agent_bom.api import push_ingest_process
+
+    seen: dict = {}
+
+    class Recording:
+        def __init__(self, name, **kwargs):
+            seen.update(kwargs)
+
+        def submit(self, *args, **kwargs):
+            return None
+
+    monkeypatch.setattr(push_ingest_process, "_CountingPool", Recording)
+    monkeypatch.setattr(push_ingest_process, "share_writer_lock_across_processes", lambda: None)
+    monkeypatch.setattr(push_ingest_process, "_pools", {})
+    monkeypatch.setattr(push_ingest_process, "_tasks", {})
+    monkeypatch.setattr(push_ingest_process, "_warming", [])
+    push_ingest_process._start_pool("probe", 1)
+    assert seen["initargs"] == (os.getpid(),)

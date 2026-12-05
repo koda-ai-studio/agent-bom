@@ -55,7 +55,7 @@ _FORK_GUARD_INDEX_CANON = "createuniqueindexifnotexistsaudit_log_team_prevsig_un
 
 # The newest migration. One place to update when a revision lands, so the
 # single-head property and the head's identity do not drift apart.
-ALEMBIC_HEAD = "20261129_04"
+ALEMBIC_HEAD = "20261205_01"
 
 
 def _canonical_sql(text: str) -> str:
@@ -1066,6 +1066,30 @@ def test_finding_lifecycle_migration_matches_bootstrap_with_rls_and_a_tenant_key
     for line in POSTGRES_FINDING_LIFECYCLE_V1.splitlines():
         if line.strip().startswith("ON finding_lifecycle"):
             assert "(tenant_id," in line, line
+
+
+def test_finding_digest_migration_matches_bootstrap_is_tenant_isolated_and_reversible(monkeypatch) -> None:
+    from agent_bom.api.storage.finding_digest_schema import POSTGRES_FINDING_DIGESTS_V1, POSTGRES_FINDING_DIGESTS_V1_DOWNGRADE
+
+    statements = []
+    monkeypatch.setitem(sys.modules, "alembic", SimpleNamespace(op=SimpleNamespace(execute=statements.append)))
+    migration = _load_module(VERSIONS_DIR / "20261205_01_scan_finding_digests.py", "finding_digest_upgrade")
+    assert (migration.revision, migration.down_revision) == ("20261205_01", "20261129_04")
+    migration.upgrade()
+    migration.downgrade()
+    assert statements == [POSTGRES_FINDING_DIGESTS_V1, POSTGRES_FINDING_DIGESTS_V1_DOWNGRADE]
+    assert POSTGRES_FINDING_DIGESTS_V1 in RUNTIME_SCHEMA_SQL.read_text()
+    assert "PRIMARY KEY (tenant_id, job_id)" in POSTGRES_FINDING_DIGESTS_V1
+    assert "ALTER TABLE scan_finding_digests FORCE ROW LEVEL SECURITY" in POSTGRES_FINDING_DIGESTS_V1
+    assert "CREATE POLICY scan_finding_digests_tenant_isolation ON scan_finding_digests" in POSTGRES_FINDING_DIGESTS_V1
+    assert "AFTER INSERT OR UPDATE OR DELETE ON public.scan_jobs" in POSTGRES_FINDING_DIGESTS_V1
+    assert "VALUES ('scan_jobs',6,now())" in POSTGRES_FINDING_DIGESTS_V1
+    for dropped in (
+        "DROP TRIGGER IF EXISTS scan_jobs_finding_digest",
+        "DROP FUNCTION IF EXISTS public.abom_forget_finding_digest",
+        "DROP TABLE IF EXISTS scan_finding_digests",
+    ):
+        assert dropped in POSTGRES_FINDING_DIGESTS_V1_DOWNGRADE
 
 
 def test_runtime_trace_import_policy_guard_finds_policy_on_resolved_table() -> None:

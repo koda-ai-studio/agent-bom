@@ -1026,3 +1026,47 @@ CREATE INDEX IF NOT EXISTS idx_auth_failure_updated ON public.api_auth_failure_l
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.api_auth_failure_limits TO agent_bom_app, agent_bom_rls_maintenance;
 INSERT INTO control_plane_schema_versions(component,version,updated_at) VALUES ('auth_failure_limits',1,now())
 ON CONFLICT(component) DO UPDATE SET version=GREATEST(control_plane_schema_versions.version,1);
+
+-- Stored findings digests: derived from scan_jobs rows and deleted with them.
+CREATE TABLE IF NOT EXISTS scan_finding_digests (
+        tenant_id TEXT NOT NULL,
+        job_id TEXT NOT NULL,
+        job_version TEXT NOT NULL,
+        row_schema TEXT NOT NULL,
+        inputs TEXT NOT NULL,
+        horizon DOUBLE PRECISION,
+        row_count INTEGER NOT NULL,
+        history_rows INTEGER NOT NULL,
+        slim_job TEXT NOT NULL,
+        packed_rows BYTEA NOT NULL,
+        PRIMARY KEY (tenant_id, job_id));
+ALTER TABLE scan_finding_digests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE scan_finding_digests FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS scan_finding_digests_tenant_isolation ON scan_finding_digests;
+CREATE POLICY scan_finding_digests_tenant_isolation ON scan_finding_digests
+    USING (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant())
+    WITH CHECK (public.abom_rls_bypass() OR tenant_id = public.abom_current_tenant());
+CREATE OR REPLACE FUNCTION public.abom_forget_finding_digest() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        DELETE FROM public.scan_finding_digests WHERE tenant_id=OLD.team_id AND job_id=OLD.job_id;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        DELETE FROM public.scan_finding_digests WHERE tenant_id=NEW.team_id AND job_id=NEW.job_id;
+    END IF;
+    RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS scan_jobs_finding_digest ON public.scan_jobs;
+CREATE TRIGGER scan_jobs_finding_digest AFTER INSERT OR UPDATE OR DELETE ON public.scan_jobs
+    FOR EACH ROW EXECUTE FUNCTION public.abom_forget_finding_digest();
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_bom_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON scan_finding_digests TO agent_bom_app;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_bom_rls_maintenance') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON scan_finding_digests TO agent_bom_rls_maintenance;
+    END IF;
+END $$;
+INSERT INTO control_plane_schema_versions(component,version,updated_at) VALUES ('scan_jobs',6,now())
+ON CONFLICT(component) DO UPDATE SET version=GREATEST(control_plane_schema_versions.version,6);
