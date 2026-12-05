@@ -399,7 +399,8 @@ def test_every_tenant_columned_relation_forces_row_level_security() -> None:
 
 # Tenant tables created outside ``init.sql`` whose isolation the static DDL scan
 # below does not see (some are protected when a store starts, through
-# ``_ensure_tenant_rls``). The list only shrinks: a new tenant table must ship
+# ``_ensure_tenant_rls``). ``tests/test_postgres_tenant_rls_catalog.py`` proves
+# every one of them forces RLS on a live migrated database. The list only shrinks: a new tenant table must ship
 # FORCE ROW LEVEL SECURITY and a ``<table>_tenant_isolation`` policy in its DDL.
 _NOT_PROVEN_BY_DDL = frozenset(
     {
