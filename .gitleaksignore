@@ -97,3 +97,10 @@ f4a1ca473a1e1a691e3d19856acbd8b65aa01028:tests/test_secret_assignment_accuracy.p
 f4a1ca473a1e1a691e3d19856acbd8b65aa01028:tests/test_secret_assignment_accuracy.py:generic-api-key:134
 # Synthetic docstring sample later assembled at runtime (test_secret_docstring_samples.py).
 d4a0276d2a55d1e9eaeeeffa987eb2f6a5afbebe:tests/test_secret_docstring_samples.py:generic-api-key:51
+
+# Hybrid signing PR: two type annotations for an optional post-quantum signing
+# key parameter, and an error-code string passed to a PEM resolver. No secret
+# values; verified by reading each line.
+bdd95be2189886c77c22e2862836428dea78ec33:src/agent_bom/mcp_scan_attestation.py:generic-api-key:372
+bdd95be2189886c77c22e2862836428dea78ec33:src/agent_bom/sbom_attestation.py:generic-api-key:416
+bdd95be2189886c77c22e2862836428dea78ec33:src/agent_bom/hybrid_signing.py:generic-api-key:217

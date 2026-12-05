@@ -108,3 +108,11 @@ class ComplianceReportBundle(BaseModel):
     # name alone overstates what the bundle proves.
     signature_disclosure: ComplianceSignatureDisclosure
     threat_model: ComplianceThreatModel
+    signature: str | None = None
+    signature_key_id: str | None = None
+    signature_public_key_pem: str | None = None
+    # Hybrid post-quantum companion (ML-DSA-65), present only when configured.
+    signature_pq: str | None = None
+    signature_pq_algorithm: str | None = None
+    signature_pq_key_id: str | None = None
+    signature_pq_public_key_pem: str | None = None

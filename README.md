@@ -15,11 +15,17 @@
 
 <p align="center"><b>AI supply-chain BOM: <a href="#what-it-covers">supported</a> agents, MCP servers and AI packages, and what each one can reach.</b></p>
 
-agent-bom maps the chain your AI tools create, **agent → MCP server → tool →
-package → credential**, and what each link can reach in code, cloud and data.
 For AppSec, platform and AI teams who run Claude Code, Cursor, Codex or any MCP
-client: findings are ranked by that reach on one graph that runs on your
-machine or your own infrastructure. Local scans need no account.
+client: agent-bom inventories **agent → MCP server → tool →
+package → credential**, records what each link can reach in code, cloud and
+data, and ranks findings by that reach. It is self-hosted, read-only and
+agentless by default, not a hosted service; local scans need no account.
+
+- **Built for AI tooling.** Finds agents in local client configs and agent frameworks, with the MCP servers, tools, packages and credential names behind each one.
+- **Ranked by reach, not only severity.** Packages are matched against OSV, GitHub advisories and NVD with KEV and EPSS, then ranked by what the affected agent can reach.
+- **Evidence on every edge.** One graph from agent to data; each relationship keeps its source, and a path is not presented as proof of exploitation.
+- **Honest coverage.** Missing evidence is reported as partial, not clean; credential references are names, never secret values.
+- **Free wherever you run it.** Apache-2.0 CLI, GitHub Action and MCP server, plus a Docker Compose or Helm control plane in your own infrastructure.
 
 <p align="center"><b>One exposed agent, one MCP server, one credential: the path from the Internet to your AI training data.</b></p>
 
@@ -27,20 +33,11 @@ machine or your own infrastructure. Local scans need no account.
 
 *Sample data.* [What the sample shows](docs/GALLERY.md#what-the-readme-sample-shows)
 
-<p align="center">
-  <a href="#quick-start"><b>Quick start</b></a> ·
-  <a href="site-docs/getting-started/start-by-role.md"><b>Start by role</b></a> ·
-  <a href="https://koda-ai-studio.github.io/agent-bom/demo/"><b>Try in browser</b></a> ·
-  <a href="#from-laptop-to-team-to-org">Laptop → team → org</a> ·
-  <a href="docs/GALLERY.md">Product tour</a> ·
-  <a href="https://koda-ai-studio.github.io/agent-bom/mcp-servers/">MCP server risk catalog</a> ·
-  <a href="https://koda-ai-studio.github.io/agent-bom/">Docs</a>
-</p>
+<p align="center"><a href="#quick-start"><b>Quick start</b></a> · <a href="site-docs/getting-started/start-by-role.md"><b>Start by role</b></a> · <a href="https://koda-ai-studio.github.io/agent-bom/demo/"><b>Try in browser</b></a> · <a href="#from-laptop-to-team-to-org">Laptop → team → org</a> · <a href="docs/GALLERY.md">Product tour</a> · <a href="https://koda-ai-studio.github.io/agent-bom/mcp-servers/">MCP server risk catalog</a> · <a href="https://koda-ai-studio.github.io/agent-bom/">Docs</a></p>
 
 ## Quick start
 
-With [uv installed](https://docs.astral.sh/uv/getting-started/installation/), see
-what the AI tools on this machine can reach:
+**Scan this machine.** With [uv installed](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
 uvx agent-bom scan -f html -o agent-bom-report.html
@@ -52,6 +49,19 @@ variables behind them, then ranks findings by that reach.
 Open `agent-bom-report.html` for inventory, findings and fix guidance; run it
 again later to see what changed.
 
+**Open the dashboard.** Scan a bundled sample, start the local server and open
+its graph in one step (Ctrl+C stops the server):
+
+```bash
+pip install 'agent-bom[ui]==0.115.7'
+agent-bom quickstart --run --open
+```
+
+<p align="center"><img src="docs/images/demo-latest.gif" alt="Recorded agent-bom CLI showing sample findings and remediation guidance; no fix executed" width="920" /></p>
+
+<details>
+<summary>Scan a repository, try the demo, gate pull requests, exit codes</summary>
+
 Scan a repository instead, from its root. No MCP configuration in the project?
 Package findings still apply.
 
@@ -59,7 +69,7 @@ Package findings still apply.
 uvx agent-bom scan . -f html -o agent-bom-report.html
 ```
 
-Then gate pull requests with one line in a workflow:
+Gate pull requests with one line in a workflow:
 `uses: koda-ai-studio/agent-bom@v0` ([GitHub Action](site-docs/integrations/github-action.md)).
 
 No agents configured yet? `uvx agent-bom scan --demo --offline` scans a bundled sample.
@@ -68,7 +78,14 @@ non-zero exit can mean a security gate or incomplete assessment; inspect the
 report and coverage ([exit codes](site-docs/reference/exit-codes.md),
 [first-run guide](docs/FIRST_RUN.md)).
 
-<p align="center"><img src="docs/images/demo-latest.gif" alt="Recorded agent-bom CLI showing sample findings and remediation guidance; no fix executed" width="920" /></p>
+Add `--offline` to the dashboard quickstart to stay off the network. Offline
+quickstart skips package-CVE lookup, so zero CVEs is not a clean verdict; use
+the bundled demo for advisory-backed findings or
+[populate the advisory database](docs/FIRST_RUN.md). No install at all?
+[Try the demo in your browser](https://koda-ai-studio.github.io/agent-bom/demo/)
+on labelled sample data.
+
+</details>
 
 <details>
 <summary>What each scan reads and what it does not establish</summary>
@@ -84,6 +101,25 @@ not clean. See
 [what a scan does and does not establish](docs/FIRST_RUN.md#what-this-scan-does-and-does-not-establish).
 
 </details>
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%" valign="top"><b>Overview</b><br>Posture, open issues by severity and coverage for one snapshot.<br><a href="docs/images/dashboard-light-live.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-live.png"><img src="docs/images/dashboard-light-live.png" alt="Sample data: Overview with risk posture grade, open issues by severity and findings by security area" width="450"></picture></a></td>
+<td width="50%" valign="top"><b>Findings tied to agents</b><br>Each CVE with its package, the agent it affects, CVSS and the fix version.<br><a href="docs/images/findings-queue-live.png"><img src="docs/images/findings-queue-live.png" alt="Sample data: findings queue listing CVEs with priority, affected package and agent, CVSS and the upgrade that fixes each" width="450"></a></td>
+</tr>
+<tr>
+<td valign="top"><b>Attack path</b><br>From a contractor identity through a role and an agent to a critical CVE, with hop receipts.<br><a href="docs/images/security-graph-light-live.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/security-graph-live.png"><img src="docs/images/security-graph-light-live.png" alt="Sample data: attack path from a contractor user through a service account, admin role, Developer Copilot agent and workload to next@15.2.2 and CVE-2025-29927" width="450"></picture></a></td>
+<td valign="top"><b>Agent architecture</b><br>Multi-agent harnesses declared in source, and which agents carry findings.<br><a href="docs/images/agent-architecture-flow-light-live.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/agent-architecture-layered-dark-live.png"><img src="docs/images/agent-architecture-flow-light-live.png" alt="Sample data: LangGraph supervisor harness drawn as a flow from entry to finish, with conditional routes, handoffs and a finding badge on the supervisor" width="450"></picture></a></td>
+</tr>
+<tr>
+<td valign="top"><b>Remediation plan</b><br>Package upgrades ordered by reach, severity and available fix.<br><a href="docs/images/remediation-light-live.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/remediation-live.png"><img src="docs/images/remediation-light-live.png" alt="Sample data: package remediation plan listing next and urllib3 upgrades with CVE, severity, fix version, impact and the agents and credentials they reach" width="450"></picture></a></td>
+<td valign="top"><b>Inventory</b><br>Packages, MCP servers, agents, identities, images and cloud resources in one list.<br><a href="docs/images/inventory-live.png"><img src="docs/images/inventory-live.png" alt="Sample data: asset inventory with counts of packages, MCP servers, AI agents, cloud resources, identities and container images, and a filterable asset table" width="450"></a></td>
+</tr>
+</table>
+
+*Sample data.* [More screenshots](docs/GALLERY.md)
 
 ## From laptop to team to org
 
@@ -103,20 +139,6 @@ All three are free under Apache-2.0 and are adoption paths, not editions. There
 is no managed cloud offering today; community support runs on GitHub
 ([deployment chooser](site-docs/deployment/overview.md#choose-your-workflow),
 [support model](docs/ENTERPRISE_SUPPORT_MODEL.md)).
-
-## Why an AI supply-chain BOM
-
-**Why now.** Coding agents and MCP servers give software new reach: they start
-local processes, load packages, hold API tokens and call tools on your behalf,
-often from configuration nobody reviews. Package inventories stop at the
-package, so nothing records which agent can use which credential through which
-server.
-
-A CVE in an AI package, a poisoned tool description or an over-scoped
-credential matters by what the agent that loads it can reach. agent-bom records
-the chain, agent → MCP server → tool → package → credential → data, keeps the
-evidence for every edge, and ranks findings by that reach. Start with the
-[five-minute path for your role](site-docs/getting-started/start-by-role.md).
 
 ## What it covers
 
@@ -209,40 +231,16 @@ feeds that missed the daily freshness target). To explain a finding to your team
 </details>
 
 <details>
-<summary>More sample graphs: package evidence, repository and cloud (3)</summary>
+<summary>One package across three inputs: a sample correlation graph</summary>
 
 **One package, three parsed inputs.** A repository pin, an image SBOM and a
 modeled Kubernetes workload resolve to one `pillow@9.0.0`.
 
 <p align="center"><a href="docs/images/graph-relationship-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/graph-relationship-light-live.png"><img src="docs/images/graph-relationship-dark-live.png" alt="Repository pin, image inventory and Kubernetes deployment occurrence resolving to one pillow package linked to KEV-listed CVE-2023-4863, with the plain-language relationship evidence open" width="1100"></picture></a></p>
 
-**Repository.** Source imports, deployment configuration and CI traced to a
-published container and its vulnerable packages:
-
-<p align="center"><a href="docs/images/graph-repository-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/graph-repository-light-live.png"><img src="docs/images/graph-repository-dark-live.png" alt="Sample repository linking source, deployment configuration and a CI job to a container, vulnerable npm and PyPI packages, their advisories and a CI misconfiguration" width="1100"></picture></a></p>
-
-**Cloud.** A public API gateway into a vulnerable workload, its role and a PII bucket:
-
-<p align="center"><a href="docs/images/graph-cloud-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/graph-cloud-light-live.png"><img src="docs/images/graph-cloud-dark-live.png" alt="Sample cloud account where a public API gateway exposes a workload with a critical advisory that authenticates as a role permitted to read a PII bucket" width="1100"></picture></a></p>
-
-*Sample data.* [Context, correlation and reachability](docs/GALLERY.md#context-correlation-and-reachability) · [Run the reference lab](examples/reference-evidence-lab/README.md) · [Reproduce these screenshots](docs/GALLERY.md#reproduce-the-readme-screenshots)
+*Sample data.* [Repository and cloud graphs](docs/GALLERY.md#context-correlation-and-reachability) · [Run the reference lab](examples/reference-evidence-lab/README.md) · [Reproduce these screenshots](docs/GALLERY.md#reproduce-the-readme-screenshots)
 
 </details>
-
-## Open the sample graph
-
-[Try the demo in your browser](https://koda-ai-studio.github.io/agent-bom/demo/)
-on labelled sample data, with no install. To open the same graph locally:
-
-```bash
-pip install 'agent-bom[ui]==0.115.7'
-agent-bom quickstart --run --offline
-```
-
-Run the server command it prints, then open its graph URL, or add `--open` to
-start the server and open the graph in one step. Offline quickstart
-skips package-CVE lookup, so zero CVEs is not a clean verdict; use the bundled
-demo for advisory-backed findings or [populate the advisory database](docs/FIRST_RUN.md).
 
 ## Self-host in your environment
 
@@ -264,7 +262,7 @@ move to the [authenticated deployment](site-docs/deployment/authenticated-hosted
 | Deployment | First step | Result and next step |
 |---|---|---|
 | CLI or CI job | `agent-bom scan --demo --offline -o report.json` | Labelled sample findings in JSON; scan your own inventory or configure a [CI gate](docs/FIRST_RUN.md#pre-commit-hook). |
-| Local API and dashboard | `agent-bom quickstart --run --offline` | Sample report and persisted graph; run the printed loopback server command and open its graph URL. |
+| Local API and dashboard | `agent-bom quickstart --run --open` | Sample report and persisted graph; starts the loopback server and opens the graph. |
 | Docker Compose pilot | Release checkout and `docker compose up -d` above | Loopback API/UI with retained state; connect a read-only source and run a scan. |
 | Authenticated single host | [Platform Compose setup](site-docs/deployment/authenticated-hosted-instance.md) | Login-gated API/UI and PostgreSQL; configure TLS, identity, secrets and backups before sharing access. |
 | Kubernetes / EKS | [Helm deployment](site-docs/deployment/control-plane-helm.md) | Control plane in your cluster; provision role-separated secrets and storage, then validate authentication and health. |

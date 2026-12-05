@@ -82,7 +82,8 @@ def test_readme_promotes_repository_scan_before_the_failing_demo() -> None:
     demo_scan = quick_start.index("agent-bom scan --demo --offline")
 
     assert repository_scan < demo_scan < demo_warning
-    assert demo_warning < quick_start.index("docs/images/demo-latest.gif")
+    details = quick_start.index("<details>")
+    assert details < demo_scan, "the failing demo and its exit caveat stay out of the two primary paths"
 
 
 def test_readme_first_scan_output_leads_with_agent_and_mcp_findings() -> None:
@@ -213,7 +214,7 @@ def test_release_verification_blocks_on_stale_registry_surfaces() -> None:
 
 def test_readme_storefront_is_concise_ordered_and_actionable() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    markers = ["## Quick start", "## Open the sample graph", "## Self-host in your environment", "## Trust and evidence"]
+    markers = ["## Quick start", "## Screenshots", "## Self-host in your environment", "## Trust and evidence"]
     positions = [readme.index(marker) for marker in markers]
     assert positions == sorted(positions)
     hero = readme[: positions[0]]
@@ -247,16 +248,16 @@ def test_readme_storefront_is_concise_ordered_and_actionable() -> None:
         assert rung in ladder
     for step in ("claude mcp add agent-bom", "koda-ai-studio/agent-bom@v0", "schedule:", "agent-bom up", "oci://"):
         assert step in ladder
-    assert readme.index("## Quick start") < readme.index("## From laptop to team to org") < readme.index("## Why an AI supply-chain BOM")
+    assert readme.index("## Quick start") < readme.index("## Screenshots") < readme.index("## From laptop to team to org")
+    assert "## Why an AI supply-chain BOM" not in readme, "the opener carries the why; no second pitch section"
     assert "agent-bom scan --demo --offline" in quick_start
     assert "Exit `1` is expected" in quick_start
     assert "does not prove" in readme or "do not prove" in readme
-    sample = readme.split("## Open the sample graph", 1)[1].split("\n## ", 1)[0]
     published = (ROOT / "PUBLISHED_VERSION").read_text(encoding="utf-8").strip()
-    assert f"agent-bom[ui]=={published}" in sample
-    assert "server command it prints" in sample and "graph URL" in sample
-    assert "skips package-CVE lookup" in sample
-    assert "zero CVEs is not a clean verdict" in sample
+    assert f"pip install 'agent-bom[ui]=={published}'\nagent-bom quickstart --run --open" in quick_start
+    assert "skips package-CVE lookup" in quick_start
+    assert "zero CVEs is not a clean verdict" in quick_start
+    assert "## Open the sample graph" not in readme
     assert "Current source (not yet" not in readme
     assert "## Built for the teams" not in readme
     assert "docs/IMPORTERS.md" in readme
