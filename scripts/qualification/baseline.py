@@ -24,6 +24,8 @@ _ESTATE_METRICS = {
     "ingest_seconds": ("ingest_seconds",),
     "graph_p95_ms": ("graph", "p95_ms"),
     "findings_p95_ms": ("findings", "p95_ms"),
+    # The first read after an ingest: a p95 over 20 samples can hide one multi-second wait.
+    "findings_cold_ms": ("findings", "cold_ms"),
     "api_peak_rss_mb": ("api_peak_rss_mb",),
 }
 

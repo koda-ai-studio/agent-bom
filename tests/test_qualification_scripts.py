@@ -311,7 +311,7 @@ def test_baseline_extract_reads_lane_metrics(tmp_path: Path) -> None:
             "ingest_status": "stored",
             "ingest_seconds": 1.5,
             "graph": {"p95_ms": 9.0},
-            "findings": {"p95_ms": 4.0},
+            "findings": {"p95_ms": 4.0, "cold_ms": 7.0},
             "api_peak_rss_mb": 300,
         }
     }
@@ -320,6 +320,8 @@ def test_baseline_extract_reads_lane_metrics(tmp_path: Path) -> None:
     assert metrics["performance/sqlite/small/ingest_seconds"] == 1.5
     assert metrics["performance/sqlite/small/graph_p95_ms"] == 9.0
     assert metrics["performance/sqlite/small/findings_p95_ms"] == 4.0
+    # The first findings read after an ingest is what a user sees; p95 over 20 samples hides one slow read.
+    assert metrics["performance/sqlite/small/findings_cold_ms"] == 7.0
     assert metrics["performance/sqlite/small/api_peak_rss_mb"] == 300
 
 
@@ -342,6 +344,8 @@ def test_committed_baseline_states_its_source_and_margin() -> None:
     assert document["tolerance_reason"]
     assert all(value > 0 for value in document["metrics"].values())
     assert {key.split("/")[0] for key in document["metrics"]} == {"accuracy", "performance"}
+    estates = {key.rsplit("/", 1)[0] for key in document["metrics"] if key.startswith("performance/") and "/scale/" not in key}
+    assert estates and all(f"{estate}/findings_cold_ms" in document["metrics"] for estate in estates)
 
 
 def test_workflow_is_manual_and_path_limited_with_read_only_permissions() -> None:
