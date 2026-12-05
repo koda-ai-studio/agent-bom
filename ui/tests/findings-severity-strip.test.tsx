@@ -74,4 +74,28 @@ describe("SeverityCountStrip", () => {
     expect(critical).toHaveAttribute("title", expect.stringMatching(/not returned/i));
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
+
+  it("hides signal counts whose buckets do not partition the same population as the severity counts", () => {
+    // The grouped list counts severity per issue but reachability and exploit
+    // intelligence per raw occurrence; those numbers cannot sit beside "All 25".
+    const occurrenceScoped = {
+      ...facets,
+      reachability: { reachable: 819, unreachable: 0, unassessed: 1896 },
+      exploit_intelligence: { kev_and_epss: 44, kev_only: 0, epss_only: 741, unavailable: 1930 },
+    };
+    const props = mount({ facets: occurrenceScoped });
+    const reachable = screen.getByRole("button", { name: "Reachable —" });
+    expect(reachable).toHaveAttribute("title", expect.stringMatching(/occurrence/i));
+    expect(screen.getByRole("button", { name: "KEV —" })).toBeInTheDocument();
+    expect(screen.queryByText("819")).not.toBeInTheDocument();
+    fireEvent.click(reachable);
+    expect(props.onReachableOnly).toHaveBeenCalledWith(true);
+  });
+
+  it("reconciles signal counts against the selected severity when a severity filter is active", () => {
+    const critical = { ...facets, reachability: { reachable: 3, unreachable: 1, unassessed: 0 }, exploit_intelligence: { kev_and_epss: 1, kev_only: 0, epss_only: 3, unavailable: 0 } };
+    mount({ facets: critical, severity: "critical" });
+    expect(screen.getByRole("button", { name: "Reachable 3" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "KEV 1" })).toBeInTheDocument();
+  });
 });

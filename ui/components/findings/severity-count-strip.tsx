@@ -18,6 +18,19 @@ const SEVERITIES = SEVERITY_FILTER_KEYS.filter((key): key is SeverityKey => key 
 
 const MISSING_TITLE = "Counts not returned by the server for this query";
 
+const UNRECONCILED_TITLE = "The server counted this signal per occurrence rather than per issue in this view, so the number is not shown; click to filter";
+
+function sum(buckets: Record<string, number> | undefined): number {
+  return Object.values(buckets ?? {}).reduce((total, value) => total + value, 0);
+}
+
+/** Rows the signal buckets must partition: every severity, or the selected one (the histogram excludes its own filter). */
+function severityPopulation(facets: FindingFacets | null, severity: SeverityFilter): number | undefined {
+  if (!facets?.severity) return undefined;
+  if (severity === "all") return sum(facets.severity);
+  return facets.severity[SEVERITY_META[severity].facet];
+}
+
 function countText(value: number | undefined, approximate: boolean): string {
   if (typeof value !== "number") return "—";
   return `${approximate ? "~" : ""}${value.toLocaleString()}`;
@@ -63,9 +76,14 @@ export function SeverityCountStrip({
   reachableOnly: boolean;
   onReachableOnly: (next: boolean) => void;
 }) {
+  const population = severityPopulation(facets, severity);
   const exploit = facets?.exploit_intelligence;
-  const kevCount = exploit ? exploit.kev_and_epss + exploit.kev_only : undefined;
-  const reachableCount = facets?.reachability?.reachable;
+  const exploitOk = Boolean(exploit) && sum(exploit) === population;
+  const reachOk = Boolean(facets?.reachability) && sum(facets?.reachability) === population;
+  const kevCount = exploit && exploitOk ? exploit.kev_and_epss + exploit.kev_only : undefined;
+  const reachableCount = reachOk ? facets?.reachability?.reachable : undefined;
+  const kevTitle = !exploit ? MISSING_TITLE : !exploitOk ? UNRECONCILED_TITLE : "Known exploited (CISA KEV) in the filtered query";
+  const reachTitle = !facets?.reachability ? MISSING_TITLE : !reachOk ? UNRECONCILED_TITLE : "An inbound graph path reaches the finding";
   const scopeNote = approximate ? "Bounded count for the filtered query" : "Count for the whole filtered query";
   return (
     <div role="group" aria-label="Severity and signal counts" className="flex flex-wrap items-center gap-1">
@@ -82,9 +100,9 @@ export function SeverityCountStrip({
       })}
       <span aria-hidden="true" className="mx-1 h-4 w-px bg-[color:var(--border-subtle)]" />
       <Chip label="KEV" tone="var(--severity-critical)" count={countText(kevCount, approximate)} active={kevOnly}
-        title={kevCount === undefined ? MISSING_TITLE : "Known exploited (CISA KEV) in the filtered query"} onClick={() => onKevOnly(!kevOnly)} />
+        title={kevTitle} onClick={() => onKevOnly(!kevOnly)} />
       <Chip label="Reachable" tone="var(--severity-medium)" count={countText(reachableCount, approximate)} active={reachableOnly}
-        title={reachableCount === undefined ? MISSING_TITLE : "An inbound graph path reaches the finding"} onClick={() => onReachableOnly(!reachableOnly)} />
+        title={reachTitle} onClick={() => onReachableOnly(!reachableOnly)} />
     </div>
   );
 }
