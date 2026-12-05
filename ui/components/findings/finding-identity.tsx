@@ -69,7 +69,7 @@ export function FindingIdentityBlock({ vuln, onOpen, occurrencesExpanded, onTogg
 export function OccurrenceBadge({ vuln, expanded, onToggle }: { vuln: EnrichedVuln; expanded: boolean; onToggle: () => void }) {
   const count = vuln.occurrence_count ?? 1;
   if (count <= 1) return null;
-  const noun = `${count.toLocaleString()} asset${count === 1 ? "" : "s"}`;
+  const noun = `${count.toLocaleString()} assets`;
   const state = openOccurrenceLabel(vuln.open_occurrence_count, vuln.resolved_occurrence_count);
   return (
     <button
