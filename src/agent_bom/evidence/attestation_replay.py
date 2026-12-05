@@ -22,7 +22,8 @@ class AttestationReplayStore(Protocol):
         nonce: str,
         expires_at: datetime,
         now: datetime,
-    ) -> str: ...
+    ) -> str:
+        pass
 
 
 class MemoryAttestationReplayStore:
