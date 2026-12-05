@@ -36,6 +36,16 @@ STATE_STALE_KEY = "stale_key"  # v2, bound, sealed under a non-primary key
 STATE_UNBOUND = "unbound"  # v2 sealed without tenant/record context
 STATE_LEGACY = "legacy"  # Fernet token from before the v2 envelope
 
+_KIND_LABELS = {
+    CLOUD_CONNECTION: "cloud connection",
+    ENDPOINT_CONNECTOR: "endpoint connector",
+    EXPORT_DESTINATION: "export destination",
+    MODEL_PROVIDER_KEY: "model provider",
+    TICKETING_CONNECTION: "ticketing connection",
+    WEBHOOK_SIGNING_SECRET: "webhook signing",
+}
+_STATE_LABELS = {STATE_UNBOUND: "unbound", STATE_LEGACY: "legacy"}
+
 _FALLBACK_COUNTS: dict[tuple[str, str], int] = {}
 _FALLBACK_LOCK = threading.Lock()
 
@@ -64,10 +74,11 @@ def _note_fallback(kind: str, state: str) -> None:
         count = _FALLBACK_COUNTS.get((kind, state), 0) + 1
         _FALLBACK_COUNTS[(kind, state)] = count
     if count == 1:
+        # Fixed labels only: the log line never carries a value read from storage.
         logger.warning(
-            "stored secret read through the %s fallback (type=%s); run `agent-bom db reencrypt-secrets` to bind it",
-            state,
-            kind,
+            "stored %s credential read through the %s fallback; run `agent-bom db reencrypt-secrets` to bind it",
+            _KIND_LABELS.get(kind, "other"),
+            _STATE_LABELS.get(state, "other"),
         )
 
 

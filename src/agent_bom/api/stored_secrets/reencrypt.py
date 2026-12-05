@@ -31,15 +31,18 @@ _TENANT_PAGE = 200
 class SecretRowBackend(Protocol):
     """Row access for one storage engine. Every read and write names its tenant."""
 
-    def has_table(self, target: SecretTarget) -> bool: ...
+    def has_table(self, target: SecretTarget) -> bool:
+        raise NotImplementedError
 
-    def tenants(self, target: SecretTarget, *, after: str, limit: int) -> list[str]: ...
+    def tenants(self, target: SecretTarget, *, after: str, limit: int) -> list[str]:
+        raise NotImplementedError
 
-    def rows(self, target: SecretTarget, tenant_id: str, *, after: str, limit: int) -> list[tuple[str, str]]: ...
+    def rows(self, target: SecretTarget, tenant_id: str, *, after: str, limit: int) -> list[tuple[str, str]]:
+        raise NotImplementedError
 
     def swap(self, target: SecretTarget, tenant_id: str, changes: list[tuple[str, str, str]]) -> int:
         """Apply ``(record_id, old_raw, new_raw)`` in one transaction; return rows changed."""
-        ...
+        raise NotImplementedError
 
 
 @dataclass
