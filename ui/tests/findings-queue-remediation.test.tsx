@@ -25,27 +25,26 @@ function mount(vuln: EnrichedVuln) {
   );
 }
 
-it("spells out the missing verify command in full instead of clipping it", () => {
+it("prints nothing when a fix exists but no verify command does", () => {
   mount(row());
-  const empty = screen.getByText("No verify command");
-  expect(empty.textContent).toBe("No verify command");
-  expect(empty.className).not.toMatch(/truncate|max-w-/);
-  expect(screen.queryByText(/No scanner-provided/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/verify command/i)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Verify fix/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Upgrade 2.32.4")).toBeInTheDocument();
 });
 
-it("keeps a real verify command on one truncated line with the full command in the tooltip", () => {
+it("offers the real verify command as a copy action with the full command in the tooltip", () => {
   const item = { package: "requests", verify_command: LONG_VERIFY } as unknown as EnrichedVuln["remediation_items"][number];
   mount(row({ remediation_items: [item] }));
-  const verify = screen.getByText(`Verify: ${LONG_VERIFY}`);
-  expect(verify.className).toMatch(/truncate/);
+  const verify = screen.getByRole("button", { name: /Verify fix/ });
   expect(verify).toHaveAttribute("title", expect.stringContaining(LONG_VERIFY));
-  expect(screen.queryByText("No verify command")).not.toBeInTheDocument();
+  expect(screen.queryByText(`Verify: ${LONG_VERIFY}`)).not.toBeInTheDocument();
 });
 
-it("shows no verify line at all when neither a fix nor a command exists", () => {
-  mount(row({ fixed_version: undefined }));
-  expect(screen.getByText("Fix not provided")).toBeInTheDocument();
-  expect(screen.queryByText("No verify command")).not.toBeInTheDocument();
+it("shows a quiet dash with the reason when neither a fix nor a command exists", () => {
+  const { container } = mount(row({ fixed_version: undefined }));
+  expect(screen.queryByText("Fix not provided")).not.toBeInTheDocument();
+  expect(container.querySelector('[data-quiet-dash][title="No fixed version is recorded by the advisory"]')).toHaveTextContent("—");
+  expect(screen.queryByRole("button", { name: /Verify fix/ })).not.toBeInTheDocument();
 });
 
 vi.mock("@/lib/asset-base", () => ({ ASSET_BASE: "/agent-bom/demo" }));

@@ -1,120 +1,31 @@
 "use client";
 
-import { LifecycleDate, lifecycleSummary, openOccurrenceLabel, resolutionReasonLabel } from "@/components/finding-lifecycle";
-import { ASSET_BASE } from "@/lib/asset-base";
-import { packageVersionLabel } from "@/lib/package-version-label";
-import { FindingAffectedAgents } from "@/components/finding-affected-agents";
-import { findingHolder } from "@/lib/finding-holder";
-
-import { ChevronDown, ChevronRight, ChevronUp, ExternalLink } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { createPortal } from "react-dom";
-import { Fragment, useLayoutEffect, useState, type ReactNode } from "react";
-import { FINDING_COLUMN_LABELS, defaultFindingColumns, readFindingColumns, writeFindingColumns, type FindingColumnKey, type FindingColumnPreferences, type FindingColumnProfile } from "@/lib/finding-columns";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useAuthState } from "@/components/auth-provider";
-import { Drawer } from "@/components/drawer";
-import { ReconfirmationBadge } from "@/components/finding-reconfirmation";
-import { severityColor, severityText, severitySourceLabel, severityDot, type FindingTriageItem } from "@/lib/api";
-import { AIAdviceBadge } from "@/components/ai-advice";
+import { FindingColumnsChooser, useCompactFindingsLayout } from "@/components/findings/finding-columns-chooser";
+import { FindingIdentityBlock, OccurrenceList } from "@/components/findings/finding-identity";
+import { MobileFindingCard, PendingChip, verifyCommandFor, type FindingRowHandlers } from "@/components/findings/finding-mobile-card";
+import { EvidenceCells } from "@/components/findings/finding-queue-cells";
+import { FindingRowMenu, VerifyFixButton } from "@/components/findings/finding-row-actions";
+import { FindingsBulkBar } from "@/components/findings/findings-bulk-bar";
+import { FindingGroupHeader, FindingGroupingToggle } from "@/components/findings/findings-grouping";
+import type { FindingTriageItem } from "@/lib/api";
+import { FINDING_COLUMN_LABELS, defaultFindingColumns, readFindingColumns, writeFindingColumns, type FindingColumnKey, type FindingColumnPreferences, type FindingColumnProfile } from "@/lib/finding-columns";
+import { downloadText, findingExportRecords, findingsToCsv } from "@/lib/finding-export";
+import { groupFindingsOnPage, readFindingGrouping, writeFindingGrouping, type FindingGrouping } from "@/lib/finding-grouping";
 import type { FindingsLens } from "@/lib/findings-lens";
-import type { EnrichedVuln, SortKey } from "@/lib/findings-view";
-import type { GraphReachabilityNotAssessedReason } from "@/lib/api-contracts/findings";
-import {
-  findingSecondaryText,
-  findingStatusClass,
-  formatFindingTimestamp,
-  formatSlaDue,
-  vulnRowKey,
-} from "@/lib/findings-view";
-import { getOsvVulnerabilityUrl } from "@/lib/vulnerabilities";
-import { controlLabels, triageForFinding } from "@/lib/findings-workspace";
-import { humanizeEnum } from "@/lib/enum-labels";
-import { readableNodeId } from "@/lib/node-id-tail";
-import { reachabilitySource, reachabilitySourceLabel } from "@/lib/reachability-source";
-import { formatProbabilityPercent } from "@/lib/probability-format";
+import { vulnRowKey, type EnrichedVuln, type SortKey } from "@/lib/findings-view";
+import { triageForFinding } from "@/lib/findings-workspace";
 
-const NOT_ASSESSED: Record<GraphReachabilityNotAssessedReason, { label: string; title: string }> = {
-  path_budget: { label: "Not assessed (budget)", title: "The snapshot's path search stopped at its budget before reaching this finding; reachability is unknown, not unreachable." },
-  graph_refreshing: { label: "Not assessed (refreshing)", title: "The current graph is being prepared; reachability is unknown until it finishes." },
-};
-
-function ReachabilityBadge({
-  reachable,
-  hops,
-  source,
-  notAssessedReason,
-}: {
-  reachable: boolean | null | undefined;
-  hops: number | null | undefined;
-  source?: string | null | undefined;
-  notAssessedReason?: GraphReachabilityNotAssessedReason | null | undefined;
-}) {
-  if (reachable === true) {
-    const hopLabel = typeof hops === "number" && hops > 0 ? ` · ${hops} hop${hops === 1 ? "" : "s"}` : "";
-    const viaLabel = source ? ` · via ${reachabilitySourceLabel(source)}` : "";
-    return (
-      <span
-        title={source ? `An inbound graph path from ${readableNodeId(source)} reaches this finding` : "An inbound graph path reaches this finding"}
-        className="text-xs font-mono bg-[color:var(--severity-medium-bg)] border border-[color:var(--severity-medium-border)] text-[color:var(--severity-medium)] rounded px-1.5 py-0.5"
-      >
-        Reachable{hopLabel}{viaLabel}
-      </span>
-    );
-  }
-  if (reachable === false) {
-    return (
-      <span
-        title="Package is in inventory but no agent traversal reaches it"
-        className="text-xs font-mono bg-surface border border-outline text-ink-tertiary rounded px-1.5 py-0.5"
-      >
-        Unreachable
-      </span>
-    );
-  }
-  const notAssessed = notAssessedReason ? NOT_ASSESSED[notAssessedReason] : undefined;
-  if (notAssessed) {
-    return (
-      <span title={notAssessed.title} className="text-xs font-mono bg-surface border border-dashed border-outline text-ink-secondary rounded px-1.5 py-0.5">
-        {notAssessed.label}
-      </span>
-    );
-  }
-  return null;
-}
-
-function CisaKevBadge() {
-  return (
-    <span className="text-xs font-mono bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] text-[color:var(--severity-critical)] rounded px-1.5 py-0.5">
-      KEV
-    </span>
-  );
-}
-
-function SortButton({
-  label,
-  field,
-  current,
-  dir,
-  onClick,
-}: {
-  label: string;
-  field: SortKey;
-  current: SortKey;
-  dir: "asc" | "desc";
-  onClick: (f: SortKey) => void;
-}) {
+function SortButton({ label, field, current, dir, onClick }: { label: string; field: SortKey; current: SortKey; dir: "asc" | "desc"; onClick: (f: SortKey) => void }) {
   const active = current === field;
   return (
-    <button
-      onClick={() => onClick(field)}
-      className={`flex items-center gap-0.5 text-xs font-medium uppercase tracking-wide transition-colors ${
-        active ? "text-foreground" : "text-ink-tertiary hover:text-ink-secondary"
-      }`}
-    >
+    <button onClick={() => onClick(field)} className={`flex items-center gap-0.5 text-xs font-medium uppercase tracking-wide transition-colors ${active ? "text-foreground" : "text-ink-tertiary hover:text-ink-secondary"}`}>
       {label}
-      {active ? (
-        dir === "desc" ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />
-      ) : null}
+      {active ? (dir === "desc" ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />) : null}
     </button>
   );
 }
@@ -124,48 +35,38 @@ function ariaSort(field: SortKey, current: SortKey, dir: "asc" | "desc"): "ascen
   return dir === "asc" ? "ascending" : "descending";
 }
 
-function renderScoreValue(value: number | undefined, missingLabel: string) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value.toFixed(1);
-  }
-  return (
-    <span className="rounded bg-surface px-1.5 py-0.5 text-ink-tertiary" title={missingLabel}>
-      N/A
-    </span>
-  );
+function ColumnHeader({ children }: { children: ReactNode }) {
+  return <th scope="col" className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-ink-tertiary">{children}</th>;
 }
 
-function renderPercentValue(value: number | undefined, missingLabel: string) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return `${(value * 100).toFixed(1)}%`;
-  }
-  return (
-    <span className="rounded bg-surface px-1.5 py-0.5 text-ink-tertiary" title={missingLabel}>
-      N/A
-    </span>
-  );
+const COLUMN_WIDTH_REM: Record<FindingColumnKey, number> = {
+  priority: 5.5, asset: 10, detection: 8, observed: 9.5, remediation: 10,
+  reach: 10, owner: 10, controls: 11, disposition: 12, scope: 12,
+};
+const SELECT_REM = 2.25;
+const ACTION_REM = 8;
+const FINDING_REM = 23;
+
+function exceptionKey(vuln: EnrichedVuln): string {
+  return `${vuln.id}:${vuln.packages[0] ?? ""}`;
 }
 
+function SelectAllBox({ checked, indeterminate, onChange }: { checked: boolean; indeterminate: boolean; onChange: () => void }) {
+  const ref = useRef<HTMLInputElement | null>(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = indeterminate; }, [indeterminate]);
+  return <input ref={ref} type="checkbox" checked={checked} onChange={onChange} aria-label="Select all findings on this page" />;
+}
 
 export function FindingsQueueTable({
-  vulns,
-  sortKey,
-  sortDir,
-  handleSort,
-  pendingExceptions,
-  onMarkFP,
-  selectedId,
-  onSelect,
-  triageByKey = new Map(),
-  controlsContainerId,
-  columnProfile = "all",
+  vulns, sortKey, sortDir, handleSort, pendingExceptions, onMarkFP, selectedId, onSelect,
+  triageByKey = new Map(), controlsContainerId, columnProfile = "all",
 }: {
   vulns: EnrichedVuln[];
   sortKey: SortKey;
   sortDir: "asc" | "desc";
   handleSort: (f: SortKey) => void;
   pendingExceptions: Set<string>;
-  onMarkFP: (vulnId: string, packageName: string) => void;
+  onMarkFP: (vulnId: string, packageName: string) => void | Promise<void>;
   selectedId: string | null;
   onSelect: (vulnId: string | null) => void;
   /** Retained for caller compatibility. The queue uses one column model. */
@@ -179,631 +80,185 @@ export function FindingsQueueTable({
   const canManageExceptions = hasCapability("exceptions.manage");
   const compactLayout = useCompactFindingsLayout();
   const [preferences, setPreferences] = useState<FindingColumnPreferences>(() => defaultFindingColumns(columnProfile));
-  useLayoutEffect(() => { setPreferences(readFindingColumns(columnProfile)); }, [columnProfile]);
+  const [grouping, setGrouping] = useState<FindingGrouping>("none");
+  useLayoutEffect(() => { setPreferences(readFindingColumns(columnProfile)); setGrouping(readFindingGrouping(columnProfile)); }, [columnProfile]);
   const [controlsContainer, setControlsContainer] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { setControlsContainer(controlsContainerId ? document.getElementById(controlsContainerId) : null); }, [controlsContainerId]);
   const columns = preferences.order.filter((key) => !preferences.hidden.includes(key));
   const updateColumns = (next: FindingColumnPreferences) => { setPreferences(next); writeFindingColumns(next, columnProfile); };
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
-  const toggleOccurrences = (rowKey: string) => {
-    setExpandedGroups((current) => {
-      const next = new Set(current);
-      if (next.has(rowKey)) next.delete(rowKey);
-      else next.add(rowKey);
-      return next;
+  const updateGrouping = (next: FindingGrouping) => { setGrouping(next); writeFindingGrouping(next, columnProfile); };
+
+  const [expandedOccurrences, setExpandedOccurrences] = useState<Set<string>>(new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const toggleIn = (setter: typeof setChecked, key: string) => setter((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+
+  const pageKeys = useMemo(() => vulns.map(vulnRowKey), [vulns]);
+  useEffect(() => {
+    const present = new Set(pageKeys);
+    setChecked((current) => {
+      const kept = [...current].filter((key) => present.has(key));
+      return kept.length === current.size ? current : new Set(kept);
     });
+  }, [pageKeys]);
+  const selectedRows = vulns.filter((vuln) => checked.has(vulnRowKey(vuln)));
+  const requestable = selectedRows.filter((vuln) => !pendingExceptions.has(exceptionKey(vuln)));
+  const allChecked = vulns.length > 0 && selectedRows.length === vulns.length;
+  const toggleAll = () => setChecked(allChecked ? new Set() : new Set(pageKeys));
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  const requestExceptions = async () => {
+    setBulkBusy(true);
+    try {
+      for (const vuln of requestable) await onMarkFP(vuln.id, vuln.packages[0] ?? "");
+    } finally { setBulkBusy(false); }
   };
-  const emptyLabel = "No findings match the selected filters.";
 
-  return (
-    <div className="overflow-hidden rounded-xl border border-outline">
-      {controlsContainer ? createPortal(<FindingColumnsChooser profile={columnProfile} preferences={preferences} onChange={updateColumns} inline />, controlsContainer)
-        : <FindingColumnsChooser profile={columnProfile} preferences={preferences} onChange={updateColumns} />}
-      {compactLayout ? (
-      <div className="divide-y divide-outline bg-background">
-        {vulns.map((vuln) => {
-          const rowKey = vulnRowKey(vuln);
-          return (
-            <MobileFindingCard
-              key={rowKey}
-              vuln={vuln}
-              columns={columns}
-              triage={triageForFinding(vuln, triageByKey)}
-              selected={selectedId === rowKey || selectedId === vuln.id}
-              pendingExceptions={pendingExceptions.has(`${vuln.id}:${vuln.packages[0] ?? ""}`)}
-              onSelect={() => onSelect(rowKey)}
-              onMarkFP={() => onMarkFP(vuln.id, vuln.packages[0] ?? "")}
-              canMarkFalsePositive={canManageExceptions}
-              occurrencesExpanded={expandedGroups.has(rowKey)}
-              onToggleOccurrences={() => toggleOccurrences(rowKey)}
-            />
-          );
-        })}
-      </div>
-      ) : (
-      <div className="overflow-x-auto">
-      <table className="w-full table-fixed text-sm [&_td]:align-top" style={{ minWidth: `${23 + columns.reduce((total, key) => total + COLUMN_WIDTH_REM[key], 0)}rem` }}>
-        <colgroup>
-          <col />
-          {columns.map((key) => <col key={key} style={{ width: `${COLUMN_WIDTH_REM[key]}rem` }} />)}
-          <col style={{ width: "7rem" }} />
-        </colgroup>
-        <caption className="sr-only">Findings and supporting evidence</caption>
-        <thead className="bg-surface border-b border-outline">
-          <tr>
-            <ColumnHeader>Finding</ColumnHeader>
-            {columns.map((key) => key === "priority" ? (
-              <th key={key} scope="col" aria-sort={ariaSort("severity", sortKey, sortDir)} className="text-left px-3 py-3">
-                <SortButton label="Priority" field="severity" current={sortKey} dir={sortDir} onClick={handleSort} />
-              </th>
-            ) : <ColumnHeader key={key}>{FINDING_COLUMN_LABELS[key]}</ColumnHeader>)}
-            <ColumnHeader>Action</ColumnHeader>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-outline bg-background">
-          {vulns?.map((v) => {
-            const rowKey = vulnRowKey(v);
-            const isSelected = selectedId === rowKey || selectedId === v.id;
-            const triage = triageForFinding(v, triageByKey);
-            const occurrencesExpanded = expandedGroups.has(rowKey);
-            return (
-              <Fragment key={rowKey}>
-                <tr
-                  className={`cursor-pointer transition-colors ${isSelected ? "bg-surface/90 ring-1 ring-inset ring-emerald-900/60" : "hover:bg-surface"}`}
-                  onClick={() => onSelect(rowKey)}
-                >
-                  <FindingIdentity
-                    vuln={v}
-                    rowKey={rowKey}
-                    onSelect={onSelect}
-                    occurrencesExpanded={occurrencesExpanded}
-                    onToggleOccurrences={() => toggleOccurrences(rowKey)}
-                  />
-                  <EngineeringCells
-                    vuln={v} triage={triage} columns={columns}
-                    pendingExceptions={pendingExceptions.has(`${v.id}:${v.packages[0] ?? ""}`)} onSelect={() => onSelect(rowKey)}
-                    onMarkFP={() => onMarkFP(v.id, v.packages[0] ?? "")}
-                    canMarkFalsePositive={canManageExceptions}
-                  />
-                </tr>
-                {occurrencesExpanded ? (
-                  <tr className="bg-surface/45">
-                    <td colSpan={columns.length + 2} className="px-10 py-3">
-                      <OccurrenceList vuln={v} />
-                    </td>
-                  </tr>
-                ) : null}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-      </div>
-      )}
+  const groups = useMemo(() => groupFindingsOnPage(vulns, grouping), [vulns, grouping]);
+  const grouped = grouping !== "none";
 
-      {vulns.length === 0 && (
-        <div className="px-4 py-8 text-center text-ink-tertiary text-sm">
-          {emptyLabel}
-        </div>
-      )}
+  const handlersFor = (vuln: EnrichedVuln): FindingRowHandlers => {
+    const rowKey = vulnRowKey(vuln);
+    return {
+      selected: selectedId === rowKey || selectedId === vuln.id,
+      checked: checked.has(rowKey),
+      onCheck: () => toggleIn(setChecked, rowKey),
+      onSelect: () => onSelect(rowKey),
+      onMarkFP: () => onMarkFP(vuln.id, vuln.packages[0] ?? ""),
+      canMarkFalsePositive: canManageExceptions,
+      pendingException: pendingExceptions.has(exceptionKey(vuln)),
+      occurrencesExpanded: expandedOccurrences.has(rowKey),
+      onToggleOccurrences: () => toggleIn(setExpandedOccurrences, rowKey),
+    };
+  };
+
+  const controls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <FindingGroupingToggle value={grouping} onChange={updateGrouping} />
+      <FindingColumnsChooser profile={columnProfile} preferences={preferences} onChange={updateColumns} />
     </div>
   );
-}
+  const colSpan = columns.length + 3;
 
-const COLUMN_WIDTH_REM: Record<FindingColumnKey, number> = {
-  priority: 5.5, asset: 10, detection: 8, observed: 9.5, remediation: 10,
-  reach: 10, owner: 10, controls: 11, disposition: 12, scope: 12,
-};
-
-function useCompactFindingsLayout() {
-  const [compact, setCompact] = useState(false);
-
-  useLayoutEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setCompact(query.matches);
-    update();
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-
-  return compact;
-}
-
-function firstTwoWithRemainder(items: string[]): string {
-  const head = items.slice(0, 2).join(", ");
-  return items.length > 2 ? `${head} +${items.length - 2} more` : head;
-}
-
-function MobileFindingCard({
-  vuln,
-  columns,
-  triage,
-  selected,
-  pendingExceptions,
-  onSelect,
-  onMarkFP,
-  canMarkFalsePositive,
-  occurrencesExpanded,
-  onToggleOccurrences,
-}: {
-  vuln: EnrichedVuln;
-  columns: FindingColumnKey[];
-  triage: FindingTriageItem | undefined;
-  selected: boolean;
-  pendingExceptions: boolean;
-  onSelect: () => void;
-  onMarkFP: () => void;
-  canMarkFalsePositive: boolean;
-  occurrencesExpanded: boolean;
-  onToggleOccurrences: () => void;
-}) {
-  const affectedScope = [...vuln.packages, ...vuln.agents, ...vuln.affected_servers];
-  const exploit = vuln.is_kev ?? vuln.cisa_kev
-    ? "CISA KEV"
-    : typeof vuln.epss_score === "number"
-      ? `EPSS ${formatProbabilityPercent(vuln.epss_score)}`
-      : typeof vuln.cvss_score === "number"
-        ? `CVSS ${vuln.cvss_score.toFixed(1)}`
-        : "Unavailable";
-
-  const controls = controlLabels(vuln);
-  const due = formatSlaDue(vuln.sla_due_at);
-  const fields: Record<FindingColumnKey, ReactNode> = {
-    priority: <span className={`inline-block rounded border px-1.5 py-0.5 text-xs ${severityColor(vuln.severity)}`} title={`Severity source: ${severitySourceLabel(vuln.severity_source) || "unreported"}`}>{severityText(vuln.severity, vuln)}</span>,
-    asset: firstTwoWithRemainder([...vuln.packages.map((name, index) => index === 0 ? packageVersionLabel(vuln) : name), ...vuln.agents, ...vuln.affected_servers]) || "Unavailable",
-    detection: <DetectionEvidence vuln={vuln} />,
-    observed: <ObservedEvidence vuln={vuln} />,
-    remediation: [vuln.fixed_version ? `Upgrade ${vuln.fixed_version}` : "Fix not provided", lifecycleSummary(vuln)].filter(Boolean).join(" · "),
-    reach: vuln.graph_reachable === true ? `Reachable · ${exploit}` : vuln.graph_reachable === false ? `Unreachable · ${exploit}`
-      : vuln.graph_reachability_not_assessed_reason ? `${NOT_ASSESSED[vuln.graph_reachability_not_assessed_reason].label} · ${exploit}` : exploit,
-    owner: `${vuln.owner || triage?.assignee || "Unassigned"} · ${due?.label ?? "SLA unavailable"}`,
-    controls: controls.join(", ") || "Unavailable",
-    disposition: `${triage?.decision?.replaceAll("_", " ") || "Not reviewed"} · ${triage?.vex_eligible ? "OpenVEX ready" : "Attestation unavailable"}`,
-    scope: affectedScope.join(", ") || "Unavailable",
+  const renderRow = (vuln: EnrichedVuln, groupKey: string) => {
+    const handlers = handlersFor(vuln);
+    const verify = verifyCommandFor(vuln);
+    return (
+      <Fragment key={`${groupKey}:${vulnRowKey(vuln)}`}>
+        <tr
+          className={`cursor-pointer transition-colors ${handlers.selected ? "bg-surface ring-1 ring-inset ring-[color:var(--border-strong)]" : handlers.checked ? "bg-surface/70" : "hover:bg-surface"}`}
+          onClick={handlers.onSelect}
+        >
+          <td className="py-2.5 pl-3 pr-0" onClick={(event) => event.stopPropagation()}>
+            <input type="checkbox" checked={handlers.checked} onChange={handlers.onCheck} aria-label={`Select ${vuln.id}`} className="mt-0.5" />
+          </td>
+          <td className="px-3 py-2.5">
+            <FindingIdentityBlock vuln={vuln} onOpen={handlers.onSelect} occurrencesExpanded={handlers.occurrencesExpanded} onToggleOccurrences={handlers.onToggleOccurrences} />
+          </td>
+          <EvidenceCells vuln={vuln} columns={columns} triage={triageForFinding(vuln, triageByKey)} onSelect={handlers.onSelect} />
+          <td className="px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              {verify ? <VerifyFixButton command={verify} /> : null}
+              {handlers.pendingException ? <PendingChip /> : null}
+              <FindingRowMenu findingId={vuln.id} onInvestigate={handlers.onSelect} onRequestException={handlers.onMarkFP}
+                canRequestException={canManageExceptions} exceptionPending={handlers.pendingException} />
+            </div>
+          </td>
+        </tr>
+        {handlers.occurrencesExpanded ? (
+          <tr className="bg-surface/45"><td colSpan={colSpan} className="px-10 py-3"><OccurrenceList vuln={vuln} /></td></tr>
+        ) : null}
+      </Fragment>
+    );
   };
 
   return (
-    <article
-      className={`p-3 ${selected ? "bg-surface ring-1 ring-inset ring-emerald-900/60" : ""}`}
-    >
-      <button
-        type="button"
-        onClick={onSelect}
-        className="flex w-full min-w-0 items-start justify-between gap-3 text-left"
-        aria-label={`Open details for ${vuln.id}`}
-      >
-        <span className="min-w-0">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${severityDot(vuln.severity)}`} />
-            <span className="truncate font-mono text-xs text-foreground">{vuln.id}</span>
-            <AIAdviceBadge assessment={vuln.ai_assessment} />
-          </span>
-          {findingSecondaryText(vuln) ? (
-            <span className="mt-1 block line-clamp-2 text-xs text-ink-tertiary">
-              {findingSecondaryText(vuln)}
-            </span>
-          ) : null}
-        </span>
-      </button>
-
-      <ReconfirmationBadge finding={vuln} />
-      <OccurrenceDisclosure
-        vuln={vuln}
-        expanded={occurrencesExpanded}
-        onToggle={onToggleOccurrences}
-      />
-
-      <dl className="mt-3 grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-xs">
-        {columns.map((key) => <MobileDetail key={key} label={FINDING_COLUMN_LABELS[key]} value={fields[key]} />)}
-      </dl>
-
-      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-outline pt-3">
-        <button
-          type="button"
-          onClick={onSelect}
-          className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
-        >
-          Investigate
-        </button>
-        {
-          pendingExceptions ? (
-            <span className="rounded border border-outline bg-surface-elevated px-2 py-1 text-xs text-ink-secondary">
-              Approval pending
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={onMarkFP}
-              disabled={!canMarkFalsePositive}
-              title={!canMarkFalsePositive ? "Contributor role required to mark false positives" : undefined}
-              className="rounded-md border border-outline px-2.5 py-1.5 text-xs text-ink-secondary"
-            >
-              Request false-positive review
-            </button>
-          )
-        }
-      </div>
-    </article>
-  );
-}
-
-function MobileDetail({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[10px] font-medium uppercase tracking-wide text-ink-tertiary">{label}</dt>
-      <dd className="mt-0.5 break-words text-ink-secondary">{value}</dd>
-    </div>
-  );
-}
-
-function ColumnHeader({ children }: { children: React.ReactNode }) {
-  return (
-    <th scope="col" className="text-left px-3 py-3 text-xs font-medium text-ink-tertiary uppercase tracking-wide">
-      {children}
-    </th>
-  );
-}
-
-function FindingIdentity({
-  vuln,
-  rowKey,
-  onSelect,
-  occurrencesExpanded,
-  onToggleOccurrences,
-}: {
-  vuln: EnrichedVuln;
-  rowKey: string;
-  onSelect: (vulnId: string | null) => void;
-  occurrencesExpanded: boolean;
-  onToggleOccurrences: () => void;
-}) {
-  const secondary = findingSecondaryText(vuln);
-  return (
-    <td className="px-3 py-3">
-      <div className="flex items-start gap-2">
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onSelect(rowKey);
-          }}
-          className="mt-0.5 rounded p-0.5 text-ink-tertiary transition-colors hover:bg-surface-elevated hover:text-ink-secondary"
-          aria-label={`Open details for ${vuln.id}`}
-        >
-          <ChevronRight className="h-3.5 w-3.5" />
-        </button>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${severityDot(vuln.severity)}`} />
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onSelect(rowKey);
-              }}
-              title={vuln.id}
-              className="min-w-0 line-clamp-2 text-left text-xs font-medium text-foreground [overflow-wrap:anywhere] transition-colors hover:text-emerald-700 dark:hover:text-emerald-300"
-            >
-              {vuln.id}
-            </button>
-            <AIAdviceBadge assessment={vuln.ai_assessment} />
-            {getOsvVulnerabilityUrl(vuln.id) ? (
-              <a
-                href={getOsvVulnerabilityUrl(vuln.id) ?? undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => event.stopPropagation()}
-                className="inline-flex items-center gap-1 rounded-full border border-outline px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-outline-strong hover:text-foreground"
-              >
-                OSV
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            ) : null}
-          </div>
-          {secondary ? (
-            <p className="text-xs text-ink-tertiary mt-0.5 ml-3.5 line-clamp-1 max-w-xs">
-              {secondary}
-            </p>
-          ) : null}
-          <ReconfirmationBadge finding={vuln} />
-          <OccurrenceDisclosure
-            vuln={vuln}
-            expanded={occurrencesExpanded}
-            onToggle={onToggleOccurrences}
-            showDetails={false}
-          />
-        </div>
-      </div>
-    </td>
-  );
-}
-
-function OccurrenceDisclosure({
-  vuln,
-  expanded,
-  onToggle,
-  showDetails = true,
-}: {
-  vuln: EnrichedVuln;
-  expanded: boolean;
-  onToggle: () => void;
-  showDetails?: boolean;
-}) {
-  const count = vuln.occurrence_count ?? 1;
-  if (count <= 1) return null;
-  const label = `${expanded ? "Hide" : "Show"} ${count.toLocaleString()} findings by asset`;
-  return (
-    <div className="mt-2">
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={expanded}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggle();
-        }}
-        className="inline-flex items-center gap-1 rounded border border-outline px-2 py-1 text-[11px] font-medium text-ink-secondary transition hover:border-outline-strong hover:text-foreground"
-      >
-        {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-        {count.toLocaleString()} findings
-      </button>
-      {openOccurrenceLabel(vuln.open_occurrence_count, vuln.resolved_occurrence_count) ? <span className="ml-2 text-[11px] text-ink-tertiary">{openOccurrenceLabel(vuln.open_occurrence_count, vuln.resolved_occurrence_count)}</span> : null}
-      {expanded && showDetails ? <OccurrenceList vuln={vuln} /> : null}
-    </div>
-  );
-}
-
-function OccurrenceList({ vuln }: { vuln: EnrichedVuln }) {
-  const visible = (vuln.occurrences ?? []).slice(0, 8);
-  const remaining = Math.max(0, (vuln.occurrence_count ?? visible.length) - visible.length);
-  return (
-    <div className="rounded-lg border border-outline bg-background p-3">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-tertiary">
-        Findings by asset
-      </p>
-      <ul className="grid gap-2 text-[11px] text-ink-secondary sm:grid-cols-2 xl:grid-cols-4">
-        {visible.map((occurrence, index) => {
-          const asset = occurrence.asset;
-          const key = occurrence.finding_id ?? occurrence.occurrence_id ?? asset?.stable_id ?? String(index);
-          return (
-            <li key={key} className="min-w-0 rounded border border-outline bg-surface px-2.5 py-2">
-              <ReconfirmationBadge finding={occurrence} />
-              <span className="block truncate font-mono text-foreground" title={asset?.name || asset?.stable_id || undefined}>
-                {asset?.name || asset?.stable_id || "Asset unavailable"}
-              </span>
-              <span className="mt-0.5 block truncate text-ink-tertiary">
-                {[occurrence.status, occurrence.stale ? "stale" : null, occurrence.resolution_reason ? resolutionReasonLabel(occurrence.resolution_reason) : null, asset?.asset_type, occurrence.package_version, occurrence.owner]
-                  .filter((value): value is string => Boolean(value))
-                  .join(" · ") || "Evidence retained"}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {remaining > 0 || vuln.occurrences_truncated ? (
-        <p className="mt-2 text-[11px] text-ink-tertiary">
-          {remaining > 0 ? `${remaining} more findings retained.` : "Additional findings are retained."} Narrow the query to inspect a specific asset.
+    <div className="rounded-xl border border-outline">
+      {controlsContainer ? createPortal(controls, controlsContainer) : <div className="flex justify-end border-b border-outline px-3 py-2">{controls}</div>}
+      {selectedRows.length > 0 ? (
+        <FindingsBulkBar
+          count={selectedRows.length}
+          requestable={requestable.length}
+          canRequestException={canManageExceptions}
+          busy={bulkBusy}
+          onExportCsv={() => downloadText(findingsToCsv(findingExportRecords(selectedRows)), `findings-selected-${stamp()}.csv`, "text/csv")}
+          onExportJson={() => downloadText(JSON.stringify(findingExportRecords(selectedRows), null, 2), `findings-selected-${stamp()}.json`, "application/json")}
+          onRequestException={() => { void requestExceptions(); }}
+          onClear={() => setChecked(new Set())}
+        />
+      ) : null}
+      {grouped ? (
+        <p className="border-b border-outline px-3 py-1.5 text-[11px] text-ink-tertiary">
+          Grouped within this page ({vulns.length.toLocaleString()} rows). Counts above cover the whole query.
+          {grouping === "agent" ? " A finding that affects several agents appears under each." : ""}
         </p>
       ) : null}
+      {compactLayout ? (
+        <div className="divide-y divide-outline overflow-hidden rounded-b-xl bg-background">
+          {groups.map((group) => {
+            const expanded = !collapsedGroups.has(group.key);
+            return (
+              <section key={group.key} aria-label={grouped ? group.label : undefined}>
+                {grouped ? <div className="bg-surface"><FindingGroupHeader group={group} expanded={expanded} onToggle={() => toggleIn(setCollapsedGroups, group.key)} /></div> : null}
+                {expanded ? (
+                  <div className="divide-y divide-outline">
+                    {group.rows.map((vuln) => (
+                      <MobileFindingCard key={`${group.key}:${vulnRowKey(vuln)}`} vuln={vuln} columns={columns}
+                        triage={triageForFinding(vuln, triageByKey)} handlers={handlersFor(vuln)} />
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-b-xl">
+          <table className="w-full table-fixed text-sm [&_td]:align-top" style={{ minWidth: `${FINDING_REM + SELECT_REM + ACTION_REM + columns.reduce((total, key) => total + COLUMN_WIDTH_REM[key], 0)}rem` }}>
+            <colgroup>
+              <col style={{ width: `${SELECT_REM}rem` }} />
+              <col />
+              {columns.map((key) => <col key={key} style={{ width: `${COLUMN_WIDTH_REM[key]}rem` }} />)}
+              <col style={{ width: `${ACTION_REM}rem` }} />
+            </colgroup>
+            <caption className="sr-only">Findings and supporting evidence</caption>
+            <thead className="border-b border-outline bg-surface">
+              <tr>
+                <th scope="col" className="py-2.5 pl-3 pr-0 text-left">
+                  <SelectAllBox checked={allChecked} indeterminate={selectedRows.length > 0 && !allChecked} onChange={toggleAll} />
+                </th>
+                <ColumnHeader>Finding</ColumnHeader>
+                {columns.map((key) => key === "priority" ? (
+                  <th key={key} scope="col" aria-sort={ariaSort("severity", sortKey, sortDir)} className="px-3 py-2.5 text-left">
+                    <SortButton label="Priority" field="severity" current={sortKey} dir={sortDir} onClick={handleSort} />
+                  </th>
+                ) : <ColumnHeader key={key}>{FINDING_COLUMN_LABELS[key]}</ColumnHeader>)}
+                <th scope="col" className="px-3 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-ink-tertiary">Action</th>
+              </tr>
+            </thead>
+            {groups.map((group) => {
+              const expanded = !collapsedGroups.has(group.key);
+              return (
+                <tbody key={group.key} className="divide-y divide-outline border-b border-outline bg-background last:border-b-0">
+                  {grouped ? (
+                    <tr className="bg-surface">
+                      <th scope="colgroup" colSpan={colSpan} className="p-0 text-left font-normal">
+                        <FindingGroupHeader group={group} expanded={expanded} onToggle={() => toggleIn(setCollapsedGroups, group.key)} />
+                      </th>
+                    </tr>
+                  ) : null}
+                  {expanded ? group.rows.map((vuln) => renderRow(vuln, group.key)) : null}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
+      {vulns.length === 0 && <div className="px-4 py-8 text-center text-sm text-ink-tertiary">No findings match the selected filters.</div>}
     </div>
   );
-}
-
-function EngineeringCells({
-  vuln,
-  columns,
-  triage,
-  pendingExceptions,
-  onSelect,
-  onMarkFP,
-  canMarkFalsePositive,
-}: {
-  vuln: EnrichedVuln;
-  columns: FindingColumnKey[];
-  triage: FindingTriageItem | undefined;
-  pendingExceptions: boolean;
-  onSelect: () => void;
-  onMarkFP: () => void;
-  canMarkFalsePositive: boolean;
-}) {
-  const verifyCommand = vuln.remediation_items.find((item) => item.verify_command)?.verify_command;
-  const sla = formatSlaDue(vuln.sla_due_at);
-  const packageName = vuln.packages[0];
-  const holder = findingHolder(vuln);
-  const controlTags = controlLabels(vuln);
-  const disposition = triage?.decision?.replaceAll("_", " ");
-  const affectedScope = [...vuln.packages, ...vuln.agents, ...vuln.affected_servers];
-  const cells: Record<FindingColumnKey | "action", ReactNode> = {
-    reach: (<td className="px-3 py-3">
-        <div className="flex flex-col items-start gap-1">
-          <div className="flex flex-wrap items-center gap-1">
-            <ReachabilityBadge reachable={vuln.graph_reachable} hops={vuln.graph_min_hop_distance} source={reachabilitySource(vuln)} notAssessedReason={vuln.graph_reachability_not_assessed_reason} />
-            {(vuln.is_kev ?? vuln.cisa_kev) ? <CisaKevBadge /> : null}
-          </div>
-          {typeof vuln.epss_score === "number" ? (
-            <span className="text-[11px] font-mono text-ink-secondary">
-              EPSS {renderPercentValue(vuln.epss_score, "EPSS not available")}
-            </span>
-          ) : typeof vuln.cvss_score === "number" ? (
-            <span className="text-[11px] font-mono text-ink-secondary">
-              CVSS {renderScoreValue(vuln.cvss_score, "CVSS not available")}
-            </span>
-          ) : vuln.graph_reachable == null ? (
-            <span className="text-xs text-ink-tertiary">Unavailable</span>
-          ) : null}
-        </div>
-      </td>),
-    asset: (<td className="px-3 py-3">
-        <div className="flex flex-col gap-1 text-xs">
-          {packageName ? (
-            <a
-              href={`${ASSET_BASE}/findings?q=${encodeURIComponent(packageName)}`}
-              onClick={(event) => event.stopPropagation()}
-              title={packageVersionLabel(vuln)}
-              className="line-clamp-2 font-mono text-ink-secondary underline decoration-dotted underline-offset-2 [overflow-wrap:anywhere] transition hover:text-foreground"
-            >
-              {packageVersionLabel(vuln)}
-            </a>
-          ) : (
-            <span className="font-mono text-ink-tertiary">Unavailable</span>
-          )}
-          {vuln.agents.length > 0 ? (
-            <FindingAffectedAgents findingId={vuln.id} agents={vuln.agents} onOpenFinding={onSelect} />
-          ) : (
-            <span className="text-ink-tertiary" title={holder.title}>{holder.label}</span>
-          )}
-        </div>
-      </td>),
-    remediation: (<td className="px-3 py-3">
-        <div className="flex flex-col gap-1 text-xs">
-          <span className={vuln.fixed_version ? "font-mono text-emerald-700 dark:text-emerald-300" : "text-ink-tertiary"}>
-            {vuln.fixed_version ? `Upgrade ${vuln.fixed_version}` : "Fix not provided"}
-          </span>
-          {lifecycleSummary(vuln) ? <span className="text-ink-secondary">{lifecycleSummary(vuln)}</span> : null}
-          {verifyCommand ? (
-            <span className="max-w-[14rem] truncate font-mono text-[11px] text-ink-tertiary" title={`Verify: ${verifyCommand}`}>
-              {`Verify: ${verifyCommand}`}
-            </span>
-          ) : vuln.fixed_version ? (
-            <span className="text-[11px] text-ink-tertiary">No verify command</span>
-          ) : null}
-        </div>
-      </td>),
-    owner: (<td className="px-3 py-3">
-        <div className="flex flex-col gap-1 text-xs">
-          <span className="text-ink-secondary">{vuln.owner || triage?.assignee || "Unassigned"}</span>
-          {sla ? (
-            <span
-              className={sla.overdue ? "font-medium text-[color:var(--status-danger)]" : "text-ink-tertiary"}
-              title={`SLA due ${sla.absolute}`}
-            >
-              {sla.label}
-            </span>
-          ) : (
-            <span className="text-ink-tertiary">SLA unavailable</span>
-          )}
-        </div>
-      </td>),
-    observed: (<td className="px-3 py-3 text-xs text-ink-secondary"><ObservedEvidence vuln={vuln} /></td>),
-    action: (<td className="px-3 py-3">
-          <div className="flex flex-col items-start gap-1">
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onSelect();
-              }}
-              className="rounded-md border border-outline bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-secondary transition hover:border-outline-strong hover:text-foreground"
-            >
-              Investigate
-            </button>
-            {pendingExceptions ? (
-              <span className="inline-block rounded border border-outline bg-surface-elevated px-2 py-1 text-xs text-ink-secondary">
-                Approval pending
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onMarkFP();
-                }}
-                disabled={!canMarkFalsePositive}
-                title={!canMarkFalsePositive ? "Contributor role required to request exceptions" : undefined}
-                className="px-1 text-[11px] text-ink-tertiary hover:text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Request false-positive review
-              </button>
-            )}
-          </div>
-      </td>),
-    detection: (<td className="px-3 py-3 text-xs text-ink-secondary"><DetectionEvidence vuln={vuln} /></td>),
-    priority: (<td className="px-3 py-3"><span className={`text-xs font-medium px-2 py-0.5 rounded border ${severityColor(vuln.severity)}`} title={`Severity source: ${severitySourceLabel(vuln.severity_source) || "unreported"}`}>{severityText(vuln.severity, vuln)}</span></td>),
-    controls: (<td className="px-3 py-3">
-        {controlTags.length > 0 ? (
-          <div className="flex max-w-[16rem] flex-wrap gap-1">
-            {controlTags.slice(0, 2).map((tag) => (
-              <span key={tag} className="rounded border border-outline bg-surface-elevated px-1.5 py-0.5 text-[11px] text-ink-secondary">
-                {tag}
-              </span>
-            ))}
-            {controlTags.length > 2 ? (
-              <span className="text-[11px] text-ink-tertiary">+{controlTags.length - 2}</span>
-            ) : null}
-          </div>
-        ) : (
-          <a
-            href={`${ASSET_BASE}/compliance`}
-            onClick={(event) => event.stopPropagation()}
-            className="text-xs text-ink-tertiary underline decoration-dotted underline-offset-2 hover:text-ink-secondary"
-          >
-            Unavailable · open Compliance
-          </a>
-        )}
-      </td>),
-    disposition: (<td className="px-3 py-3">
-        <div className="flex flex-col items-start gap-1">
-          <span className={`rounded border px-2 py-0.5 text-xs font-medium ${findingStatusClass(triage?.queue_state)}`}>
-            {disposition || "Not reviewed"}
-          </span>
-          {triage?.vex_eligible ? (
-            <span className="text-[11px] text-emerald-600 dark:text-emerald-400">OpenVEX ready</span>
-          ) : <span className="text-[11px] text-ink-tertiary">Attestation unavailable</span>}
-        </div>
-      </td>),
-    scope: (<td className="px-3 py-3 text-xs text-ink-secondary">
-        {affectedScope.length > 0 ? (
-          <span className="block max-w-[14rem] truncate" title={affectedScope.join(", ")}>
-            {affectedScope.slice(0, 2).join(", ")}{affectedScope.length > 2 ? ` +${affectedScope.length - 2}` : ""}
-          </span>
-        ) : "Unavailable"}
-      </td>),
-  };
-  return <>{[...columns, "action" as const].map((key) => <Fragment key={key}>{cells[key]}</Fragment>)}</>;
-}
-
-function ObservedEvidence({ vuln }: { vuln: EnrichedVuln }) {
-  const last = vuln.last_observed ?? vuln.last_seen;
-  return <span className="flex flex-col gap-1"><ObservationDate label="First" value={vuln.first_seen} /><ObservationDate label="Last" value={last} /><LifecycleDate label="Resolved" value={vuln.resolved_at} /><LifecycleDate label="Reopened" value={vuln.reopened_at} /></span>;
-}
-function ObservationDate({ label, value }: { label: string; value: string | null | undefined }) {
-  if (!value || Number.isNaN(Date.parse(value))) return <span>{label}: Unavailable</span>;
-  const exact = formatFindingTimestamp(value);
-  const date = new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-  return <time dateTime={value} title={exact} aria-label={`${label}: ${exact}`} className="whitespace-nowrap">{label}: {date}</time>;
-}
-function DetectionEvidence({ vuln }: { vuln: EnrichedVuln }) {
-  return <span className="flex flex-col gap-1 break-words"><span>Source: {vuln.detection_source ? humanizeEnum(vuln.detection_source) : "Unavailable"}</span><span>Type: {vuln.finding_type ? humanizeEnum(vuln.finding_type) : "Unavailable"}</span></span>;
-}
-function FindingColumnsChooser({ preferences, onChange, inline = false, profile }: { profile: FindingColumnProfile; preferences: FindingColumnPreferences; onChange: (next: FindingColumnPreferences) => void; inline?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const compact = useCompactFindingsLayout();
-  const [anchorTop, setAnchorTop] = useState(80);
-  const move = (key: FindingColumnKey, delta: number) => {
-    const order = [...preferences.order];
-    const index = order.indexOf(key);
-    const target = index + delta;
-    if (target < 0 || target >= order.length) return;
-    [order[index], order[target]] = [order[target]!, order[index]!];
-    onChange({ ...preferences, order });
-  };
-  return <div className={inline ? "" : "flex justify-end border-b border-outline px-3 py-2"}>
-    <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={(event) => { setAnchorTop(Math.min(event.currentTarget.getBoundingClientRect().bottom, window.innerHeight * 0.18)); setOpen(true); }} className="rounded-lg border border-outline px-3 py-2 text-sm font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-emerald-600">Columns</button>
-    <Drawer open={open} onClose={() => setOpen(false)} title="Column preferences" ariaLabel="Column preferences" closeLabel="Close column preferences" backdropLabel="Dismiss column preferences" size="md" resizable={false}
-      panelClassName={compact ? "" : "!h-auto self-start rounded-xl border !max-h-[min(80dvh,44rem)]"}
-      panelStyle={compact ? {} : { marginTop: anchorTop, marginRight: 16 }}>
-    <div className="space-y-3" aria-label="Column preferences">
-      <p className="text-xs text-ink-secondary">Finding and Action stay visible. Preferences apply to both the table and mobile cards.</p>
-      <ul className="space-y-1">
-        {preferences.order.map((key, index) => <li key={key} className="flex items-center gap-2">
-          <label className="flex flex-1 items-center gap-2 text-sm text-ink-secondary"><input type="checkbox" checked={!preferences.hidden.includes(key)} onChange={() => onChange({ ...preferences, hidden: preferences.hidden.includes(key) ? preferences.hidden.filter(item => item !== key) : [...preferences.hidden, key] })} />{FINDING_COLUMN_LABELS[key]}</label>
-          <button type="button" aria-label={`Move ${FINDING_COLUMN_LABELS[key]} up`} disabled={index === 0} onClick={() => move(key, -1)} className="rounded border border-outline p-1 text-ink-secondary disabled:opacity-40"><ChevronUp className="h-4 w-4" /></button>
-          <button type="button" aria-label={`Move ${FINDING_COLUMN_LABELS[key]} down`} disabled={index === preferences.order.length - 1} onClick={() => move(key, 1)} className="rounded border border-outline p-1 text-ink-secondary disabled:opacity-40"><ChevronDown className="h-4 w-4" /></button>
-        </li>)}
-      </ul>
-      <button type="button" onClick={() => onChange(defaultFindingColumns(profile))} className="rounded border border-outline px-3 py-1.5 text-sm text-ink-secondary">Reset view</button>
-    </div>
-    </Drawer>
-  </div>;
 }
