@@ -96,6 +96,7 @@ def test_shutdown_stops_retiring_children_too(no_pools, monkeypatch) -> None:
         try:
             psutil.Process(pid).wait(30)
         except psutil.NoSuchProcess:
+            # The process may already have exited between capturing `live` and waiting on it.
             pass
     assert not any(psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE for pid in live)
     assert push_ingest_process.spawn_counts() == {}
