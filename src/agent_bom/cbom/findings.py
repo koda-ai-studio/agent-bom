@@ -114,6 +114,7 @@ def _rank(asset: CryptoAsset, linked: bool) -> tuple[float, list[str]]:
                 score += 0.5
                 basis.append("certificate valid for more than five years")
         except ValueError:
+            # Invalid certificate `not_after` format: keep base score and continue.
             pass
     if linked:
         score += 1.0
