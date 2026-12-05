@@ -205,6 +205,7 @@ Findings (`agent_bom.finding.Finding`) are linked to graph nodes by `graph/asset
 | `MODEL_INTEGRITY` | — |
 | `PII_EXPOSURE` | `graph/finding_projection.py` |
 | `PROMPT_SECURITY` | — |
+| `QUANTUM_READINESS` | — |
 | `RATE_LIMIT` | — |
 | `SAST` | `graph/finding_row_projection.py` |
 | `SENSITIVE_DATA` | — |
@@ -218,6 +219,7 @@ Findings (`agent_bom.finding.Finding`) are linked to graph nodes by `graph/asset
 | `CLOUD_CIS` | `cloud-cis` | `modeled_infrastructure` |
 | `CLOUD_SECURITY` | `cloud-security` | `modeled_infrastructure` |
 | `CONTAINER` | — | — |
+| `CRYPTO_SCAN` | — | — |
 | `DSPM` | `dspm` | `recorded` |
 | `EVAL_SCAN` | `eval-scan` | `static_scan` |
 | `EXTERNAL` | — | — |
@@ -346,4 +348,4 @@ Static-scan results. A kind can still be emitted through a table or a variable t
 - Relationship types with no detected non-demo emitter: `acted_as`, `inherits`, `lateral_path`, `remediates`, `shares_cred`, `trace_step`
 - Entity types with no detected non-demo emitter: `cluster`, `credential_ref`, `environment`, `tool_call`
 - Registered collectors never named elsewhere in the source: —
-- Finding sources without a same-named registered collector: `BROWSER_EXT`, `CONTAINER`, `EXTERNAL`, `FILESYSTEM`, `GRAPH_ANALYSIS`, `IAC_SCAN`, `PROXY`, `SBOM`, `SKILL`
+- Finding sources without a same-named registered collector: `BROWSER_EXT`, `CONTAINER`, `CRYPTO_SCAN`, `EXTERNAL`, `FILESYSTEM`, `GRAPH_ANALYSIS`, `IAC_SCAN`, `PROXY`, `SBOM`, `SKILL`

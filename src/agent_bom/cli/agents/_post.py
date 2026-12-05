@@ -292,9 +292,17 @@ def _gate_findings(report: Any) -> list:
 
     An errored control is missing evidence, not a finding: it reaches the exit
     code through the incomplete-scan gate, and real failures lead the reason.
-    A safety-eval coverage gap is a governance signal and never fails the scan.
+    A safety-eval coverage gap is a governance signal and never fails the scan,
+    and neither does a quantum-readiness finding: its severity is a readiness
+    class, not a vulnerability severity.
     """
-    excluded = {FindingType.CVE, FindingType.CIS_ERROR, FindingType.CLOUD_BEST_PRACTICE_ERROR, FindingType.EVAL_COVERAGE_GAP}
+    excluded = {
+        FindingType.CVE,
+        FindingType.CIS_ERROR,
+        FindingType.CLOUD_BEST_PRACTICE_ERROR,
+        FindingType.EVAL_COVERAGE_GAP,
+        FindingType.QUANTUM_READINESS,
+    }
     return [finding for finding in report.to_findings() if finding.finding_type not in excluded]
 
 

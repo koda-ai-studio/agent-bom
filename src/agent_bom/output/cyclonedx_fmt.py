@@ -22,6 +22,7 @@ from agent_bom.asset_provenance import (
     sanitize_discovery_provenance,
 )
 from agent_bom.canonical_ids import CANONICAL_ID_SCHEMA_VERSION
+from agent_bom.cbom.cyclonedx import crypto_components, crypto_library_properties
 from agent_bom.checksums import cyclonedx_hashes, integrity_verdict, strongest_checksum
 from agent_bom.evidence.occurrence_ids import server_occurrence_id
 from agent_bom.evidence.scan_run import ScanOutcome, effective_scan_run
@@ -45,6 +46,7 @@ from agent_bom.output.json_writer import write_json_file
 from agent_bom.output.package_attributes import cyclonedx_identifiers, cyclonedx_malicious_properties
 from agent_bom.output.possibly_affected import cyclonedx_vulnerabilities as undecided_cdx
 from agent_bom.output.technique_evidence import collapse_vulnerability_sla, scoped_vulnerability_properties
+from agent_bom.sbom_formats.cyclonedx import merge_dependencies as _merge_dependencies
 from agent_bom.sbom_formats.cyclonedx import merge_properties as _merge_properties
 from agent_bom.sbom_formats.cyclonedx import merge_vulnerability_observation as _merge_vulnerability_observation
 from agent_bom.sbom_formats.cyclonedx import vulnerability_enrichment_properties, vulnerability_ratings, vulnerability_source
@@ -93,18 +95,6 @@ def _merge_bom_ref_items(items: list[dict]) -> list[dict]:
         else:
             unique.append(item)
     return unique
-
-
-def _merge_dependencies(dependencies: list[dict]) -> list[dict]:
-    """Merge repeated graph entries into a stable ref/dependsOn adjacency."""
-    by_ref: dict[str, set[str]] = {}
-    for dependency in dependencies:
-        ref = str(dependency.get("ref") or "")
-        if not ref:
-            continue
-        targets = by_ref.setdefault(ref, set())
-        targets.update(str(target) for target in dependency.get("dependsOn", []) if target)
-    return [{"ref": ref, "dependsOn": sorted(by_ref[ref])} for ref in sorted(by_ref)]
 
 
 def _cwe_ids_to_integers(cwe_ids: list[str]) -> list[int]:
@@ -571,6 +561,9 @@ def to_cyclonedx(report: AIBOMReport, *, spec_version: str = "1.7") -> dict:
     for agent in report.agents:
         _add_agent(parts, agent, report, context)
     parts.components.extend(_ml_components(report))
+    crypto_cdx, crypto_dependencies = crypto_components(report)
+    parts.components.extend(crypto_cdx)
+    parts.dependencies.extend(crypto_dependencies)
 
     # Discovery paths overlap by design. Normalize the document-level arrays
     # once after all builders have contributed so uniqueness applies globally,
@@ -745,6 +738,7 @@ def _package_properties(pkg: Any, server_provenance: dict | None, verdict: dict 
     if pkg.scorecard_score is not None:
         pkg_properties.append({"name": "agent-bom:scorecard-score", "value": str(pkg.scorecard_score)})
     pkg_properties.extend(cyclonedx_malicious_properties(pkg))
+    pkg_properties.extend(crypto_library_properties(pkg))
     # --verify-integrity verdict. The namespaced properties give a consumer an
     # unambiguous boolean; the identity evidence says the same thing in the
     # spec's own vocabulary.

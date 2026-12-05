@@ -11,6 +11,7 @@
   "release_validation": [
     "uv run pytest tests/test_red_team.py -q",
     "uv run pytest tests/test_demo_inventory_accuracy.py -q",
+    "uv run pytest tests/test_cbom_accuracy_corpus.py -q",
     "uv run pytest tests/test_accuracy_baseline.py -q -m network",
     "uv run python scripts/generate_accuracy_baseline.py --check"
   ],
@@ -72,6 +73,14 @@
     "total_cases": 25
   },
   "scanner_corpus": {
+    "crypto_bom_corpus": {
+      "corpora": [
+        "tests/fixtures/accuracy_corpus/crypto_python",
+        "tests/fixtures/accuracy_corpus/crypto_js"
+      ],
+      "guarantee": "Hand-labelled crypto uses in Python and JS/TS match exactly on file, line, algorithm and quantum-readiness class (precision and recall 1.0); labelled negatives raise no finding.",
+      "guardrail": "tests/test_cbom_accuracy_corpus.py"
+    },
     "demo_inventory": {
       "guarantee": "Every vulnerable demo package resolves to at least one bundled advisory, with explicitly allowed clean packages separated.",
       "guardrail": "tests/test_demo_inventory_accuracy.py"

@@ -345,3 +345,21 @@ def vulnerability_ratings(vuln: Vulnerability) -> list[dict[str, object]]:
             }
         )
     return ratings
+
+
+def merge_dependencies(dependencies: list[dict]) -> list[dict]:
+    """Merge repeated graph entries into a stable ref/dependsOn adjacency, keeping any ``provides`` targets."""
+    by_ref: dict[str, set[str]] = {}
+    provides: dict[str, set[str]] = {}
+    for dependency in dependencies:
+        ref = str(dependency.get("ref") or "")
+        if not ref:
+            continue
+        targets = by_ref.setdefault(ref, set())
+        targets.update(str(target) for target in dependency.get("dependsOn", []) if target)
+        if dependency.get("provides"):
+            provides.setdefault(ref, set()).update(str(target) for target in dependency["provides"] if target)
+    return [
+        {"ref": ref, "dependsOn": sorted(by_ref[ref]), **({"provides": sorted(provides[ref])} if ref in provides else {})}
+        for ref in sorted(by_ref)
+    ]

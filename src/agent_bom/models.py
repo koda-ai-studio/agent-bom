@@ -608,10 +608,8 @@ class AIBOMReport:
     def to_findings(self) -> "list[Finding]":
         """Return unified findings reconciled with legacy and scanner evidence.
 
-        Reconcile explicit findings with the legacy blast-radius projection,
-        retaining non-CVE findings when both representations are present.
-        Convert supported scanner payloads and append secret evidence so
-        machine consumers (JSON/SARIF/CSV) share the same finding stream.
+        Reconcile explicit findings with the legacy blast-radius projection, retaining non-CVE findings when
+        both are present, and append scanner side blocks so JSON/SARIF/CSV share one finding stream.
         """
         from agent_bom.finding import FindingType, blast_radius_to_finding
 
@@ -670,7 +668,7 @@ class AIBOMReport:
             self._snowflake_governance_findings,
             self._cloud_org_architecture_findings,
             self._malicious_package_findings,
-            self._eval_coverage_findings,
+            self._inventory_side_findings,
         ):
             present = {getattr(f, "id", None) for f in base}
             base.extend(finding for finding in producer() if finding.id not in present)
@@ -682,10 +680,12 @@ class AIBOMReport:
             apply_codeowners(base, self.codeowners)
         return base
 
-    def _eval_coverage_findings(self) -> "list[Finding]":
+    def _inventory_side_findings(self) -> "list[Finding]":
+        """Findings derived from AI-inventory side blocks: safety-eval coverage gaps and the crypto inventory."""
+        from agent_bom.cbom.findings import crypto_findings
         from agent_bom.domain.eval_coverage import eval_coverage_findings
 
-        return eval_coverage_findings(self.ai_inventory_data)
+        return eval_coverage_findings(self.ai_inventory_data) + crypto_findings(self.ai_inventory_data, self.agents)
 
     def _malicious_package_findings(self) -> "list[Finding]":
         """Malicious/typosquat packages with no CVE BlastRadius row."""
