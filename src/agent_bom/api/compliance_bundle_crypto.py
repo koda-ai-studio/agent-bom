@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
 
-from agent_bom.hybrid_signing import (
+from agent_bom.evidence.hybrid_signing import (
     ED25519,
     MLDSA65,
     AttestationTrustError,

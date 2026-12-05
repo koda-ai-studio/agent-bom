@@ -29,10 +29,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
 
 from agent_bom import __version__
-from agent_bom.attestation_replay import AttestationReplayStore as AttestationReplayStore
-from agent_bom.attestation_replay import MemoryAttestationReplayStore as MemoryAttestationReplayStore
-from agent_bom.attestation_replay import SQLiteAttestationReplayStore as SQLiteAttestationReplayStore
-from agent_bom.hybrid_signing import (
+from agent_bom.evidence.attestation_replay import AttestationReplayStore as AttestationReplayStore
+from agent_bom.evidence.attestation_replay import MemoryAttestationReplayStore as MemoryAttestationReplayStore
+from agent_bom.evidence.attestation_replay import SQLiteAttestationReplayStore as SQLiteAttestationReplayStore
+from agent_bom.evidence.hybrid_signing import (
     COMPLIANCE_MLDSA65_ENV,
     ED25519,
     MLDSA65,
@@ -46,12 +46,12 @@ from agent_bom.hybrid_signing import (
     validate_pq_policy,
     verify_detached_pq,
 )
-from agent_bom.hybrid_signing import AttestationSigningError as AttestationSigningError
-from agent_bom.hybrid_signing import AttestationTrustError as AttestationTrustError
-from agent_bom.hybrid_signing import TrustedEd25519Key as _TrustedEd25519Key
-from agent_bom.hybrid_signing import TrustedMLDSAKey as _TrustedMLDSAKey
-from agent_bom.hybrid_signing import public_key_id as _public_key_id
-from agent_bom.hybrid_signing import verify_ed25519 as _verify_ed25519
+from agent_bom.evidence.hybrid_signing import AttestationSigningError as AttestationSigningError
+from agent_bom.evidence.hybrid_signing import AttestationTrustError as AttestationTrustError
+from agent_bom.evidence.hybrid_signing import TrustedEd25519Key as _TrustedEd25519Key
+from agent_bom.evidence.hybrid_signing import TrustedMLDSAKey as _TrustedMLDSAKey
+from agent_bom.evidence.hybrid_signing import public_key_id as _public_key_id
+from agent_bom.evidence.hybrid_signing import verify_ed25519 as _verify_ed25519
 
 _STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
 _PREDICATE_TYPE = "https://slsa.dev/provenance/v1"
@@ -413,7 +413,7 @@ def _resolve_pem(env_name: str, invalid: str) -> str:
 
 
 def _load_private_signer() -> Ed25519PrivateKey:
-    pem = _resolve_pem(_PRIVATE_KEY_ENV, "ed25519_signing_key_invalid")
+    pem = _resolve_pem(invalid="ed25519_signing_key_invalid", env_name=_PRIVATE_KEY_ENV)
     if not pem:
         raise AttestationSigningError("ed25519_signing_key_required")
     return load_ed25519_private_key(pem, invalid="ed25519_signing_key_invalid", wrong_type="ed25519_signing_key_not_ed25519")

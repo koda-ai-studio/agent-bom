@@ -55,7 +55,7 @@ from agent_bom.api.compliance_bundle_crypto import pq_canonical_bundle_payload a
 from agent_bom.api.compliance_bundle_crypto import verify_hmac_with_secret, verify_with_trusted_keys
 from agent_bom.api.secret_source import resolve_secret
 from agent_bom.core.settings import env_int
-from agent_bom.hybrid_signing import (
+from agent_bom.evidence.hybrid_signing import (
     COMPLIANCE_MLDSA65_ENV,
     ED25519,
     MLDSA65,

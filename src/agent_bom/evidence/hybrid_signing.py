@@ -28,6 +28,8 @@ from cryptography.hazmat.primitives.asymmetric.types import PrivateKeyTypes
 
 from agent_bom.core.settings import env_bool
 
+PQSigner = MLDSA65PrivateKey
+
 ED25519 = "Ed25519"
 MLDSA65 = "ML-DSA-65"
 MLDSA65_SIGNATURE_BYTES = 3309
@@ -214,7 +216,7 @@ def verify_mldsa65_hex(public_key: MLDSA65PublicKey, signature_hex: Any, signed:
 # ``_agentBom`` keys, so the signer list and the ML-DSA signature live there.
 
 
-def envelope_metadata(schema_version: str, *, primary_key_id: str, pq_key: MLDSA65PrivateKey | None, signed: bytes) -> dict[str, Any]:
+def envelope_metadata(schema_version: str, *, primary_key_id: str, pq_key: PQSigner | None, signed: bytes) -> dict[str, Any]:
     signers: list[dict[str, str]] = [{"keyid": primary_key_id, "algorithm": ED25519}]
     metadata: dict[str, Any] = {"schemaVersion": schema_version, "signers": signers}
     if pq_key is not None:

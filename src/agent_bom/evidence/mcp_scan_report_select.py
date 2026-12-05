@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
-from agent_bom.hybrid_signing import AttestationSigningError
+from agent_bom.evidence.hybrid_signing import AttestationSigningError
 
 
 def iter_mcp_servers(report: Mapping[str, Any]) -> list[dict[str, Any]]:

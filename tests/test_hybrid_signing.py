@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
 
 from agent_bom.api import compliance_signing
 from agent_bom.cli._attest_group import attest_group
-from agent_bom.hybrid_signing import MLDSA65, public_key_id
+from agent_bom.evidence.hybrid_signing import MLDSA65, public_key_id
 from agent_bom.mcp_scan_attestation import (
     Ed25519MCPScanSigner,
     MCPScanEvidence,
@@ -169,7 +169,7 @@ def test_sbom_tampered_payload_fails_both_signatures(tmp_path: Path, keys: Any) 
     assert hybrid.verified is False and hybrid.reason == "signature_invalid"
 
     # ML-DSA alone also rejects the altered payload: forge Ed25519 out of the picture.
-    from agent_bom.hybrid_signing import verify_mldsa65
+    from agent_bom.evidence.hybrid_signing import verify_mldsa65
     from agent_bom.sbom_attestation import _DSSE_PAYLOAD_TYPE, dsse_pae
 
     pq_sig = envelope["_agentBom"]["additionalSignatures"][0]["sig"]
@@ -378,7 +378,7 @@ def test_compliance_tamper_and_strip(keys: Any) -> None:
     assert compliance_signing.compliance_bundle_verification(tampered, trusted_public_key_pems=trusted, require_hybrid=True)[0] is False
     pq_payload = compliance_signing.pq_canonical_bundle_payload(tampered)
     # The ML-DSA signature alone also rejects the altered body.
-    from agent_bom.hybrid_signing import verify_mldsa65_hex
+    from agent_bom.evidence.hybrid_signing import verify_mldsa65_hex
 
     assert not verify_mldsa65_hex(pq.public_key(), body["signature_pq"], pq_payload)
 

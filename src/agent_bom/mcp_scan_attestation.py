@@ -36,10 +36,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
 
 from agent_bom import __version__
-from agent_bom.hybrid_signing import (
+from agent_bom.evidence.hybrid_signing import (
     MCP_SCAN_MLDSA65_ENV,
     AttestationSigningError,
     AttestationTrustError,
+    PQSigner,
     TrustedEd25519Key,
     TrustedMLDSAKey,
     envelope_metadata,
@@ -52,7 +53,7 @@ from agent_bom.hybrid_signing import (
     validate_pq_policy,
     verify_ed25519,
 )
-from agent_bom.mcp_scan_report_select import default_verdict, findings_for_server, match_mcp_server
+from agent_bom.evidence.mcp_scan_report_select import default_verdict, findings_for_server, match_mcp_server
 from agent_bom.sbom_attestation import (
     _MAX_PAYLOAD_BYTES,
     _MAX_TENANT_ID_BYTES,
@@ -369,7 +370,7 @@ class Ed25519MCPScanSigner:
     optional ML-DSA-65 companion comes from ``AGENT_BOM_MCP_SCAN_MLDSA65_PRIVATE_KEY_PEM``.
     """
 
-    def __init__(self, private_key: Ed25519PrivateKey, *, pq_private_key: MLDSA65PrivateKey | None = None) -> None:
+    def __init__(self, private_key: Ed25519PrivateKey, *, pq_private_key: PQSigner | None = None) -> None:
         if not isinstance(private_key, Ed25519PrivateKey):
             raise AttestationSigningError("mcp_signing_key_not_ed25519")
         if pq_private_key is not None and not isinstance(pq_private_key, MLDSA65PrivateKey):
