@@ -954,6 +954,21 @@ unit tests do not establish production login or directory acceptance.
 Rollback restores a compatible application and issuer configuration together.
 Never disable authentication or enable the public tier as a recovery shortcut.
 
+## Dependency outages under a live server
+
+These outages are exercised against a real `agent-bom serve` or
+`agent-bom proxy --url` process. The test puts a TCP relay between the process
+and the dependency, cuts it, and then restores it.
+
+| Dependency down | Behaviour | Recovery |
+|---|---|---|
+| Postgres (key store, auth state, data) | `/health` and `/livez` answer 200; `/readyz` answers 503. Every request that presents a credential, whether valid, wrong or revoked, answers 503 with `Retry-After` within the connect timeout and is never served. A request with no credential gets 401. Response bodies carry no exception text, driver name or database address. | Valid keys answer 200 and `/readyz` 200 once the pool reconnects. A key revoked before the outage stays refused. |
+| OIDC issuer / JWKS endpoint (API bearer tokens) | A JWT bearer answers 401 with the fixed message `Unauthorized — OIDC bearer token verification failed`, with no URL or fetch error. The unreachable provider does not count as a failed credential, so it never triggers source backoff. API keys and `/health` are unaffected. The server starts while the issuer is down. | The next request after the issuer answers is verified normally. A token signed by another key stays 401. |
+| Remote MCP upstream (`proxy --url`) | Each request gets JSON-RPC error `-32603` `Upstream connection error`; nothing is relayed. | The next `initialize` after the upstream returns is relayed. |
+
+Evidence: `tests/test_postgres_outage_live.py` (runs in the CI Postgres
+contract job) and `tests/test_runtime_dependency_outages_live.py`.
+
 ## Shared request rate limits
 
 On Postgres, request rate limits (the per-IP ceiling and the per-tenant budgets)
