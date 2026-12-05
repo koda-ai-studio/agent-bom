@@ -31,7 +31,6 @@ from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, M
 from agent_bom import __version__
 from agent_bom.evidence.attestation_replay import AttestationReplayStore as AttestationReplayStore
 from agent_bom.evidence.attestation_replay import MemoryAttestationReplayStore as MemoryAttestationReplayStore
-from agent_bom.evidence.attestation_replay import SQLiteAttestationReplayStore as SQLiteAttestationReplayStore
 from agent_bom.evidence.hybrid_signing import (
     COMPLIANCE_MLDSA65_ENV,
     ED25519,
