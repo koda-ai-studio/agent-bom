@@ -78,7 +78,8 @@ def test_findings_reach_the_unified_stream_with_lane_and_domain(tmp_path: Path):
     by_variant = {f.evidence["variant"]: f for f in findings}
     assert set(by_variant) == {"RSA-1024", "X25519", "SHA-1", "RSA-2048"}
     weak = by_variant["RSA-1024"]
-    assert weak.severity == "medium" and weak.evidence["quantum_readiness"] == "weak-now"
+    assert weak.severity == "high" and weak.evidence["quantum_readiness"] == "weak-now"
+    assert by_variant["SHA-1"].severity == "high"
     assert weak.evidence["file"] == "server/keys.py" and weak.evidence["line"] == 3
     assert "CWE-326" in weak.cwe_ids
     quantum = by_variant["X25519"]
@@ -105,10 +106,70 @@ def test_reach_link_only_when_file_is_inside_an_mcp_server(tmp_path: Path, monke
     assert findings["RSA-1024"].risk_score > unlinked["RSA-1024"].risk_score
 
 
-def test_quantum_findings_never_trip_the_severity_gate(tmp_path: Path):
+def test_only_weak_now_findings_reach_the_severity_gate(tmp_path: Path):
     from agent_bom.cli.agents._post import _gate_findings
 
-    assert [f for f in _gate_findings(_report(_project(tmp_path))) if f.finding_type is FindingType.QUANTUM_READINESS] == []
+    gated = [f for f in _gate_findings(_report(_project(tmp_path))) if f.finding_type is FindingType.QUANTUM_READINESS]
+    assert sorted(f.evidence["variant"] for f in gated) == ["RSA-1024", "SHA-1"]
+    assert {f.evidence["quantum_readiness"] for f in gated} == {"weak-now"}
+
+
+@pytest.mark.parametrize(
+    ("line", "severity"),
+    [
+        ("Cipher(algorithms.AES(k), modes.ECB())", "medium"),
+        ("Cipher(algorithms.AES(k), modes.CBC(b'0' * 16))", "medium"),
+        ("Cipher(algorithms.TripleDES(k), modes.CBC(iv))", "high"),
+        ("hashlib.md5(b'x')", "high"),
+        ("rsa.generate_private_key(public_exponent=65537, key_size=1024)", "high"),
+    ],
+)
+def test_weak_now_severity_policy(tmp_path: Path, line: str, severity: str):
+    root = tmp_path / "p"
+    root.mkdir()
+    (root / "m.py").write_text(
+        "import hashlib\nfrom cryptography.hazmat.primitives.asymmetric import rsa\n"
+        "from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes\n" + f"x = {line}\n"
+    )
+    report = AIBOMReport(agents=[])
+    report.ai_inventory_data = {"crypto_bom": scan_crypto(root).to_dict()}
+    (finding,) = [f for f in report.to_findings() if f.finding_type is FindingType.QUANTUM_READINESS]
+    assert finding.severity == severity
+
+
+def test_sarif_and_json_carry_the_weak_now_severity(tmp_path: Path):
+    from agent_bom.output.json_fmt import to_json
+    from agent_bom.output.sarif import to_sarif
+
+    report = _report(_project(tmp_path))
+    rows = {r["evidence"]["variant"]: r for r in to_json(report)["findings"] if r["finding_type"] == "QUANTUM_READINESS"}
+    assert rows["RSA-1024"]["severity"] == "high" and rows["X25519"]["severity"] == "low"
+    results = [r for run in to_sarif(report)["runs"] for r in run["results"]]
+    crypto = [r for r in results if "server/keys.py" in json.dumps(r.get("locations", []))]
+    levels = {r["message"]["text"].split(":")[0]: r["level"] for r in crypto}
+    assert "error" in levels.values()
+
+
+def _cli_scan(tmp_path: Path, monkeypatch, source: str) -> int:
+    from click.testing import CliRunner
+
+    from agent_bom.cli import main
+
+    root = tmp_path / "gate"
+    root.mkdir(parents=True)
+    (root / "app.py").write_text(source)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    args = ["scan", "--offline", "--reproducible", "--no-auto-update-db", "--no-scan", "-q", "-p", str(root)]
+    result = CliRunner().invoke(main, [*args, "--fail-on-severity", "high", "-f", "json", "-o", str(tmp_path / "o.json")])
+    return result.exit_code
+
+
+def test_cli_fail_on_severity_gates_weak_now_only(tmp_path: Path, monkeypatch):
+    weak = "import hashlib\ndigest = hashlib.md5(b'payload')\n"
+    quantum = "from cryptography.hazmat.primitives.asymmetric import ec\nk = ec.generate_private_key(ec.SECP256R1())\n"
+    assert _cli_scan(tmp_path / "a", monkeypatch, weak) == 1
+    assert _cli_scan(tmp_path / "b", monkeypatch, quantum) == 0
 
 
 def _validator():

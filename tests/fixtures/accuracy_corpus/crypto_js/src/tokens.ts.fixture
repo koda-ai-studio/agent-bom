@@ -42,3 +42,7 @@ export async function notFindings(key: Buffer, data: Uint8Array) {
   const u = "createHash('md5') appears only in this string";
   return [q, r, s, t, u];
 }
+
+export function typeChecksOnly(key: unknown) {
+  return key instanceof CryptoKey && (key as CryptoKey).algorithm.name === "RSA-OAEP";
+}

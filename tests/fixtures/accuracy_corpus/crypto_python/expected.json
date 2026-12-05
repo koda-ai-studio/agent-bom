@@ -21,6 +21,7 @@
     {"file": "app/crypto_mixed.py", "line": 50, "algorithm": "ML-DSA", "class": "pq-ready"}
   ],
   "negative_lines": [
-    {"file": "app/crypto_mixed.py", "lines": [15, 20, 55, 56, 57, 58, 59, 60, 61, 62, 63], "why": "SHA-256, usedforsecurity=False MD5, HMAC-SHA1 digestmod reference, local md5/RSA lookalikes, random IV, GCM, default TLS context, a string"}
+    {"file": "app/crypto_mixed.py", "lines": [15, 20, 55, 56, 57, 58, 59, 60, 61, 62, 63], "why": "SHA-256, usedforsecurity=False MD5, HMAC-SHA1 digestmod reference, local md5/RSA lookalikes, random IV, GCM, default TLS context, a string"},
+    {"file": "app/crypto_mixed.py", "lines": [68, 70, 72], "why": "isinstance checks inspect a key type; they do not use the algorithm"}
   ]
 }

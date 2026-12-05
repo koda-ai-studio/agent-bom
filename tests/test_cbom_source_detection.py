@@ -112,7 +112,7 @@ def test_websocket_handshake_sha1_is_protocol_mandated_not_weak():
         assert asset.algorithm == "SHA-1" and asset.classification == "non-security-use"
 
 
-def test_python_key_type_checks_reveal_loaded_keys():
+def test_python_key_type_checks_are_not_algorithm_use():
     src = (
         "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey\n"
         "from cryptography.hazmat.primitives.asymmetric import mldsa, rsa\n"
@@ -124,12 +124,8 @@ def test_python_key_type_checks_reveal_loaded_keys():
         "    return isinstance(key, dict), ok, pub\n"
     )
     found = {(a.line, a.algorithm, a.classification) for a in detect_python_crypto(src, "k.py")}
-    assert found == {
-        (4, "Ed25519", QUANTUM_VULNERABLE),
-        (6, "RSA", QUANTUM_VULNERABLE),
-        (6, "ML-DSA", PQ_READY),
-        (7, "Ed25519", QUANTUM_VULNERABLE),
-    }
+    # isinstance inspects a type; only loading the key (line 7) uses the algorithm.
+    assert found == {(7, "Ed25519", QUANTUM_VULNERABLE)}
 
 
 @pytest.mark.parametrize("hint", ["javascript", "typescript"])

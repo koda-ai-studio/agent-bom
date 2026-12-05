@@ -103,6 +103,17 @@ def _weak_reasons(asset: CryptoAsset) -> list[str]:
     return reasons
 
 
+def weak_severity(asset: CryptoAsset) -> str:
+    """``high`` for broken primitives, short keys and weak signature hashes; ``medium`` for ECB, static IVs and old TLS."""
+    if asset.algorithm in _BROKEN_ALGORITHMS or asset.algorithm == "SHA-1":
+        return "high"
+    if asset.algorithm in {"RSA", "DSA", "DH"} and asset.key_size is not None and asset.key_size < _MIN_FACTORING_BITS:
+        return "high"
+    if (asset.certificate or {}).get("signature_hash") in {"MD5", "SHA-1"}:
+        return "high"
+    return "medium"
+
+
 def _quantum_reason(asset: CryptoAsset) -> str:
     if asset.algorithm in QUANTUM_VULNERABLE_ALGORITHMS:
         return f"{asset.algorithm} is breakable by Shor's algorithm on a large quantum computer"

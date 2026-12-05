@@ -197,9 +197,6 @@ class _Detector:
             self.add(node, name, protocol, "other", asset_type="protocol")
 
     def visit_call(self, call: ast.Call) -> None:
-        if isinstance(call.func, ast.Name) and call.func.id == "isinstance" and len(call.args) == 2:
-            self._isinstance(call)
-            return
         name = self.resolve(call.func)
         if not name:
             return
@@ -259,20 +256,6 @@ class _Detector:
         if key_type:
             algorithm, primitive, parameter_set = key_type
             self.add(call, name, algorithm, primitive, parameter_set=parameter_set)
-
-    def _isinstance(self, call: ast.Call) -> None:
-        """``isinstance(key, Ed25519PrivateKey)`` shows which algorithm a loaded key must be."""
-        if "isinstance" in self.aliases:
-            return
-        target = call.args[1]
-        for element in target.elts if isinstance(target, ast.Tuple) else [target]:
-            name = self.resolve(element) or ""
-            if not name.startswith(_CG + "asymmetric."):
-                continue
-            key_type = _key_class(name.rpartition(".")[2])
-            if key_type:
-                algorithm, primitive, parameter_set = key_type
-                self.add(call, name, algorithm, primitive, parameter_set=parameter_set)
 
     def _cg_cipher(self, call: ast.Call, name: str) -> None:
         algorithm_node, mode_node = _arg(call, 0, "algorithm"), _arg(call, 1, "mode")

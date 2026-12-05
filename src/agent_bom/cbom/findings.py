@@ -2,9 +2,10 @@
 
 Only ``weak-now`` and ``vulnerable-to-quantum`` assets become findings;
 ``pq-ready`` and ``hybrid`` stay informational inventory in the CBOM.
-Severity is a readiness severity (weak-now medium, vulnerable-to-quantum low),
-never a CVE severity, and the finding type is kept out of the CVE counts and
-the ``--fail-on-severity`` gate.
+Weak-now findings are misconfigurations with a real severity (high for broken
+primitives, short keys and SHA-1/MD5 signatures; medium for ECB, static IVs
+and old TLS) and they gate ``--fail-on-severity``. Vulnerable-to-quantum
+findings are informational (low) and never gate.
 
 Ranking uses only reach the report already holds: an asset whose file sits
 inside a discovered MCP server's working directory is linked to that server
@@ -18,14 +19,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from agent_bom.cbom.classify import FINDING_CLASSES, QUANTUM_VULNERABLE, WEAK_NOW
+from agent_bom.cbom.classify import FINDING_CLASSES, QUANTUM_VULNERABLE, WEAK_NOW, weak_severity
 from agent_bom.cbom.models import CryptoAsset
 from agent_bom.compliance_hub import apply_hub_classification
 from agent_bom.finding import Asset, Finding, FindingSource, FindingType, stable_id
 from agent_bom.security import sanitize_text
 
 RULE_ID = "cbom/quantum-readiness"
-SEVERITY = {WEAK_NOW: "medium", QUANTUM_VULNERABLE: "low"}
+QUANTUM_SEVERITY = "low"
 _BASE_RISK = {WEAK_NOW: 6.0, QUANTUM_VULNERABLE: 3.5}
 _HARVEST_PRIMITIVES = frozenset({"key-agree", "kem", "pke"})
 _CERT_LONG_LIVED_DAYS = 365 * 5
@@ -155,7 +156,7 @@ def _finding(asset: CryptoAsset, link: tuple[list[str], list[str]]) -> Finding:
             identifier=file or None,
             location=file or None,
         ),
-        severity=SEVERITY[asset.classification],
+        severity=weak_severity(asset) if asset.classification == WEAK_NOW else QUANTUM_SEVERITY,
         severity_source="quantum-readiness-class",
         title=f"{label}: {variant}" + (f" via {sanitize_text(asset.api, max_len=120)}" if not is_material else ""),
         description=f"{variant} at {where}. " + "; ".join(asset.reasons) + ".",

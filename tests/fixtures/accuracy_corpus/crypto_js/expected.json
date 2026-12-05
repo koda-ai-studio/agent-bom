@@ -19,6 +19,7 @@
     {"file": "src/tokens.ts", "line": 32, "algorithm": "ML-DSA", "class": "pq-ready"}
   ],
   "negative_lines": [
-    {"file": "src/tokens.ts", "lines": [37, 38, 39, 40, 41, 42], "why": "SHA-256, AES-GCM with a random IV, WebCrypto SHA-256, a local md5 lookalike, a string"}
+    {"file": "src/tokens.ts", "lines": [37, 38, 39, 40, 41, 42], "why": "SHA-256, AES-GCM with a random IV, WebCrypto SHA-256, a local md5 lookalike, a string"},
+    {"file": "src/tokens.ts", "lines": [47], "why": "an instanceof check and an algorithm-name comparison inspect a key; they do not use the algorithm"}
   ]
 }

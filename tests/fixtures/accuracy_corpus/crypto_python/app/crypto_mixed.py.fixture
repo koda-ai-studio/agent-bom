@@ -62,3 +62,11 @@ def not_findings(key):
     ctx = ssl.create_default_context()
     label = "md5 and des are only words in this string"
     return t, u, v, w, x, y, z, ctx, label
+
+
+def type_checks_only(key):
+    if isinstance(key, (rsa.RSAPublicKey, ec.EllipticCurvePrivateKey)):
+        return "classical"
+    if isinstance(key, ed25519.Ed25519PrivateKey):
+        return "edwards"
+    return isinstance(key, mldsa.MLDSA65PrivateKey)
