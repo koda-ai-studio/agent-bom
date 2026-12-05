@@ -1,6 +1,0 @@
-### Added
-- Optional hybrid post-quantum signing: set `AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM` (SBOM attestations, compliance bundles, VEX exports) or `AGENT_BOM_MCP_SCAN_MLDSA65_PRIVATE_KEY_PEM` (MCP scan attestations) and each artifact carries an ML-DSA-65 signature next to its Ed25519 signature, with every signer's algorithm and key id recorded. Verifiers that only know Ed25519 keep working. `AGENT_BOM_REQUIRE_HYBRID_SIGNATURES=true`, or `--require-hybrid` on `agent-bom attest verify`, `attest compliance-verify` and `attest mcp verify`, rejects artifacts without a valid ML-DSA-65 signature. `GET /v1/compliance/verification-key` lists the ML-DSA-65 public key.
-
-### Security
-- Stored secrets are now written as an AES-256-GCM `v2:` envelope with a random 96-bit nonce and a key derived by HKDF-SHA-256 from the configured connections key. Cloud connection secrets are bound to their tenant and connection, so a ciphertext copied to another record no longer decrypts. Existing Fernet values still decrypt.
-- The threat model now lists every cryptographic primitive with its quantum exposure and explains how to enable hybrid post-quantum TLS (X25519MLKEM768) at the reverse proxy with OpenSSL 3.5 or later.

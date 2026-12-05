@@ -1,2 +1,0 @@
-### CI
-- The qualification deploy lanes now drive Chromium against the deployed stack (`ui/e2e-deployed`). On Helm the browser signs in at `/login` with the pilot's seeded API key, sees its own pushed agent, keeps the session across a reload, signs out, and a replay of the old session cookie is refused. On the loopback Docker Compose pilot, which documents no-auth access, the browser opens the dashboard with its data across a reload and the account menu offers no sign-out.
