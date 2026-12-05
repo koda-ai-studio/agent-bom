@@ -16,6 +16,7 @@ from pathlib import Path
 import click
 
 from agent_bom.cli._compliance_bundle_io import compliance_trusted_pems, load_compliance_bundle
+from agent_bom.evidence.attestation_replay import SQLiteAttestationReplayStore
 from agent_bom.mcp_scan_attestation import (
     Ed25519MCPScanSigner,
     MCPScanTrustPolicy,
@@ -31,7 +32,6 @@ from agent_bom.sbom_attestation import (
     AttestationTrustError,
     AttestationTrustPolicy,
     MemoryAttestationReplayStore,
-    SQLiteAttestationReplayStore,
     sign_sbom_file,
     verify_sbom_attestation,
 )
