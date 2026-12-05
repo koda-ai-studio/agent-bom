@@ -48,10 +48,10 @@ def _connections_key(monkeypatch):
     connection_crypto.reset_key_cache()
 
 
-def _seal(plaintext: str) -> str:
+def _seal(plaintext: str, *, tenant_id: str = "t1", record_id: str = "c1") -> str:
     from agent_bom.api.connection_crypto import encrypt_secret
 
-    return encrypt_secret(plaintext) if plaintext else ""
+    return encrypt_secret(plaintext, tenant_id=tenant_id, record_id=record_id) if plaintext else ""
 
 
 FINDING = {

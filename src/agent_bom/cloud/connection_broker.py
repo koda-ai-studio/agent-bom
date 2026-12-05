@@ -42,7 +42,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from agent_bom.api.connection_crypto import ConnectionSecretError, decrypt_secret
+from agent_bom.api.stored_secrets.binding import CLOUD_CONNECTION, ConnectionSecretError, open_stored_secret
 from agent_bom.cloud.base import CloudDiscoveryError
 
 if TYPE_CHECKING:
@@ -116,7 +116,9 @@ def _broker_aws(record: CloudConnectionRecord, *, session_name: str, duration_se
         raise CloudDiscoveryError("boto3 is required to broker AWS connections. Install with: pip install 'agent-bom[aws]'") from exc
 
     try:
-        external_id = decrypt_secret(record.external_id_encrypted, tenant_id=record.tenant_id, record_id=record.id)
+        external_id = open_stored_secret(
+            record.external_id_encrypted, kind=CLOUD_CONNECTION, tenant_id=record.tenant_id, record_id=record.id
+        )
     except ConnectionSecretError as exc:
         # Surface the failure mode, never the ciphertext or key detail.
         raise ConnectionBrokerError(f"Unable to access connection secret for {record.id}: {exc}") from exc
@@ -188,7 +190,7 @@ def _decrypt_or_fail(record: CloudConnectionRecord) -> str:
     clear the local reference as soon as the provider call returns.
     """
     try:
-        return decrypt_secret(record.external_id_encrypted, tenant_id=record.tenant_id, record_id=record.id)
+        return open_stored_secret(record.external_id_encrypted, kind=CLOUD_CONNECTION, tenant_id=record.tenant_id, record_id=record.id)
     except ConnectionSecretError as exc:
         # Surface the failure mode, never the ciphertext or key detail.
         raise ConnectionBrokerError(f"Unable to access connection secret for {record.id}: {exc}") from exc

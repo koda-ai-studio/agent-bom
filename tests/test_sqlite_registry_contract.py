@@ -125,7 +125,10 @@ def test_webhook_encryption_matching_and_delete(tmp_path, monkeypatch):
 def test_failed_registry_write_rolls_back_and_connection_recovers(tmp_path, kind, monkeypatch):
     import sqlite3
 
+    from agent_bom.api.connection_crypto import reset_key_cache
+
     monkeypatch.delenv("AGENT_BOM_CONNECTIONS_KEY", raising=False)
+    reset_key_cache()  # an earlier test's cached key would otherwise seal the secret
     cls, record = CASES[kind]
     store = cls(str(tmp_path / "registry.db"))
     save = store.upsert if kind == "drift" else store.put
