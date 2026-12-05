@@ -565,11 +565,17 @@ a spawned child process:
 | `AGENT_BOM_PUSH_INGEST_CONCURRENCY` | `2` in children, `1` in the API process (1–16) | Accepted pushes ingested at once; the rest wait their turn in arrival order within the writer wait |
 | `AGENT_BOM_PUSH_INGEST_CHILD_TIMEOUT_SECONDS` | `1800` (30–7200) | A child running longer is killed and its job marked `failed` |
 | `AGENT_BOM_PUSH_INGEST_CHILD_MEMORY_MB` | unset | Address-space cap per child where the platform enforces one (Linux) |
-| `AGENT_BOM_PUSH_INGEST_CHILD_RECYCLE_JOBS` | `20` | Jobs a child runs before it is replaced |
+| `AGENT_BOM_PUSH_INGEST_CHILD_RECYCLE_JOBS` | `20` | Jobs a child runs before it is replaced; its replacement starts beside its last job |
+| `AGENT_BOM_PUSH_INGEST_CHILD_READY_SECONDS` | `60` (0–600) | Longest `/readyz` reports `ingest_children_starting` while the children start |
 
 The current-estate refresh that each commit schedules (loading the tenant's
 sources, deriving the merged view and writing it) runs in one more child, the
-rebuild child, which starts with the first push. The API process keeps
+rebuild child. One ingest child starts with the API, on a daemon thread, so
+`/health` answers at once; `/readyz` reports `ingest_children_starting` until
+it has imported (about 4 s), so no routed push waits for an interpreter start.
+A second ingest child starts only when two pushes overlap. The rebuild child
+starts with the API only when a completed scan is stored, and otherwise with
+the first push. The API process keeps
 promotion, retirement and freshness labels, and readers are served the previous
 generation while a refresh runs.
 
@@ -577,9 +583,23 @@ Children and the API process write one at a time: each holds an advisory lock
 beside the graph or projection file for its write. A child that fails, exits or
 times out leaves its job `failed`; retry the push with the same idempotency key.
 A child exits on its own when the API process dies, and each is replaced after
-`AGENT_BOM_PUSH_INGEST_CHILD_RECYCLE_JOBS` jobs, which releases its heap.
+`AGENT_BOM_PUSH_INGEST_CHILD_RECYCLE_JOBS` jobs, which releases its heap. The
+replacement starts when the old child takes its last job, so the next push
+finds it started; for that job's length both are alive.
 
-Memory: with the defaults there are four processes. Measured over 36 pushes of
+Each ingest also stores the scan's findings digest beside its job row, in the
+same transaction: the projected finding rows, compressed. The first findings
+read after an ingest, or in a new process, loads it instead of decoding the
+report. On the 5,000-agent estate (4,725 findings) building it takes 0.74 s
+in the ingest child, and it stores 196 KB beside a 1.86 MB job payload (10.5%).
+After the commit the API also folds the default findings view once in the
+background, so the first read is served from that: 49 ms cold and 52 ms warm
+p95 on that estate locally (SQLite qualification lane).
+
+Memory: an idle child holds about 185 MiB before its first job. A fresh
+install idles at the API process plus one ingest child; with stored scans the
+rebuild child starts too. Under overlapping pushes, with the defaults, there are
+four processes. Measured over 36 pushes of
 200 agents, until each of three tenants held 2,400 agents beside the
 100,000-node seed: API process up to 0.8 GiB, each ingest child about 0.5 GiB,
 the rebuild child up to 0.7 GiB, 2.4 GiB in all. Children grow with the largest

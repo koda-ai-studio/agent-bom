@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from time import monotonic
 from typing import Any
 
+from agent_bom.api.finding_digest_persist import store_job_with_digest
 from agent_bom.api.graph_commit_hooks import run_commit_hooks
 from agent_bom.api.graph_persistence import persist_graph_snapshot
 from agent_bom.api.graph_warmup_slot import foreground_graph_work
@@ -26,7 +27,14 @@ from agent_bom.api.observability_events import _logger, _now
 from agent_bom.api.pipeline import register_push_ingest_handler
 from agent_bom.api.posture_counts_cache import announce_scan_evidence
 from agent_bom.api.push_evidence import normalize_pushed_report
-from agent_bom.api.push_ingest_process import ChildIngestError, child_timeout_seconds, process_isolation_enabled, run_ingest_child
+from agent_bom.api.push_ingest_process import (
+    CONCURRENCY_ENV,
+    ChildIngestError,
+    child_timeout_seconds,
+    ingest_workers,
+    process_isolation_enabled,
+    run_ingest_child,
+)
 from agent_bom.api.stores import _get_graph_store, _get_store
 from agent_bom.api.trend_comparison import push_scope_id
 from agent_bom.api.trend_recording import record_scan_trend_best_effort
@@ -68,7 +76,8 @@ def _store_pushed_job(store: Any, job: ScanJob) -> None:
     needs its own snapshot to keep concurrent current-estate readers stable.
     """
     stored = job.model_copy(deep=True) if getattr(store, "retains_job_objects_in_memory", False) else job
-    store.put(stored)
+    # Its findings digest commits with the row, so the first findings read never decodes the report.
+    store_job_with_digest(store, stored)
 
 
 def _graph_snapshot_exists(tenant_id: str, scan_id: str) -> bool:
@@ -127,9 +136,6 @@ def writer_wait_seconds() -> float:
     return env_float(WRITER_WAIT_ENV, 600.0, minimum=10.0, maximum=3600.0, on_invalid="default")
 
 
-CONCURRENCY_ENV = "AGENT_BOM_PUSH_INGEST_CONCURRENCY"
-
-
 def ingest_concurrency() -> int:
     """How many admitted pushes one API process ingests at once.
 
@@ -139,8 +145,9 @@ def ingest_concurrency() -> int:
     from SQLite wait for the interpreter behind them. Children have their own
     interpreter, so two build while a third push waits; graph writes stay single.
     """
-    default = 2 if process_isolation_enabled() else 1
-    return env_int(CONCURRENCY_ENV, default, minimum=1, maximum=16, on_invalid="default")
+    if process_isolation_enabled():
+        return ingest_workers()
+    return env_int(CONCURRENCY_ENV, 1, minimum=1, maximum=16, on_invalid="default")
 
 
 class IngestTurnTimeoutError(TimeoutError):

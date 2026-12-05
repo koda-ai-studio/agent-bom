@@ -44,6 +44,8 @@ POSTURE_COUNTS_TTL_SECONDS = 15.0
 POSTURE_EVIDENCE_TTL_SECONDS = 300.0
 EVIDENCE_BLOCK_KINDS = frozenset({"issues", "exec_severity", "compound_issues"})
 POSTURE_PRECOMPUTE_DEBOUNCE_SECONDS = 0.5
+# The precompute decodes every retained scan in one uninterruptible step; it starts once requests pause this long.
+PRECOMPUTE_QUIET_SECONDS = 1.0
 POSTURE_COUNTS_CACHE_MAX = 256
 POSTURE_COUNTS_CACHE: OrderedDict[tuple[str, str, str], tuple[float, dict[str, Any]]] = OrderedDict()
 _LOCK = threading.Lock()
@@ -183,10 +185,12 @@ def _precompute_loop() -> None:
     while True:
         tenant_id = _next_due_tenant()
         try:
-            from agent_bom.api.exec_posture import precompute_posture_evidence
+            from agent_bom.api import exec_posture, foreground_activity
 
+            # Bounded wait (foreground_activity.MAX_DEFER_SECONDS): a read that finds no block computes its own.
+            foreground_activity.defer_until_idle(quiet=PRECOMPUTE_QUIET_SECONDS)
             with background_work():
-                run_tenant_bound(tenant_id, precompute_posture_evidence, tenant_id)
+                run_tenant_bound(tenant_id, exec_posture.precompute_posture_evidence, tenant_id)
         except Exception:  # noqa: BLE001
             _logger.warning("posture counts precompute failed; reads compute on demand", exc_info=False)
         finally:

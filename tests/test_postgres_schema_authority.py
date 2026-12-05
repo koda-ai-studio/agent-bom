@@ -397,6 +397,67 @@ def test_every_tenant_columned_relation_forces_row_level_security() -> None:
     assert sorted(tenant_tables - policied) == []
 
 
+# Tenant tables created outside ``init.sql`` whose isolation the static DDL scan
+# below does not see (some are protected when a store starts, through
+# ``_ensure_tenant_rls``). ``tests/test_postgres_tenant_rls_catalog.py`` proves
+# every one of them forces RLS on a live migrated database. The list only shrinks: a new tenant table must ship
+# FORCE ROW LEVEL SECURITY and a ``<table>_tenant_isolation`` policy in its DDL.
+_NOT_PROVEN_BY_DDL = frozenset(
+    {
+        "access_review_campaigns",
+        "access_review_items",
+        "agent_conditional_access_policies",
+        "agent_identities",
+        "agent_identity_jit_grants",
+        "ai_finding_assessments",
+        "ai_system_blueprint_versions",
+        "ai_system_blueprints",
+        "ai_triage_runs",
+        "audit_chain_checkpoint",
+        "cloud_connections",
+        "compliance_hub_findings",
+        "control_plane_sources",
+        "credential_refs",
+        "endpoint_agent_bindings",
+        "endpoint_connections",
+        "endpoint_devices",
+        "endpoint_sync_events",
+        "endpoint_syncs",
+        "gateway_activity_events",
+        "gateway_activity_sequences",
+        "gateway_activity_tombstones",
+        "governance_audit_log",
+        "hub_cve_intel",
+        "hub_findings_current",
+        "hub_findings_current_observations",
+        "hub_framework_refs",
+        "model_provider_keys",
+        "model_virtual_keys",
+        "operator_advisories",
+        "operator_advisory_rematch_state",
+        "proxy_replay_log",
+        "risk_campaign_workflows",
+        "runtime_observations",
+        "runtime_sessions",
+        "scim_groups",
+        "scim_users",
+        "tenant_graph_retention_overrides",
+        "tenant_quota_overrides",
+        "tenant_score_config_overrides",
+    }
+)
+
+
+def test_every_migration_owned_tenant_table_forces_row_level_security() -> None:
+    """The ``init.sql`` guard above misses tables that runtime-schema.sql and migrations create."""
+    authority_sql = _schema_authority_sql()
+    tenant_tables = {table for table, columns in _columns_by_table(authority_sql).items() if {"tenant_id", "team_id"} & columns}
+    assert "scan_finding_digests" in tenant_tables, "the derivation no longer sees migration-owned tables"
+    protected = _rls_forced_tables(authority_sql) & _tenant_isolation_policied_tables(authority_sql)
+    assert sorted(tenant_tables - protected - _NOT_PROVEN_BY_DDL) == []
+    assert sorted(_NOT_PROVEN_BY_DDL & protected) == [], "now proven by DDL: remove from _NOT_PROVEN_BY_DDL"
+
+
 def test_teams_isolation_policy_is_keyed_on_team_id() -> None:
     """The FK root's policy must compare ``team_id``, not a ``tenant_id`` column."""
     sql = _read_sql_source(POSTGRES_DIR / "init.sql")

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 from starlette.responses import Response
 
+from agent_bom.api import findings_first_page_prewarm
 from agent_bom.api.current_graph_builds import schedule_current_rebuild
 from agent_bom.api.demo_refresh import demo_daily_evidence_dependency
 from agent_bom.api.exec_read_prewarm import schedule_exec_prewarm
@@ -98,6 +99,7 @@ def schedule_current_graph_rebuild(tenant_id: str) -> bool:
 
 register_push_commit_listener(schedule_current_graph_rebuild)
 register_push_commit_listener(schedule_exec_prewarm)
+register_push_commit_listener(findings_first_page_prewarm.schedule)
 
 router = APIRouter(dependencies=[Depends(demo_daily_evidence_dependency)])
 

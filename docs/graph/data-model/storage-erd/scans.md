@@ -5,7 +5,7 @@
 
 Storage tables in this domain. Back to the [storage ERD](../storage-erd.md).
 
-15 tables.
+18 tables.
 
 Tables from other domains drawn for their relations: `agents`, `cis_benchmark_checks`, `findings`, `policy_results`, `scan_findings`, `scan_packages`, `teams`.
 
@@ -20,6 +20,13 @@ erDiagram
   job_queue {
     text job_id PK
     text team_id FK
+  }
+  job_row_version_counter {
+    integer singleton PK
+  }
+  job_row_versions {
+    text tenant_id PK
+    text job_id PK
   }
   jobs {
     text job_id PK
@@ -37,6 +44,10 @@ erDiagram
   scan_dispatch_queue {
     text job_id PK, FK
     text tenant_id PK
+  }
+  scan_finding_digests {
+    text tenant_id PK
+    text job_id PK
   }
   scan_jobs {
     varchar job_id PK
@@ -120,10 +131,12 @@ erDiagram
   scan_jobs ||--o{ cis_benchmark_checks : "scan_id"
   scan_jobs ||--o{ findings : "scan_run_id"
   scan_jobs ||..o{ job_queue : "logical job_id"
+  scan_jobs ||..o{ job_row_versions : "logical job_id"
   scan_jobs ||..o{ jobs : "logical job_id"
   scan_jobs ||--o{ policy_results : "scan_run_id"
   scan_jobs ||..o{ report_jobs : "logical job_id"
   scan_jobs ||--o{ scan_dispatch_queue : "job_id"
+  scan_jobs ||..o{ scan_finding_digests : "logical job_id"
   scan_jobs ||..o{ scan_snapshot_jobs : "logical job_id"
   scan_jobs ||..o{ scan_snapshot_rows : "logical job_id"
   scan_runs ||--o{ scan_findings : "run_id"
@@ -142,10 +155,12 @@ erDiagram
 | `scan_jobs` | `cis_benchmark_checks` | `scan_id → scan_jobs.job_id` | declared FK |
 | `scan_jobs` | `findings` | `scan_run_id → scan_jobs.job_id` | declared FK |
 | `scan_jobs` | `job_queue` | `job_id` | logical |
+| `scan_jobs` | `job_row_versions` | `job_id` | logical |
 | `scan_jobs` | `jobs` | `job_id` | logical |
 | `scan_jobs` | `policy_results` | `scan_run_id → scan_jobs.job_id` | declared FK |
 | `scan_jobs` | `report_jobs` | `job_id` | logical |
 | `scan_jobs` | `scan_dispatch_queue` | `job_id` | declared FK |
+| `scan_jobs` | `scan_finding_digests` | `job_id` | logical |
 | `scan_jobs` | `scan_snapshot_jobs` | `job_id` | logical |
 | `scan_jobs` | `scan_snapshot_rows` | `job_id` | logical |
 | `scan_runs` | `scan_findings` | `run_id` | declared FK |
@@ -172,10 +187,13 @@ Same column name in several tables here, but no table owns it, so no join is dra
 | `job_overview_identity` | SQLite | 2 |  | persistent |
 | `job_overview_revisions` | Postgres, SQLite | 3 |  | persistent |
 | `job_queue` | Postgres | 13 |  | persistent |
+| `job_row_version_counter` | Postgres | 2 |  | persistent |
+| `job_row_versions` | Postgres | 3 |  | persistent |
 | `jobs` | SQLite | 14 |  | persistent |
 | `mcp_scan_results` | Postgres, SQLite | 6 |  | persistent |
 | `report_jobs` | Postgres, SQLite | 11 |  | persistent |
 | `scan_dispatch_queue` | Postgres | 7 |  | persistent |
+| `scan_finding_digests` | Postgres | 10 |  | persistent |
 | `scan_jobs` | Postgres, Snowflake | 15 |  | persistent |
 | `scan_metadata` | ClickHouse | 14 | yes | persistent |
 | `scan_runs` | SQLite | 14 |  | persistent |

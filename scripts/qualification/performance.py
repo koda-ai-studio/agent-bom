@@ -208,7 +208,8 @@ class ApiServer:
         self._peak = PeakRss(self.process.pid)
 
     def wait_ready(self, timeout: float = 180) -> bool:
-        return wait_for_http(f"{self.base}/health", timeout=timeout)
+        # Readiness, as a load balancer waits for it: it also covers the ingest children's start-up.
+        return wait_for_http(f"{self.base}/readyz", timeout=timeout)
 
     def peak_rss_mb(self) -> float | None:
         return self._peak.peak_mb()

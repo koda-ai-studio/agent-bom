@@ -2180,6 +2180,8 @@ jobs:
             tests/test_postgres_inventory_snapshot.py
             tests/test_postgres_job_evidence_revision.py
             tests/test_postgres_job_payload_cache.py
+            tests/test_postgres_finding_digests.py
+            tests/test_postgres_tenant_rls_catalog.py
             tests/test_postgres_migrated_graph_parity.py
             tests/test_current_graph_postgres_copy.py
             tests/test_current_graph_postgres_serve_previous.py

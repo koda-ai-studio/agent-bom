@@ -269,3 +269,15 @@ def test_demo_estate_precompute_equals_the_read_path(demo_estate_client: TestCli
     assert probe.total() == 0, probe.calls
     assert precomputed["issues"]["total"] > 0
     assert _comparable(precomputed) == _comparable(_recomputed(demo_estate_client, SHOWCASE_TENANT))
+
+
+def test_the_precompute_waits_for_the_foreground_to_go_quiet_before_it_reads_anything(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A post-ingest precompute decodes every retained scan; beside the first reads it multiplied their latency."""
+    from agent_bom.api import exec_posture, foreground_activity, posture_counts_cache
+
+    order: list[str] = []
+    monkeypatch.setattr(foreground_activity, "defer_until_idle", lambda **kwargs: order.append(f"defer:{kwargs.get('quiet')}") or True)
+    monkeypatch.setattr(exec_posture, "precompute_posture_evidence", lambda tenant_id: order.append(f"precompute:{tenant_id}"))
+    posture_counts_cache.schedule_posture_precompute(TENANT_A)
+    assert posture_counts_cache.wait_for_posture_precompute(30)
+    assert order == [f"defer:{posture_counts_cache.PRECOMPUTE_QUIET_SECONDS}", f"precompute:{TENANT_A}"]

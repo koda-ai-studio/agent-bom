@@ -119,6 +119,9 @@ def _dump(store: CurrentGraphStore, identity: str) -> dict[str, list[str]]:
             for row in conn.execute(f"SELECT * FROM {table} WHERE tenant_id = ? AND scan_id = ?", (TENANT, identity)):  # nosec B608 - test-local table list
                 record = dict(row)
                 record.pop("rowid", None)
+                if table == "graph_node_aliases" and record.get("updated_at"):
+                    # When the build wrote the alias, not what it says: two builds straddle a second.
+                    record["updated_at"] = "<write time>"
                 if table == "graph_snapshots":
                     for column in _JSON_SNAPSHOT_COLUMNS:
                         if record.get(column) is not None:

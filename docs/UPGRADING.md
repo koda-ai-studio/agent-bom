@@ -88,7 +88,7 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
 - **Railway.** Railway stops reading `railway.json` on 2026-12-01. Migrate the
   OAuth MCP service (`railway config migrate`) or set its Dockerfile path to
   `deploy/docker/Dockerfile.sse` before then.
-- **Persistence.** Apply Postgres migrations through `20261129_04`.
+- **Persistence.** Apply Postgres migrations through `20261205_01`.
   `20261111_01` drops six unused indexes `CONCURRENTLY` (its downgrade
   recreates them); `20261112_01` raises a bounded `agent_bom_app` connection
   limit (1 to 99) to 100. A limit of 0, a role you locked on purpose, is kept
@@ -117,6 +117,14 @@ profile and its migration procedure. Do not reuse the unpublished v0.112.0 tag.
   schema version to 14, which the API now requires. SQLite stores add the
   columns on open. Snapshots written before the upgrade keep the live queries
   until their next scan.
+  `20261205_01` adds the empty, tenant-isolated `scan_finding_digests` table and
+  a `scan_jobs` trigger that deletes a scan's digest whenever its job row is
+  written or deleted. It moves the `scan_jobs` schema version to 6, which the
+  API now requires. Each ingest then stores its scan's findings digest, so the
+  first findings read after it does not decode the whole report. Scans ingested
+  before the upgrade are decoded as before. SQLite stores add the table, a job
+  row-version table and their triggers on open. The downgrade drops the table,
+  trigger and function; digests are derived data.
 
 ## Earlier changes from 0.113.2
 

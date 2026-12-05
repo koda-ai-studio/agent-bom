@@ -39,18 +39,18 @@ def register_child_runner(runner: Callable[..., Any]) -> None:
     _child_runner = runner
 
 
-# Registered beside the runner: starts the rebuild child now where rebuilds run in it, True when they do.
-_child_warmer: Callable[[], bool] | None = None
+# Registered beside the runner: starts an ingest child (and the rebuild child when asked) where they are used.
+_child_warmer: Callable[..., bool] | None = None
 
 
-def register_child_warmer(warmer: Callable[[], bool]) -> None:
+def register_child_warmer(warmer: Callable[..., bool]) -> None:
     global _child_warmer  # noqa: PLW0603
     _child_warmer = warmer
 
 
-def warm_rebuild_child() -> bool:
-    """Start the rebuild child without waiting for it, so the first rebuild does not pay its interpreter start."""
-    return bool(_child_warmer is not None and _child_warmer())
+def warm_children(*, with_rebuild: bool = False) -> bool:
+    """Start an ingest child, and the rebuild child when asked, without waiting; True where children are used."""
+    return bool(_child_warmer is not None and _child_warmer(with_rebuild=with_rebuild))
 
 
 class EvidenceMovedError(Exception):
@@ -195,5 +195,5 @@ __all__ = [
     "materialize_projection",
     "register_child_runner",
     "register_child_warmer",
-    "warm_rebuild_child",
+    "warm_children",
 ]

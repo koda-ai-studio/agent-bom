@@ -22,6 +22,7 @@ from agent_bom import __version__
 from agent_bom import config as _config
 from agent_bom.api import current_graph_prewarm
 from agent_bom.api import host_guard as _host_guard
+from agent_bom.api import push_ingest_process as _push_ingest_process
 from agent_bom.api import scan_queue as _scan_queue_module
 from agent_bom.api import stores as _stores
 from agent_bom.api.audit_log import warn_if_ephemeral_hmac_key
@@ -327,10 +328,8 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
             await _scan_worker.stop(keep_leases=True)
         except Exception:  # noqa: BLE001
             _logger.debug("scan worker stop skipped", exc_info=False)
-    for task in (_scheduler_task, _connection_scheduler_task, _export_scheduler_task, _side_scan_scheduler_task):
-        if task:
-            task.cancel()
-    for task in (_advisory_rematch_task, _auto_correlation_task, _cleanup_task):
+    background = (_scheduler_task, _connection_scheduler_task, _export_scheduler_task, _side_scan_scheduler_task)
+    for task in (*background, _advisory_rematch_task, _auto_correlation_task, _cleanup_task):
         if task:
             task.cancel()
     # Drain in-flight scans. Honor the operator-configured drain budget so the
@@ -350,6 +349,7 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
         shutdown_scan_executor(wait=False, cancel_futures=True)
     if _scan_worker is not None:
         _scan_worker.stop_heartbeat()
+    _push_ingest_process.shutdown_pool()  # an unfinished child ingest rolls back and stays admitted
     # Close Postgres connection pool if active
     try:
         if postgres_deployment_configured():

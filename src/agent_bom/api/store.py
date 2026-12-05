@@ -11,6 +11,14 @@ from typing import Any, cast
 from agent_bom.api.posture_counts_cache import announce_scan_evidence
 from agent_bom.api.scan_snapshot_store import discard_job_snapshot
 from agent_bom.api.storage.campaign_revisions import initialize_sqlite_campaign_evidence
+from agent_bom.api.storage.finding_digest_schema import initialize_sqlite_finding_digests
+from agent_bom.api.storage.finding_digests import (
+    sqlite_done_versions,
+    sqlite_finding_digests,
+    sqlite_put_finding_digest,
+    sqlite_versioned_jobs,
+    sqlite_write_with_job,
+)
 from agent_bom.api.storage.finding_history_adapters import (
     sqlite_history_backfill,
     sqlite_history_read,
@@ -289,6 +297,10 @@ class SQLiteJobStore:
     has_usable_demo_job = sqlite_demo_exists
     get_status_view = sqlite_status_view
     get_detail_projection = sqlite_detail_projection
+    done_job_versions = sqlite_done_versions
+    jobs_with_versions = sqlite_versioned_jobs
+    put_finding_digest = sqlite_put_finding_digest
+    finding_digests = sqlite_finding_digests
     retains_job_objects_in_memory = False
 
     def __init__(self, db_path: str = "agent_bom_jobs.db") -> None:
@@ -359,6 +371,7 @@ class SQLiteJobStore:
             migrate_sqlite_job_key(self._conn)
             initialize_sqlite_finding_history(self._conn)
             initialize_sqlite_finding_lifecycle(self._conn)
+            initialize_sqlite_finding_digests(self._conn)
             self._conn.execute("DROP TRIGGER IF EXISTS jobs_overview_replace")
             self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status)")
             self._conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_completed ON jobs(completed_at)")
@@ -418,6 +431,11 @@ class SQLiteJobStore:
         finally:
             self._shrink_connection_memory()
             self._close_thread_connection()
+        announce_scan_evidence([job])
+
+    def put_with_finding_digest(self, job: ScanJob, digest: dict) -> None:
+        """Commit ``job`` and its findings digest together, so no reader sees the job without it."""
+        sqlite_write_with_job(self, job, digest)
         announce_scan_evidence([job])
 
     def put_many_atomic(self, jobs: list[ScanJob]) -> None:

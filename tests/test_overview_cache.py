@@ -172,3 +172,20 @@ def test_ttl_zero_disables_cache(monkeypatch):
     overview._build_overview(req)
 
     assert calls["n"] == 2  # caching disabled -> always refolds
+
+
+def test_scan_aggregate_key_changes_when_suppressions_change(monkeypatch) -> None:
+    """Exceptions change counts without a scan write, so the versioned aggregate key must follow them."""
+    from agent_bom.api import overview_cache
+
+    class VersionedStore:
+        def done_job_versions(self, tenant_id):
+            return [("job-1", "7")]
+
+    revision = {"value": "before"}
+    monkeypatch.setattr(overview_cache, "suppression_revision", lambda tenant_id: revision["value"], raising=False)
+    store = VersionedStore()
+    before = overview_cache.scan_aggregate_key(store, "tenant-a", "fallback", 3)
+    assert overview_cache.scan_aggregate_key(store, "tenant-a", "fallback", 3) == before
+    revision["value"] = "after"
+    assert overview_cache.scan_aggregate_key(store, "tenant-a", "fallback", 3) != before
