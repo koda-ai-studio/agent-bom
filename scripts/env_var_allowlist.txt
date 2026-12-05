@@ -193,6 +193,8 @@ AGENT_BOM_CRED_ROTATION_DAYS
 AGENT_BOM_NO_AUTO_DEV_KEY
 # Opt-out flag for the local/no-auth auto-seeded connection encryption key; when set, `agent-bom serve|api` does not write ~/.agent-bom/connections.key and connection creation stays 503 until a key is provided. Read in cli/_server.py.
 AGENT_BOM_NO_AUTO_CONNECTIONS_KEY
+# Refuse stored secrets that are not yet bound to their tenant and record (legacy Fernet, unbound v2); read per call in api/stored_secrets/binding.py. Set after `agent-bom db reencrypt-secrets` reports nothing pending.
+AGENT_BOM_STORED_SECRETS_REQUIRE_BOUND
 # Opt-in flag for the storage-backed graph-build workspace (producer streaming); read in api/pipeline.py, path default in graph/build_workspace.py.
 AGENT_BOM_GRAPH_BUILD_WORKSPACE
 # Opt-in / auto flag (#4055/#4075): build the correlated graph into a per-build store-backed container on a throwaway private SQLite workspace so the producer's peak RSS drops; unset auto-enables above AGENT_BOM_GRAPH_STORE_BACKED_MIN_ENTITIES; explicit 0/false/off forces the in-RAM producer. API persist path always opens backend="sqlite" (shared Postgres producer wiring is not the default). Read in api/pipeline.py. Not declared in config.py — allowlisted intentionally.

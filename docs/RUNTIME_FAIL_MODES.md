@@ -41,6 +41,9 @@ pending work and loss of acknowledgement; it does not attest the reported agent.
 | Audit export (sink/webhook delivery failure) | fail-open | no |
 | Injection protection (detector error) | alert profile (default): fail-open with alert; enforce profile: fail-closed | no |
 | Remote proxy upstream (`proxy --url`: invalid session id, oversized or malformed response, deadline) | fail-closed: JSON-RPC error `-32603`, nothing relayed | no |
+| Compliance signing keys (`AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM` set without a usable `AGENT_BOM_COMPLIANCE_ED25519_PRIVATE_KEY_PEM`) | fail-closed (refuses API startup with a configuration error) | no |
+| Stored secret that does not open under its tenant and record (and not as a legacy or unbound row) | fail-closed: the connector, export, webhook or model call errors; `db reencrypt-secrets` reports the row and exits 1 | no |
+| Stored secret still legacy Fernet or unbound v2 | fail-open: opens, counted and logged once per type; fail-closed with `AGENT_BOM_STORED_SECRETS_REQUIRE_BOUND=true` | no |
 
 Two rules explain the split:
 

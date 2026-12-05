@@ -462,7 +462,7 @@ decrypted later.
 | SBOM attestations, MCP scan attestations, compliance bundles, VEX exports | Ed25519, plus optional ML-DSA-65 | Ed25519 is forgeable once quantum attacks are practical; these artifacts are long-lived evidence | Hybrid signing available (below) |
 | Compliance bundles without an Ed25519 key, export signatures | HMAC-SHA256 (`AGENT_BOM_AUDIT_HMAC_KEY`) | Symmetric; stays strong with a key of 32 bytes or more | Unchanged |
 | Audit log hash chain | AES-CMAC with a 128- to 256-bit key from `AGENT_BOM_AUDIT_HMAC_KEY`, or HMAC-SHA256 | Symmetric; use a 32-byte key so CMAC runs with AES-256 | Unchanged |
-| Stored cloud connection, endpoint connector, webhook, model-key and export secrets | AES-256-GCM `v2:` envelope; legacy Fernet (AES-128-CBC + HMAC) still read | AES-256 holds; AES-128 Fernet tokens drop to about 64-bit quantum security | New writes use v2 |
+| Stored cloud connection, endpoint connector, ticketing, webhook, model-key and export secrets | AES-256-GCM `v2:` envelope bound to tenant and record id; legacy Fernet (AES-128-CBC + HMAC) and unbound v2 still read until rewritten | AES-256 holds; AES-128 Fernet tokens drop to about 64-bit quantum security | New writes use bound v2; `agent-bom db reencrypt-secrets` rewrites the rest |
 | OAuth authorization server access tokens | RS256 | RSA is breakable, but tokens live 1 hour by default (24 hours maximum), so a future break cannot replay old ones | Documented only, unchanged |
 | TLS to the API, UI and gateway | Terminated at the reverse proxy | Recorded traffic is exposed if the key exchange is classical | Operator configuration (below) |
 
@@ -499,10 +499,28 @@ algorithm from the trusted key's type, never from unsigned metadata.
 New stored secrets are `v2:` + base64url(nonce ‖ ciphertext ‖ tag), AES-256-GCM
 with a random 96-bit nonce. The key is derived with HKDF-SHA-256 from each
 configured `AGENT_BOM_CONNECTIONS_KEY` key under its own info string, so the
-Fernet key is never reused for GCM. Cloud connection secrets bind the tenant id
-and connection id as associated data, so a ciphertext copied to another
-tenant's or connection's record fails to decrypt. Fernet tokens still decrypt,
-and `needs_reencrypt` identifies them for re-encryption.
+Fernet key is never reused for GCM. Every write binds the owning tenant id and
+record id as associated data, and `encrypt_secret` refuses to seal without
+them, so a ciphertext copied to another tenant's or record's row fails to
+decrypt. This covers all six stored-secret types:
+
+| Type | Table and column | Record id bound |
+|---|---|---|
+| Cloud connection external id or credential | `cloud_connections.external_id_encrypted` | `id` |
+| Endpoint connector client secret | `endpoint_connections.secret` | `id` |
+| Export destination secret | `export_destinations.secret_encrypted` | `id` |
+| Model provider key | `model_provider_keys.data` → `secret_encrypted` | `provider_key_id` |
+| Ticketing connection secret | `ticketing_connections.secret_encrypted` | `id` |
+| Webhook signing secret | `webhook_subscriptions.data` → `signing_secret` (`enc:v1:` prefix) | `subscription_id` |
+
+Reads try the bound form first. Rows written before binding (legacy Fernet, or
+v2 sealed without context) still open through an explicit fallback that is
+counted per type and logged once per process, without the value.
+`agent-bom db reencrypt-secrets` rewrites those rows, and rows sealed under a
+non-primary key, as bound v2 under the primary key; see
+[UPGRADING.md](UPGRADING.md#stored-secrets-rebind-and-key-rotation). After it
+reports no pending rows, `AGENT_BOM_STORED_SECRETS_REQUIRE_BOUND=true` refuses
+the fallback, so an old ciphertext restored into another row no longer opens.
 
 ### Post-quantum TLS at the reverse proxy
 
@@ -516,11 +534,17 @@ group list. If yours sets one, keep `X25519MLKEM768` first, followed by
 | STRIDE | Threat and control | Residual risk |
 |---|---|---|
 | Spoofing | Verification trusts only operator-pinned Ed25519 and ML-DSA-65 keys; an ML-DSA key id that does not match a trusted key fails, and a signer list that claims the wrong algorithm for a key fails. | Without the strict policy, an artifact with its ML-DSA signature removed still verifies with Ed25519 alone. |
-| Tampering | Tampering with the payload breaks both signatures. A changed ML-DSA signature fails when its key is trusted. GCM authenticates each stored secret and its tenant and connection binding. | Secrets outside cloud connections are encrypted with v2 but without bound context. |
+| Tampering | Tampering with the payload breaks both signatures. A changed ML-DSA signature fails when its key is trusted. GCM authenticates each stored secret and its tenant and record binding; re-encryption swaps a row only if it still holds the value it read. | Until `db reencrypt-secrets` has run and `AGENT_BOM_STORED_SECRETS_REQUIRE_BOUND` is set, a legacy or unbound ciphertext copied between rows by someone with database write access still opens. |
 | Repudiation | Each artifact records every signer's algorithm and key id, and verification reports which algorithms were checked. | None beyond key custody. |
 | Information disclosure | Private keys and plaintext are never logged; errors carry reason codes only. | Legacy Fernet tokens remain until they are re-encrypted. |
 | Denial of service | Additional signatures are capped and size-checked before verification. | An ML-DSA-65 signature adds about 3.3 KB per artifact. |
 | Elevation of privilege | No new endpoint or role; the verification-key endpoint returns public keys only. | None. |
 
+An ML-DSA-65 compliance key configured without a usable Ed25519 key stops API
+startup instead of being ignored.
+
 Regression coverage: `tests/test_hybrid_signing.py`,
-`tests/test_connection_crypto_v2.py`, `tests/test_compliance_signing.py`.
+`tests/test_connection_crypto_v2.py`, `tests/test_compliance_signing.py`,
+`tests/test_compliance_mldsa_startup.py`, `tests/test_stored_secret_binding.py`,
+`tests/test_stored_secret_binding_types.py`, `tests/test_stored_secret_reencrypt.py`,
+`tests/test_stored_secret_reencrypt_postgres.py`.

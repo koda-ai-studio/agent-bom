@@ -92,12 +92,12 @@ def _resolve_project(record: TicketingConnectionRecord, project: str) -> str:
 
 
 def _decrypt(record: TicketingConnectionRecord) -> str:
-    from agent_bom.api.connection_crypto import ConnectionSecretError, decrypt_secret
+    from agent_bom.api.stored_secrets.binding import TICKETING_CONNECTION, ConnectionSecretError, open_stored_secret
 
     if not record.secret_encrypted:
         return ""
     try:
-        return decrypt_secret(record.secret_encrypted)
+        return open_stored_secret(record.secret_encrypted, kind=TICKETING_CONNECTION, tenant_id=record.tenant_id, record_id=record.id)
     except ConnectionSecretError as exc:
         raise TicketingError(
             "The ticketing connection secret could not be accessed. Reconnect the ITSM connection.",

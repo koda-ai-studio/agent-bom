@@ -190,7 +190,7 @@ class TicketRef:
 class TicketingConnectionRecord:
     """One stored, encrypted, tenant-scoped ITSM connection (connect-once).
 
-    ``secret_encrypted`` is the Fernet ciphertext of the auth bundle — an OAuth
+    ``secret_encrypted`` is the auth bundle sealed to this tenant and id — an OAuth
     token bundle (access/refresh), an API token, or an MCP-server bearer — and is
     the only sensitive column. :meth:`to_public_dict` never emits it.
     ``auth_params`` holds non-secret connection params (Jira cloud id / default
