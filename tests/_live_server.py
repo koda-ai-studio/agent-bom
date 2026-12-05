@@ -52,6 +52,7 @@ class TcpRelay:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
             except OSError:
+                # Already closed by the peer: the cut only has to stop traffic.
                 pass
             sock.close()
 
@@ -80,12 +81,14 @@ class TcpRelay:
             while data := src.recv(65536):
                 dst.sendall(data)
         except OSError:
+            # Either side went away (a cut, or the client closed): stop pumping.
             pass
         finally:
             for sock in (src, dst):
                 try:
                     sock.shutdown(socket.SHUT_RDWR)
                 except OSError:
+                    # The other pump thread may have closed this socket first.
                     pass
 
 
@@ -132,6 +135,7 @@ def _start_once(tmp_path: Path, name: str, env: dict[str, str]) -> tuple[subproc
             if httpx.get(f"{base}/health", timeout=5).status_code == 200:
                 return process, base, log_path
         except httpx.HTTPError:
+            # Not listening yet; keep polling until the deadline.
             pass
         time.sleep(0.5)
     process.kill()

@@ -77,7 +77,8 @@ def test_postgres_outage_fails_closed_and_recovers(server) -> None:
     base, admin_key, relay, log = server
     valid, _ = _key(base, admin_key)
     revoked, revoked_id = _key(base, admin_key)
-    assert httpx.delete(f"{base}/v1/auth/keys/{revoked_id}", headers={"X-API-Key": admin_key}, timeout=30).status_code == 204
+    revocation = httpx.delete(f"{base}/v1/auth/keys/{revoked_id}", headers={"X-API-Key": admin_key}, timeout=30)
+    assert revocation.status_code == 204
     assert httpx.get(f"{base}/v1/jobs", headers={"X-API-Key": valid}, timeout=30).status_code == 200
     assert httpx.get(f"{base}/v1/jobs", headers={"X-API-Key": revoked}, timeout=30).status_code == 401
     assert httpx.get(f"{base}/v1/jobs", timeout=30).status_code == 401

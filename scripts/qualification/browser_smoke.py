@@ -54,13 +54,19 @@ class PathRouter:
             protocol_version = "HTTP/1.1"
 
             def _forward(self) -> None:
-                target = targets[routes_to_api(self.path, api_paths)]
+                # Origin-form paths only: an absolute or scheme-relative target
+                # never reaches http.client, so the upstream host stays fixed.
+                path = self.path
+                if not path.startswith("/") or path.startswith("//") or any(ch in path for ch in "\r\n"):
+                    self.send_error(400, "origin-form request target required")
+                    return
+                target = targets[routes_to_api(path, api_paths)]
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else None
                 headers = {key: value for key, value in self.headers.items() if key.lower() not in _HOP_BY_HOP}
                 connection = http.client.HTTPConnection(target.hostname or "127.0.0.1", target.port, timeout=120)
                 try:
-                    connection.request(self.command, self.path, body=body, headers=headers)
+                    connection.request(self.command, path, body=body, headers=headers)
                     upstream = connection.getresponse()
                     payload = upstream.read()
                     status, reason, upstream_headers = upstream.status, upstream.reason, upstream.getheaders()
@@ -76,8 +82,11 @@ class PathRouter:
                 try:
                     self.send_response(status, reason)
                     for key, value in upstream_headers:
-                        if key.lower() not in _HOP_BY_HOP and key.lower() != "content-length":
-                            self.send_header(key, value)
+                        if key.lower() in _HOP_BY_HOP or key.lower() == "content-length":
+                            continue
+                        if any(ch in f"{key}{value}" for ch in "\r\n"):
+                            continue  # never let an upstream header split the response
+                        self.send_header(key, value)
                     self.send_header("Content-Length", str(len(payload)))
                     self.end_headers()
                     self.wfile.write(payload)

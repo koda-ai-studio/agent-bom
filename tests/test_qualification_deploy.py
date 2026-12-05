@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import http.server
 import json
 import shutil
@@ -296,6 +297,30 @@ def test_path_router_forwards_method_body_cookies_and_status() -> None:
         api.shutdown()
         ui.shutdown()
     assert seen == [("api", "POST", "/v1/auth/session", b'{"k":1}'), ("ui", "GET", "/login?returnTo=%2Fagents", b"")]
+
+
+def test_path_router_never_forwards_to_a_host_named_in_the_request() -> None:
+    seen: list[tuple[str, str, str, bytes]] = []
+    api, ui = _upstream("api", seen), _upstream("ui", seen)
+    try:
+        api_base, ui_base = (f"http://127.0.0.1:{server.server_address[1]}" for server in (api, ui))
+        with browser_smoke.PathRouter(api_base, ui_base) as router:
+            host, port = router.server.server_address[:2]
+            statuses = {}
+            for target in ("http://example.invalid/v1/agents", "//example.invalid/v1/agents"):
+                connection = http.client.HTTPConnection(host, port, timeout=10)
+                try:
+                    connection.request("GET", target)
+                    statuses[target] = connection.getresponse().status
+                finally:
+                    connection.close()
+    finally:
+        api.shutdown()
+        ui.shutdown()
+    # Absolute-form is refused; the request handler folds a scheme-relative
+    # target into an ordinary path, which only ever reaches the fixed UI upstream.
+    assert statuses["http://example.invalid/v1/agents"] == 400
+    assert seen == [("ui", "GET", "/example.invalid/v1/agents", b"")]
 
 
 def test_path_router_answers_502_when_the_upstream_is_down() -> None:
