@@ -624,8 +624,8 @@ def export_finding_triage_vex(
             "algorithm": signature.algorithm,
             "signature_hex": signature.signature_hex,
             "key_id": signature.key_id,
-            # Same disclosure contract as the compliance evidence bundle: an algorithm name alone hides that the default deployment signs
-            # with a per-process key nobody can verify against.
+            "additional_signatures": signature.additional_signatures(),  # ML-DSA-65 over the same bytes when hybrid
+            # Same disclosure as the compliance bundle: the default deployment signs with a per-process key nobody can verify.
             **describe_signer_disclosure().as_bundle_field(),
         },
     }

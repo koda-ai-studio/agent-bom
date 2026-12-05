@@ -48,7 +48,7 @@ def _isolated_stores(monkeypatch: pytest.MonkeyPatch):
     set_tenant_quota_store(InMemoryTenantQuotaStore())
     reset_managed_trial_scan_credit_store()
     monkeypatch.setattr(cloud_connections, "connections_key_configured", lambda: True)
-    monkeypatch.setattr(cloud_connections, "encrypt_secret", lambda value: f"encrypted:{value}")
+    monkeypatch.setattr(cloud_connections, "encrypt_secret", lambda value, **_context: f"encrypted:{value}")
     monkeypatch.setattr(cloud_connections, "log_action", lambda *args, **kwargs: None)
     monkeypatch.setattr(cloud_connections, "_tenant", lambda request: "tenant-trial")
     monkeypatch.setattr(cloud_connections, "_actor", lambda request: "trial-user")

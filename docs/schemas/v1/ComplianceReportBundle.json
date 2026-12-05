@@ -436,12 +436,96 @@
     "scope": {
       "$ref": "#/$defs/ComplianceReportScope"
     },
+    "signature": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature"
+    },
     "signature_algorithm": {
       "title": "Signature Algorithm",
       "type": "string"
     },
     "signature_disclosure": {
       "$ref": "#/$defs/ComplianceSignatureDisclosure"
+    },
+    "signature_key_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature Key Id"
+    },
+    "signature_pq": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature Pq"
+    },
+    "signature_pq_algorithm": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature Pq Algorithm"
+    },
+    "signature_pq_key_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature Pq Key Id"
+    },
+    "signature_pq_public_key_pem": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature Pq Public Key Pem"
+    },
+    "signature_public_key_pem": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature Public Key Pem"
     },
     "summary": {
       "$ref": "#/$defs/ComplianceReportSummary"

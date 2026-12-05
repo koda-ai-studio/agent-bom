@@ -149,15 +149,19 @@ def get_compliance_verification_key(request: Request) -> dict:
       - ``remediation``: operator action to make evidence verifiable, or null when it already is
       - ``key_id``: stable 16-hex prefix of SHA-256(DER public key) — identifies the key across rotations
       - ``public_key_pem``: PEM-encoded public key (Ed25519 only)
+      - ``additional_keys``: companion post-quantum keys (``ML-DSA-65``) with algorithm, key_id and PEM
+      - ``hybrid_required``: whether this deployment's verifiers demand both signatures
       - ``key_distribution``: guidance for verifiers
     """
-    from agent_bom.api.compliance_signing import describe_signer_disclosure
+    from agent_bom.api.compliance_signing import describe_signer_disclosure, hybrid_signatures_required
 
     disclosure = describe_signer_disclosure()
     return {
         "algorithm": disclosure.algorithm,
         "key_id": disclosure.key_id,
         "public_key_pem": disclosure.public_key_pem,
+        "additional_keys": disclosure.additional_keys,
+        "hybrid_required": hybrid_signatures_required(),
         "signature_verifiable": disclosure.signature_verifiable,
         "persists_across_restart": disclosure.persists_across_restart,
         "verification_status": disclosure.verification_status,
