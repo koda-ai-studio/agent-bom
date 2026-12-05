@@ -139,7 +139,8 @@ def test_deleting_a_job_deletes_its_digest(store):
     with tenant_scope(b):
         assert store_job_with_digest(store, _job(b))
     with tenant_scope(a):
-        assert store.delete(SHARED_ID, tenant_id=a)
+        deleted = store.delete(SHARED_ID, tenant_id=a)
+        assert deleted
     assert _digest_count(store, a) == 0
     assert _digest_count(store, b) == 1
 
