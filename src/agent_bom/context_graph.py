@@ -39,6 +39,7 @@ from agent_bom.graph import (
 )
 from agent_bom.graph.context_hosts import InventoryHosts
 from agent_bom.graph.context_hosts import finding_package_identity as _finding_package_identity
+from agent_bom.graph.context_servers import ServerIndex as _ServerIndex
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 _UNTRUSTED_PREFIX = "[UNTRUSTED MCP METADATA] "
@@ -213,12 +214,12 @@ def _add_server_credentials(graph: ContextGraph, srv_id: str, srv_dict: dict) ->
         graph.add_edge(GraphEdge(source=srv_id, target=cred_id, kind=EdgeKind.EXPOSES, weight=2.0))
 
 
-def _add_server_tools(graph: ContextGraph, srv_id: str, srv_dict: dict, agent_name: str) -> None:
+def _add_server_tools(graph: ContextGraph, srv_id: str, srv_dict: dict, agent_name: str, index: _ServerIndex) -> None:
     for tool_dict in srv_dict.get("tools", []):
         tool_name = tool_dict.get("name", "unknown")
         tool_desc = tool_dict.get("description", "")
         tool_id = f"tool:{srv_id}:{tool_name}"
-        capabilities = _classify_tool(tool_name, tool_desc, tool_dict.get("capabilities"))
+        capabilities = index.capabilities(_classify_tool, tool_name, tool_desc, tool_dict.get("capabilities"))
         graph.add_node(
             GraphNode(
                 id=tool_id,
@@ -235,15 +236,6 @@ def _add_server_tools(graph: ContextGraph, srv_id: str, srv_dict: dict, agent_na
         )
         weight = 3.0 if "execute" in capabilities else 1.0
         graph.add_edge(GraphEdge(source=srv_id, target=tool_id, kind=EdgeKind.PROVIDES, weight=weight))
-
-
-class _ServerIndex:
-    """Configured-endpoint sharing and per-server package inventory gathered while adding agents."""
-
-    def __init__(self) -> None:
-        self.server_to_agents: dict[str, list[str]] = defaultdict(list)
-        self.shared_server_labels: dict[str, str] = {}
-        self.server_inventory: dict[str, tuple[str, str, list]] = {}
 
 
 def _add_agent(graph: ContextGraph, agent_dict: dict, index: _ServerIndex) -> None:
@@ -284,7 +276,8 @@ def _add_agent(graph: ContextGraph, agent_dict: dict, index: _ServerIndex) -> No
             graph.nodes[srv_id].metadata["shared_identity_key"] = shared_identity
             graph.nodes[srv_id].metadata["identity_basis"] = "configured_endpoint"
         _add_server_credentials(graph, srv_id, srv_dict)
-        _add_server_tools(graph, srv_id, srv_dict, agent_name)
+        if not index.defer_tools(srv_id, srv_dict, agent_name):
+            _add_server_tools(graph, srv_id, srv_dict, agent_name, index)
 
 
 def _merge_package(metadata: dict, list_key: str, single_key: str, package_ref: str, evidence: dict) -> None:
@@ -379,12 +372,15 @@ def _add_shared_server_edges(graph: ContextGraph, index: _ServerIndex) -> None:
 def build_context_graph(
     agents_data: list[dict],
     blast_data: list[dict],
+    *,
+    reach_only: bool = False,
 ) -> ContextGraph:
     """Build a context graph from raw JSON scan data.
 
     Args:
         agents_data: The ``agents`` list from ``to_json()`` output; an estate agent's ``graph_id`` keys its node.
         blast_data: The ``blast_radius`` list from ``to_json()`` output.
+        reach_only: Build only what per-occurrence reach reads: tools of linked servers, no annotation.
     Returns: A populated ``ContextGraph`` with nodes, edges, and adjacency map.
     """
     from agent_bom.graph.builder import _is_repository_inventory, _is_sbom_import
@@ -402,7 +398,7 @@ def build_context_graph(
         for server_index, server in enumerate(agent.get("mcp_servers", []))
     }
 
-    index = _ServerIndex()
+    index = _ServerIndex(defer_tools=reach_only)
     for agent_dict in agents_data:
         _add_agent(graph, agent_dict, index)
 
@@ -422,6 +418,10 @@ def build_context_graph(
             _add_vulnerability(graph, br_dict, hosts, seen_vulns, vulnerability_edges)
 
     _add_shared_server_edges(graph, index)
+    if reach_only:
+        for srv_id, srv_dict, agent_name in index.deferred_tools(source for source, _vuln in vulnerability_edges):
+            _add_server_tools(graph, srv_id, srv_dict, agent_name, index)
+        return graph
 
     # Effective-reach scoring (issue #2262): a deterministic 0..100 composite
     # on every vulnerability node; adjacent edges inherit the higher endpoint

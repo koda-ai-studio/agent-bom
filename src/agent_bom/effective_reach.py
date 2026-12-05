@@ -498,7 +498,10 @@ def occurrence_contexts(graph: ContextGraph, blast_data: list[dict]) -> dict[str
 
 def occurrence_contexts_for_report(agents: list[dict], blast_data: list[dict]) -> dict[str, dict[str, object]]:
     """Build the report's context graph once and resolve per-occurrence context."""
-    return occurrence_contexts(build_context_graph(agents, blast_data), blast_data)
+    # occurrence_contexts skips a row with no identity or vulnerability id; with none left there is nothing to build.
+    if not any(row.get("vulnerability_id") and (row.get("canonical_id") or row.get("finding_id")) for row in blast_data):
+        return {}
+    return occurrence_contexts(build_context_graph(agents, blast_data, reach_only=True), blast_data)
 
 
 def occurrence_context_for_row(reach: dict[str, dict], row: dict) -> dict[str, object] | None:
