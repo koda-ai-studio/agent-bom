@@ -140,7 +140,8 @@ def test_any_write_or_delete_of_the_job_removes_its_digest(sqlite_store):
     assert dict(sqlite_store.done_job_versions(TENANT))[scan.job_id] != before
 
     persist_finding_digest(sqlite_store, TENANT, scan.job_id)
-    assert sqlite_store.delete(scan.job_id, tenant_id=TENANT)
+    deleted = sqlite_store.delete(scan.job_id, tenant_id=TENANT)
+    assert deleted
     orphans = sqlite_store._conn.execute("SELECT COUNT(*) FROM scan_finding_digests").fetchone()[0]
     versions = sqlite_store._conn.execute("SELECT COUNT(*) FROM job_row_versions").fetchone()[0]
     assert (orphans, versions) == (0, 0)
