@@ -38,11 +38,13 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from browser_smoke import PathRouter, run_browser_smoke  # noqa: E402
+from browser_smoke import run_browser_smoke  # noqa: E402
 from common import REPO_ROOT, RESULTS_DIR, LaneResult, free_port, http_json, run_measured, tail, wait_for_http  # noqa: E402
 
 CHART = REPO_ROOT / "deploy" / "helm" / "agent-bom"
 PILOT_VALUES = CHART / "examples" / "eks-control-plane-sqlite-pilot-values.yaml"
+# Points the UI's same-origin API proxy at the in-cluster API service (kind has no ingress).
+UI_SAME_ORIGIN_VALUES = Path(__file__).resolve().parent / "kind-ui-same-origin-values.yaml"
 NAMESPACE = "agent-bom"
 KIND_CLUSTER = "qualification"
 API_REPOSITORY = "agentbom/agent-bom"
@@ -296,14 +298,13 @@ def port_forward(component: str = "api") -> tuple[subprocess.Popen[bytes], str]:
     return process, f"http://127.0.0.1:{port}"
 
 
-def helm_browser_smoke(result: LaneResult, api_base: str, api_key: str) -> None:
-    """Sign in through the UI service, with the pilot ingress's path split in front of both services."""
+def helm_browser_smoke(result: LaneResult, api_key: str) -> None:
+    """Sign in through the UI service alone; its same-origin proxy forwards the API paths in-cluster."""
     forward, ui_base = port_forward("ui")
     try:
         if not result.check("helm_ui_serves", wait_for_http(f"{ui_base}/", timeout=120), ui_base):
             return
-        with PathRouter(api_base, ui_base) as router:
-            run_browser_smoke(result, "helm", router.base, api_key)
+        run_browser_smoke(result, "helm", ui_base, api_key)
     finally:
         forward.terminate()
 
@@ -337,7 +338,7 @@ def run_helm(result: LaneResult, mode: str, *, browser_smoke: bool = False) -> N
         f"{COLLECTOR_REPOSITORY} keeps the chart's pin: only the scanner CronJob runs it and the lane never triggers that CronJob",
     )
     overrides = helm_image_overrides(mode)
-    pilot_values = ["-f", str(PILOT_VALUES), *overrides]
+    pilot_values = ["-f", str(PILOT_VALUES), "-f", str(UI_SAME_ORIGIN_VALUES), *overrides]
     if not (
         record_images(result, "helm_default", helm_rendered_images(*overrides), mode)
         and record_images(result, "helm_pilot", helm_rendered_images(*pilot_values), mode)
@@ -392,7 +393,7 @@ def run_helm(result: LaneResult, mode: str, *, browser_smoke: bool = False) -> N
         assert_api(result, "helm_api", base, expect_write=True, headers=headers)
         # The pilot profile documents sign-in at /login with the seeded API key.
         if browser_smoke:
-            helm_browser_smoke(result, base, api_key)
+            helm_browser_smoke(result, api_key)
         else:
             skip_browser_smoke(result, "helm")
     finally:

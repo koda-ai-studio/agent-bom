@@ -2,15 +2,10 @@
 
 from __future__ import annotations
 
-import http.client
-import http.server
 import json
 import shutil
 import subprocess
 import sys
-import threading
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -237,98 +232,20 @@ def test_workflow_installs_chromium_and_runs_the_browser_smoke_in_both_deploy_la
     assert upload["with"]["path"] == "qualification-results/"  # holds the Playwright traces and screenshots
 
 
-def test_router_paths_match_the_pilot_ingress_api_paths() -> None:
-    values = yaml.safe_load(deploy.PILOT_VALUES.read_text(encoding="utf-8"))
-    api_paths = [entry["path"] for entry in values["controlPlane"]["ingress"]["hosts"][0]["apiPaths"]]
-    assert tuple(api_paths) == browser_smoke.PILOT_API_PATHS
+def test_kind_ui_proxies_the_api_to_the_in_cluster_service() -> None:
+    values = yaml.safe_load(deploy.UI_SAME_ORIGIN_VALUES.read_text(encoding="utf-8"))
+    env = {entry["name"]: entry["value"] for entry in values["controlPlane"]["ui"]["env"]}
+    chart = yaml.safe_load((deploy.CHART / "values.yaml").read_text(encoding="utf-8"))
+    api_port = chart["controlPlane"]["api"]["port"]
+    assert env["AGENT_BOM_API_URL"] == f"http://agent-bom-api.{deploy.NAMESPACE}.svc.cluster.local:{api_port}"
+    assert env["NEXT_PUBLIC_API_URL"] == ""  # the browser stays on the UI origin
 
 
-@pytest.mark.parametrize(
-    ("path", "to_api"),
-    [
-        ("/v1/auth/session", True),
-        ("/v1", True),
-        ("/health?x=1", True),
-        ("/ws/feed", True),
-        ("/", False),
-        ("/login?returnTo=%2Fagents", False),
-        ("/agents", False),
-        ("/v1x/secret", False),
-        ("/_next/static/chunk.js", False),
-    ],
-)
-def test_router_splits_paths_on_whole_segments(path: str, to_api: bool) -> None:
-    assert browser_smoke.routes_to_api(path) is to_api
-
-
-def _upstream(name: str, seen: list[tuple[str, str, str, bytes]]) -> http.server.ThreadingHTTPServer:
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def _reply(self) -> None:
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            seen.append((name, self.command, self.path, body))
-            self.send_response(201 if name == "api" else 200)
-            self.send_header("Set-Cookie", f"from={name}; HttpOnly")
-            self.send_header("Content-Length", "2")
-            self.end_headers()
-            self.wfile.write(b"ok")
-
-        do_GET = do_POST = _reply  # noqa: N815 - BaseHTTPRequestHandler dispatch names
-
-        def log_message(self, *_args: object) -> None:
-            return
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
-
-
-def test_path_router_forwards_method_body_cookies_and_status() -> None:
-    seen: list[tuple[str, str, str, bytes]] = []
-    api, ui = _upstream("api", seen), _upstream("ui", seen)
-    try:
-        api_base, ui_base = (f"http://127.0.0.1:{server.server_address[1]}" for server in (api, ui))
-        with browser_smoke.PathRouter(api_base, ui_base) as router:
-            request = urllib.request.Request(f"{router.base}/v1/auth/session", data=b'{"k":1}', method="POST")
-            with urllib.request.urlopen(request) as posted:  # noqa: S310 - loopback test server
-                assert posted.status == 201 and posted.headers["Set-Cookie"] == "from=api; HttpOnly"
-            with urllib.request.urlopen(f"{router.base}/login?returnTo=%2Fagents") as page:  # noqa: S310
-                assert page.status == 200 and page.read() == b"ok"
-    finally:
-        api.shutdown()
-        ui.shutdown()
-    assert seen == [("api", "POST", "/v1/auth/session", b'{"k":1}'), ("ui", "GET", "/login?returnTo=%2Fagents", b"")]
-
-
-def test_path_router_never_forwards_to_a_host_named_in_the_request() -> None:
-    seen: list[tuple[str, str, str, bytes]] = []
-    api, ui = _upstream("api", seen), _upstream("ui", seen)
-    try:
-        api_base, ui_base = (f"http://127.0.0.1:{server.server_address[1]}" for server in (api, ui))
-        with browser_smoke.PathRouter(api_base, ui_base) as router:
-            host, port = router.server.server_address[:2]
-            statuses = {}
-            for target in ("http://example.invalid/v1/agents", "//example.invalid/v1/agents"):
-                connection = http.client.HTTPConnection(host, port, timeout=10)
-                try:
-                    connection.request("GET", target)
-                    statuses[target] = connection.getresponse().status
-                finally:
-                    connection.close()
-    finally:
-        api.shutdown()
-        ui.shutdown()
-    # Absolute-form is refused; the request handler folds a scheme-relative
-    # target into an ordinary path, which only ever reaches the fixed UI upstream.
-    assert statuses["http://example.invalid/v1/agents"] == 400
-    assert seen == [("ui", "GET", "/example.invalid/v1/agents", b"")]
-
-
-def test_path_router_answers_502_when_the_upstream_is_down() -> None:
-    dead = f"http://127.0.0.1:{common.free_port()}"
-    with browser_smoke.PathRouter(dead, dead) as router:
-        with pytest.raises(urllib.error.HTTPError) as caught:
-            urllib.request.urlopen(f"{router.base}/v1/agents")  # noqa: S310 - loopback test server
-    assert caught.value.code == 502
+def test_helm_pilot_install_and_smoke_use_the_ui_origin_only() -> None:
+    source = (QUALIFICATION / "deploy.py").read_text(encoding="utf-8")
+    assert '"-f", str(UI_SAME_ORIGIN_VALUES)' in source
+    assert 'run_browser_smoke(result, "helm", ui_base, api_key)' in source
+    assert not hasattr(browser_smoke, "PathRouter")
 
 
 def _smoke(monkeypatch, tmp_path: Path, output: str, returncode: int = 0) -> tuple[common.LaneResult, list[dict[str, str]]]:
