@@ -176,6 +176,12 @@ AGENT_BOM_MCP_TENANT_ID
 # Ed25519 signing key for MCP scan attestations; secret, resolved file-first
 # via resolve_secret (accepts the _FILE variant), never stored.
 AGENT_BOM_MCP_SCAN_ED25519_PRIVATE_KEY_PEM
+# Optional ML-DSA-65 companion signing keys (hybrid post-quantum signatures);
+# secrets, resolved file-first via resolve_secret, never stored or logged.
+AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM
+AGENT_BOM_MCP_SCAN_MLDSA65_PRIVATE_KEY_PEM
+# Verifier policy requiring the ML-DSA-65 signature too; read at call time via core.settings.env_bool.
+AGENT_BOM_REQUIRE_HYBRID_SIGNATURES
 AGENT_BOM_CONTROL_PLANE_TOKEN
 # Hard maximum credential age (days) for expiry/rotation governance; read in api/credential_expiry.py (#2923).
 AGENT_BOM_CRED_MAX_AGE_DAYS

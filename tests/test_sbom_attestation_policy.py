@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from agent_bom.cli._attest_group import attest_group
+from agent_bom.evidence.attestation_replay import SQLiteAttestationReplayStore
 from agent_bom.sbom_attestation import (
     _ATTESTATION_SUFFIX,
     _DSSE_PAYLOAD_TYPE,
@@ -20,7 +21,6 @@ from agent_bom.sbom_attestation import (
     AttestationTrustError,
     AttestationTrustPolicy,
     MemoryAttestationReplayStore,
-    SQLiteAttestationReplayStore,
     dsse_pae,
     sign_sbom_file,
     verify_sbom_attestation,

@@ -10,6 +10,7 @@ from typing import Any, cast
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
+from agent_bom.api.compliance_signing import attach_signer_fields
 from agent_bom.api.models import JobStatus
 from agent_bom.api.routes.compliance_routes.evidence import _result_compliance_evidence
 from agent_bom.core.timestamps import parse_timestamp
@@ -275,10 +276,7 @@ def _bundle_threat_model(signing_algorithm: str, signer: Any) -> dict[str, str]:
 
 
 def _attach_signer_key(body: dict[str, Any], signer: Any) -> None:
-    if signer.key_id is not None:
-        body["signature_key_id"] = signer.key_id
-    if signer.public_key_pem is not None:
-        body["signature_public_key_pem"] = signer.public_key_pem
+    attach_signer_fields(body, signer)
 
 
 def _bundle_signing_headers(bundle_signature: Any) -> dict[str, str]:
@@ -289,6 +287,9 @@ def _bundle_signing_headers(bundle_signature: Any) -> dict[str, str]:
     }
     if bundle_signature.key_id is not None:
         headers["X-Agent-Bom-Compliance-Signature-KeyId"] = bundle_signature.key_id
+    if bundle_signature.pq_algorithm is not None and bundle_signature.pq_key_id is not None:
+        headers["X-Agent-Bom-Compliance-Signature-Pq-Algorithm"] = bundle_signature.pq_algorithm
+        headers["X-Agent-Bom-Compliance-Signature-Pq-KeyId"] = bundle_signature.pq_key_id
     return headers
 
 

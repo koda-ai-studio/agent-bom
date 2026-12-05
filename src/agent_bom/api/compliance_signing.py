@@ -24,86 +24,56 @@ Key rotation is explicit: rotate by swapping the env var and redeploying.
 Old bundles remain verifiable against the old public key (which auditors
 should retain). The ``key_id`` in the bundle tells verifiers which key to
 use.
+
+Hybrid post-quantum signing (opt-in, needs Ed25519 active):
+- Set ``AGENT_BOM_COMPLIANCE_MLDSA65_PRIVATE_KEY_PEM`` (or ``_FILE``) to an
+  ML-DSA-65 PKCS#8 PEM. Bundles then also carry ``signature_pq`` (ML-DSA-65
+  over the body without ``signature`` and ``signature_pq``) plus its
+  algorithm, key id and public key. Ed25519 still signs the body without
+  ``signature`` only, so it covers ``signature_pq`` and pre-hybrid verifiers
+  are unaffected. ``AGENT_BOM_REQUIRE_HYBRID_SIGNATURES`` makes verifiers
+  demand both.
 """
 
 from __future__ import annotations
 
-import hashlib
 import hmac
-import json
 import logging
 import os
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Final
+from typing import Any, Final
 
+from agent_bom.api.compliance_bundle_crypto import PQ_SIGNATURE_FIELD as PQ_SIGNATURE_FIELD
+from agent_bom.api.compliance_bundle_crypto import SIGNATURE_FIELD as SIGNATURE_FIELD
+from agent_bom.api.compliance_bundle_crypto import Ed25519Signer as _Ed25519Signer
+from agent_bom.api.compliance_bundle_crypto import MLDSASigner as _MLDSASigner
+from agent_bom.api.compliance_bundle_crypto import SignatureResult as SignatureResult
+from agent_bom.api.compliance_bundle_crypto import canonical_bundle_payload as canonical_bundle_payload
+from agent_bom.api.compliance_bundle_crypto import pq_canonical_bundle_payload as pq_canonical_bundle_payload
+from agent_bom.api.compliance_bundle_crypto import verify_hmac_with_secret, verify_with_trusted_keys
+from agent_bom.api.secret_source import resolve_secret
 from agent_bom.core.settings import env_int
+from agent_bom.evidence.hybrid_signing import (
+    COMPLIANCE_MLDSA65_ENV,
+    ED25519,
+    MLDSA65,
+    AttestationSigningError,
+    hybrid_signatures_required,
+    load_mldsa65_signing_key,
+)
 from agent_bom.security import sanitize_text
-
-if TYPE_CHECKING:
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 logger = logging.getLogger(__name__)
 
 _ED25519_ENV_VAR: Final[str] = "AGENT_BOM_COMPLIANCE_ED25519_PRIVATE_KEY_PEM"
 
 
-@dataclass(frozen=True)
-class SignatureResult:
-    """Signing output passed back to the route handler."""
-
-    algorithm: str  # "HMAC-SHA256" or "Ed25519"
-    signature_hex: str  # hex string; for Ed25519 this is the hex of the raw 64-byte sig
-    key_id: str | None  # sha256 prefix of public key (Ed25519 only)
-    public_key_pem: str | None  # only set for Ed25519
-
-
-class _Ed25519Signer:
-    """Lazy-loaded Ed25519 signer. Raises if the env var is malformed."""
-
-    def __init__(self, pem: str) -> None:
-        from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
-        loaded = serialization.load_pem_private_key(pem.encode(), password=None)
-        if not isinstance(loaded, Ed25519PrivateKey):
-            raise ValueError("AGENT_BOM_COMPLIANCE_ED25519_PRIVATE_KEY_PEM is not an Ed25519 key")
-        self._private_key = loaded
-        public_bytes: bytes = loaded.public_key().public_bytes(
-            encoding=serialization.Encoding.DER,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        self._key_id: str = hashlib.sha256(public_bytes).hexdigest()[:16]
-        pem_bytes: bytes = loaded.public_key().public_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        self._public_pem: str = pem_bytes.decode()
-
-    def sign(self, payload: bytes) -> SignatureResult:
-        return SignatureResult(
-            algorithm="Ed25519",
-            signature_hex=self._private_key.sign(payload).hex(),
-            key_id=self._key_id,
-            public_key_pem=self._public_pem,
-        )
-
-    @property
-    def public_key(self) -> Ed25519PublicKey:
-        return self._private_key.public_key()
-
-    @property
-    def public_key_pem(self) -> str:
-        return self._public_pem
-
-    @property
-    def key_id(self) -> str:
-        return self._key_id
-
-
 _signer_cache: _Ed25519Signer | None = None
 _signer_init_error: str | None = None
+_pq_signer_cache: _MLDSASigner | None = None
+_pq_signer_init_error: str | None = None
 
 
 def _env_int(name: str) -> int | None:
@@ -187,8 +157,6 @@ def _load_ed25519_signer() -> _Ed25519Signer | None:
     global _signer_cache, _signer_init_error
     if _signer_cache is not None:
         return _signer_cache
-    from agent_bom.api.secret_source import resolve_secret
-
     pem = resolve_secret(_ED25519_ENV_VAR)
     if not pem:
         return None
@@ -207,11 +175,41 @@ def _load_ed25519_signer() -> _Ed25519Signer | None:
         return None
 
 
+def _load_pq_signer() -> _MLDSASigner | None:
+    """Return the ML-DSA-65 companion signer, or None.
+
+    Only active next to Ed25519: an HMAC deployment has no public verification
+    story for a lone post-quantum key. A configured but unusable key is logged
+    by reason code (never key material) and leaves bundles Ed25519-only, which
+    a strict verifier then rejects.
+    """
+    global _pq_signer_cache, _pq_signer_init_error
+    if _load_ed25519_signer() is None:
+        return None
+    if _pq_signer_cache is not None:
+        return _pq_signer_cache
+    if _pq_signer_init_error is not None:
+        return None
+    try:
+        private_key = load_mldsa65_signing_key(resolve_secret(COMPLIANCE_MLDSA65_ENV))
+    except (AttestationSigningError, OSError, ValueError) as exc:
+        _pq_signer_init_error = "mldsa65_signing_key_invalid" if not isinstance(exc, AttestationSigningError) else str(exc)
+        logger.error("%s is set but unusable (%s); compliance bundles stay Ed25519-only", COMPLIANCE_MLDSA65_ENV, _pq_signer_init_error)
+        return None
+    if private_key is None:
+        return None
+    _pq_signer_cache = _MLDSASigner(private_key)
+    logger.info("compliance evidence signing: ML-DSA-65 companion enabled (key_id=%s)", _pq_signer_cache.key_id)
+    return _pq_signer_cache
+
+
 def reset_signer_cache_for_tests() -> None:
-    """Drop the process-wide Ed25519 signer — used by tests that rotate keys."""
-    global _signer_cache, _signer_init_error
+    """Drop the process-wide signers — used by tests that rotate keys."""
+    global _signer_cache, _signer_init_error, _pq_signer_cache, _pq_signer_init_error
     _signer_cache = None
     _signer_init_error = None
+    _pq_signer_cache = None
+    _pq_signer_init_error = None
 
 
 def describe_current_signer() -> tuple[str, str | None, str | None]:
@@ -273,6 +271,7 @@ class SignerDisclosure:
     verification_status: str
     verification_guidance: str
     remediation: str | None
+    additional_keys: list[dict[str, str]] = field(default_factory=list)
 
     def as_bundle_field(self) -> dict[str, object]:
         """The disclosure as it is embedded in the signed bundle body."""
@@ -297,6 +296,12 @@ def describe_signer_disclosure() -> SignerDisclosure:
     persists = bool(posture["persists_across_restart"])
 
     if algorithm == "Ed25519":
+        pq_signer = _load_pq_signer()
+        additional = (
+            [{"algorithm": MLDSA65, "key_id": pq_signer.key_id, "public_key_pem": pq_signer.public_key_pem}]
+            if pq_signer is not None
+            else []
+        )
         return SignerDisclosure(
             algorithm=algorithm,
             key_id=str(key_id) if key_id is not None else None,
@@ -306,6 +311,7 @@ def describe_signer_disclosure() -> SignerDisclosure:
             verification_status=VERIFIABLE_PUBLIC_KEY,
             verification_guidance=_ED25519_GUIDANCE,
             remediation=None,
+            additional_keys=additional,
         )
     if persists:
         return SignerDisclosure(
@@ -337,6 +343,22 @@ def sign_compliance_bundle(payload: bytes) -> SignatureResult:
     set; otherwise returns an HMAC-SHA256 signature using the audit log's
     shared secret.
     """
+    primary = _sign_primary(payload)
+    pq_signer = _load_pq_signer() if primary.algorithm == ED25519 else None
+    if pq_signer is None:
+        return primary
+    return SignatureResult(
+        algorithm=primary.algorithm,
+        signature_hex=primary.signature_hex,
+        key_id=primary.key_id,
+        public_key_pem=primary.public_key_pem,
+        pq_algorithm=MLDSA65,
+        pq_signature_hex=pq_signer.sign_hex(payload),
+        pq_key_id=pq_signer.key_id,
+    )
+
+
+def _sign_primary(payload: bytes) -> SignatureResult:
     signer = _load_ed25519_signer()
     if signer is not None:
         return signer.sign(payload)
@@ -351,22 +373,43 @@ def sign_compliance_bundle(payload: bytes) -> SignatureResult:
     )
 
 
-SIGNATURE_FIELD: Final[str] = "signature"
+def attach_signer_fields(body: dict[str, Any], disclosure: SignerDisclosure) -> None:
+    """Record every signer's algorithm, key id and public key inside the signed body."""
+    if disclosure.key_id is not None:
+        body["signature_key_id"] = disclosure.key_id
+    if disclosure.public_key_pem is not None:
+        body["signature_public_key_pem"] = disclosure.public_key_pem
+    for extra in disclosure.additional_keys[:1]:
+        body["signature_pq_algorithm"] = extra["algorithm"]
+        body["signature_pq_key_id"] = extra["key_id"]
+        body["signature_pq_public_key_pem"] = extra["public_key_pem"]
 
 
-def canonical_bundle_payload(body: Mapping[str, object]) -> bytes:
-    """Return the exact bytes a compliance bundle's signature covers.
+def sign_compliance_body(body: dict[str, Any]) -> SignatureResult:
+    """Embed the signature(s) in ``body`` and return the primary result.
 
-    The bundle EMBEDS its signature in ``body["signature"]`` so a saved file is
-    verifiable on its own — the header alone is lost the moment an operator runs
-    ``curl -o bundle.json``. The signature obviously cannot cover itself, so the
-    canonical form is the body with that one field removed, serialized as
-    ``json.dumps(..., sort_keys=True)``. This is the canonical form for BOTH the
-    ``json`` and ``jsonl`` renderings, so either saved artifact verifies the same
-    way.
+    ML-DSA-65 signs first (when configured and declared in the body); Ed25519
+    then signs the body without ``signature``, which includes ``signature_pq``.
+    A verifier that predates hybrid signing reproduces the same canonical form.
     """
-    unsigned = {key: value for key, value in body.items() if key != SIGNATURE_FIELD}
-    return json.dumps(unsigned, sort_keys=True).encode()
+    pq_signer = _load_pq_signer() if "signature_pq_algorithm" in body else None
+    pq_hex: str | None = None
+    if pq_signer is not None:
+        pq_hex = pq_signer.sign_hex(pq_canonical_bundle_payload(body))
+        body[PQ_SIGNATURE_FIELD] = pq_hex
+    primary = _sign_primary(canonical_bundle_payload(body))
+    body[SIGNATURE_FIELD] = primary.signature_hex
+    if pq_signer is None:
+        return primary
+    return SignatureResult(
+        algorithm=primary.algorithm,
+        signature_hex=primary.signature_hex,
+        key_id=primary.key_id,
+        public_key_pem=primary.public_key_pem,
+        pq_algorithm=MLDSA65,
+        pq_signature_hex=pq_hex,
+        pq_key_id=pq_signer.key_id,
+    )
 
 
 def verify_compliance_signature(payload: bytes, signature_hex: str) -> bool:
@@ -396,34 +439,6 @@ def verify_compliance_signature(payload: bytes, signature_hex: str) -> bool:
     return hmac.compare_digest(sign_export_payload(payload), signature_hex)
 
 
-def _verify_ed25519_pem(pem: str, payload: bytes, signature_hex: str) -> bool:
-    """Verify ``signature_hex`` over ``payload`` against one PEM public key."""
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey as _Ed25519PublicKey
-
-    try:
-        raw = bytes.fromhex(signature_hex)
-    except ValueError:
-        return False
-    try:
-        key = serialization.load_pem_public_key(pem.encode())
-    except (ValueError, TypeError):
-        return False
-    if not isinstance(key, _Ed25519PublicKey):
-        return False
-    try:
-        key.verify(raw, payload)
-    except InvalidSignature:
-        return False
-    return True
-
-
-def _verify_hmac_with_secret(secret: str, payload: bytes, signature_hex: str) -> bool:
-    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature_hex)
-
-
 def verify_compliance_bundle(
     body: Mapping[str, object],
     *,
@@ -442,27 +457,49 @@ def verify_compliance_bundle(
     Dispatch follows the bundle's own ``signature_algorithm``: an HMAC bundle
     is never checked with a locally configured Ed25519 key, and vice versa.
     """
+    return compliance_bundle_verification(body, trusted_public_key_pems=trusted_public_key_pems, shared_secret=shared_secret)[0]
+
+
+def compliance_bundle_verification(
+    body: Mapping[str, object],
+    *,
+    trusted_public_key_pems: Sequence[str] = (),
+    shared_secret: str | None = None,
+    require_hybrid: bool | None = None,
+) -> tuple[bool, str, list[str]]:
+    """Verify a bundle and return ``(verified, reason, algorithms_checked)``.
+
+    ``trusted_public_key_pems`` may mix Ed25519 and ML-DSA-65 keys. Ed25519 is
+    always required for an asymmetric bundle. The ML-DSA-65 signature is checked
+    whenever the verifier trusts an ML-DSA key and the bundle carries one, and
+    is mandatory when ``require_hybrid`` (default: the operator env policy) is on.
+    """
+    require = hybrid_signatures_required() if require_hybrid is None else require_hybrid
     signature = body.get(SIGNATURE_FIELD)
     if not isinstance(signature, str) or not signature:
-        return False
-    payload = canonical_bundle_payload(body)
-    declared = body.get("signature_algorithm")
-
+        return False, "signature_missing", []
     if trusted_public_key_pems:
-        return any(_verify_ed25519_pem(pem, payload, signature) for pem in trusted_public_key_pems)
-    if shared_secret is not None:
-        return _verify_hmac_with_secret(shared_secret, payload, signature)
-
-    if declared == "HMAC-SHA256":
-        from agent_bom.api.audit_log import sign_export_payload
-
-        return hmac.compare_digest(sign_export_payload(payload), signature)
-    if declared == "Ed25519":
+        return verify_with_trusted_keys(body, signature, trusted_public_key_pems, require=require)
+    declared = body.get("signature_algorithm")
+    if declared == ED25519 and shared_secret is None:
         signer = _load_ed25519_signer()
         if signer is None:
-            return False
-        return _verify_ed25519_pem(signer.public_key_pem, payload, signature)
-    return verify_compliance_signature(payload, signature)
+            return False, "no_trusted_public_key", []
+        pq_signer = _load_pq_signer()
+        own = [signer.public_key_pem] + ([pq_signer.public_key_pem] if pq_signer is not None else [])
+        return verify_with_trusted_keys(body, signature, own, require=require)
+    if require:
+        return False, "pq_signature_required", []
+    payload = canonical_bundle_payload(body)
+    if shared_secret is not None:
+        ok = verify_hmac_with_secret(shared_secret, payload, signature)
+    elif declared == "HMAC-SHA256":
+        from agent_bom.api.audit_log import sign_export_payload
+
+        ok = hmac.compare_digest(sign_export_payload(payload), signature)
+    else:
+        ok = verify_compliance_signature(payload, signature)
+    return ok, "verified" if ok else "signature_mismatch", ["HMAC-SHA256"] if ok else []
 
 
 def current_public_key_pem() -> str | None:
@@ -490,6 +527,7 @@ def describe_signing_posture() -> dict[str, object]:
             "auditor_distributable": True,
             "uses_audit_hmac_secret": False,
             "persists_across_restart": True,
+            "additional_algorithms": [MLDSA65] if _load_pq_signer() is not None else [],
             "message": (
                 "Compliance evidence bundles are signed with Ed25519. "
                 "External verifiers only need the public key, not shared secret material."
@@ -508,6 +546,7 @@ def describe_signing_posture() -> dict[str, object]:
         "public_key_endpoint": None,
         "auditor_distributable": False,
         "uses_audit_hmac_secret": True,
+        "additional_algorithms": [],
         "persists_across_restart": bool(audit_hmac["persists_across_restart"]),
         "message": (
             "Compliance evidence bundles are signed with the same shared secret family as the audit export path. "
