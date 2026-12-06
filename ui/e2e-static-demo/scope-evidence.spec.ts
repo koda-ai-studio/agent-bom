@@ -19,8 +19,11 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
     await expect(canvas).toBeVisible();
     await expect(canvas.getByText("filesystem MCP", { exact: true }).first()).toBeVisible();
     if (width === 1440) {
-      await page.getByText(/Relationship evidence \(/).click();
-      await expect(page.getByText(/prod-ai-admin → Developer Copilot · can access/)).toBeVisible();
+      const view = page.getByRole("toolbar", { name: "Agent connections view" });
+      await view.getByRole("radio", { name: "Table" }).click();
+      const relationships = page.getByRole("table", { name: "Recorded relationships" });
+      await expect(relationships.getByRole("row").filter({ hasText: "prod-ai-admin" }).filter({ hasText: "Developer Copilot" })).toContainText("can access");
+      await view.getByRole("radio", { name: "Graph" }).click();
       // The shared CVE is disclosed once, at the server that holds it, not again at the agent.
       await canvas.getByRole("button", { name: "Expand 1 finding for filesystem MCP" }).click();
     } else {
