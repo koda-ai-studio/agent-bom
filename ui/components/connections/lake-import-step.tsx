@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { CopyTextButton } from "@/components/connections/wizard-controls";
 
 export function LakeCommand({ title, text }: { title: string; text: string }) {
-  return <div className="min-w-0 rounded-lg border border-outline bg-surface-muted px-3 py-2">
+  return <div className="min-w-0 rounded-lg border border-outline bg-surface-elevated px-3 py-2">
     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
       <span className="text-[11px] font-medium text-ink-secondary">{title}</span>
       <CopyTextButton text={text} label={`Copy ${title.toLowerCase()}`} />
