@@ -8,7 +8,7 @@ import { uniqueStrings } from "@/lib/findings-view";
 /** One section card in a tab body. */
 export function Panel({ title, children, accent = false }: { title: string; children: ReactNode; accent?: boolean }) {
   return (
-    <section className={`min-w-0 rounded-xl border border-outline bg-surface-muted p-4 ${accent ? "border-l-2 border-l-[color:var(--accent-mint)]" : ""}`}>
+    <section className={`min-w-0 rounded-xl border border-outline bg-surface-elevated p-4 ${accent ? "border-l-2 border-l-[color:var(--accent-mint)]" : ""}`}>
       <h4 className="text-[11px] font-semibold uppercase tracking-wide text-ink-tertiary">{title}</h4>
       <div className="mt-2.5">{children}</div>
     </section>

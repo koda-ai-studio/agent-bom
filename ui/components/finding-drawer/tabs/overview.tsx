@@ -44,7 +44,7 @@ function AffectedAssetCard({ vuln, graphScanId }: { vuln: LaneFinding; graphScan
   if (location) columns.push(["Location", location]);
   if (status) columns.push(["Status", status]);
   return (
-    <section className="min-w-0 overflow-hidden rounded-xl border border-outline bg-surface-muted">
+    <section className="min-w-0 overflow-hidden rounded-xl border border-outline bg-surface-elevated">
       <table aria-label="Affected asset" className="w-full table-fixed text-left text-xs">
         <thead className="border-b border-outline text-[11px] uppercase tracking-wide text-ink-tertiary">
           <tr>

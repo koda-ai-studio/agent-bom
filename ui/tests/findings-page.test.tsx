@@ -518,7 +518,8 @@ describe("FindingsPage", () => {
     fireEvent.click(within(drawer).getByRole("tab", { name: "Evidence" }));
     expect(within(drawer).getByText("CWE-502")).toBeInTheDocument();
     expect(within(drawer).getByText("v3.1 · high")).toBeInTheDocument();
-    expect(within(drawer).getByText("97.5th percentile")).toBeInTheDocument();
+    expect(within(drawer).getByLabelText("EPSS percentile: 97.5")).toBeInTheDocument();
+    expect(within(drawer).queryByText(/\dth percentile/)).toBeNull();
     expect(within(drawer).getByText("Known exploited")).toBeInTheDocument();
     expect(within(drawer).queryByText(/Last scanned/i)).not.toBeInTheDocument();
     expect(within(drawer).queryByText("security-platform")).not.toBeInTheDocument();
