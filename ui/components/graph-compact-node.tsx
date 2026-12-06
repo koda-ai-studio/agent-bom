@@ -250,5 +250,7 @@ export function CompactGraphNode({ data, borderClass, bgClass, ringClass, iconCl
     </div>}
     {data.seenIn?.length ? <span className="sr-only" data-seen-in>{seenInSummary(data.seenIn)}</span> : null}
     </CaptionBox>
+    {/* A link to a card below leaves under the caption, so it never runs through the name. */}
+    <Handle type="source" id="context-down" position={Position.Bottom} className={HANDLE} />
   </div>;
 }

@@ -144,6 +144,8 @@ class ToxicRule:
     description: str
     remediation: str
     match: Callable[[UnifiedGraph], list[ToxicMatch]]
+    #: A graph node's name: the finding's participants are its edges, so the name states only the rule.
+    short_name: str = ""
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -528,6 +530,7 @@ TOXIC_RULES: tuple[ToxicRule, ...] = (
             "them to the agent, and scope the agent's tools to the minimum required."
         ),
         match=_match_agent_reaches_privileged,
+        short_name="Agent reaches credential",
     ),
     ToxicRule(
         id="PUBLIC_PERMISSION_LATERAL",

@@ -35,13 +35,23 @@ describe("GraphFindingGroupNode", () => {
     const { container } = view(data());
     expect(screen.getByRole("button").querySelector(".react-flow__handle")).toBeNull();
     const handles = [...container.querySelectorAll(".react-flow__handle")];
-    expect(handles).toHaveLength(2);
-    expect(handles.map(handle => handle.getAttribute("data-handlepos")).sort()).toEqual(["left", "right"]);
+    expect(handles).toHaveLength(4);
+    expect(handles.map(handle => handle.getAttribute("data-handlepos")).sort()).toEqual(["bottom", "left", "right", "top"]);
   });
 
   it("marks the group as a finding group with the card width the flow sets", () => {
     const { container } = view(data());
     const card = container.querySelector<HTMLElement>('[data-graph-entity="finding-group"]');
     expect(card?.style.width).toBe("var(--graph-node-card-width, 240px)");
+  });
+
+  it("keeps a long path-presentation title inside the card and shows it whole on hover", () => {
+    const title = "AI agent can reach a credential or privileged tool: Cursor First-Run Workspace -> browser-helper -> BROWSER_SESSION_TOKEN (+2 more)";
+    view({ ...data(vi.fn(), 1, "critical"), label: title, pathPresentation: true } as unknown as LineageNodeData);
+    const caption = screen.getByText(title);
+    expect(caption.className).toContain("line-clamp-2");
+    expect(caption.className).not.toContain("whitespace-nowrap");
+    expect(caption.style.maxWidth).toBe("var(--graph-node-card-width, 240px)");
+    expect(caption.getAttribute("title")).toBe(title);
   });
 });

@@ -78,7 +78,8 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
     edges.push({ id: `${id}:disclosure`, source: owner, target: id, type: "smoothstep",
       data: { displayOnly: true, traversable: false, relationship: "finding_group", relationshipLabel: "Open scope findings", directOverview: true, quietLabel: true, directionEmphasis: false },
     });
-    branchLanes.set(id, -1);
+    // Path cards carry their findings above; a branch card below it, on the side away from the path.
+    branchLanes.set(id, primary.includes(owner) ? -1 : (branchLanes.get(owner) ?? 1) + 1);
   }
   const columns = new Map(primary.map((id, index) => [id, index]));
   for (let pass = 0; pass < nodes.length; pass++) for (const edge of edges) {
@@ -86,7 +87,7 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
     if (columns.has(edge.target) && !columns.has(edge.source)) columns.set(edge.source, columns.get(edge.target)! - 1);
   }
   for (const node of nodes) if (!columns.has(node.id)) columns.set(node.id, 0);
-  for (const node of nodes) if (node.type === "findingGroupNode") columns.set(node.id, columns.get(String(node.data.displayTargetId))! + 0.5);
+  for (const node of nodes) if (node.type === "findingGroupNode") columns.set(node.id, columns.get(String(node.data.displayTargetId))!);
   const model: AttackPathGraphModel = {
     nodes: nodes.map(node => ({ id: node.id, kind: "entity", role: primary.includes(node.id) ? "path" : "branch", label: node.data.label, typeLabel: "", entityType: node.data.entityType ?? node.data.nodeType, findings: [], markers: [] })),
     edges: edges.map(edge => ({ id: edge.id, source: edge.source, target: edge.target, relationship: String(edge.data?.relationship), relationshipLabel: "", evidence: "inferred", onPath: false, bidirectional: false })),
@@ -107,10 +108,14 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
       const onPath = exposure && pathPairs.has(`${edge.source}\0${edge.target}`);
       const color = privilege ? "var(--graph-edge-risk)" : onPath ? "var(--graph-edge-exposure)" : "var(--graph-edge-structure)";
       const from = layout.positions.get(edge.source)!, to = layout.positions.get(edge.target)!;
-      return { ...edge, type: "smoothstep", sourceHandle: edge.data?.relationship === "finding_group" ? "context-up" : to.y < from.y ? "scope-out-0" : to.x < from.x ? "context" : "scope-out-1", targetHandle: to.x < from.x ? "context" : edge.data?.relationship === "finding_group" ? null : privilege ? "scope-in-lower-left" : from.y > to.y ? "scope-in-2" : "scope-in-1",
-        ...(edge.data?.relationship === "finding_group" ? {} : { markerEnd: { type: MarkerType.ArrowClosed, color, width: 13, height: 11 } }),
+      const disclosure = edge.data?.relationship === "finding_group", below = to.y > from.y;
+      if (disclosure) return { ...edge, type: "straight", sourceHandle: below ? "context-down" : "context-up", targetHandle: below ? "from-above" : "from-below",
+        style: { ...edge.style, opacity: 1, stroke: color, strokeWidth: 2 },
+        data: { ...edge.data, exposurePath: false, directOverview: true, directionEmphasis: false, quietLabel: true, labelVisibility: "auto" } };
+      return { ...edge, type: "smoothstep", sourceHandle: to.y < from.y ? "scope-out-0" : to.x < from.x ? "context" : "scope-out-1", targetHandle: to.x < from.x ? "context" : privilege ? "scope-in-lower-left" : from.y > to.y ? "scope-in-2" : "scope-in-1",
+        markerEnd: { type: MarkerType.ArrowClosed, color, width: 13, height: 11 },
         style: { ...edge.style, opacity: 1, stroke: color, strokeWidth: onPath ? 2.4 : 2 },
-        data: { ...edge.data, exposurePath: onPath, lateDescent: to.y > from.y && to.x > from.x, directOverview: true, earlyRise: edge.data?.relationship === "finding_group" || privilege && from.y > to.y, directionEmphasis: edge.data?.relationship !== "finding_group", quietLabel: !privilege, labelVisibility: privilege ? "show" : "auto" },
+        data: { ...edge.data, exposurePath: onPath, lateDescent: to.y > from.y && to.x > from.x, directOverview: true, earlyRise: privilege && from.y > to.y, directionEmphasis: true, quietLabel: !privilege, labelVisibility: privilege ? "show" : "auto" },
       };
     }),
   };
