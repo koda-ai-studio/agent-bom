@@ -14,7 +14,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
 from agent_bom.api import job_status_count_cache
-from agent_bom.api.ai_assessment_read import attach_ai_assessments
 from agent_bom.api.ambient_access import caller_may_use_ambient
 from agent_bom.api.bulk_findings_ingest import BulkFindingsRequest, PackageCheckRequest, _normalized_bulk_finding, reconcile_plan
 from agent_bom.api.current_graph import refuse_unpinned_read_while_seeding
@@ -42,6 +41,7 @@ from agent_bom.api.finding_grouping import _finding_group_offset as _finding_gro
 from agent_bom.api.finding_grouping import _group_occurrence_rows as _group_occurrence_rows
 from agent_bom.api.finding_grouping import _grouped_severity_counts as _grouped_severity_counts
 from agent_bom.api.finding_grouping import _groups_envelope as _groups_envelope
+from agent_bom.api.finding_list_advice import with_ai_advice
 from agent_bom.api.finding_list_helpers import _DEFAULT_FINDING_STATUS
 from agent_bom.api.finding_list_projection import FindingListInclude, finding_list_projection, list_query_or_422
 from agent_bom.api.finding_merge import _BULK_MERGE_CHUNK as _BULK_MERGE_CHUNK
@@ -117,6 +117,7 @@ from agent_bom.api.scan_request_context import (
 from agent_bom.api.stores import _get_idempotency_store, _get_store, _jobs_get, _jobs_pop
 from agent_bom.api.tenancy import require_body_tenant_match, require_request_tenant_id
 from agent_bom.backpressure import BackpressureRejectedError, adaptive_backpressure
+from agent_bom.cbom.families import CryptoClass, CryptoFamily
 from agent_bom.finding_scope import FindingClass
 from agent_bom.security import sanitize_error, sanitize_text
 
@@ -600,11 +601,6 @@ def _list_jobs_impl(
     }
 
 
-def _with_ai_advice(implementation: Any, request: Request, *args: Any, **kwargs: Any) -> dict:
-    """Stored advice joins the page after every filter and projection; reads never call a model."""
-    return attach_ai_assessments(implementation(request, *args, **kwargs), require_request_tenant_id(request))
-
-
 @router.get("/findings", **documented(FindingsResponse), tags=["scan"], dependencies=[Depends(reject_unknown_query_params)])
 async def list_findings(
     request: Request,
@@ -642,29 +638,29 @@ async def list_findings(
     triage: Literal["not_affected", "affected", "under_investigation", "untriaged"] | None = None,
     path_context: Literal["test", "example", "documentation", "unclassified"] | None = None,
     fix: Literal["available", "none"] | None = None,
+    crypto_class: Annotated[CryptoClass | None, Query(description="Crypto lane: quantum-readiness class")] = None,
+    crypto_family: Annotated[CryptoFamily | None, Query(description="Crypto lane: algorithm family")] = None,
     include_facets: bool = False,
     include: FindingListInclude = None,
     lane: Annotated[
-        str | None, Query(max_length=32, description="Finding lane: vulnerabilities, cloud, iac, secrets, identity, data, other")
+        str | None, Query(max_length=32, description="Finding lane: vulnerabilities, cloud, iac, secrets, identity, data, crypto, other")
     ] = None,
 ) -> dict:
     """List unified findings aggregated from completed scan results.
 
-    Dedup/sort and synchronous store reads run in a worker thread (tenant scope and projection propagate) so the event
-    loop never blocks. Saturation is 429 + Retry-After; a read not pinned to a scan_id is 503 while the demo seed lands.
-
-    Rows carry ``framework_tags`` and ``controls_count``; ``?include=controls`` restores full mappings.
-
-    ``offset`` is capped at 10,000; past it the endpoint returns ``400`` and steers callers to ``cursor``.
+    Dedup/sort and store reads run in a worker thread (tenant scope and projection propagate) so the event loop never blocks;
+    saturation is 429 + Retry-After and a read not pinned to a scan_id is 503 while the demo seed lands. Rows carry ``framework_tags``
+    and ``controls_count`` (``?include=controls`` restores mappings). ``offset`` is capped at 10,000; past it ``400`` steers to ``cursor``.
     """
     includes = list_query_or_422(include, framework=framework, control=control)
     refuse_unpinned_read_while_seeding(scan_id or "", require_request_tenant_id(request))
     try:
         async with adaptive_backpressure("findings"):
             implementation = _list_finding_groups_impl if group_occurrences else _list_findings_view_impl
+            kw: dict[str, Any] = dict(lane=lane, path_context=path_context, fix=fix, crypto_class=crypto_class, crypto_family=crypto_family)
             with finding_list_projection(include_controls="controls" in includes):
                 body = await anyio.to_thread.run_sync(
-                    partial(_with_ai_advice, implementation, lane=lane, path_context=path_context, fix=fix),
+                    partial(with_ai_advice, implementation, **kw),
                     request,
                     q,
                     severity,

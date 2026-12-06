@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from agent_bom.cbom.classify import FINDING_CLASSES, QUANTUM_VULNERABLE, WEAK_NOW, weak_severity
+from agent_bom.cbom.families import algorithm_family
 from agent_bom.cbom.models import CryptoAsset
 from agent_bom.compliance_hub import apply_hub_classification
 from agent_bom.finding import Asset, Finding, FindingSource, FindingType, stable_id
@@ -132,6 +133,7 @@ def _finding(asset: CryptoAsset, link: tuple[list[str], list[str]]) -> Finding:
     evidence: dict[str, Any] = {
         "rule_id": RULE_ID,
         "quantum_readiness": asset.classification,
+        "algorithm_family": algorithm_family(asset.algorithm),
         "file": file,
         "line": asset.line,
         "reasons": [sanitize_text(r, max_len=200) for r in asset.reasons],

@@ -211,6 +211,7 @@ def _list_findings_impl(
     redact_page: bool = True,
     lane: str | None = None,
     fix: str | None = None,
+    **crypto_filters: Any,
 ) -> dict:
     """Synchronous body of :func:`list_findings` (runs in a worker thread).
 
@@ -233,7 +234,7 @@ def _list_findings_impl(
         window_days=window_days,
     )
     scope_filters = _canonical_scope_filters(
-        provider, account, environment, domain, finding_class, q, kev, framework, control, owner, sla, lane, fix=fix
+        provider, account, environment, domain, finding_class, q, kev, framework, control, owner, sla, lane, fix=fix, **crypto_filters
     )
     query = query._replace(scope_filters=scope_filters)
     store = compliance_hub_store.get_compliance_hub_store()
@@ -296,17 +297,15 @@ def _list_findings_view_impl(
     lane: str | None = None,
     path_context: str | None = None,
     fix: str | None = None,
+    **crypto_filters: Any,
 ) -> dict[str, Any]:
-    """Apply evidence-backed view filters before pagination.
-
-    Walk canonical keysets for derived reachability, triage and path context; filtering first keeps occurrence IDs and full pages.
-    """
+    """Apply evidence-backed view filters before pagination; walking canonical keysets keeps occurrence IDs and full pages."""
     query_kw = dict(q=q, severity=severity, scan_id=scan_id, sort=sort, window_days=window_days, finding_class=finding_class, kev=kev)
     scope_kw = dict(
         provider=provider, account=account, environment=environment, domain=domain, framework=framework, control=control, lane=lane, fix=fix
     )
     tail_kw = dict(owner=owner, sla=sla, project_graph_reachability=project_graph_reachability, redact_page=redact_page)
-    common: dict[str, Any] = {**query_kw, **scope_kw, **tail_kw}
+    common: dict[str, Any] = {**query_kw, **scope_kw, **tail_kw, **crypto_filters}
     suppressed_only = status.strip().lower() == "suppressed"
     if path_context is None and reachability is None and triage is None and not suppressed_only:
         return _list_findings_impl(
@@ -379,12 +378,9 @@ def _list_finding_groups_impl(
     summary_only: bool = False,
     path_context: str | None = None,
     fix: str | None = None,
+    **crypto_filters: Any,
 ) -> dict[str, Any]:
-    """Build a bounded server-side issue queue over canonical occurrence rows.
-
-    Group canonical occurrences by issue identity. ``summary_only`` omits
-    facets and graph details without changing grouping or bounds.
-    """
+    """Group canonical occurrence rows into a bounded issue queue; ``summary_only`` omits facets and graph details only."""
     sort_key = _normalize_finding_sort(sort)
     group_offset = _finding_group_offset(cursor, offset, sort_key)
 
@@ -393,7 +389,7 @@ def _list_finding_groups_impl(
         head = (q, None, scan_id, sort_key, budget, 0, source_cursor, True, provider, account, environment, domain, window_days, status)
         occurrence_facets = include_facets and first and not summary_only
         tail = (finding_class, kev, occurrence_facets, framework, control, owner, sla, reachability, triage, False, False)
-        return _list_findings_view_impl(request, *head, *tail, path_context=path_context, fix=fix)
+        return _list_findings_view_impl(request, *head, *tail, path_context=path_context, fix=fix, **crypto_filters)
 
     rows, first_page, warnings, source_cursor = _collect_group_occurrences(fetch_page)
     all_groups = _group_occurrence_rows(rows)

@@ -5,14 +5,22 @@ from typing import Any, Literal
 
 from agent_bom.core.severity import severity_linked_cve
 
-FindingLane = Literal["vulnerabilities", "cloud", "iac", "secrets", "identity", "data", "other"]
-FINDING_LANES = ("vulnerabilities", "cloud", "iac", "secrets", "identity", "data", "other")
+FindingLane = Literal["vulnerabilities", "cloud", "iac", "secrets", "identity", "data", "crypto", "other"]
+FINDING_LANES = ("vulnerabilities", "cloud", "iac", "secrets", "identity", "data", "crypto", "other")
+# Cryptographic inventory findings, whatever their issue class: weak-now and quantum-vulnerable algorithm uses.
+_CRYPTO_TYPES = frozenset({"QUANTUM_READINESS"})
+_CRYPTO_SOURCES = frozenset({"CRYPTO_SCAN"})
 
 
 def finding_lane(row: Mapping[str, Any]) -> str:
     """Recompute from canonical evidence; a supplied lane is never authoritative."""
     from agent_bom.finding_scope import _is_iac_misconfig, finding_class_for_row
 
+    if (
+        str(row.get("finding_type") or "").strip().upper() in _CRYPTO_TYPES
+        or str(row.get("source") or "").strip().upper() in _CRYPTO_SOURCES
+    ):
+        return "crypto"
     kind = finding_class_for_row(dict(row))
     if kind in ("vulnerability", "secret", "identity", "pii"):
         return {"vulnerability": "vulnerabilities", "secret": "secrets", "identity": "identity", "pii": "data"}[kind]

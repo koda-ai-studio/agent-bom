@@ -91,7 +91,7 @@ def test_findings_reach_the_unified_stream_with_lane_and_domain(tmp_path: Path):
     assert security_domain_for(FindingSource.CRYPTO_SCAN, FindingType.QUANTUM_READINESS, weak.evidence) == "aspm"
     from agent_bom.evidence.finding_lanes import finding_lane
 
-    assert finding_lane(row) == "other"
+    assert finding_lane(row) == "crypto"
     assert report.total_vulnerabilities == 0
 
 

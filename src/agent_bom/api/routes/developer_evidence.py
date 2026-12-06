@@ -2,16 +2,19 @@
 
 from collections import Counter
 from functools import partial
-from typing import cast
+from typing import Annotated, cast
 
 import anyio
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Query, Request
 
+from agent_bom.api.crypto_summary import crypto_summary
 from agent_bom.api.current_graph import refuse_unpinned_read_while_seeding
 from agent_bom.api.finding_snapshot_read import current_findings_snapshot
 from agent_bom.api.models import ScanJob
 from agent_bom.api.read_models import documented
+from agent_bom.api.read_models.crypto_summary import CryptoSummaryResponse
 from agent_bom.api.read_models.finding_context import FindingContextResponse
+from agent_bom.api.request_contract import reject_unknown_query_params
 from agent_bom.api.scan_dashboard_view import dashboard_job
 from agent_bom.api.scan_request_context import _load_job_for_request
 from agent_bom.api.tenancy import require_request_tenant_id
@@ -63,3 +66,23 @@ async def get_finding_contexts(request: Request) -> dict:
     """
     refuse_unpinned_read_while_seeding("", require_request_tenant_id(request))
     return cast(dict, await anyio.to_thread.run_sync(partial(_context_counts, request)))
+
+
+@router.get(
+    "/findings/crypto-summary",
+    **documented(CryptoSummaryResponse),
+    tags=["scan"],
+    dependencies=[Depends(reject_unknown_query_params)],
+)
+async def get_crypto_summary(
+    request: Request,
+    window_days: Annotated[int | None, Query(ge=0, le=3650)] = None,
+    scan_id: Annotated[str | None, Query(max_length=128)] = None,
+) -> dict:
+    """Crypto lane counts by algorithm family and quantum-readiness class, with affected agents and MCP servers.
+
+    Finding counts use the bounded current-finding stream the ``lane=crypto`` list shows; post-quantum
+    and other informational uses are inventory from the current scans' CBOM. Bounds hit are ``approximate``.
+    """
+    refuse_unpinned_read_while_seeding(scan_id or "", require_request_tenant_id(request))
+    return cast(dict, await anyio.to_thread.run_sync(partial(crypto_summary, request, window_days=window_days, scan_id=scan_id)))

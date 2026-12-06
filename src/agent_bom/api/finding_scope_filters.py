@@ -83,6 +83,8 @@ def _canonical_scope_filters(
     sla: str | None = None,
     lane: str | None = None,
     fix: str | None = None,
+    crypto_class: str | None = None,
+    crypto_family: str | None = None,
 ) -> dict[str, str]:
     """Normalize the optional scope/domain filters into an active-filter map.
 
@@ -137,7 +139,13 @@ def _canonical_scope_filters(
         filters["sla"] = sla.strip().lower()
     if fix and fix.strip():
         filters["fix"] = fix.strip().lower()
+    filters.update(_crypto_scope_filters(crypto_class, crypto_family))
     return filters
+
+
+def _crypto_scope_filters(crypto_class: str | None, crypto_family: str | None) -> dict[str, str]:
+    values = {"crypto_class": crypto_class, "crypto_family": crypto_family}
+    return {key: value.strip().lower() for key, value in values.items() if value and value.strip()}
 
 
 def _row_matches_scope(row: dict[str, Any], filters: dict[str, str]) -> bool:

@@ -21,6 +21,7 @@ from enum import Enum
 from typing import Any, Iterable
 
 from agent_bom.evidence.ai_audit_fields import AI_CALL_AUDIT_FIELDS
+from agent_bom.evidence.crypto_inventory_fields import CRYPTO_INVENTORY_FIELDS
 from agent_bom.security import mask_email, sanitize_text
 
 # ─── Tier definition ─────────────────────────────────────────────────────────
@@ -411,15 +412,14 @@ TIER_B_FIELDS: frozenset[str] = frozenset(
 def classify_field(field_name: str) -> EvidenceTier:
     """Classify a field name into its persistence tier.
 
-    Names are matched case-insensitively. Anything not on the
-    :data:`TIER_A_FIELDS` whitelist is treated as :attr:`EvidenceTier.REPLAY_ONLY`
-    — conservative on purpose, so a new evidence key added downstream never
-    silently leaks into tier-A storage.
+    Names are matched case-insensitively. Anything not on the :data:`TIER_A_FIELDS`, AI-call audit or crypto
+    inventory whitelists is :attr:`EvidenceTier.REPLAY_ONLY` — conservative on purpose, so a new evidence key
+    added downstream never silently leaks into tier-A storage.
     """
     if not isinstance(field_name, str):
         return EvidenceTier.REPLAY_ONLY
     canonical = field_name.strip().lower()
-    if canonical in TIER_A_FIELDS or canonical in AI_CALL_AUDIT_FIELDS:
+    if canonical in TIER_A_FIELDS or canonical in AI_CALL_AUDIT_FIELDS or canonical in CRYPTO_INVENTORY_FIELDS:
         return EvidenceTier.SAFE_TO_STORE
     return EvidenceTier.REPLAY_ONLY
 
