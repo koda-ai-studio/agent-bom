@@ -61,6 +61,7 @@ it("keeps unreconfirmed status and collection attempt separate from original evi
   await user.click(screen.getByRole("tab", { name: "Evidence" }));
   expect(screen.getByRole("note", { name: "Unreconfirmed collection evidence" })).toBeVisible();
   expect(screen.getByText("baseline-scan")).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "History" }));
   expect(screen.getByText("Last observed:")).toBeVisible();
 });
 
@@ -93,20 +94,23 @@ it.each(["infra/main.tf", undefined, "/private/host/infra/main.tf", "../outside/
   if (repository_relative_path?.startsWith("/") || repository_relative_path?.startsWith("..")) expect(screen.queryByText(repository_relative_path)).not.toBeInTheDocument();
 });
 
-it("shows the finding's own remediation guidance as the next action", () => {
+it("shows the finding's own remediation guidance as the next action", async () => {
   const guidance = "Broker credentials through a short-lived token issuer instead of exposing them to the agent.";
   render(<FindingDrawer vuln={{ ...base, remediation_items: [{ package: "agent", ecosystem: "agent", current_version: "", fixed_version: null, action: "review", command: null, verify_command: null, references: [], risk_narrative: guidance }] }} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Remediate" }));
   expect(screen.getByText(guidance)).toBeVisible();
   expect(screen.queryByText("Review the evidence and determine the appropriate fix.")).not.toBeInTheDocument();
 });
 
-it("keeps the generic next action only when no remediation is recorded", () => {
+it("keeps the generic next action only when no remediation is recorded", async () => {
   render(<FindingDrawer vuln={base} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Remediation" }));
   expect(screen.getByText("Review the evidence and determine the appropriate fix.")).toBeVisible();
 });
 
-it("links remediation to the current plan because a finding scan id is not a job id", () => {
+it("links remediation to the current plan because a finding scan id is not a job id", async () => {
   render(<FindingDrawer vuln={{ ...base, scan_id: "showcase", fixed_version: "6.0" }} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Remediation" }));
   const href = screen.getByRole("link", { name: "Review remediation" }).getAttribute("href");
   expect(href).toBe("/remediation?q=CVE-2020-14343");
   expect(href).not.toContain("scan=");
@@ -158,9 +162,11 @@ it("names the estate asset in words and keeps raw graph ids under technical deta
   expect(screen.getByText(vuln.finding_node_id)).toBeVisible();
 });
 
-it("names an issue spanning several installed versions instead of one occurrence's version", () => {
+it("names an issue spanning several installed versions instead of one occurrence's version", async () => {
   render(<FindingDrawer vuln={{ ...base, packages: ["ws@8.5.0"], current_version: "8.5.0", fixed_version: "8.17.1", package_versions: ["8.17.0", "8.5.0"], agents: ["cursor"], affected_servers: [] }} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
-  expect(screen.getByText("ws · 2 versions")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Vulnerable package: ws · 2 versions");
+  expect(screen.getByRole("cell", { name: "ws · 2 versions" })).toBeVisible();
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Remediation" }));
   expect(screen.getByText("Upgrade to 8.17.1")).toBeVisible();
   expect(screen.queryByText("8.5.0 → 8.17.1")).not.toBeInTheDocument();
 });
@@ -177,17 +183,17 @@ it("labels drawer credentials as impact-filtered exposure in the overview and ev
 
 it("labels repeated scans separately from findings in an issue", async () => {
   render(<FindingDrawer vuln={{ ...base, scan_count: 3, occurrence_count: 2 }} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
-  await userEvent.setup().click(screen.getByRole("tab", { name: "Evidence" }));
+  await userEvent.setup().click(screen.getByRole("tab", { name: "History" }));
   expect(screen.getByLabelText("Scans observed: 3")).toHaveTextContent("3");
   expect(screen.getByLabelText("Findings in this issue: 2")).toHaveTextContent("2");
 });
 
-it("separates impact from the overview and offers an explicit width control", async () => {
+it("keeps impact with the evidence, out of the overview, and offers an explicit width control", async () => {
   const user = userEvent.setup();
   render(<FindingDrawer vuln={base} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
-  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Overview", "Impact", "Evidence", "Triage"]);
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Overview", "Remediation", "Evidence", "History"]);
   expect(screen.queryByRole("heading", { name: "Impact and attack conditions" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("tab", { name: "Impact" }));
+  await user.click(screen.getByRole("tab", { name: "Evidence" }));
   expect(screen.getByRole("heading", { name: "Impact and attack conditions" })).toBeVisible();
   const panel = screen.getByRole("dialog").querySelector("aside")!;
   await user.click(screen.getByRole("button", { name: "Expand drawer" }));
@@ -201,10 +207,11 @@ it("names the scan that resolved a finding, and nothing for an open one", async 
   const resolved = { ...base, scan_id: "scan-saw-it", lifecycle_status: "resolved", resolved_at: "2026-10-03T10:00:00+00:00", resolution_reason: "no_longer_detected", resolved_by_scan_id: "scan-cleared-it" };
   const { unmount } = render(<FindingDrawer vuln={resolved} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
   await user.click(screen.getByRole("tab", { name: "Evidence" }));
-  expect(screen.getByLabelText("Resolved by scan: scan-cleared-it")).toBeVisible();
   expect(screen.getByLabelText("Scan: scan-saw-it")).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "History" }));
+  expect(screen.getByLabelText("Resolved by scan: scan-cleared-it")).toBeVisible();
   unmount();
   render(<FindingDrawer vuln={{ ...base, lifecycle_status: "open", resolved_by_scan_id: null }} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
-  await user.click(screen.getByRole("tab", { name: "Evidence" }));
+  await user.click(screen.getByRole("tab", { name: "History" }));
   expect(screen.queryByText("Resolved by scan:")).not.toBeInTheDocument();
 });

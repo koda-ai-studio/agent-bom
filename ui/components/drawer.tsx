@@ -57,6 +57,10 @@ export interface DrawerProps {
   expandable?: boolean;
   /** Navigation stays visible while the selected view scrolls. */
   navigation?: ReactNode;
+  /** Decorative mark shown left of the title block. */
+  titleIcon?: ReactNode;
+  /** Backdrop tint; defaults to a dimmed, blurred page. */
+  overlayClassName?: string;
   children: ReactNode;
 }
 
@@ -84,6 +88,8 @@ export function Drawer({
   resizable = true,
   expandable = false,
   navigation,
+  titleIcon,
+  overlayClassName = "bg-black/45 backdrop-blur-sm",
   children,
 }: DrawerProps) {
   const [entered, setEntered] = useState(false);
@@ -197,7 +203,7 @@ export function Drawer({
 
   return (
     <div
-      className={`fixed inset-0 z-[80] flex justify-end bg-black/45 backdrop-blur-sm transition-opacity duration-200 motion-reduce:transition-none ${
+      className={`fixed inset-0 z-[80] flex justify-end ${overlayClassName} transition-opacity duration-200 motion-reduce:transition-none ${
         entered ? "opacity-100" : "opacity-0"
       }`}
       role="dialog"
@@ -262,6 +268,7 @@ export function Drawer({
                 <ChevronLeft className="h-4 w-4" />
               </button>
             ) : null}
+            {titleIcon}
             <div className="min-w-0 flex-1">
               {eyebrow ? (
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--text-tertiary)]">

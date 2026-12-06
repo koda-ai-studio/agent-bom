@@ -263,17 +263,21 @@ describe("FindingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open details for CVE-2026-1234" }));
 
     const drawer = await screen.findByRole("dialog", { name: "Finding details for CVE-2026-1234" });
-    expect(within(drawer).getByText("Evidence drawer")).toBeInTheDocument();
+    expect(within(drawer).queryByText("Evidence drawer")).not.toBeInTheDocument();
+    expect(within(drawer).getByRole("heading", { level: 2 })).toHaveTextContent(/^Vulnerable package: /);
+    expect(within(drawer).getByRole("toolbar", { name: "Finding actions" })).toBeInTheDocument();
+    expect(within(drawer).getByRole("list", { name: "Finding facts" })).toBeInTheDocument();
     expect(within(drawer).getByText("Agent reaches vulnerable MCP package.")).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: /Open in investigation/ })).toHaveAttribute(
       "href",
       expect.stringContaining("/security-graph"),
     );
     expect(within(drawer).queryByRole("tab", { name: "Exposure path" })).not.toBeInTheDocument();
-    expect(drawer.querySelector("aside")).toHaveClass("max-w-2xl");
+    expect(drawer.querySelector("aside")).toHaveClass("lg:w-[60vw]", "lg:min-w-[640px]");
     expect(within(drawer).queryByText("Unavailable")).not.toBeInTheDocument();
     expect(within(drawer).queryByText("Last scanned")).not.toBeInTheDocument();
     expect(within(drawer).queryByText(/Source did not provide/i)).not.toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole("tab", { name: "Remediation" }));
     expect(within(drawer).getByText("Next action")).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: "Review remediation" })).toHaveAttribute("href", "/remediation?q=CVE-2026-1234");
     expect(within(drawer).queryByText("finding-1")).not.toBeInTheDocument();
@@ -309,7 +313,7 @@ describe("FindingsPage", () => {
     const drawer = await screen.findByRole("dialog", {
       name: "Finding details for CVE-2026-1234",
     });
-    expect(within(drawer).getByText("second-package")).toBeInTheDocument();
+    expect(within(within(drawer).getByRole("table", { name: "Affected asset" })).getByText("second-package")).toBeInTheDocument();
 
     const closeButtons = within(drawer).getAllByRole("button", { name: "Close" });
     fireEvent.click(closeButtons.at(-1)!);
@@ -378,7 +382,6 @@ describe("FindingsPage", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Open details for CVE-2026-1234" }));
     const drawer = await screen.findByRole("dialog", { name: "Finding details for CVE-2026-1234" });
-    fireEvent.click(within(drawer).getByRole("tab", { name: "Triage" }));
     expect(within(drawer).getByRole("button", { name: "Investigate" })).toBeDisabled();
     expect(within(drawer).getByRole("button", { name: "Affected" })).toBeDisabled();
     expect(within(drawer).getByRole("button", { name: "Not affected" })).toBeDisabled();
@@ -398,11 +401,12 @@ describe("FindingsPage", () => {
     await screen.findByText("CVE-2026-1234");
     fireEvent.click(screen.getByRole("button", { name: "Open details for CVE-2026-1234" }));
     const drawer = await screen.findByRole("dialog");
-    expect(within(drawer).getByText("pyyaml")).toBeInTheDocument();
+    expect(within(drawer).getByRole("heading", { level: 2 })).toHaveTextContent("Vulnerable package: pyyaml 5.3");
+    fireEvent.click(within(drawer).getByRole("tab", { name: "Remediation" }));
     expect(within(drawer).getByText("5.3 → 5.4")).toBeInTheDocument();
+    expect(within(drawer).getByText("Upgrade the affected dependency.")).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole("tab", { name: "Evidence" }));
     expect(within(drawer).getByText("shell-runner-server")).toBeInTheDocument();
-    expect(within(drawer).getByText("Upgrade the affected dependency.")).toBeInTheDocument();
   });
 
   it("uses the persisted package identity when an older finding has no asset object", async () => {
@@ -498,23 +502,26 @@ describe("FindingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open details for CVE-2026-4242" }));
 
     const drawer = await screen.findByRole("dialog", { name: "Finding details for CVE-2026-4242" });
-    expect(within(drawer).getByText("5.3 → 6.0.2")).toBeInTheDocument();
-    expect(within(drawer).queryByText(/First seen/i)).not.toBeInTheDocument();
+    const facts = within(drawer).getByRole("list", { name: "Finding facts" });
+    expect(within(facts).getAllByRole("term").map((node) => node.textContent)).toEqual(["ID", "Source", "Severity", "Status", "First seen", "Last seen", "Affected asset", "KEV"]);
+    expect(within(facts).getByText("high · CVSS 8.8 · EPSS 42.0%")).toBeInTheDocument();
     expect(within(drawer).queryByText("security-platform")).not.toBeInTheDocument();
-    fireEvent.click(within(drawer).getByRole("tab", { name: /Triage/ }));
+    fireEvent.click(within(drawer).getByRole("tab", { name: "Remediation" }));
+    expect(within(drawer).getByText("5.3 → 6.0.2")).toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole("tab", { name: /History/ }));
     expect(within(drawer).getByText("security-platform")).toBeInTheDocument();
     expect(within(drawer).getByText("package-owner")).toBeInTheDocument();
     expect(within(drawer).getByLabelText(/^SLA:/)).toBeInTheDocument();
+    expect(within(drawer).getByLabelText(/^First seen:/)).toBeInTheDocument();
+    expect(within(drawer).getByLabelText(/^Last observed:/)).toBeInTheDocument();
+    expect(within(drawer).queryByLabelText(/SLA: unavailable/i)).not.toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole("tab", { name: "Evidence" }));
     expect(within(drawer).getByText("CWE-502")).toBeInTheDocument();
     expect(within(drawer).getByText("v3.1 · high")).toBeInTheDocument();
     expect(within(drawer).getByText("97.5th percentile")).toBeInTheDocument();
     expect(within(drawer).getByText("Known exploited")).toBeInTheDocument();
-    expect(within(drawer).getByText(/First seen/i)).toBeInTheDocument();
-    expect(within(drawer).getByText(/Last observed/i)).toBeInTheDocument();
     expect(within(drawer).queryByText(/Last scanned/i)).not.toBeInTheDocument();
     expect(within(drawer).queryByText("security-platform")).not.toBeInTheDocument();
-    expect(within(drawer).queryByLabelText(/SLA: unavailable/i)).not.toBeInTheDocument();
 
     fireEvent.click(within(drawer).getByRole("tab", { name: "Evidence" }));
     expect(within(drawer).getByRole("link", { name: /OSV/i })).toHaveAttribute(
