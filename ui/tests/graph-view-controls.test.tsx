@@ -31,4 +31,17 @@ describe("graph view controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
     expect(onReset).toHaveBeenCalledOnce();
   });
+
+  it("puts the sheet away on Escape or a click elsewhere, and keeps it open for clicks inside", () => {
+    render(<><button type="button">Elsewhere</button><GraphViewControls filters={createExpandedGraphFilters("Alice")} onChange={vi.fn()} onReset={vi.fn()} agentNames={["Alice"]} /></>);
+    const toggle = screen.getByRole("button", { name: "View & layers" });
+    fireEvent.click(toggle);
+    fireEvent.pointerDown(screen.getByRole("searchbox", { name: "Filter graph layers" }));
+    expect(screen.getByTestId("graph-view-sheet")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Elsewhere" }));
+    expect(screen.queryByTestId("graph-view-sheet")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("graph-view-sheet")).not.toBeInTheDocument();
+  });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_EXPIRED_EVENT } from "@/lib/session-expiry";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type AuthMeResponse } from "@/lib/api";
@@ -110,6 +111,8 @@ async function tryLoopbackDevSession(resume: boolean): Promise<boolean | "signed
     return false;
   }
 }
+
+const SESSION_RECHECK_MS = 30_000;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthMeResponse | null>(null);
@@ -227,12 +230,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("storage", handleIntent);
     window.addEventListener(SESSION_INTENT_EVENT, handleIntent);
     window.addEventListener("focus", handleIntent);
+    // A lapsed session is re-checked once: a local session renews itself, any other shows sign-in.
+    let lastExpiryCheck = -SESSION_RECHECK_MS;
+    const handleExpiry = () => {
+      if (performance.now() - lastExpiryCheck < SESSION_RECHECK_MS) return;
+      lastExpiryCheck = performance.now();
+      void refresh(true);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpiry);
     void refresh();
     return () => {
       generation.current += 1;
       window.removeEventListener("storage", handleIntent);
       window.removeEventListener(SESSION_INTENT_EVENT, handleIntent);
       window.removeEventListener("focus", handleIntent);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpiry);
     };
   }, [lock, refresh]);
 

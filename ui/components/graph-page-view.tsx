@@ -98,7 +98,15 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
 
       <div className="graph-page-header">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <h1 className="shrink-0 text-lg font-semibold text-foreground max-sm:sr-only sm:mt-1">Investigation</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <h1 className="shrink-0 text-lg font-semibold text-foreground max-sm:sr-only sm:mt-1">Investigation</h1>
+            {investigationMode && !reachabilitySummary && !blastRadius && !loadingBlast && (
+              <span data-testid="investigation-focus" className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-outline bg-surface-muted py-0.5 pl-2.5 pr-1 text-xs text-ink-secondary">
+                <span className="truncate">Focused on <span className="font-mono text-foreground">{investigationMode.rootLabel || investigationMode.rootId}</span>{investigationMode.truncated ? " · traversal budget reached" : ""}</span>
+                <button type="button" onClick={clearInvestigationMode} className="shrink-0 rounded-full px-2 py-0.5 font-medium text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-ring">Clear focus</button>
+              </span>
+            )}
+          </div>
           <GraphLensSwitcher variant="compact" scanId={selectedScanId || undefined} />
           <div className="hidden sm:block">
             {!investigationMode && <GraphAnalysisStatusBanner
@@ -112,25 +120,6 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
           {narrowViewport && <GraphScopeNavigation page={page} />}
 
           <GraphSearchResults results={searchResults} severity={filters.severity} onSelect={result => void focusSearchResult(result)} />
-
-          {investigationMode && !reachabilitySummary && !blastRadius && !loadingBlast && (
-            <div className="flex flex-wrap items-center gap-3 py-2 text-xs text-ink-secondary">
-              <span>
-                Focused on:{" "}
-                <span className="font-mono">{investigationMode.rootLabel || investigationMode.rootId}</span>
-                {investigationMode.truncated
-                  ? " · traversal budget reached"
-                  : ""}
-              </span>
-              <button
-                type="button"
-                onClick={clearInvestigationMode}
-                className="rounded-lg border border-sky-400/30 bg-sky-950/60 px-2.5 py-1 text-sky-100 transition hover:border-sky-300"
-              >
-                Clear focus
-              </button>
-            </div>
-          )}
 
           {reachabilityError && <p role="alert" className="py-2 text-sm text-amber-700 dark:text-amber-200">{reachabilityError}</p>}
           {loadingReachability && <p role="status" className="py-2 text-sm text-ink-secondary">Loading connections…</p>}
@@ -348,12 +337,12 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
           {(loadingGraph || loadingBlast) && graphData && <GraphRefreshOverlay label={loadingBlast ? "Computing blast radius · current view retained" : "Loading related assets · current view retained"} />}
 
           <GraphPartialView page={page} />
+          {/* Along the canvas's bottom edge, so it stays in view at any page height; a phone reads it under the graph. */}
+          {graphRenderer.kind === "react-flow" && !mobileListActive && !rollupDecisionActive && displayNodes.length > 0 && <GraphFlowEdgeLegend edges={flowView.quieted.edges} overlay />}
           </div>
           </div>
           <GraphSelectionPanels page={page} flowView={flowView} />
           </div>
-          {/* Under the canvas, so a phone's graph can start near the top of the screen. */}
-          {graphRenderer.kind === "react-flow" && !mobileListActive && !rollupDecisionActive && displayNodes.length > 0 && <GraphFlowEdgeLegend edges={flowView.quieted.edges} />}
           <div ref={setGraphNavigationMount} className={mobileListActive ? "hidden" : "mt-1"} />
           <GraphPhoneFooter page={page} flowView={flowView} />
           </>}

@@ -16,6 +16,20 @@ export function legibleFitZoom(width: number): number {
   return width >= 640 ? GRAPH_LEGIBLE_FIT_ZOOM : GRAPH_PHONE_LEGIBLE_FIT_ZOOM;
 }
 
+/** Lowest zoom of a small investigation graph's first view, so the whole graph fits a short canvas. */
+export const COMPACT_FIT_ALL_MIN_ZOOM = 0.05;
+
+/** A graph of at most this many drawn cards counts as small for "Fit all". */
+export const COMPACT_FIT_ALL_MAX_CARDS = 16;
+
+/**
+ * Lowest zoom "Fit all" may use. A large topology keeps the readable floor and is panned;
+ * a small investigation graph fits whole, as its first view does, so Fit all never shows less.
+ */
+export function fitAllZoomFloor(width: number, { compact }: { compact: boolean }): number {
+  return compact && width >= 640 ? COMPACT_FIT_ALL_MIN_ZOOM : legibleFitZoom(width);
+}
+
 /** No fit, automatic or "Fit all", draws card text smaller than this on screen. */
 export const LEGIBLE_CARD_TEXT_PX = 11;
 
@@ -37,9 +51,14 @@ export function legibleFit<T extends { minZoom?: number; maxZoom?: number; paddi
   return { ...options, ...(options.maxZoom !== undefined && options.maxZoom < minZoom ? { maxZoom: minZoom } : {}), minZoom, padding };
 }
 
+/** Lowest zoom at which a bounded preview is fitted inside the window instead of growing the page. */
+export const PREVIEW_IN_WINDOW_MIN_ZOOM = 0.3;
+
 /** Geometry, not node count, determines the useful canvas and initial camera. */
-export function graphAdaptiveFrame({ bounds, width, availableHeight, inspector, focusHeight = 0, focusPadding = 0.08, boundedPreview = false }: {
+export function graphAdaptiveFrame({ bounds, width, availableHeight, inspector, focusHeight = 0, focusPadding = 0.08, boundedPreview = false, fitInWindow = false }: {
   boundedPreview?: boolean;
+  /** Fit a bounded preview inside the window at a closer zoom rather than growing the page. */
+  fitInWindow?: boolean;
   bounds: Rect;
   width: number;
   availableHeight: number;
@@ -57,7 +76,15 @@ export function graphAdaptiveFrame({ bounds, width, availableHeight, inspector, 
   let height = Math.round(boundedPreview && width < 640
     ? Math.max(floor, bounds.height * readableScale + 64 + PHONE_CONTROLS_PX)
     : Math.min(ceiling, Math.max(floor, bounds.height * readableScale + 64)));
-  if (boundedPreview && width >= 640) height = Math.max(height, Math.ceil(bounds.height * GRAPH_LEGIBLE_FIT_ZOOM * (1 + focusPadding) + 80));
+  // A bounded desktop preview stays whole. It fits the window at a slightly closer zoom when it can,
+  // so the canvas and its legend stay on screen, and grows past the window only when it cannot.
+  let wholeMinZoom = legibleFitZoom(width);
+  if (boundedPreview && width >= 640) {
+    const whole = Math.ceil(bounds.height * GRAPH_LEGIBLE_FIT_ZOOM * (1 + focusPadding) + 80);
+    const inWindow = getViewportForBounds(bounds, width, ceiling, 0.05, 2, focusPadding).zoom;
+    if (fitInWindow && whole > ceiling && inWindow >= PREVIEW_IN_WINDOW_MIN_ZOOM) { height = ceiling; wholeMinZoom = Math.min(wholeMinZoom, inWindow); }
+    else height = Math.max(height, whole);
+  }
   const viewport = getViewportForBounds(bounds, width, height, 0.05, 2, 0.08);
   // A map too wide to fit would otherwise get a short frame sized to its fitted height, when it
   // is going to be read through this window and needs all of the room there is.
@@ -65,7 +92,7 @@ export function graphAdaptiveFrame({ bounds, width, availableHeight, inspector, 
   // Zoom-compensated captions stay at 12px or more down to this scale, so the
   // whole graph opens framed. Denser graphs start at a neighbourhood; Fit all
   // still makes the complete returned topology available.
-  const fitAll = viewport.zoom >= legibleFitZoom(width);
+  const fitAll = viewport.zoom >= wholeMinZoom;
   // A phone always reads a map too wide to fit through its window, one card at a time.
   const window = !fitAll && !boundedPreview && (width < 640 || tallest.zoom < legibleFitZoom(width)) ? ceiling : height;
   // Chrome above a phone canvas can leave less room than one focused card at
@@ -73,7 +100,7 @@ export function graphAdaptiveFrame({ bounds, width, availableHeight, inspector, 
   const focusFloor = width < 640 && !fitAll && focusHeight > 0
     ? Math.ceil(focusHeight * GRAPH_PHONE_FOCUS_MIN_ZOOM * (1 + focusPadding))
     : 0;
-  return { height: Math.max(window, focusFloor), fitAll, layoutAspect: Math.round(width / ceiling * 100) / 100 };
+  return { height: Math.max(window, focusFloor), fitAll, wholeMinZoom, layoutAspect: Math.round(width / ceiling * 100) / 100 };
 }
 
 /** The zoom the last automatic or Fit all camera settled at; the opening frame always shows full cards. */

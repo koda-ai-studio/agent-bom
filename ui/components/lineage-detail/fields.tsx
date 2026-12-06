@@ -77,6 +77,26 @@ export function CodeBlock({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A row of small count tiles, label above value, in place of one row per count. */
+export function StatStrip({ items }: { items: readonly { label: string; value: string | number; tone?: string }[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="grid grid-cols-3 gap-1.5">
+      {items.map(item => (
+        <div key={item.label} className="min-w-0 rounded-md bg-surface-muted px-2 py-1.5">
+          <div className="truncate text-[11px] leading-tight text-ink-tertiary" title={item.label}>{item.label}</div>
+          <div className={`text-sm font-semibold tabular-nums text-foreground ${item.tone ?? ""}`}>{item.value}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Graph ids inside recorded prose read as their final name: `cred:…:TOKEN` → `TOKEN`. */
+export function readableIds(text: string): string {
+  return text.replace(/\b(?:cred|tool|pkg|server|agent|container):[^\s),;]+/g, id => decodeURIComponent(id.slice(id.lastIndexOf(":") + 1)));
+}
+
 export function Label({ children }: { children: ReactNode }) {
   return (
     <div className="text-[10px] uppercase tracking-wider text-ink-tertiary mb-0.5">

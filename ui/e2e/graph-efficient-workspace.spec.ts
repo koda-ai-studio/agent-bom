@@ -107,10 +107,13 @@ for (const theme of ["light", "dark"]) test(`three evidence sources stay readabl
     return canvas.y + canvas.height <= 900;
   }).toBe(true);
   await page.screenshot({ path: info.outputPath(`evidence-resized-${theme}.png`), animations: "disabled" });
-  // Opening the layers panel gives it room by shortening the canvas, and closing it gives the room back.
-  const open = (await page.locator(".react-flow").boundingBox())!.height;
+  // View & layers opens as a sheet over the page: the canvas keeps its size and place, and Escape closes it.
+  const closed = (await page.locator(".react-flow").boundingBox())!;
   await page.getByRole("button", { name: "View & layers" }).click();
-  await expect.poll(async () => (await page.locator(".react-flow").boundingBox())!.height).toBeLessThan(open);
-  await page.getByRole("button", { name: "View & layers" }).click();
-  await expect.poll(async () => (await page.locator(".react-flow").boundingBox())!.height).toBeGreaterThanOrEqual(open - 1);
+  await expect(page.getByTestId("graph-view-sheet")).toBeVisible();
+  const during = (await page.locator(".react-flow").boundingBox())!;
+  expect(Math.abs(during.y - closed.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(during.height - closed.height)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("graph-view-sheet")).toHaveCount(0);
 });

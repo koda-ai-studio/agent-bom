@@ -2,7 +2,7 @@ import { AgentContextDetails } from "./agent-context";
 import type { LineageNodeData } from "../lineage-nodes";
 import { graphRepositoryContext } from "@/lib/graph-repository-context";
 import { severityColor } from "@/lib/api";
-import { CodeBlock, GenericAssetSection, Row, TagList } from "./fields";
+import { CodeBlock, GenericAssetSection, Row, TagList, StatStrip } from "./fields";
 import { VulnerabilityDetails } from "./vulnerability";
 
 function RepositoryDetails({ data }: { data: LineageNodeData }) {
@@ -82,28 +82,18 @@ function IdentityDetails({ data }: { data: LineageNodeData }) {
 }
 
 function ServerDetails({ data }: { data: LineageNodeData }) {
-  return (<>
-{data.nodeType === "server" && (
-  <div className="space-y-3">
-    {data.command && (
-      <CodeBlock label="Connection" value={data.command} />
-    )}
-    {data.toolCount !== undefined && data.toolCount > 0 && (
-      <Row label="Tools" value={data.toolCount} />
-    )}
-    {data.credentialCount !== undefined && data.credentialCount > 0 && (
-      <Row
-        label="Credentials"
-        value={data.credentialCount}
-        className="text-amber-400"
-      />
-    )}
-    {data.packageCount !== undefined && data.packageCount > 0 && (
-      <Row label="Packages" value={data.packageCount} />
-    )}
+  if (data.nodeType !== "server") return null;
+  const counts = [
+    { label: "Tools", value: data.toolCount ?? 0 },
+    { label: "Credentials", value: data.credentialCount ?? 0, tone: "text-amber-600 dark:text-amber-400" },
+    { label: "Packages", value: data.packageCount ?? 0 },
+  ].filter(item => item.value > 0);
+  return (
+  <div className="space-y-2">
+    {data.command && <Row label="Runs" value={data.command} />}
+    <StatStrip items={counts} />
   </div>
-)}
-  </>);
+  );
 }
 
 function SharedServerDetails({ data }: { data: LineageNodeData }) {

@@ -1,10 +1,13 @@
 import type { LineageNodeData } from "../lineage-nodes";
 import { Loader2, Radar } from "lucide-react";
 import { nodeRiskLabel, nodeRiskAssessment } from "@/lib/node-risk-assessment";
+import { severityChipClass } from "@/lib/severity";
 import type { LineageDetailProps } from "./types";
-import { CodeBlock, Label, Row, shortDate } from "./fields";
+import { CodeBlock, Label, readableIds, Row, shortDate, StatStrip } from "./fields";
 import { EvidenceTierBadge, RuntimeEvidenceBadge } from "./evidence";
 import { PrimaryNodeDetails } from "./node-details";
+
+const SEVERITY_LEVELS = ["critical", "high", "medium", "low", "none", "unknown"] as const;
 
 function LifecycleDetails({ data }: { data: LineageNodeData }) {
   const capability = data.attributes?.capability_risk as {score?: number} | undefined;
@@ -54,22 +57,25 @@ export function OverviewDetails({ data, onShowBlastRadius, blastRadiusActive = f
     {capability && Number.isFinite(capability.score) && <section aria-label="Capability risk assessment" className="space-y-2">
       <Label>Capability risk assessment</Label>
       <Row label="Capability risk" value={`${capability.score}/10 · ${capability.level}`} />
-      <p className="text-xs text-ink-secondary">{capability.justification}</p>
-      <p className="text-xs text-ink-secondary">Based on loaded tools and credential references.</p>
+      {capability.justification && <p className="text-xs text-ink-secondary">{readableIds(capability.justification)} <span className="text-ink-tertiary">From loaded tools and credential references.</span></p>}
     </section>}
     {data.nodeType === "tool" && typeof data.attributes?.tool_class === "string" && <section aria-label="Recorded tool capability" className="space-y-2">
       <Label>Recorded tool capability</Label>
       <Row label="Capability" value={data.attributes.tool_class === "shell" ? "Shell command execution" : data.attributes.tool_class.replaceAll("_", " ")} />
       {Array.isArray(data.attributes.capabilities) && <Row label="Operations" value={data.attributes.capabilities.filter((value): value is string => typeof value === "string").join(", ")} />}
     </section>}
-    {aggregate && <section aria-label="Finding count scope" className="space-y-2 rounded-lg border border-outline p-3 text-xs">
-      <Label>Finding count scope</Label>
-      <p className="text-ink-secondary">This asset and its containment scope in the selected snapshot. Counts can overlap between assets and are not estate totals.</p>
-      <Row label="Distinct open findings" value={aggregate.issue_count ?? "Not available"} />
-      <Row label="Finding occurrences" value={aggregate.finding_occurrence_count ?? "Not available"} />
-      <Row label="Descendant entities" value={aggregate.descendant_count ?? "Not available"} />
-      <p className="text-ink-secondary">{["critical", "high", "medium", "low", "none", "unknown"].filter(level => (aggregate.severity_counts?.[level] ?? 0) > 0).map(level => `${level}: ${aggregate.severity_counts[level]}`).join(" · ")}</p>
-      <p className="text-ink-secondary">Inspect recorded relationships or explore this scope to follow the underlying assets and findings.</p>
+    {aggregate && <section aria-label="Finding count scope" className="space-y-2">
+      <Label>Findings in scope</Label>
+      <StatStrip items={[
+        { label: "Distinct open findings", value: aggregate.issue_count ?? "Not available" },
+        { label: "Finding occurrences", value: aggregate.finding_occurrence_count ?? "Not available" },
+        { label: "Descendant entities", value: aggregate.descendant_count ?? "Not available" },
+      ]} />
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        {SEVERITY_LEVELS.filter(level => (aggregate.severity_counts?.[level] ?? 0) > 0).map(level =>
+          <span key={level} className={severityChipClass(level)}>{aggregate.severity_counts[level]} {level}</span>)}
+        <span className="text-ink-tertiary">Includes contained assets; counts can overlap.</span>
+      </div>
     </section>}
     <EvidenceTierBadge tier={data.evidenceTier} captureReplay={data.evidenceCaptureReplay} notAfter={data.evidenceNotAfter} />
     <RuntimeEvidenceBadge tier={data.runtimeEvidenceTier} />

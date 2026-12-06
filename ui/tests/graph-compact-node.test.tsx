@@ -21,8 +21,8 @@ it("explains a scope count without confusing distinct issues, occurrences, or de
   expect(summary).toHaveTextContent("Distinct open findings3");
   expect(summary).toHaveTextContent("Finding occurrences5");
   expect(summary).toHaveTextContent("Descendant entities9");
-  expect(summary).toHaveTextContent("critical: 1");
-  expect(summary).toHaveTextContent("high: 2");
+  expect(summary).toHaveTextContent("1 critical");
+  expect(summary).toHaveTextContent("2 high");
 });
 
 it("keeps count inspection usable when older responses omit the histogram and occurrence count", () => {

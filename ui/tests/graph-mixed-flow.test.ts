@@ -22,8 +22,14 @@ it("keeps the mixed endpoint-to-data chain level and groups only singly owned fi
   expect(collapsed.nodes.filter(n => n.type === "findingGroupNode")).toHaveLength(1);
   expect(collapsed.nodes[1]!.data.readingFindings).toMatchObject({ count: 9, expanded: false });
   const expanded = cloudFindingDisclosure(result.nodes, result.edges, new Set(["mcp"]), () => {});
-  expect(expanded.nodes.filter(n => !n.hidden)).toHaveLength(6);
-  expect(expanded.edges.map(e => [e.id,e.source,e.target,e.data?.relationship,e.data?.evidenceMode])).toEqual(edges.map(e => [e.id,e.source,e.target,e.data?.relationship,e.data?.evidenceMode]));
+  expect(expanded.nodes.filter(n => !n.hidden && !n.data.displayOnly)).toHaveLength(6);
+  // Expanded findings sit in one frame joined to their owner; their recorded links are kept, not drawn.
+  const frame = expanded.nodes.find(n => n.type === "findingFrameNode")!;
+  expect(frame.data.displayTargetId).toBe("mcp");
+  const recorded = expanded.edges.filter(e => !e.data?.displayOnly);
+  expect(recorded.map(e => [e.id,e.source,e.target,e.data?.relationship,e.data?.evidenceMode])).toEqual(edges.map(e => [e.id,e.source,e.target,e.data?.relationship,e.data?.evidenceMode]));
+  expect(recorded.filter(e => e.hidden).map(e => e.data?.relationship)).toEqual(["vulnerable_to", "affects"]);
+  expect(expanded.edges.filter(e => e.data?.displayOnly).map(e => [e.source, e.target])).toEqual([["mcp", frame.id]]);
 });
 it("never hides a shared finding, creates an endpoint, or chooses an arbitrary affected owner", () => {
   const shared = [...edges, edge(nodes[4]!.id, "data", "affects")];

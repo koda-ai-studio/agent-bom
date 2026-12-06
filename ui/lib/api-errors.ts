@@ -22,6 +22,7 @@
 //     else throw err; // genuine bug — bubble to the error boundary
 //   }
 
+import { notifySessionExpired } from "@/lib/session-expiry";
 export interface ApiErrorContext {
   status: number;
   statusText: string;
@@ -215,7 +216,10 @@ export function classifyApiResponse(
   ctx.details = details;
 
   if (res.status === 400 || res.status === 422) return new ApiValidationError(message, ctx);
-  if (res.status === 401) return new ApiAuthError(message, ctx);
+  if (res.status === 401) {
+    notifySessionExpired(res.url);
+    return new ApiAuthError(message, ctx);
+  }
   if (res.status === 403) return new ApiForbiddenError(message, ctx);
   if (res.status === 404) return new ApiNotFoundError(message, ctx);
   if (res.status === 409) return new ApiConflictError(message, ctx);

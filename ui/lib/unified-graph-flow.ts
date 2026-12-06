@@ -1,4 +1,5 @@
 import { hostReading } from "@/lib/graph-host-reading";
+import { attributeRollups } from "@/lib/graph-rollup-edges";
 import { graphEvidenceDash } from "@/lib/graph-edge-evidence";
 import { rankedVisiblePath } from "@/lib/graph-ranked-spine";
 import { recordSemanticLayer } from "@/lib/graph-semantic-columns";
@@ -159,7 +160,7 @@ export function buildUnifiedFlowGraph(
   const prePrunedNodeIds = new Set(nodes.map((node) => node.id));
   // A focused path keeps its hosting step in path direction; other views read it as "Hosts".
   const pathSteps = new Set(pathHops.slice(1).map((target, index) => `${pathHops[index]}\0${target}`));
-  const prePrunedEdges: Edge[] = graph.edges
+  const prePrunedEdges: Edge[] = attributeRollups(graph.edges, prePrunedNodeIds)
     .filter(
       (edge) =>
         prePrunedNodeIds.has(edge.source) && prePrunedNodeIds.has(edge.target),

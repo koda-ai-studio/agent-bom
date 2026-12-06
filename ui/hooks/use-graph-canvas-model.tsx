@@ -1,6 +1,8 @@
 "use client";
 
 import { useGraphNodeAggregates, withGraphNodeAggregates } from "@/lib/graph-node-aggregates";
+import { coverAwarePadding } from "@/lib/graph-fit-cover";
+const FINDING_NODE_TYPES = new Set<string>(["vulnerability", "misconfiguration"]);
 
 import { decodeGraphInvestigationParams } from "@/lib/attack-paths";
 import { graphConnectionPreview } from "@/lib/graph-connection-preview";
@@ -21,7 +23,7 @@ import { findingEvidenceContext } from "@/lib/graph-mcp-flow";
 import { COMPACT_GRAPH_MIN_ZOOM, compactInvestigationLayout, readableLineageDagreLr } from "@/lib/graph-node-dimensions";
 import { effectiveLodBandForGraph, useLodBand } from "@/lib/lod-renderer";
 import { flowFromParam, flowPinnedIds } from "@/lib/graph-investigation-flow";
-import { currentFittedZoom, evidenceFlowKeepsDetail, GRAPH_CARD_ZOOM, legibleFit, legibleFitZoom, recordFittedZoom, subscribeFittedZoom } from "@/lib/graph-adaptive-frame";
+import { COMPACT_FIT_ALL_MAX_CARDS, currentFittedZoom, evidenceFlowKeepsDetail, GRAPH_CARD_ZOOM, fitAllZoomFloor, legibleFit, recordFittedZoom, subscribeFittedZoom } from "@/lib/graph-adaptive-frame";
 import { aggregateSiblings, EXPANDED_AGGREGATION_THRESHOLD, FOCUSED_AGGREGATION_THRESHOLD, isClusterPillNode } from "@/lib/sibling-aggregator";
 import { type UnifiedNode } from "@/lib/graph-schema";
 import { resolveSnapshotAttackPathCount } from "@/lib/graph-snapshot-metrics";
@@ -314,6 +316,8 @@ export function useGraphCanvasModel(page: GraphPageData) {
       ? FOCUSED_AGGREGATION_THRESHOLD
       : EXPANDED_AGGREGATION_THRESHOLD;
 
+  // Assets with a recorded finding count disclose their own findings; their counts load after this pass.
+  const [findingOwners, setFindingOwners] = useState<ReadonlySet<string>>(() => new Set());
   const aggregated = useMemo(
     () => {
       if (rollupNavigationActive) {
@@ -334,6 +338,7 @@ export function useGraphCanvasModel(page: GraphPageData) {
         thresholdN: aggregationThreshold,
         visibleSiblingCount: 3,
         expandedClusterIds: expandedClusterIds,
+        findingOwners,
       });
     },
     [
@@ -342,6 +347,7 @@ export function useGraphCanvasModel(page: GraphPageData) {
       aggregationThreshold,
       expandedClusterIds,
       rollupNavigationActive,
+      findingOwners,
     ],
   );
   const aggregatedClusterNodes = useMemo(
@@ -604,7 +610,11 @@ export function useGraphCanvasModel(page: GraphPageData) {
     nodes: baseDisplayNodes, driftEngaged: driftLensEngaged, driftIndex, driftFilter, evidenceActive: evidenceLensActive, evidenceFilter,
   }), [baseDisplayNodes, driftIndex, driftLensEngaged, driftFilter, evidenceLensActive, evidenceFilter]);
   const contextAggregates = useGraphNodeAggregates(graphData?.scan_id,
-    selectedAttackPath ? [] : visibleContext.filter(node => !node.hidden && !node.data.rollup && !node.data.displayOnly).map(node => node.id), graphData?.snapshot_generation);
+    selectedAttackPath ? [] : visibleContext.filter(node => !node.hidden && !node.data.rollup && !node.data.displayOnly && !FINDING_NODE_TYPES.has(node.data.nodeType) && !isClusterPillNode(node)).map(node => node.id), graphData?.snapshot_generation);
+  useEffect(() => {
+    const owners = [...contextAggregates].flatMap(([id, row]) => (row.aggregate.issue_count ?? 0) > 0 ? [id] : []);
+    setFindingOwners(previous => owners.length === previous.size && owners.every(id => previous.has(id)) ? previous : new Set(owners));
+  }, [contextAggregates]);
   const displayNodes = useMemo(() => withGraphNodeAggregates(visibleContext, contextAggregates), [visibleContext, contextAggregates]);
   const drift = useMemo(() => driftTally(baseDisplayNodes, driftIndex), [baseDisplayNodes, driftIndex]);
   const evidenceCounts = useMemo(() => evidenceTally(baseDisplayNodes), [baseDisplayNodes]);
@@ -730,9 +740,11 @@ export function useGraphCanvasModel(page: GraphPageData) {
     const generation = ++fitGeneration.current;
     const whole = selectedScenarioId ? { ...initialViewportOptions, nodes: reactFlow.getNodes() } : { ...viewportOptions, padding: Math.max(investigationContext ? 0.25 : 0.2, viewportOptions.padding) };
     // Captures and interactive fits share the same readability floor.
+    const legible = legibleFit(whole, fitAllZoomFloor(canvasWidth, { compact: compactInvestigationTopology || (!rollupNavigationActive && reactFlow.getNodes().filter(node => !node.hidden).length <= COMPACT_FIT_ALL_MAX_CARDS) }));
+    const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
     const options = narrowViewport
       ? graphReadableFitViewOptions(reactFlow.getNodes(), viewportOptions, selectedNodeId ?? investigationMode?.rootId)
-      : legibleFit(whole, legibleFitZoom(canvasWidth));
+      : { ...legible, padding: coverAwarePadding(legible.padding ?? 0.2, rect(".react-flow"), rect('[data-testid="graph-entity-drawer"]')) };
     const fit = () => {
       if (fitGeneration.current !== generation) return;
       void reactFlow.fitView({ ...options, duration: 240 }).then(() => {
@@ -749,7 +761,7 @@ export function useGraphCanvasModel(page: GraphPageData) {
     // Let React Flow apply manual-camera props before enqueueing the fit;
     // changing its fitView prop otherwise clears the pending imperative fit.
     requestAnimationFrame(() => requestAnimationFrame(fit));
-  }, [reactFlow, viewportOptions, investigationContext, cameraScope, selectedScenarioId, initialViewportOptions, canvasWidth, captureMode, narrowViewport, selectedNodeId, investigationMode?.rootId]);
+  }, [reactFlow, viewportOptions, investigationContext, cameraScope, selectedScenarioId, initialViewportOptions, canvasWidth, captureMode, narrowViewport, selectedNodeId, investigationMode?.rootId, compactInvestigationTopology, rollupNavigationActive]);
   const fitSelection = useCallback(async () => {
     if (rollupNavigationActive) {
       await reactFlow.fitView({ ...viewportOptions, minZoom: 0.16, maxZoom: 1, padding: 0.04 });

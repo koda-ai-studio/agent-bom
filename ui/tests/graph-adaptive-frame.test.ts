@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { GRAPH_PHONE_FOCUS_MIN_ZOOM, graphAdaptiveFrame, legibleFitZoom } from "@/lib/graph-adaptive-frame";
+import { fitAllZoomFloor, GRAPH_LEGIBLE_FIT_ZOOM, GRAPH_PHONE_FOCUS_MIN_ZOOM, graphAdaptiveFrame, legibleFitZoom } from "@/lib/graph-adaptive-frame";
 
 it("asks a phone for a closer legible fit than a desktop", () => {
   expect(legibleFitZoom(1134)).toBe(0.4);
@@ -61,4 +61,33 @@ it("keeps a bounded desktop context whole at the readable floor when it needs a 
     bounds: { x: 0, y: 0, width: 2200, height: 1440 }, boundedPreview: true });
   expect(frame.height).toBeGreaterThanOrEqual(1440 * 0.4 * 1.08 + 80);
   expect(frame.fitAll).toBe(true);
+});
+
+it("keeps the same context whole and in the window when the canvas fits in the window", () => {
+  const frame = graphAdaptiveFrame({ width: 1134, availableHeight: 594, inspector: false,
+    bounds: { x: 0, y: 0, width: 2200, height: 1440 }, boundedPreview: true, fitInWindow: true });
+  expect(frame.height).toBeLessThanOrEqual(594);
+  expect(frame.fitAll).toBe(true);
+});
+
+it("still grows past the window for a bounded context that would need a far closer zoom", () => {
+  const frame = graphAdaptiveFrame({ width: 1134, availableHeight: 400, inspector: false,
+    bounds: { x: 0, y: 0, width: 900, height: 2400 }, boundedPreview: true, fitInWindow: true });
+  expect(frame.height).toBeGreaterThanOrEqual(2400 * 0.4 * 1.08 + 80);
+  expect(frame.fitAll).toBe(true);
+});
+
+it("lets Fit all show every card of a small investigation graph, as its first view does", () => {
+  expect(fitAllZoomFloor(1200, { compact: true })).toBeLessThan(GRAPH_LEGIBLE_FIT_ZOOM);
+  expect(fitAllZoomFloor(1200, { compact: false })).toBe(GRAPH_LEGIBLE_FIT_ZOOM);
+  expect(fitAllZoomFloor(390, { compact: false })).toBe(legibleFitZoom(390));
+});
+
+it("fits a bounded desktop preview inside the window when a slightly closer zoom keeps it whole", () => {
+  const frame = graphAdaptiveFrame({ width: 1250, availableHeight: 560, inspector: false,
+    bounds: { x: 0, y: 0, width: 1500, height: 1480 }, boundedPreview: true, fitInWindow: true });
+  expect(frame.height).toBeLessThanOrEqual(560);
+  expect(frame.fitAll).toBe(true);
+  expect(frame.wholeMinZoom).toBeGreaterThanOrEqual(0.3);
+  expect(frame.wholeMinZoom).toBeLessThan(GRAPH_LEGIBLE_FIT_ZOOM);
 });

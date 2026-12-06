@@ -20,15 +20,17 @@ function Swatch({ stroke = "var(--text-secondary)", dash }: { stroke?: string; d
   );
 }
 
-/** One line under the canvas saying what each drawn line style and colour means. */
-export function GraphFlowEdgeLegend({ edges }: { edges: readonly Edge[] }) {
+/** One line saying what each drawn line style and colour means: on the canvas's bottom edge, or under it. */
+export function GraphFlowEdgeLegend({ edges, overlay = false }: { edges: readonly Edge[]; overlay?: boolean }) {
   const legend = useMemo(() => flowEdgeLegend(edges), [edges]);
   const exposure = useMemo(() => edges.some(edge => edge.data?.exposurePath === true), [edges]);
   if (!legend.styles.length) return null;
 
   const item = "inline-flex items-center gap-1.5";
   return (
-    <ul aria-label="Line legend" data-testid="graph-flow-edge-legend" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-outline bg-surface px-3 py-2 text-xs text-ink-secondary">
+    <ul aria-label="Line legend" data-testid="graph-flow-edge-legend" className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-secondary ${overlay
+      ? "border-t border-outline bg-surface px-3 py-2 sm:pointer-events-none sm:absolute sm:bottom-3 sm:left-16 sm:right-3 sm:z-10 sm:w-fit sm:max-w-[calc(100%-5rem)] sm:rounded-lg sm:border sm:bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] sm:shadow-sm sm:backdrop-blur"
+      : "border-t border-outline bg-surface px-3 py-2"}`}>
       {exposure && <li className={item} data-legend-exposure-path=""><Swatch stroke="var(--graph-edge-exposure)" />Exposure path from the Internet</li>}
       {legend.styles.map(style => (
         <li key={style} className={item}><Swatch dash={style === "dashed" ? "6 3" : style === "unknown" ? "1.5 5" : style === "runtime" ? "2 3" : undefined} />{STYLE_LABELS[style]}</li>

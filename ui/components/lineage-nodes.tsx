@@ -4,6 +4,7 @@ import { GraphAttributeBadges } from "@/components/graph-attribute-badges";
 import { SegmentedLabel } from "@/components/graph-segmented-label";
 import { canvasCaption } from "@/lib/graph-canvas-caption";
 import { GraphFindingGroupNode } from "@/components/graph-finding-group-node";
+import { GraphFindingFrameNode } from "@/components/graph-finding-frame-node";
 import { CompactGraphNode, type CompactNodePresentation } from "@/components/graph-compact-node";
 import { CompactClusterNode } from "@/components/graph-compact-cluster";
 import { agentExecutionCaption, type AgentContext } from "@/lib/graph-agent-context";
@@ -82,6 +83,7 @@ export type LineageNodeData = CompactNodePresentation & {
   occurrenceRole?: string | undefined;
   /** Presentation of recorded roles in a bounded cloud hierarchy. */
   readingFindingsGroup?: boolean;
+  findingFrame?: import("@/lib/graph-finding-frame").FindingFrame | undefined; inFindingFrame?: boolean | undefined;
   readingFindings?: { count: number; expanded: boolean; severity?: string | undefined; toggle: () => void } | undefined;
   readingLabel?: string | undefined;
   readingFinding?: boolean | undefined;
@@ -934,8 +936,9 @@ function AdaptiveLineageNode({ data }: { data: LineageNodeData }) {
   return <Renderer data={data} />;
 }
 
+const DISPLAY_NODE_TYPES = { findingGroupNode: GraphFindingGroupNode, findingFrameNode: GraphFindingFrameNode, clusterPillNode: ClusterPillNode, boundaryFrame: GraphBoundaryFrame };
 export const lineageNodeTypesAdaptive = {
-  findingGroupNode: GraphFindingGroupNode,
+  ...DISPLAY_NODE_TYPES,
   providerNode: AdaptiveLineageNode,
   agentNode: AdaptiveLineageNode,
   userNode: AdaptiveLineageNode,
@@ -962,13 +965,11 @@ export const lineageNodeTypesAdaptive = {
   accessPolicyNode: AdaptiveLineageNode,
   driftIncidentNode: AdaptiveLineageNode,
   dataStoreNode: AdaptiveLineageNode,
-  clusterPillNode: ClusterPillNode,
-  boundaryFrame: GraphBoundaryFrame,
 };
 
 /** Detail renderers used by bounded investigations, with evidence metadata. */
 export const lineageNodeTypes = {
-  findingGroupNode: GraphFindingGroupNode,
+  ...DISPLAY_NODE_TYPES,
   providerNode: ProviderNode,
   agentNode: AgentNode,
   userNode: UserNode,
@@ -995,6 +996,4 @@ export const lineageNodeTypes = {
   accessPolicyNode: CredentialNode,
   driftIncidentNode: MisconfigNode,
   dataStoreNode: CloudResourceNode,
-  clusterPillNode: ClusterPillNode,
-  boundaryFrame: GraphBoundaryFrame,
 };

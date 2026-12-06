@@ -3,10 +3,11 @@ import { issueSeverity } from "@/lib/graph-issue-severity";
 import type { Edge, Node } from "@xyflow/react";
 import type { LineageNodeData } from "@/components/lineage-nodes";
 import { mixedEvidenceFlow } from "@/lib/graph-mixed-flow";
+import { frameExpandedFindings } from "@/lib/graph-finding-frame";
 import type { GraphRollupContainer } from "@/lib/api-contracts/graph-views";
 
 export function withFindingDrilldowns(nodes: Node<LineageNodeData>[], open: (item: GraphRollupContainer) => void, inspect?: (node: Node<LineageNodeData>) => void) {
-  return nodes.map(node => {
+  const drilled = nodes.map(node => {
     const rollup = node.data.rollup;
     if (!rollup?.has_children) return inspect && !node.data.displayOnly && !["vulnerability", "misconfiguration"].includes(node.data.nodeType)
       ? { ...node, data: { ...node.data, onExploreFindings: () => inspect({ ...node, data: { ...node.data, inspectFindings: true } }) } } : node;
@@ -14,6 +15,10 @@ export function withFindingDrilldowns(nodes: Node<LineageNodeData>[], open: (ite
     return { ...node, data: { ...node.data, onExploreFindings: explore,
       ...(node.data.readingFindings ? { readingFindings: { ...node.data.readingFindings, toggle: explore } } : {}) } };
   });
+  // A finding frame's "View all" opens its owner's complete findings list.
+  const explorers = new Map(drilled.map(node => [node.id, node.data.onExploreFindings]));
+  return drilled.map(node => node.data.findingFrame && node.data.displayTargetId
+    ? { ...node, data: { ...node.data, findingFrame: { ...node.data.findingFrame, viewAll: explorers.get(node.data.displayTargetId) } } } : node);
 }
 
 const GROUP_COLUMN_GAP = 240;
@@ -29,6 +34,8 @@ export function cloudFindingDisclosure(nodes: Node<LineageNodeData>[], edges: Ed
   }
   const groupedIds = new Set([...groups.values()].flatMap(findings => findings.map(node => node.id)));
   if (!groups.size) return { nodes, edges, groupedIds };
+  // Only an expanded group opens as a frame; findings of an owner without a recorded count stay as they are.
+  const framed = new Set([...expanded].filter(owner => groups.has(owner)));
   const mapped = nodes.map(n => {
     const findings = groups.get(n.id);
     const severity = issueSeverity(n.data.findingAggregate ?? n.data.rollup?.aggregate);
@@ -55,7 +62,7 @@ export function cloudFindingDisclosure(nodes: Node<LineageNodeData>[], edges: Ed
       data: { displayOnly: true, relationship: "finding_group", traversable: false, quietLabel: true } });
   }
   // The bounded layout places each group one step right of its owner; operator positions are kept otherwise.
-  if (preservePositions) return { nodes: [...mapped, ...groupNodes], edges: [...mappedEdges, ...groupEdges], groupedIds };
+  if (preservePositions) return { ...frameExpandedFindings([...mapped, ...groupNodes], [...mappedEdges, ...groupEdges], framed, toggle), groupedIds };
   const layout = mixedEvidenceFlow([...mapped, ...groupNodes], [...mappedEdges, ...groupEdges]);
-  return { nodes: layout.nodes, edges: layout.edges, groupedIds };
+  return { ...frameExpandedFindings(layout.nodes, layout.edges, framed, toggle), groupedIds };
 }

@@ -86,7 +86,7 @@ exports[`lineage inspector rendering before extraction > preserves the provider 
 
 exports[`lineage inspector rendering before extraction > preserves the role overview DOM 1`] = `"2fd8805c0e76d05c1d0fe93d5c686c5442931790e93cbab4189bf2e822246f4d"`;
 
-exports[`lineage inspector rendering before extraction > preserves the server overview DOM 1`] = `"372be53972bb88c45653b692cef339001fa6605bdd5e0fd30b28e0d5343625a3"`;
+exports[`lineage inspector rendering before extraction > preserves the server overview DOM 1`] = `"95f40cc0ec0c76c33cfa34b44bda4368351305b414407e0a49f2ece3094eb4bd"`;
 
 exports[`lineage inspector rendering before extraction > preserves the serviceAccount overview DOM 1`] = `"a23e2ad7a4ffdcb1ead6b9e29bdc95469ffe3c9efeae4ddbcf76285af69060e5"`;
 
