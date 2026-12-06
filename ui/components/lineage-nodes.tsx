@@ -103,6 +103,8 @@ export type LineageNodeData = CompactNodePresentation & {
   internetAnchored?: boolean;
   seenIn?: import("@/lib/graph-evidence-fold").SeenIn[] | undefined;
   onExploreFindings?: (() => void) | undefined;
+  /** Set when the inspection came from the node's finding count: the drawer opens on its findings. */
+  inspectFindings?: boolean | undefined;
   complianceTags?: string[] | undefined;
   attributes?: Record<string, unknown> | undefined;
   neighborCount?: number | undefined;

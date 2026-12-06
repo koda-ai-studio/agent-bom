@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { GraphFindingContext } from "@/components/graph-finding-context";
 import { GraphScopeDetail } from "@/components/graph-scope-detail";
+import { GraphScopeFindings } from "@/components/graph-scope-findings";
 import type { GraphNodeDetailResponse } from "@/lib/api-types";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Loader2, Network, Radar } from "lucide-react";
@@ -206,8 +207,15 @@ export function GraphEntityDrawer({
     </div>
   );
 
+  const findingCount = enriched.findingAggregate?.issue_count ?? enriched.rollup?.aggregate?.issue_count;
+  const findings = scanId && nodeId && typeof findingCount === "number" && findingCount > 0 ? { count: findingCount,
+    content: <GraphScopeFindings scanId={scanId} nodeId={nodeId} label={enriched.label} expected={findingCount}
+      onInspect={id => onInspectNode?.(id)} /> } : undefined;
   const panel = (
     <LineageDetailPanel
+      key={`${nodeId}:${data.inspectFindings ? "findings" : "overview"}`}
+      findings={findings}
+      initialTab={data.inspectFindings && findings ? "findings" : undefined}
       data={enriched}
       onClose={onClose}
       variant={variant}

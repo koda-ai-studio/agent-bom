@@ -183,6 +183,31 @@ function branchParents(draft: Draft, pathIds: string[]): Map<string, string> {
   return parents;
 }
 
+/**
+ * Which branch siblings fold into one expandable count node. More than `threshold` siblings of one type always fold.
+ * Past `threshold` leaf branches in the whole graph, the leaves of each card fold by type, then, if still too many,
+ * into one group per card, so a fan-out never becomes a column taller than the path is wide.
+ */
+function foldedBranches(groups: Map<string, string[]>, parents: Map<string, string>, threshold: number): Map<string, string[]> {
+  const owners = new Set(parents.values());
+  const leaves = [...parents.keys()].filter(id => !owners.has(id));
+  const folds = new Map([...groups].filter(([, members]) => members.length > threshold));
+  const slots = () => {
+    const covered = new Set([...folds.values()].flat());
+    return leaves.filter(id => !covered.has(id)).length + [...folds.values()].filter(members => members.every(id => !owners.has(id))).length;
+  };
+  if (slots() > threshold) for (const [key, members] of groups) if (members.length > 1 && members.every(id => !owners.has(id))) folds.set(key, members);
+  if (slots() <= threshold) return folds;
+  const byParent = new Map<string, string[]>();
+  for (const id of leaves) byParent.set(parents.get(id)!, [...(byParent.get(parents.get(id)!) ?? []), id]);
+  for (const [parent, members] of byParent) {
+    if (members.length < 2) continue;
+    for (const [key, folded] of folds) if (folded.every(id => parents.get(id) === parent && !owners.has(id))) folds.delete(key);
+    folds.set(`group:${parent}:related`, members);
+  }
+  return folds;
+}
+
 function descendants(root: string, parents: Map<string, string>): Set<string> {
   const out = new Set([root]);
   let grew = true;
@@ -307,13 +332,15 @@ export function buildAttackPathGraphModel(
   }
   const hidden = new Map<string, string>();
   const collapsed: PathGraphNode[] = [];
-  for (const [key, members] of groups) {
-    if (members.length <= threshold || options.expandedGroups?.has(key)) continue;
+  const folded = foldedBranches(groups, parents, threshold);
+  for (const [key, members] of folded) {
+    if (options.expandedGroups?.has(key)) continue;
     for (const member of members) for (const id of descendants(member, parents)) hidden.set(id, key);
+    const types = new Set(members.map(id => nodes.get(id)!.entity_type));
     const entityType = nodes.get(members[0]!)!.entity_type;
     collapsed.push({
       id: key, kind: "group", role: "branch", entityType,
-      label: `${members.length} ${pluralType(entityType, members.length)}`,
+      label: types.size === 1 ? `${members.length} ${pluralType(entityType, members.length)}` : `${members.length} related assets`,
       typeLabel: "Collapsed siblings", count: members.length, parentId: parents.get(members[0]!)!,
       findings: [], markers: [],
     });
@@ -348,7 +375,7 @@ export function buildAttackPathGraphModel(
   });
   disambiguateTwins(entityNodes, graph, nodes);
   for (const group of collapsed) {
-    const members = groups.get(group.id)!;
+    const members = folded.get(group.id)!;
     group.findings = [...new Map(members.flatMap(id => findingsFor(id, graph, nodes, drawnFindings)).map(finding => [finding.id, finding])).values()]
       .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.id.localeCompare(b.id));
   }
@@ -387,7 +414,7 @@ export function buildAttackPathGraphModel(
     groupEdges.set(group, {
       id: `${group}:link`, source: edge.source === parent ? parent : group, target: edge.source === parent ? group : parent,
       ...base, evidence: weakest,
-      relationshipLabel: existing && existing.relationship !== edge.relationship ? "Recorded relationships" : base.relationshipLabel,
+      relationshipLabel: existing && (existing.relationship !== edge.relationship || existing.relationshipLabel === "Recorded relationships") ? "Recorded relationships" : base.relationshipLabel,
     });
   }
   if (internetExposure(nodes.get(pathNodeIds[0] ?? "")?.attributes) === true) {
