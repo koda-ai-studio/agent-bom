@@ -7,8 +7,10 @@ export async function assertAgentPathStructure(page: Page) {
   await expect(canvas.locator("[data-recorded-boundary]")).toHaveCount(0);
   await expect(page.locator("[data-scope-breadcrumb]")).toHaveText("AWS prod account");
   await expect.poll(async () => {
-    const github = (await canvas.locator('.react-flow__node[data-id="server:github"]').boundingBox())!;
-    const filesystem = (await canvas.locator('.react-flow__node[data-id="server:filesystem"]').boundingBox())!;
+    const github = await canvas.locator('.react-flow__node[data-id="server:github"]').boundingBox();
+    const filesystem = await canvas.locator('.react-flow__node[data-id="server:filesystem"]').boundingBox();
+    // The flow remounts when late finding groups arrive; a node without a box is not drawn yet.
+    if (!github || !filesystem) return false;
     return Math.abs(github.x - filesystem.x) < 1 && github.y > filesystem.y + filesystem.height;
   }).toBe(true);
   const spine = ["display:internet", "container:copilot-portal", "agent:developer-copilot", "server:filesystem", "cred:aws", "store:ai-training"];
@@ -23,11 +25,12 @@ export async function assertAgentPathStructure(page: Page) {
   const recorded = (ids: string[], source: string, target: string) => ids.find(id => source === "display:internet" ? id === `${source}:${target}` : target.startsWith("display:scope-findings:") ? id === `${target}:disclosure` : source === "container:copilot-portal" ? id === `${target}->${source}:hosted_on` : id.startsWith(`${source}->${target}:`));
   const readEdgeIds = () => canvas.locator(".react-flow__edge").evaluateAll(edges => edges.map(edge => edge.getAttribute("data-id")!));
   // Edge ids settle a frame after the node set when the layout switches back to the path view.
+  // Read the ids in the same poll that proves every connection is drawn: the flow remounts as late groups load.
+  let original: string[] = [];
   await expect.poll(async () => {
-    const ids = await readEdgeIds();
-    return pairs.filter(([source, target]) => !recorded(ids, source!, target!)).map(([source, target]) => `${source} → ${target}`);
+    original = await readEdgeIds();
+    return pairs.filter(([source, target]) => !recorded(original, source!, target!)).map(([source, target]) => `${source} → ${target}`);
   }, { message: "every recorded connection is drawn" }).toEqual([]);
-  const original = await readEdgeIds();
   const edges = pairs.map(([source, target]) => ({ id: recorded(original, source!, target!)!, source: source!, target: target! }));
   const visited = new Set([spine[0]]);
   for (let i = 0; i < expectedIds.length; i++) for (const edge of edges) {
@@ -64,9 +67,10 @@ export async function assertAgentPathStructure(page: Page) {
     const asset = canvas.locator(`.react-flow__node[data-id="${owner}"]`);
     const group = canvas.locator(`.react-flow__node[data-id="display:scope-findings:${owner}"]`);
     await expect(asset.locator("[data-finding-disclosure]")).toHaveCount(0);
-    const a = (await asset.boundingBox())!, g = (await group.boundingBox())!;
-    expect(g.y).toBeLessThan(a.y);
-    expect(Math.abs(g.x + g.width / 2 - (a.x + a.width / 2))).toBeLessThan(1);
+    await expect.poll(async () => {
+      const a = await asset.boundingBox(), g = await group.boundingBox();
+      return !!a && !!g && g.y < a.y && Math.abs(g.x + g.width / 2 - (a.x + a.width / 2)) < 1;
+    }, { message: `${owner}'s finding group sits centered above it` }).toBe(true);
   }
   await expect(canvas.locator('[data-id="store:ai-training"] [data-compact-marker="sensitive"]')).toHaveAttribute("aria-label", /Recorded critical asset · data classification: confidential/);
   await expect(canvas.locator('[data-id="cred:aws"] [data-compact-marker]')).toHaveCount(0);

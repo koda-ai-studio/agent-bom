@@ -5,8 +5,12 @@ import type { UnifiedGraphData } from "@/lib/graph-schema";
 import { internetExposure } from "@/lib/graph-internet-context";
 
 /** Additional recorded context, separate from the bounded overview's asset/edge totals. */
-export function GraphScopeContext({ graph, selected, onInspect, compact = false, contextOpen, toolsOpen, onContextToggle, onToolsToggle }: {
+export function GraphScopeContext({ graph, selected, onInspect, compact = false, contextOpen, toolsOpen, onContextToggle, onToolsToggle, empty, inset = true }: {
   graph: UnifiedGraphResponse | GraphQueryResponse; selected: UnifiedGraphData;
+  /** Shown instead of an empty block when no shared server, exposure or tool control is recorded. */
+  empty?: string;
+  /** False inside a container that already pads its content. */
+  inset?: boolean;
   compact?: boolean;
   contextOpen?: boolean; toolsOpen?: boolean; onContextToggle?: () => void; onToolsToggle?: () => void;
   onInspect: (id: string, label: string) => void;
@@ -17,6 +21,7 @@ export function GraphScopeContext({ graph, selected, onInspect, compact = false,
   const tools = new Set(graph.edges.filter(edge => edge.relationship === "provides_tool" && servers.some(server => server.id === edge.source)).map(edge => edge.target));
   const controls = graph.edges.filter(edge => nodes.get(edge.source)?.entity_type === "policy" && tools.has(edge.target));
   const exposed = selected.nodes.filter(node => internetExposure(node.attributes) === true);
+  if (empty && !shared.length && !exposed.length && !controls.length) return <p className={`${inset ? "px-4 py-2 " : ""}text-xs text-ink-secondary`}>{empty}</p>;
   const content = <>
     {shared.map(server => <p key={server.id}>Shared MCP server: {server.label}. Expand it to inspect tools and access evidence.</p>)}
     {exposed.length > 0 && <p className="mt-2">Internet exposure source: recorded internet_exposed flag.</p>}
@@ -30,5 +35,5 @@ export function GraphScopeContext({ graph, selected, onInspect, compact = false,
       </li>)}</ul>
     </details>}
   </>;
-  return <div className="px-4 py-2 text-xs text-ink-secondary">{compact ? <details open={contextOpen}><summary className="cursor-pointer" onClick={event => { if (onContextToggle) { event.preventDefault(); onContextToggle(); } }}>Exposure and tool context</summary><div className="pt-2">{content}</div></details> : content}</div>;
+  return <div className={`${inset ? "px-4 py-2 " : ""}text-xs text-ink-secondary`}>{compact ? <details open={contextOpen}><summary className="cursor-pointer" onClick={event => { if (onContextToggle) { event.preventDefault(); onContextToggle(); } }}>Exposure and tool context</summary><div className="pt-2">{content}</div></details> : content}</div>;
 }
