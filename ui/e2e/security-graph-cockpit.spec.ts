@@ -1096,6 +1096,7 @@ test(`a selected queue path missing from the canvas loads its exact graph in ${t
 async function openEvidenceControls(page: Page) {
   const toggle = page.getByRole("button", { name: "View & layers", exact: true });
   if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await page.getByRole("tab", { name: "Evidence & export" }).click();
   const controls = page.getByTestId("graph-evidence-controls");
   await expect(controls).toBeVisible();
   return controls;
@@ -2122,6 +2123,12 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+async function openTraversalControls(page: Page) {
+  const toggle = page.getByRole("button", { name: "View & layers", exact: true });
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await page.getByRole("button", { name: /^Traversal/ }).click();
+}
+
 test("incoming traversal survives URL synchronization and reload", async ({ page }) => {
   await routeCockpit(page);
   const directions: string[] = [];
@@ -2131,12 +2138,12 @@ test("incoming traversal survives URL synchronization and reload", async ({ page
     return route.fulfill({ json: { ...graph, roots: body.roots, direction: body.direction, truncated: false, missing_roots: [], depth_by_node: { "server:github": 0, "agent:desktop": 1 } } });
   });
   await page.goto(`/security-graph?scan=${scanId}&investigate=1&root=server%3Agithub&direction=reverse&lens=lineage`);
-  await openEvidenceControls(page);
+  await openTraversalControls(page);
   await expect(page.getByRole("combobox", { name: "Traversal direction" })).toHaveValue("reverse");
   await expect(page).toHaveURL(/direction=reverse/);
   expect(directions[0]).toBe("reverse");
   await page.reload();
-  await openEvidenceControls(page);
+  await openTraversalControls(page);
   await expect(page.getByRole("combobox", { name: "Traversal direction" })).toHaveValue("reverse");
   expect(directions.every(value => value === "reverse")).toBe(true);
 });

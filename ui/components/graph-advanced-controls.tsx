@@ -17,10 +17,18 @@ const GraphScenarioSelector = dynamic(() => import("@/components/graph-scenario-
 const GraphOperatorTools = dynamic(() => import("@/components/graph-operator-tools").then(mod => mod.GraphOperatorTools), { ssr: false });
 const GraphAttackPathQueue = dynamic(() => import("@/components/graph-attack-path-queue").then(mod => mod.GraphAttackPathQueue), { ssr: false });
 
+/** An investigation's traversal direction, shown with the traversal depth. */
+export function GraphTraversalDirection({ page: { investigationMode, investigationDirection, loadRootInvestigation } }: { page: GraphPageModel }) {
+  if (!investigationMode) return null;
+  return <select aria-label="Traversal direction" value={investigationDirection} onChange={event => void loadRootInvestigation({ rootId: investigationMode.rootId, rootLabel: investigationMode.rootLabel, direction: event.target.value as "forward" | "reverse" | "both" })} className="w-full rounded border border-outline bg-surface px-2 py-1 text-foreground focus:border-emerald-600 focus:outline-none">
+    <option value="forward">Outgoing connections</option><option value="reverse">Incoming connections</option><option value="both">Both directions</option>
+  </select>;
+}
+
 /** Everything behind View & layers beyond the layer filters themselves. */
 export function GraphAdvancedControls({ page }: { page: GraphPageModel }) {
   const {
-    investigationMode, investigationDirection, loadRootInvestigation, rollupCanvasOwnsPresentation, filters, activeSnapshot, graphTruncated, compressedGroupCount,
+    rollupCanvasOwnsPresentation, filters, activeSnapshot, graphTruncated, compressedGroupCount,
     scenarios, selectedScenarioId, loadingScenarios, setSelectedScenarioId, setScenarioState, setScenarioComparison, setScenarioError, selectedScanId, selectedScenario,
     activeScopePreset, historySnapshots, diffPair, loadingHistory, setDriftScrubberPair, setDriftLensActive, setDriftFilter, setSelectedScanId,
     rollupEligible, loadingRollup, rollupError, rollupDismissed, rollupView, estateNodeCount, estateIssueSummary, rollupStack, rollupUnavailable, rollupNavigationActive,
@@ -31,11 +39,6 @@ export function GraphAdvancedControls({ page }: { page: GraphPageModel }) {
   } = page;
   return <>
             <div data-testid="graph-evidence-controls" className="space-y-3">
-              {investigationMode && <label className="flex items-center gap-2 text-xs text-ink-secondary">Direction
-                <select aria-label="Traversal direction" value={investigationDirection} onChange={event => void loadRootInvestigation({ rootId: investigationMode.rootId, rootLabel: investigationMode.rootLabel, direction: event.target.value as "forward" | "reverse" | "both" })} className="graph-page-action">
-                  <option value="forward">Outgoing connections</option><option value="reverse">Incoming connections</option><option value="both">Both directions</option>
-                </select>
-              </label>}
                 {!rollupCanvasOwnsPresentation && <p className="text-xs text-ink-secondary">
                   {graphScopeLabelForFilters(filters)} ·{" "}
                   {activeSnapshot

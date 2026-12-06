@@ -23,12 +23,19 @@ describe("package ecosystem glyph", () => {
   });
 
   it.each([
-    ["npm", "npm", "npm package"], ["golang", "go", "Go package"],
+    ["golang", "go", "Go package"],
     ["cargo", "rust", "Rust package"], ["nuget", "nuget", "NuGet package"],
     ["gem", "rubygems", "RubyGems package"], ["composer", "packagist", "Packagist package"],
   ])("shows a local ecosystem mark for recorded %s metadata", (ecosystem, asset, label) => {
     renderPackage({ ecosystem });
     expect(screen.getByRole("img", { name: label })).toHaveAttribute("src", `/logos/${asset}.svg`);
+  });
+
+  it("draws npm's bundled mark in npm's brand colour", () => {
+    renderPackage({ ecosystem: "npm" });
+    const mark = screen.getByRole("img", { name: "npm package" });
+    expect(mark.getAttribute("style")).toContain("/logos/npm.svg");
+    expect(mark.getAttribute("style")).toContain("--graph-brand-npm");
   });
 
   it("keeps the package glyph and ecosystem text if the image fails", () => {

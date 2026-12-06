@@ -2,6 +2,11 @@ import { assetKindLabel } from "@/lib/asset-icon-registry";
 import { topologyAgentTypeLabel } from "@/lib/agent-topology-graph";
 import type { LineageNodeData } from "@/components/lineage-nodes";
 
+/** The registry a package came from, named beside its version so the registry mark on the card reads. */
+const REGISTRY_PACKAGE: Record<string, string> = {
+  npm: "npm package", pypi: "PyPI package", golang: "Go module", cargo: "crates.io package", nuget: "NuGet package", gem: "RubyGems package", composer: "Packagist package", maven: "Maven package",
+};
+
 /** Presentation only: full canonical labels remain in the tooltip and inspector. */
 export function mcpNodeCaption(data: LineageNodeData, title: string) {
   const caption = baseCaption(data, title);
@@ -13,7 +18,7 @@ function baseCaption(data: LineageNodeData, title: string) {
   if (data.nodeType === "package") {
     const name = title.replace(/^@[^/]+\//, "").replace(/@[^@]+$/, "");
     const version = data.version ?? title.match(/@([^@/]+)$/)?.[1];
-    return { title: name, meta: ["Package", version].filter(Boolean).join(" · ") };
+    return { title: name, meta: [REGISTRY_PACKAGE[data.ecosystem ?? ""] ?? "Package", version].filter(Boolean).join(" · ") };
   }
   if (data.nodeType === "server" || data.nodeType === "sharedServer") {
     return { title, meta: ["MCP server", data.identityContext].filter(Boolean).join(" · ") };

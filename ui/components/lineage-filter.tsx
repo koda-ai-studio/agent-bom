@@ -1,5 +1,6 @@
 "use client";
 
+import { filterGroups, FilterGroupPills, LayerChoices, type FilterGroupId } from "@/components/graph-filter-groups";
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 
@@ -395,6 +396,8 @@ interface FilterPanelProps {
   onReset?: () => void;
   variant?: "rail" | "panel";
   initialLayersOpen?: boolean;
+  /** Further traversal controls, such as an investigation's direction, shown with the depth. */
+  traversalExtra?: React.ReactNode;
 }
 
 const DIMMED_TOOLTIP = "no nodes currently match — select to widen the graph";
@@ -541,6 +544,7 @@ export function FilterPanel({
   onReset,
   variant = "rail",
   initialLayersOpen = false,
+  traversalExtra,
 }: FilterPanelProps) {
   const [openSections, setOpenSections] = useState({
     layers: initialLayersOpen,
@@ -551,6 +555,9 @@ export function FilterPanel({
     pageSize: false,
   });
   const [layerQuery, setLayerQuery] = useState("");
+  const panel = variant === "panel";
+  const [group, setGroup] = useState<FilterGroupId>("layers");
+  const shows = (id: FilterGroupId, open: boolean) => panel ? group === id : open;
   const toggle = (key: LineageNodeType) =>
     onChange({
       ...filters,
@@ -592,12 +599,8 @@ export function FilterPanel({
           : "w-48 bg-surface backdrop-blur-sm border-r border-outline p-3 space-y-4 overflow-y-auto text-xs text-ink-secondary"
       }
     >
-      <div
-        className={
-          variant === "panel"
-            ? "flex items-center justify-between"
-            : "flex items-center justify-between -mt-1 -mx-1 mb-1"
-        }
+      {panel ? <FilterGroupPills selected={group} onSelect={setGroup} groups={filterGroups(filters, agentNames)} /> : <div
+        className="flex items-center justify-between -mt-1 -mx-1 mb-1"
       >
         <span className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary px-1">
           Filters
@@ -613,11 +616,12 @@ export function FilterPanel({
             Reset
           </button>
         )}
-      </div>
+      </div>}
 
       <FilterSection
         title="Layers"
-        open={openSections.layers}
+        bare={panel}
+        open={shows("layers", openSections.layers)}
         onToggle={() => toggleSection("layers")}
         summary={`${Object.values(filters.layers).filter(Boolean).length} visible`}
       >
@@ -646,6 +650,7 @@ export function FilterPanel({
               </button>
             ))}
           </div>
+          {panel ? <LayerChoices layers={LAYER_LABELS} checked={key => filters.layers[key]} present={isLayerEnabled} query={layerQuery} onToggle={toggle} /> :
           <div className="max-h-52 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
             {LAYER_LABELS.filter(item => item.label.toLowerCase().includes(layerQuery.trim().toLowerCase())).map(({ key, label, color }) => {
               const enabled = isLayerEnabled(key);
@@ -671,13 +676,14 @@ export function FilterPanel({
                 </label>
               );
             })}
-          </div>
+          </div>}
         </div>
       </FilterSection>
 
       <FilterSection
         title="Severity"
-        open={openSections.severity}
+        bare={panel}
+        open={shows("severity", openSections.severity)}
         onToggle={() => toggleSection("severity")}
         summary={filters.severity ? `${filters.severity}+` : "all"}
       >
@@ -716,7 +722,8 @@ export function FilterPanel({
 
       <FilterSection
         title="Edges"
-        open={openSections.edges}
+        bare={panel}
+        open={shows("edges", openSections.edges)}
         onToggle={() => toggleSection("edges")}
         summary={
           filters.relationshipScope === "all"
@@ -754,7 +761,8 @@ export function FilterPanel({
 
       <FilterSection
         title="Traversal"
-        open={openSections.traversal}
+        bare={panel}
+        open={shows("traversal", openSections.traversal)}
         onToggle={() => toggleSection("traversal")}
         summary={`${filters.runtimeMode === "all" ? "static + runtime" : filters.runtimeMode} · ${graphScopeLabelForFilters(filters)}`}
       >
@@ -791,13 +799,15 @@ export function FilterPanel({
             <option value="3">Depth 3</option>
             <option value="4">Depth 4</option>
           </select>
+          {traversalExtra}
         </div>
       </FilterSection>
 
       {agentNames.length > 1 && (
         <FilterSection
           title="Agent"
-          open={openSections.agent}
+          bare={panel}
+          open={shows("agent", openSections.agent)}
           onToggle={() => toggleSection("agent")}
           summary={filters.agentName ?? "all agents"}
         >
@@ -810,7 +820,7 @@ export function FilterPanel({
         </FilterSection>
       )}
 
-      <div>
+      {(!panel || group === "severity") && <div>
         <label className="flex items-center gap-2 cursor-pointer text-ink-secondary hover:text-foreground">
           <input
             type="checkbox"
@@ -822,7 +832,7 @@ export function FilterPanel({
           />
           Vulnerable only
         </label>
-      </div>
+      </div>}
 
     </div>
   );
@@ -944,13 +954,17 @@ function FilterSection({
   onToggle,
   summary,
   children,
+  bare = false,
 }: {
   title: string;
   open: boolean;
   onToggle: () => void;
   summary?: string;
   children: React.ReactNode;
+  /** Chosen from the group pills: only the group's controls, no fold header. */
+  bare?: boolean;
 }) {
+  if (bare) return open ? <section aria-label={title}>{children}</section> : null;
   return (
     <section className="rounded-xl border border-outline bg-surface-muted">
       <button

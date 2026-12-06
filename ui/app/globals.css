@@ -961,6 +961,8 @@ main > div {
 
 /* Shared graph canvas theme. */
 :root { --graph-canvas: #242d3b; }
+/* npm's published brand red: its registry mark reads as npm, not as a black square. */
+:root { --graph-brand-npm: #cb3837; }
 [data-theme="light"] { --graph-canvas: #f1f5fa; }
 /* Compact canvas: one line colour per relationship family. */
 :root { --graph-edge-structure: #8b96aa; --graph-edge-access: #b69cf5; --graph-edge-data: #45c4f5; --graph-edge-exposure: #f5b942; --graph-edge-risk: #ff6b7a; }

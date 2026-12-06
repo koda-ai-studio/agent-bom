@@ -79,6 +79,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
       // changed. This makes the navigation/render race deterministic.
       await page.evaluate(href => History.prototype.pushState.call(history, null, "", href), pendingUrl);
       const beforeReload = requested.length;
+      await page.getByRole("button", { name: /^Traversal/ }).click();
       await page.getByRole("combobox", { name: "Traversal direction" }).selectOption("forward");
       await expect.poll(() => requested.length).toBeGreaterThan(beforeReload);
       await expect(page.locator(".react-flow__node")).toHaveCount(0);
