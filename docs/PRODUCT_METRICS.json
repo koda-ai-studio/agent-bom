@@ -1,5 +1,5 @@
 {
-  "generated_on": "2026-12-05",
+  "generated_on": "2026-12-06",
   "version": "0.115.8",
   "metrics": [
     {
@@ -46,7 +46,7 @@
     },
     {
       "name": "Python modules",
-      "value": 2459,
+      "value": 2467,
       "source": "src/agent_bom",
       "notes": "Counts all Python files recursively."
     },

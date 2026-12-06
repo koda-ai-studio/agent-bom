@@ -1,2 +1,0 @@
-### Changed
-- Findings rows are one dense line per finding (about 56 px tall instead of about 106 px on a laptop). The Affected asset cell shows the primary asset with its type icon and a single `+N` chip for the other packages, agents and MCP servers. The chip names them in its tooltip and accessible name, and clicking it opens the finding drawer, which lists them all. Reach / exploit and Remediation each fit on one line, and the full text is in the tooltip. Phone cards follow the same `+N` rule.
