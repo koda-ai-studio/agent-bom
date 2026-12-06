@@ -141,6 +141,14 @@ class Api:
             self.process.wait(30)
 
 
+def _alive(process: Any) -> bool:
+    """Whether a process still runs; one that exits between the two reads has exited."""
+    try:
+        return process.is_running() and process.status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+
+
 def _cmdline(process: Any) -> list[str]:
     try:
         return list(process.cmdline())
@@ -289,7 +297,7 @@ def test_killing_the_api_mid_ingest_leaves_a_defined_job_and_no_partial_digest(a
 
     receipt = _push_and_kill_mid_ingest(api, kill_api)
     _until(
-        lambda: not any(child.is_running() and child.status() != psutil.STATUS_ZOMBIE for child in children),
+        lambda: not any(_alive(child) for child in children),
         60,
         "orphaned children to exit",
     )
