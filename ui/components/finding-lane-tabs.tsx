@@ -24,6 +24,7 @@ export function FindingLaneTabs({ lane, counts, approximate, onChange }: {
     </div>
     <p className="text-xs text-ink-secondary">{current.hint} {counts ? <>Tab counts: canonical issues in the current filter scope{approximate ? " (partial; lower bounds)" : ""}.</> : <span>Tab counts are unavailable.</span>}
       {lane === "cloud" && <> Table rows and severity counts group those issues by control; resource findings remain expandable.</>}
+      {lane === "crypto" && <> <Link className="underline" href="/inventory?tab=cryptography">Crypto inventory</Link>, post-quantum uses included.</>}
       {lane === "all" && <> <Link className="underline" href="/">Overview</Link> · <Link className="underline" href="/security-graph">Investigation</Link></>}
     </p>
   </section>;

@@ -202,8 +202,27 @@ Each item gets a quantum-readiness class, kept separate from CVE severity:
 | `pq-ready` / `hybrid` | ML-KEM, ML-DSA, SLH-DSA, and classical + post-quantum combinations | none; inventory only |
 | `not-affected` / `non-security-use` | SHA-256, AES-GCM and similar; `usedforsecurity=False` digests and the RFC 6455 WebSocket handshake | none |
 
-Findings appear in `/v1/findings`, the Findings page (**Other** lane, ASPM
-domain, misconfiguration class), JSON, SARIF and MCP `findings_query`.
+Findings appear in `/v1/findings`, the Findings page (**Crypto** lane, ASPM
+domain, misconfiguration class), JSON, SARIF and MCP `findings_query`. Narrow
+the lane by class and algorithm family (`rsa`, `ecc`, `dh`, `dsa`, `hash`,
+`symmetric`, `pq`, `protocol`, `other`) the same way everywhere:
+
+```bash
+agent-bom findings list --lane crypto --crypto-class weak-now --crypto-family rsa
+curl "$AGENT_BOM_URL/v1/findings?lane=crypto&crypto_class=vulnerable-to-quantum&crypto_family=ecc"
+```
+
+`findings_query` takes `crypto_class` and `crypto_family`; unknown values are
+refused. Report exports of the lane carry `lane` and `algorithm_family`.
+
+**Inventory → Cryptography** lists every crypto asset of the current scans,
+post-quantum and informational uses included, from
+`GET /v1/findings/crypto-assets`: cards by algorithm family, by class and by
+the agents and MCP servers reached (each row applies its filter), one filter
+bar, and a paginated table. Card counts are taken over the same bounded set the
+table filters, so a card count equals the table total after clicking it. A
+bounded read (50,000 assets) says so. `GET /v1/findings/crypto-summary` returns
+the lane's finding counts by family and class.
 
 Severity policy:
 
@@ -219,7 +238,18 @@ ECB). `vulnerable-to-quantum`, `pq-ready` and `hybrid` never gate. Within the
 quantum class, key exchange and encryption
 rank above signatures (recorded traffic can be decrypted later), and an item
 inside a discovered MCP server's working directory is linked to that server and
-its agents. No other reach is inferred.
+its agents. No other reach is inferred. In the security graph the finding gets
+an `AFFECTS` edge to that server only when the agent name resolves to one agent
+that uses exactly one server of that name; ambiguous names stay unlinked, and
+no package edge is drawn because a source file carries no package ownership.
+
+**Keys loaded from files.** A Python `load_pem_*`, `load_der_*`, `load_ssh_*`
+or `x509.load_*_certificate` call whose data is `open(P).read()`,
+`Path(P).read_bytes()`, a `with open(P) as f` handle, or a name bound once to
+one of those, with `P` a literal or a once-bound string constant, is resolved to
+`P` relative to the source file and then the scan root. The call site takes the
+key file's decoded algorithm and records it as `key_file`. Computed, absolute,
+missing, encrypted or root-escaping paths are not resolved.
 
 **Keys are never read.** Certificates and public keys report algorithm, size,
 subject, issuer, validity, self-signed status and signature algorithm. A private
@@ -236,7 +266,7 @@ a bound records a coverage warning on the scan.
 
 **Not in this release:** Go and Java source, TLS probing of reachable
 endpoints (it will need an opt-in and an entry in `docs/PERMISSIONS.md`
-first), and a dashboard view.
+first), and key loads in JS/TS (`crypto.createPrivateKey(fs.readFileSync(...))`).
 
 ## Container image scanning
 

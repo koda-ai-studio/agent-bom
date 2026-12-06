@@ -5,6 +5,7 @@ export const FINDING_LANES = [
   { key: "secrets", label: "Secrets", hint: "Credential exposures by affected asset." },
   { key: "identity", label: "Identity", hint: "Identity and permission findings by principal." },
   { key: "data", label: "Data", hint: "Sensitive and personal data exposures by resource." },
+  { key: "crypto", label: "Crypto", hint: "Weak and quantum-vulnerable cryptography by algorithm family and readiness class." },
   { key: "other", label: "Other", hint: "Runtime, policy, and unclassified findings outside these lanes." },
   { key: "all", label: "All findings", hint: "Cross-lane risk queue." },
 ] as const;

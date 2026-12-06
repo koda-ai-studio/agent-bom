@@ -17,10 +17,11 @@ import pytest
 
 from agent_bom.cbom.classify import FINDING_CLASSES, INFORMATIONAL_CLASSES
 from agent_bom.cbom.scanner import scan_crypto
+from tests.cbom_key_fixtures import write_generated_keys
 
 CORPUS = Path(__file__).parent / "fixtures" / "accuracy_corpus"
 LABELLED_CLASSES = FINDING_CLASSES | INFORMATIONAL_CLASSES
-CASES = ["crypto_python", "crypto_js"]
+CASES = ["crypto_python", "crypto_js", "crypto_python_keys"]
 
 
 def _materialize(case: str, tmp_path: Path) -> Path:
@@ -28,6 +29,7 @@ def _materialize(case: str, tmp_path: Path) -> Path:
     shutil.copytree(CORPUS / case, root, ignore=shutil.ignore_patterns("expected.json"))
     for path in sorted(root.rglob("*.fixture")):
         path.rename(path.with_name(path.name[: -len(".fixture")]))
+    write_generated_keys(root, json.loads((CORPUS / case / "expected.json").read_text()).get("generated", []))
     return root
 
 
@@ -62,3 +64,11 @@ def test_crypto_corpus_negative_lines_stay_quiet(case: str, tmp_path: Path):
 def test_corpus_sources_are_not_scanned_in_place():
     """The committed corpus sits under tests/fixtures and carries .fixture names: the repo self-scan never reads it."""
     assert scan_crypto(CORPUS).assets == []
+
+
+def test_key_loads_record_the_key_file_they_resolved(tmp_path: Path):
+    expected_doc = json.loads((CORPUS / "crypto_python_keys" / "expected.json").read_text())
+    expected = {(r["file"], r["line"], r["key_file"]) for r in expected_doc["labelled"] if "key_file" in r}
+    result = scan_crypto(_materialize("crypto_python_keys", tmp_path))
+    assert {(a.file, a.line, a.key_file) for a in result.assets if a.key_file} == expected
+    assert all(a.api.rpartition(".")[2].startswith("load_") for a in result.assets if a.key_file)

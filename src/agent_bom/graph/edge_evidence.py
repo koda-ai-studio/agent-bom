@@ -99,6 +99,7 @@ SOURCE_TIERS: dict[str, str] = {
     "secret-scan": _STATIC,
     "dspm": _RECORDED,
     "model-scan": _STATIC,
+    "crypto-scan": _STATIC,
     # Hosting recorded by the Kubernetes API; candidates derived from identity keys.
     "kubernetes": _RECORDED,
     "asset-canonicalization": _DERIVED,

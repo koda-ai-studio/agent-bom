@@ -10,8 +10,10 @@ from typing import Any, TypeVar
 
 import click
 
+from agent_bom.cbom.families import CRYPTO_FAMILIES, CRYPTO_FINDING_CLASSES
 from agent_bom.client import AgentBomApiError, AgentBomClient, JsonObject
 from agent_bom.core.settings import env_opt, env_str
+from agent_bom.evidence.finding_lanes import FINDING_LANES
 
 _RequestResult = TypeVar("_RequestResult")
 
@@ -236,6 +238,9 @@ def push_findings_cmd(
 @click.option(
     "--fix", type=click.Choice(["available", "none"]), help="Only findings with a recorded fix (available) or without one (none)."
 )
+@click.option("--lane", type=click.Choice(FINDING_LANES), help="Finding lane, as the dashboard tabs (for example crypto or iac).")
+@click.option("--crypto-class", type=click.Choice(CRYPTO_FINDING_CLASSES), help="Crypto lane: quantum-readiness class.")
+@click.option("--crypto-family", type=click.Choice(CRYPTO_FAMILIES), help="Crypto lane: algorithm family.")
 @click.option("--window-days", type=click.IntRange(min=0, max=3650), help="Current-state lookback; 0 means all retained history.")
 @click.option("--framework", help="Compliance framework drill-through (e.g. soc2, nist-csf).")
 @click.option("--control", help="Framework control code; narrows within --framework (e.g. CC6.1).")
@@ -267,6 +272,9 @@ def list_findings_cmd(
     status: str | None,
     kev: bool | None,
     fix: str | None,
+    lane: str | None,
+    crypto_class: str | None,
+    crypto_family: str | None,
     window_days: int | None,
     framework: str | None,
     control: str | None,
@@ -299,6 +307,9 @@ def list_findings_cmd(
         "status": status,
         "kev": kev,
         "fix": fix,
+        "lane": lane,
+        "crypto_class": crypto_class,
+        "crypto_family": crypto_family,
         "window_days": window_days,
         "cursor": cursor,
     }

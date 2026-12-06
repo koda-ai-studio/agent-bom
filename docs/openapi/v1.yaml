@@ -8077,6 +8077,352 @@ components:
       - findings
       title: CredentialRotationSummary
       type: object
+    CryptoAffected:
+      additionalProperties: true
+      properties:
+        agent_total:
+          title: Agent Total
+          type: integer
+        agents:
+          items:
+            $ref: '#/components/schemas/CryptoAffectedName'
+          title: Agents
+          type: array
+        server_total:
+          title: Server Total
+          type: integer
+        servers:
+          items:
+            $ref: '#/components/schemas/CryptoAffectedName'
+          title: Servers
+          type: array
+        unlinked:
+          title: Unlinked
+          type: integer
+      required:
+      - agents
+      - servers
+      - agent_total
+      - server_total
+      - unlinked
+      title: CryptoAffected
+      type: object
+    CryptoAffectedName:
+      additionalProperties: true
+      properties:
+        count:
+          title: Count
+          type: integer
+        name:
+          title: Name
+          type: string
+      required:
+      - name
+      - count
+      title: CryptoAffectedName
+      type: object
+    CryptoAssetFacets:
+      additionalProperties: true
+      properties:
+        agents:
+          items:
+            $ref: '#/components/schemas/CryptoAffectedName'
+          title: Agents
+          type: array
+        by_class:
+          additionalProperties:
+            type: integer
+          title: By Class
+          type: object
+        by_family:
+          items:
+            $ref: '#/components/schemas/CryptoFamilyCount'
+          title: By Family
+          type: array
+        servers:
+          items:
+            $ref: '#/components/schemas/CryptoAffectedName'
+          title: Servers
+          type: array
+        unlinked_findings:
+          title: Unlinked Findings
+          type: integer
+      required:
+      - by_class
+      - by_family
+      - agents
+      - servers
+      - unlinked_findings
+      title: CryptoAssetFacets
+      type: object
+    CryptoAssetPageResponse:
+      additionalProperties: true
+      properties:
+        approximate:
+          title: Approximate
+          type: boolean
+        assets:
+          items:
+            $ref: '#/components/schemas/CryptoAssetRow'
+          title: Assets
+          type: array
+        basis:
+          title: Basis
+          type: string
+        facets:
+          $ref: '#/components/schemas/CryptoAssetFacets'
+        has_more:
+          title: Has More
+          type: boolean
+        limit:
+          title: Limit
+          type: integer
+        offset:
+          title: Offset
+          type: integer
+        schema_version:
+          title: Schema Version
+          type: string
+        total:
+          title: Total
+          type: integer
+        warnings:
+          items:
+            type: string
+          title: Warnings
+          type: array
+        window:
+          additionalProperties: true
+          title: Window
+          type: object
+      required:
+      - schema_version
+      - basis
+      - window
+      - facets
+      - assets
+      - total
+      - limit
+      - offset
+      - has_more
+      - approximate
+      - warnings
+      title: CryptoAssetPageResponse
+      type: object
+    CryptoAssetRow:
+      additionalProperties: true
+      properties:
+        agents:
+          items:
+            type: string
+          title: Agents
+          type: array
+        algorithm:
+          title: Algorithm
+          type: string
+        api:
+          title: Api
+          type: string
+        asset_type:
+          title: Asset Type
+          type: string
+        classification:
+          title: Classification
+          type: string
+        family:
+          title: Family
+          type: string
+        file:
+          title: File
+          type: string
+        finding_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Finding Id
+        key:
+          title: Key
+          type: string
+        language:
+          title: Language
+          type: string
+        last_seen:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Seen
+        line:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Line
+        material_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Material Type
+        occurrence_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Occurrence Id
+        primitive:
+          title: Primitive
+          type: string
+        scan_id:
+          title: Scan Id
+          type: string
+        servers:
+          items:
+            type: string
+          title: Servers
+          type: array
+        variant:
+          title: Variant
+          type: string
+      required:
+      - key
+      - finding_id
+      - occurrence_id
+      - asset_type
+      - material_type
+      - algorithm
+      - variant
+      - family
+      - primitive
+      - classification
+      - file
+      - line
+      - api
+      - language
+      - agents
+      - servers
+      - last_seen
+      - scan_id
+      title: CryptoAssetRow
+      type: object
+    CryptoFamilyCount:
+      additionalProperties: true
+      properties:
+        count:
+          title: Count
+          type: integer
+        family:
+          title: Family
+          type: string
+      required:
+      - family
+      - count
+      title: CryptoFamilyCount
+      type: object
+    CryptoFamilyFindingCounts:
+      additionalProperties: true
+      properties:
+        family:
+          title: Family
+          type: string
+        total:
+          title: Total
+          type: integer
+      required:
+      - family
+      - total
+      title: CryptoFamilyFindingCounts
+      type: object
+    CryptoFindingCounts:
+      additionalProperties: true
+      properties:
+        by_class:
+          additionalProperties:
+            type: integer
+          title: By Class
+          type: object
+        by_family:
+          items:
+            $ref: '#/components/schemas/CryptoFamilyFindingCounts'
+          title: By Family
+          type: array
+        total:
+          title: Total
+          type: integer
+      required:
+      - total
+      - by_class
+      - by_family
+      title: CryptoFindingCounts
+      type: object
+    CryptoInventoryCounts:
+      additionalProperties: true
+      properties:
+        approximate:
+          title: Approximate
+          type: boolean
+        assets:
+          title: Assets
+          type: integer
+        by_class:
+          additionalProperties:
+            type: integer
+          title: By Class
+          type: object
+        by_family:
+          items:
+            $ref: '#/components/schemas/CryptoFamilyFindingCounts'
+          title: By Family
+          type: array
+        files_scanned:
+          title: Files Scanned
+          type: integer
+        scans:
+          title: Scans
+          type: integer
+      required:
+      - scans
+      - files_scanned
+      - assets
+      - by_class
+      - by_family
+      - approximate
+      title: CryptoInventoryCounts
+      type: object
+    CryptoSummaryResponse:
+      additionalProperties: true
+      properties:
+        affected:
+          $ref: '#/components/schemas/CryptoAffected'
+        approximate:
+          title: Approximate
+          type: boolean
+        basis:
+          title: Basis
+          type: string
+        findings:
+          $ref: '#/components/schemas/CryptoFindingCounts'
+        inventory:
+          $ref: '#/components/schemas/CryptoInventoryCounts'
+        schema_version:
+          title: Schema Version
+          type: string
+        warnings:
+          items:
+            type: string
+          title: Warnings
+          type: array
+        window:
+          additionalProperties: true
+          title: Window
+          type: object
+      required:
+      - schema_version
+      - basis
+      - window
+      - findings
+      - affected
+      - inventory
+      - approximate
+      - warnings
+      title: CryptoSummaryResponse
+      type: object
     CurrentRemediationResponse:
       additionalProperties: false
       properties:
@@ -43900,19 +44246,14 @@ paths:
       description: 'List unified findings aggregated from completed scan results.
 
 
-        Dedup/sort and synchronous store reads run in a worker thread (tenant scope
-        and projection propagate) so the event
+        Dedup/sort and store reads run in a worker thread (tenant scope and projection
+        propagate) so the event loop never blocks;
 
-        loop never blocks. Saturation is 429 + Retry-After; a read not pinned to a
-        scan_id is 503 while the demo seed lands.
+        saturation is 429 + Retry-After and a read not pinned to a scan_id is 503
+        while the demo seed lands. Rows carry ``framework_tags``
 
-
-        Rows carry ``framework_tags`` and ``controls_count``; ``?include=controls``
-        restores full mappings.
-
-
-        ``offset`` is capped at 10,000; past it the endpoint returns ``400`` and steers
-        callers to ``cursor``.'
+        and ``controls_count`` (``?include=controls`` restores mappings). ``offset``
+        is capped at 10,000; past it ``400`` steers to ``cursor``.'
       operationId: list_findings_v1_findings_get
       parameters:
       - in: query
@@ -44165,6 +44506,39 @@ paths:
             type: string
           - type: 'null'
           title: Fix
+      - description: 'Crypto lane: quantum-readiness class'
+        in: query
+        name: crypto_class
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - weak-now
+            - vulnerable-to-quantum
+            type: string
+          - type: 'null'
+          description: 'Crypto lane: quantum-readiness class'
+          title: Crypto Class
+      - description: 'Crypto lane: algorithm family'
+        in: query
+        name: crypto_family
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - rsa
+            - ecc
+            - dh
+            - dsa
+            - hash
+            - symmetric
+            - pq
+            - protocol
+            - other
+            type: string
+          - type: 'null'
+          description: 'Crypto lane: algorithm family'
+          title: Crypto Family
       - in: query
         name: include_facets
         required: false
@@ -44186,7 +44560,7 @@ paths:
             control mappings
           title: Include
       - description: 'Finding lane: vulnerabilities, cloud, iac, secrets, identity,
-          data, other'
+          data, crypto, other'
         in: query
         name: lane
         required: false
@@ -44196,7 +44570,7 @@ paths:
             type: string
           - type: 'null'
           description: 'Finding lane: vulnerabilities, cloud, iac, secrets, identity,
-            data, other'
+            data, crypto, other'
           title: Lane
       responses:
         '200':
@@ -44304,6 +44678,198 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
           description: Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE)
       summary: Get Finding Contexts
+      tags:
+      - scan
+  /v1/findings/crypto-assets:
+    get:
+      description: 'Page the current scans'' crypto inventory (every class, post-quantum
+        included) with facets over the bounded set.
+
+
+        Agents and MCP servers are only those the scan linked to the asset''s finding;
+        facets count before the class,
+
+        family, agent and server filters so a facet count equals the filtered total.
+        Bounds hit are ``approximate``.'
+      operationId: get_crypto_assets_v1_findings_crypto_assets_get
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Q
+      - in: query
+        name: crypto_class
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - weak-now
+            - vulnerable-to-quantum
+            - hybrid
+            - pq-ready
+            - not-affected
+            - non-security-use
+            type: string
+          - type: 'null'
+          title: Crypto Class
+      - in: query
+        name: crypto_family
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - rsa
+            - ecc
+            - dh
+            - dsa
+            - hash
+            - symmetric
+            - pq
+            - protocol
+            - other
+            type: string
+          - type: 'null'
+          title: Crypto Family
+      - in: query
+        name: agent
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Agent
+      - in: query
+        name: server
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Server
+      - in: query
+        name: limit
+        required: false
+        schema:
+          default: 50
+          maximum: 200
+          minimum: 1
+          title: Limit
+          type: integer
+      - in: query
+        name: offset
+        required: false
+        schema:
+          default: 0
+          maximum: 50000
+          minimum: 0
+          title: Offset
+          type: integer
+      - in: query
+        name: window_days
+        required: false
+        schema:
+          anyOf:
+          - maximum: 3650
+            minimum: 0
+            type: integer
+          - type: 'null'
+          title: Window Days
+      - in: query
+        name: scan_id
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 128
+            type: string
+          - type: 'null'
+          title: Scan Id
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CryptoAssetPageResponse'
+          description: Successful Response
+        4XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: 'Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED,
+            403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413
+            PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429
+            RATE_LIMITED'
+        5XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE)
+      summary: Get Crypto Assets
+      tags:
+      - scan
+  /v1/findings/crypto-summary:
+    get:
+      description: 'Crypto lane counts by algorithm family and quantum-readiness class,
+        with affected agents and MCP servers.
+
+
+        Finding counts use the bounded current-finding stream the ``lane=crypto``
+        list shows; post-quantum
+
+        and other informational uses are inventory from the current scans'' CBOM.
+        Bounds hit are ``approximate``.'
+      operationId: get_crypto_summary_v1_findings_crypto_summary_get
+      parameters:
+      - in: query
+        name: window_days
+        required: false
+        schema:
+          anyOf:
+          - maximum: 3650
+            minimum: 0
+            type: integer
+          - type: 'null'
+          title: Window Days
+      - in: query
+        name: scan_id
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 128
+            type: string
+          - type: 'null'
+          title: Scan Id
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CryptoSummaryResponse'
+          description: Successful Response
+        4XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: 'Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED,
+            403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413
+            PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429
+            RATE_LIMITED'
+        5XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE)
+      summary: Get Crypto Summary
       tags:
       - scan
   /v1/findings/false-positive:

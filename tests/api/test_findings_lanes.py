@@ -19,12 +19,13 @@ def test_lanes_separate_iac_cloud_and_unknown_without_title_guessing():
         (FindingType.CREDENTIAL_EXPOSURE, "secrets"),
         (FindingType.CIEM_OVER_PRIVILEGE, "identity"),
         (FindingType.SENSITIVE_DATA, "data"),
+        (FindingType.QUANTUM_READINESS, "crypto"),
         (FindingType.PROMPT_SECURITY, "other"),
     ]:
         rows.append((Finding(kind, FindingSource.MCP_SCAN, Asset("example", "agent"), "high").to_dict(), lane))
     for row, expected in rows:
         assert row["lane"] == expected
-        for lane in ("cloud", "iac", "vulnerabilities", "secrets", "identity", "data", "other"):
+        for lane in ("cloud", "iac", "vulnerabilities", "secrets", "identity", "data", "crypto", "other"):
             assert row_matches_scope(row, {"lane": lane}) is (lane == expected)
     assert not row_matches_scope(cloud("role"), {"lane": "unknown"})
     imported = {**cloud("role"), "finding_type": " cis_fail ", "lane": "identity"}

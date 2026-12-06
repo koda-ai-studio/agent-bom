@@ -38,7 +38,7 @@ Class `finding` · directed · traversable · required evidence `source`, `tier`
 - `misconfiguration` → `access_policy`, `account`, `agent`, `api_gateway`, `application`, `ci_job`, `cloud_resource`, `cluster`, `config_file`, `container`, `data_store`, `dataset`, `framework`, `model`, `org`, `package`, `role`, `server`, `service_account`, `service_principal`, `source_file`, `tool`
 - `vulnerability` → `config_file`, `container`, `package`, `resource`, `server`, `source_file`
 
-Emitted by: `api/graph_page_stack.py`, `graph/benchmark_projection.py`, `graph/finding_projection.py`, `graph/organization_findings.py`, `graph/repo_structure_overlay.py`, `graph/supabase_projection.py`, `graph/vercel_projection.py`, `hardware_evidence.py`; demo fixtures: `demo_estate/estate_finding_nodes.py`, `demo_estate/showcase_graph.py`
+Emitted by: `api/graph_page_stack.py`, `graph/benchmark_projection.py`, `graph/crypto_finding_links.py`, `graph/finding_projection.py`, `graph/organization_findings.py`, `graph/repo_structure_overlay.py`, `graph/supabase_projection.py`, `graph/vercel_projection.py`, `hardware_evidence.py`; demo fixtures: `demo_estate/estate_finding_nodes.py`, `demo_estate/showcase_graph.py`
 
 ## `assumes`
 

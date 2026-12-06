@@ -19,3 +19,9 @@ it("describes the tab count basis when counts are shown", () => {
   expect(screen.queryByText("Tab counts are unavailable.")).toBeNull();
   expect(screen.getByRole("tab", { name: /All findings/ })).toHaveTextContent("5");
 });
+
+it("links the Crypto lane to the full crypto inventory", () => {
+  render(<FindingLaneTabs lane="crypto" counts={{ crypto: 4 }} approximate={false} onChange={vi.fn()} />);
+  expect(screen.getByRole("tab", { name: /Crypto/ })).toHaveTextContent("4");
+  expect(screen.getByRole("link", { name: "Crypto inventory" }).getAttribute("href")).toBe("/inventory?tab=cryptography");
+});

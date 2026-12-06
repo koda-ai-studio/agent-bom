@@ -37,6 +37,7 @@ class CryptoAsset:
     material_type: Optional[str] = None  # public-key | private-key | certificate | keystore
     readable: bool = True
     unreadable_reason: Optional[str] = None
+    key_file: Optional[str] = None  # key or certificate file a load call reads, when resolved in the scanned tree
 
     @property
     def variant(self) -> str:

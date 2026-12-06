@@ -3257,12 +3257,9 @@ export interface paths {
          * List Findings
          * @description List unified findings aggregated from completed scan results.
          *
-         *     Dedup/sort and synchronous store reads run in a worker thread (tenant scope and projection propagate) so the event
-         *     loop never blocks. Saturation is 429 + Retry-After; a read not pinned to a scan_id is 503 while the demo seed lands.
-         *
-         *     Rows carry ``framework_tags`` and ``controls_count``; ``?include=controls`` restores full mappings.
-         *
-         *     ``offset`` is capped at 10,000; past it the endpoint returns ``400`` and steers callers to ``cursor``.
+         *     Dedup/sort and store reads run in a worker thread (tenant scope and projection propagate) so the event loop never blocks;
+         *     saturation is 429 + Retry-After and a read not pinned to a scan_id is 503 while the demo seed lands. Rows carry ``framework_tags``
+         *     and ``controls_count`` (``?include=controls`` restores mappings). ``offset`` is capped at 10,000; past it ``400`` steers to ``cursor``.
          */
         get: operations["list_findings_v1_findings_get"];
         put?: never;
@@ -3314,6 +3311,52 @@ export interface paths {
          *     Bounds and unavailable evidence are reported explicitly.
          */
         get: operations["get_finding_contexts_v1_findings_context_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/findings/crypto-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Crypto Assets
+         * @description Page the current scans' crypto inventory (every class, post-quantum included) with facets over the bounded set.
+         *
+         *     Agents and MCP servers are only those the scan linked to the asset's finding; facets count before the class,
+         *     family, agent and server filters so a facet count equals the filtered total. Bounds hit are ``approximate``.
+         */
+        get: operations["get_crypto_assets_v1_findings_crypto_assets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/findings/crypto-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Crypto Summary
+         * @description Crypto lane counts by algorithm family and quantum-readiness class, with affected agents and MCP servers.
+         *
+         *     Finding counts use the bounded current-finding stream the ``lane=crypto`` list shows; post-quantum
+         *     and other informational uses are inventory from the current scans' CBOM. Bounds hit are ``approximate``.
+         */
+        get: operations["get_crypto_summary_v1_findings_crypto_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13153,6 +13196,186 @@ export interface components {
             total: number;
             /** Unknown Age */
             unknown_age: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoAffected */
+        CryptoAffected: {
+            /** Agent Total */
+            agent_total: number;
+            /** Agents */
+            agents: components["schemas"]["CryptoAffectedName"][];
+            /** Server Total */
+            server_total: number;
+            /** Servers */
+            servers: components["schemas"]["CryptoAffectedName"][];
+            /** Unlinked */
+            unlinked: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoAffectedName */
+        CryptoAffectedName: {
+            /** Count */
+            count: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoAssetFacets */
+        CryptoAssetFacets: {
+            /** Agents */
+            agents: components["schemas"]["CryptoAffectedName"][];
+            /** By Class */
+            by_class: {
+                [key: string]: number;
+            };
+            /** By Family */
+            by_family: components["schemas"]["CryptoFamilyCount"][];
+            /** Servers */
+            servers: components["schemas"]["CryptoAffectedName"][];
+            /** Unlinked Findings */
+            unlinked_findings: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoAssetPageResponse */
+        CryptoAssetPageResponse: {
+            /** Approximate */
+            approximate: boolean;
+            /** Assets */
+            assets: components["schemas"]["CryptoAssetRow"][];
+            /** Basis */
+            basis: string;
+            facets: components["schemas"]["CryptoAssetFacets"];
+            /** Has More */
+            has_more: boolean;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Schema Version */
+            schema_version: string;
+            /** Total */
+            total: number;
+            /** Warnings */
+            warnings: string[];
+            /** Window */
+            window: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoAssetRow */
+        CryptoAssetRow: {
+            /** Agents */
+            agents: string[];
+            /** Algorithm */
+            algorithm: string;
+            /** Api */
+            api: string;
+            /** Asset Type */
+            asset_type: string;
+            /** Classification */
+            classification: string;
+            /** Family */
+            family: string;
+            /** File */
+            file: string;
+            /** Finding Id */
+            finding_id: string | null;
+            /** Key */
+            key: string;
+            /** Language */
+            language: string;
+            /** Last Seen */
+            last_seen: string | null;
+            /** Line */
+            line: number | null;
+            /** Material Type */
+            material_type: string | null;
+            /** Occurrence Id */
+            occurrence_id: string | null;
+            /** Primitive */
+            primitive: string;
+            /** Scan Id */
+            scan_id: string;
+            /** Servers */
+            servers: string[];
+            /** Variant */
+            variant: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoFamilyCount */
+        CryptoFamilyCount: {
+            /** Count */
+            count: number;
+            /** Family */
+            family: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoFamilyFindingCounts */
+        CryptoFamilyFindingCounts: {
+            /** Family */
+            family: string;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoFindingCounts */
+        CryptoFindingCounts: {
+            /** By Class */
+            by_class: {
+                [key: string]: number;
+            };
+            /** By Family */
+            by_family: components["schemas"]["CryptoFamilyFindingCounts"][];
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoInventoryCounts */
+        CryptoInventoryCounts: {
+            /** Approximate */
+            approximate: boolean;
+            /** Assets */
+            assets: number;
+            /** By Class */
+            by_class: {
+                [key: string]: number;
+            };
+            /** By Family */
+            by_family: components["schemas"]["CryptoFamilyFindingCounts"][];
+            /** Files Scanned */
+            files_scanned: number;
+            /** Scans */
+            scans: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CryptoSummaryResponse */
+        CryptoSummaryResponse: {
+            affected: components["schemas"]["CryptoAffected"];
+            /** Approximate */
+            approximate: boolean;
+            /** Basis */
+            basis: string;
+            findings: components["schemas"]["CryptoFindingCounts"];
+            inventory: components["schemas"]["CryptoInventoryCounts"];
+            /** Schema Version */
+            schema_version: string;
+            /** Warnings */
+            warnings: string[];
+            /** Window */
+            window: {
+                [key: string]: unknown;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -34951,10 +35174,14 @@ export interface operations {
                 triage?: ("not_affected" | "affected" | "under_investigation" | "untriaged") | null;
                 path_context?: ("test" | "example" | "documentation" | "unclassified") | null;
                 fix?: ("available" | "none") | null;
+                /** @description Crypto lane: quantum-readiness class */
+                crypto_class?: ("weak-now" | "vulnerable-to-quantum") | null;
+                /** @description Crypto lane: algorithm family */
+                crypto_family?: ("rsa" | "ecc" | "dh" | "dsa" | "hash" | "symmetric" | "pq" | "protocol" | "other") | null;
                 include_facets?: boolean;
                 /** @description Comma-separated opt-ins; `controls` returns full per-finding control mappings */
                 include?: string | null;
-                /** @description Finding lane: vulnerabilities, cloud, iac, secrets, identity, data, other */
+                /** @description Finding lane: vulnerabilities, cloud, iac, secrets, identity, data, crypto, other */
                 lane?: string | null;
             };
             header?: never;
@@ -35052,6 +35279,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindingContextResponse"];
+                };
+            };
+            /** @description Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED, 403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429 RATE_LIMITED */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_crypto_assets_v1_findings_crypto_assets_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                crypto_class?: ("weak-now" | "vulnerable-to-quantum" | "hybrid" | "pq-ready" | "not-affected" | "non-security-use") | null;
+                crypto_family?: ("rsa" | "ecc" | "dh" | "dsa" | "hash" | "symmetric" | "pq" | "protocol" | "other") | null;
+                agent?: string | null;
+                server?: string | null;
+                limit?: number;
+                offset?: number;
+                window_days?: number | null;
+                scan_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CryptoAssetPageResponse"];
+                };
+            };
+            /** @description Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED, 403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429 RATE_LIMITED */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_crypto_summary_v1_findings_crypto_summary_get: {
+        parameters: {
+            query?: {
+                window_days?: number | null;
+                scan_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CryptoSummaryResponse"];
                 };
             };
             /** @description Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED, 403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429 RATE_LIMITED */

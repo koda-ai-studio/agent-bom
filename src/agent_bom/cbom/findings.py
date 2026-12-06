@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from agent_bom.cbom.classify import FINDING_CLASSES, QUANTUM_VULNERABLE, WEAK_NOW, weak_severity
+from agent_bom.cbom.families import algorithm_family
 from agent_bom.cbom.models import CryptoAsset
 from agent_bom.compliance_hub import apply_hub_classification
 from agent_bom.finding import Asset, Finding, FindingSource, FindingType, stable_id
@@ -31,7 +32,7 @@ _BASE_RISK = {WEAK_NOW: 6.0, QUANTUM_VULNERABLE: 3.5}
 _HARVEST_PRIMITIVES = frozenset({"key-agree", "kem", "pke"})
 _CERT_LONG_LIVED_DAYS = 365 * 5
 _EVIDENCE_FIELDS: tuple[str, ...] = ("algorithm", "variant", "primitive", "key_size", "curve", "mode", "padding", "parameter_set")
-_EVIDENCE_FIELDS += ("api", "library", "language", "material_type", "static_iv")
+_EVIDENCE_FIELDS += ("api", "library", "language", "material_type", "static_iv", "key_file")
 
 
 def crypto_findings(ai_inventory: Any, agents: Optional[list[Any]] = None) -> list[Finding]:
@@ -132,6 +133,7 @@ def _finding(asset: CryptoAsset, link: tuple[list[str], list[str]]) -> Finding:
     evidence: dict[str, Any] = {
         "rule_id": RULE_ID,
         "quantum_readiness": asset.classification,
+        "algorithm_family": algorithm_family(asset.algorithm),
         "file": file,
         "line": asset.line,
         "reasons": [sanitize_text(r, max_len=200) for r in asset.reasons],
@@ -167,6 +169,12 @@ def _finding(asset: CryptoAsset, link: tuple[list[str], list[str]]) -> Finding:
         risk_score=risk,
         affected_servers=servers,
         affected_agents=agents,
-        id=stable_id("crypto", file, str(asset.line or ""), variant, asset.api),
+        id=crypto_finding_id(asset),
     )
     return apply_hub_classification(finding)
+
+
+def crypto_finding_id(asset: CryptoAsset) -> str:
+    """The id the finding for *asset* carries, so an inventory row can open its finding."""
+    file, variant = sanitize_text(asset.file, max_len=500), sanitize_text(asset.variant, max_len=120)
+    return stable_id("crypto", file, str(asset.line or ""), variant, asset.api)

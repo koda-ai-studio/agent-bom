@@ -1,0 +1,26 @@
+{
+  "source": "Synthetic code written for this corpus; key files are generated at test time from 'generated' so no private key is committed. Each line was labelled by hand before the resolver ran.",
+  "generated": [
+    {"file": "app/keys/signer.pem", "kind": "ed25519-private"},
+    {"file": "app/keys/pq_signer.pem", "kind": "mldsa65-private"},
+    {"file": "app/keys/verifier.pub.pem", "kind": "rsa3072-public"},
+    {"file": "app/keys/legacy_rsa.pub.pem", "kind": "rsa1024-public"},
+    {"file": "app/keys/service.crt", "kind": "p256-certificate"},
+    {"file": "app/keys/encrypted.pem", "kind": "ed25519-private-encrypted"}
+  ],
+  "labelled": [
+    {"file": "app/key_loading.py", "line": 15, "algorithm": "Ed25519", "class": "vulnerable-to-quantum", "key_file": "app/keys/signer.pem"},
+    {"file": "app/key_loading.py", "line": 19, "algorithm": "RSA", "class": "vulnerable-to-quantum", "key_file": "app/keys/verifier.pub.pem"},
+    {"file": "app/key_loading.py", "line": 24, "algorithm": "ML-DSA", "class": "pq-ready", "key_file": "app/keys/pq_signer.pem"},
+    {"file": "app/key_loading.py", "line": 28, "algorithm": "RSA", "class": "weak-now", "key_file": "app/keys/legacy_rsa.pub.pem"},
+    {"file": "app/key_loading.py", "line": 32, "algorithm": "ECDSA", "class": "vulnerable-to-quantum", "key_file": "app/keys/service.crt"},
+    {"file": "app/keys/signer.pem", "line": 1, "algorithm": "Ed25519", "class": "vulnerable-to-quantum"},
+    {"file": "app/keys/pq_signer.pem", "line": 1, "algorithm": "ML-DSA", "class": "pq-ready"},
+    {"file": "app/keys/verifier.pub.pem", "line": 1, "algorithm": "RSA", "class": "vulnerable-to-quantum"},
+    {"file": "app/keys/legacy_rsa.pub.pem", "line": 1, "algorithm": "RSA", "class": "weak-now"},
+    {"file": "app/keys/service.crt", "line": 1, "algorithm": "ECDSA", "class": "vulnerable-to-quantum"}
+  ],
+  "negative_lines": [
+    {"file": "app/key_loading.py", "lines": [36, 37, 38, 39, 40, 41, 42], "why": "path from a parameter, a missing file, a path escaping the root, an absolute path, raw bytes, an encrypted key, and a read with no key loader"}
+  ]
+}

@@ -15,6 +15,7 @@ from typing import Any, Optional
 
 from agent_bom.cbom.js_source import detect_js_crypto
 from agent_bom.cbom.key_material import detect_key_material, is_key_material_candidate
+from agent_bom.cbom.key_references import KEY_LOAD_MARKER, KeyReference, python_key_references, resolve_key_references
 from agent_bom.cbom.libraries import library_inventory
 from agent_bom.cbom.models import CryptoAsset, CryptoScanResult
 from agent_bom.cbom.python_source import detect_python_crypto
@@ -53,6 +54,7 @@ def scan_crypto(project_path: str | Path, *, packages: Optional[list[Any]] = Non
         result.warnings.append(f"Crypto scan stopped at {limit} discovered files")
 
     key_files = 0
+    references: list[KeyReference] = []
     for path in iter_discovery_files(
         root,
         extra_skip_dirs=SECRET_SCAN_SKIP_DIRS,
@@ -72,16 +74,18 @@ def scan_crypto(project_path: str | Path, *, packages: Optional[list[Any]] = Non
             assets, unsupported = detect_key_material(path, rel)
             result.unsupported.extend(unsupported)
         elif suffix in _PY or suffix in _JS:
-            assets = _scan_source(path, rel, suffix, result)
+            assets = _scan_source(path, rel, suffix, result, references)
         else:
             continue
         result.files_scanned += 1
         if not _extend_bounded(result, assets):
             break
+    if len(result.assets) < MAX_ASSETS:
+        _extend_bounded(result, resolve_key_references(references, result.assets))
     return result
 
 
-def _scan_source(path: Path, rel: str, suffix: str, result: CryptoScanResult) -> list[CryptoAsset]:
+def _scan_source(path: Path, rel: str, suffix: str, result: CryptoScanResult, references: list[KeyReference]) -> list[CryptoAsset]:
     try:
         if path.stat().st_size > MAX_SOURCE_BYTES:
             result.unsupported.append({"file": rel, "format": "source", "reason": "file exceeds size limit"})
@@ -94,6 +98,8 @@ def _scan_source(path: Path, rel: str, suffix: str, result: CryptoScanResult) ->
         return []
     text = data.decode("utf-8", errors="replace")
     if suffix in _PY:
+        if KEY_LOAD_MARKER in data:
+            references.extend(python_key_references(text, rel))
         return detect_python_crypto(text, rel)
     return detect_js_crypto(text, rel, language=_JS[suffix])
 
