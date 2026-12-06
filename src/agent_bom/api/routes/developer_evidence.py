@@ -7,17 +7,19 @@ from typing import Annotated, cast
 import anyio
 from fastapi import APIRouter, Depends, Query, Request
 
+from agent_bom.api.crypto_assets import crypto_asset_page
 from agent_bom.api.crypto_summary import crypto_summary
 from agent_bom.api.current_graph import refuse_unpinned_read_while_seeding
 from agent_bom.api.finding_snapshot_read import current_findings_snapshot
 from agent_bom.api.models import ScanJob
 from agent_bom.api.read_models import documented
-from agent_bom.api.read_models.crypto_summary import CryptoSummaryResponse
+from agent_bom.api.read_models.crypto_summary import CryptoAssetPageResponse, CryptoSummaryResponse
 from agent_bom.api.read_models.finding_context import FindingContextResponse
 from agent_bom.api.request_contract import reject_unknown_query_params
 from agent_bom.api.scan_dashboard_view import dashboard_job
 from agent_bom.api.scan_request_context import _load_job_for_request
 from agent_bom.api.tenancy import require_request_tenant_id
+from agent_bom.cbom.families import CryptoAssetClass, CryptoFamily
 from agent_bom.evidence.finding_context import CONTEXTS, finding_context
 
 router = APIRouter()
@@ -86,3 +88,32 @@ async def get_crypto_summary(
     """
     refuse_unpinned_read_while_seeding(scan_id or "", require_request_tenant_id(request))
     return cast(dict, await anyio.to_thread.run_sync(partial(crypto_summary, request, window_days=window_days, scan_id=scan_id)))
+
+
+@router.get(
+    "/findings/crypto-assets",
+    **documented(CryptoAssetPageResponse),
+    tags=["scan"],
+    dependencies=[Depends(reject_unknown_query_params)],
+)
+async def get_crypto_assets(
+    request: Request,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    crypto_class: Annotated[CryptoAssetClass | None, Query()] = None,
+    crypto_family: Annotated[CryptoFamily | None, Query()] = None,
+    agent: Annotated[str | None, Query(max_length=200)] = None,
+    server: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0, le=50_000)] = 0,
+    window_days: Annotated[int | None, Query(ge=0, le=3650)] = None,
+    scan_id: Annotated[str | None, Query(max_length=128)] = None,
+) -> dict:
+    """Page the current scans' crypto inventory (every class, post-quantum included) with facets over the bounded set.
+
+    Agents and MCP servers are only those the scan linked to the asset's finding; facets count before the class,
+    family, agent and server filters so a facet count equals the filtered total. Bounds hit are ``approximate``.
+    """
+    refuse_unpinned_read_while_seeding(scan_id or "", require_request_tenant_id(request))
+    filters = dict(crypto_class=crypto_class, crypto_family=crypto_family, agent=agent, server=server)
+    page = partial(crypto_asset_page, request, q=q, limit=limit, offset=offset, window_days=window_days, scan_id=scan_id, **filters)
+    return cast(dict, await anyio.to_thread.run_sync(page))

@@ -45,3 +45,51 @@ class CryptoSummaryResponse(ReadResponse):
     inventory: CryptoInventoryCounts
     approximate: bool
     warnings: list[str]
+
+
+class CryptoAssetRow(ReadModel):
+    key: str
+    finding_id: str | None
+    occurrence_id: str | None
+    asset_type: str
+    material_type: str | None
+    algorithm: str
+    variant: str
+    family: str
+    primitive: str
+    classification: str
+    file: str
+    line: int | None
+    api: str
+    language: str
+    agents: list[str]
+    servers: list[str]
+    last_seen: str | None
+    scan_id: str
+
+
+class CryptoFamilyCount(ReadModel):
+    family: str
+    count: int
+
+
+class CryptoAssetFacets(ReadModel):
+    by_class: dict[str, int]
+    by_family: list[CryptoFamilyCount]
+    agents: list[CryptoAffectedName]
+    servers: list[CryptoAffectedName]
+    unlinked_findings: int
+
+
+class CryptoAssetPageResponse(ReadResponse):
+    schema_version: str
+    basis: str
+    window: dict[str, object]
+    facets: CryptoAssetFacets
+    assets: list[CryptoAssetRow]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+    approximate: bool
+    warnings: list[str]

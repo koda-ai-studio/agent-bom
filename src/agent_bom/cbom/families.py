@@ -60,3 +60,6 @@ def algorithm_family(algorithm: object) -> CryptoFamily:
     if name.startswith(("SSL", "TLS")):
         return "protocol"
     return "other"
+
+
+CryptoAssetClass = Literal["weak-now", "vulnerable-to-quantum", "hybrid", "pq-ready", "not-affected", "non-security-use"]

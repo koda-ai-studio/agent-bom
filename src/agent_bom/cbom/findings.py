@@ -169,6 +169,12 @@ def _finding(asset: CryptoAsset, link: tuple[list[str], list[str]]) -> Finding:
         risk_score=risk,
         affected_servers=servers,
         affected_agents=agents,
-        id=stable_id("crypto", file, str(asset.line or ""), variant, asset.api),
+        id=crypto_finding_id(asset),
     )
     return apply_hub_classification(finding)
+
+
+def crypto_finding_id(asset: CryptoAsset) -> str:
+    """The id the finding for *asset* carries, so an inventory row can open its finding."""
+    file, variant = sanitize_text(asset.file, max_len=500), sanitize_text(asset.variant, max_len=120)
+    return stable_id("crypto", file, str(asset.line or ""), variant, asset.api)
