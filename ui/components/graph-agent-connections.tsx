@@ -22,6 +22,9 @@ import { graphEdgeEvidence } from "@/lib/graph-edge-evidence";
 import { scopeBreadcrumb } from "@/lib/graph-recorded-boundaries";
 import { GraphScopeBreadcrumb } from "@/components/graph-recorded-boundaries";
 import { agentPathGraph } from "@/lib/graph-agent-path";
+import { fittedCanvasHeight, useRoomBelow } from "@/hooks/use-room-below";
+
+const FIT = { padding: 0.15, minZoom: 0.65, maxZoom: 1 };
 
 export function GraphAgentConnections({ scanId, rootId, generation, onInspect, onFindings, aggregate, onUnavailable }: {
   onUnavailable: () => void;
@@ -35,6 +38,7 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const [neighbors, setNeighbors] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [canvasRef, room] = useRoomBelow();
   const narrow = useNarrowViewport();
   useEffect(() => {
     const controller = new AbortController();
@@ -133,12 +137,12 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
       </li>)}</ul>
       <div className="flex flex-wrap gap-2 border-t border-outline pt-3">{findingNodes.filter(node => node.id !== rootId).map(node =>
         <button key={node.id} className="graph-page-action text-xs" onClick={node.data.onExploreFindings}>{node.data.label} · {node.data.findingAggregate!.issue_count} {node.data.findingAggregate!.issue_count === 1 ? "finding" : "findings"}</button>)}</div>
-    </section> : <ReactFlowProvider key={`${rootId}:${narrow}:${neighbors}:${selectedEntry}`}><div data-testid="graph-agent-evidence" data-layout={neighbors || !pathAvailable ? "neighborhood" : "path"} style={{ height: Math.max(420, ...flow.nodes.map(node => node.position.y + (neighbors || !pathAvailable ? 150 : 210))) }}>
-      <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={flow.nodes} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
-        fitView fitViewOptions={{ padding: 0.15, minZoom: 0.65, maxZoom: 1 }} minZoom={0.35} nodesDraggable={false} nodesConnectable={false}
+    </section> : <ReactFlowProvider key={`${rootId}:${narrow}:${neighbors}:${selectedEntry}:${flow.nodes.map(node => node.id).join("|")}`}><div ref={canvasRef} data-testid="graph-agent-evidence" data-layout={neighbors || !pathAvailable ? "neighborhood" : "path"} style={{ height: fittedCanvasHeight(Math.max(420, ...flow.nodes.map(node => node.position.y + (neighbors || !pathAvailable ? 150 : 210))), room) }}>
+      {room !== undefined && <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={flow.nodes} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
+        fitView fitViewOptions={FIT} minZoom={0.35} nodesDraggable={false} nodesConnectable={false}
         proOptions={{ hideAttribution: true }} onNodeClick={(_, node) => { if (!node.data.displayOnly) onInspect(node.id, node.data.label); }}>
         <Background gap={20} size={1} /><LegibleFitControls className={CONTROLS_CLASS} floor={0.65} showInteractive={false} />
-      </ReactFlow></GraphEdgeFocusBoundary>
+      </ReactFlow></GraphEdgeFocusBoundary>}
     </div></ReactFlowProvider>}
     {!connectionList && <p className="px-4 py-2 text-xs text-ink-secondary">Amber: exposure route · Red: privileged access · Dashed: modeled · Dotted: evidence unavailable · Solid: recorded. Internet: recorded exposure flag. Focus or hover for the relationship.</p>}
     {!connectionList && <details className="border-t border-outline px-4 py-2 text-xs"><summary className="cursor-pointer">Relationship evidence ({graph.edges.length})</summary>
