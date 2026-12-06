@@ -112,3 +112,12 @@ def test_crypto_assets_route_needs_finding_read() -> None:
     assert not public_operation("GET", "/v1/findings/crypto-assets")
     assert required_role("GET", "/v1/findings/crypto-assets") == "viewer"
     assert required_scope("GET", "/v1/findings/crypto-assets") == "finding:read"
+
+
+def test_links_join_on_the_report_scan_id_a_pushed_job_carries(scan_store) -> None:
+    pushed = _linked_job()
+    pushed.result = {**pushed.result, "scan_id": "report-scan-1"}
+    scan_store.put(pushed)
+    body = _assets(server="keysvc")
+    assert body["total"] == 2 and {row["scan_id"] for row in body["assets"]} == {"report-scan-1"}
+    assert all(row["occurrence_id"] for row in body["assets"])

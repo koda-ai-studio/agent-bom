@@ -64,11 +64,18 @@ def _links(request: Request, window_days: int | None, scan_id: str | None, warni
     return {row["key"]: row for row in snapshot["findings"]}
 
 
+def _scan_id(job: Any) -> str:
+    """The scan identity finding rows carry: the report's own scan id, else the job id."""
+    result = job.result if isinstance(job.result, dict) else {}
+    return str(result.get("scan_id") or job.job_id)
+
+
 def _row(asset: CryptoAsset, job: Any, links: dict[str, dict[str, Any]]) -> dict[str, Any]:
     finding_id = crypto_finding_id(asset) if asset.classification in FINDING_CLASSES else None
-    link = links.get(f"{job.job_id}:{finding_id}", {}) if finding_id else {}
+    scan_id = _scan_id(job)
+    link = links.get(f"{scan_id}:{finding_id}", {}) if finding_id else {}
     return {
-        "key": f"{job.job_id}:{crypto_finding_id(asset)}",
+        "key": f"{scan_id}:{crypto_finding_id(asset)}",
         "finding_id": finding_id,
         "occurrence_id": link.get("occurrence_id"),
         "asset_type": asset.asset_type,
@@ -85,7 +92,7 @@ def _row(asset: CryptoAsset, job: Any, links: dict[str, dict[str, Any]]) -> dict
         "agents": link.get("agents", []),
         "servers": link.get("servers", []),
         "last_seen": job.completed_at or job.created_at,
-        "scan_id": job.job_id,
+        "scan_id": scan_id,
     }
 
 
