@@ -10,6 +10,9 @@ from agent_bom.security_eval_scorecard import build_security_eval_scorecard
 _SCHEMA_VERSION = "accuracy-baseline/v1"
 
 
+_CRYPTO_CORPORA = tuple(f"tests/fixtures/accuracy_corpus/{case}" for case in ("crypto_python", "crypto_js", "crypto_python_keys"))
+
+
 def build_accuracy_baseline() -> dict[str, Any]:
     """Build a deterministic scanner accuracy evidence summary."""
     red_team = run_red_team()
@@ -60,11 +63,7 @@ def build_accuracy_baseline() -> dict[str, Any]:
             },
             "crypto_bom_corpus": {
                 "guardrail": "tests/test_cbom_accuracy_corpus.py",
-                "corpora": [
-                    "tests/fixtures/accuracy_corpus/crypto_python",
-                    "tests/fixtures/accuracy_corpus/crypto_js",
-                    "tests/fixtures/accuracy_corpus/crypto_python_keys",
-                ],
+                "corpora": list(_CRYPTO_CORPORA),
                 "guarantee": (
                     "Hand-labelled crypto uses in Python and JS/TS, and key loads resolved to key files in the tree, match "
                     "exactly on file, line, algorithm and quantum-readiness class (precision and recall 1.0); labelled "
