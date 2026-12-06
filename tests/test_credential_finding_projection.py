@@ -308,3 +308,16 @@ def test_path_budget_keeps_the_agent_budget_reason(monkeypatch):
     assert status.status.value == "limited"
     assert status.reason_codes == ("agent_budget", "path_budget")
     assert all(path.analysis["reason_codes"] == ["agent_budget", "path_budget"] for path in paths)
+
+
+def test_finding_node_is_named_by_its_rule_and_keeps_the_full_title():
+    """The owner and credentials are the node's edges; its name is the rule, not a sentence restating them."""
+    inventory, graph, findings = _scan()
+    payload = {**inventory, "findings": [f.to_dict() for f in findings]}
+    rebuilt = build_unified_graph_from_report(payload, scan_id="scan-a", tenant_id="tenant-a")
+    for built in (graph, rebuilt):
+        for finding in findings:
+            node = built.nodes[finding.finding_node_id]
+            assert node.label == "Agent reaches credential"
+            assert node.attributes["title"] == finding.title
+            assert finding.title.startswith("AI agent can reach a credential or privileged tool: ")

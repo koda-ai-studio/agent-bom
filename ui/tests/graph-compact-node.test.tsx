@@ -198,3 +198,12 @@ it("keeps the selected connection focus centred and attaches recorded markers to
   expect(focus.style.marginTop).toMatch(/\* -0\./);
   expect(container.querySelector("[data-asset-markers]")).toHaveClass("top-0", "-translate-y-1/2");
 });
+
+it("leaves a downward link from below the caption, not from the icon, so it never crosses the name", () => {
+  const Renderer = lineageNodeTypes.serverNode;
+  const { container } = render(<ReactFlowProvider><Renderer data={{ label: "research-filesystem", nodeType: "server", semanticLayout: true, pathPresentation: true, scopePorts: true }} /></ReactFlowProvider>);
+  const down = container.querySelector('[data-handleid="context-down"]')!;
+  expect(down).toBeTruthy();
+  expect(down.closest(".graph-entity-glyph")).toBeNull();
+  expect(down.parentElement?.hasAttribute("data-compact-node")).toBe(true);
+});

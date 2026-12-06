@@ -112,3 +112,25 @@ it("names a scope's one disclosed finding instead of counting it", () => {
   const counted = result.nodes.find(node => node.id === "display:scope-findings:agent:developer-copilot");
   if (counted) expect(counted.data.label).toMatch(/^Findings \(\d+\)$/);
 });
+
+it("hangs every finding group straight off its owner: above a path card, below a branch card", () => {
+  const {graph, flow} = sample();
+  for (const node of flow.nodes) if (!node.data.findingAggregate?.issue_count) node.data.findingAggregate = {issue_count: 2, by_severity: {high: 2}} as never;
+  const result = agentPathGraph(graph, flow, "agent:developer-copilot", () => {});
+  const byId = new Map(result.nodes.map(node => [node.id, node]));
+  const pathY = byId.get("agent:developer-copilot")!.position.y;
+  const groups = result.nodes.filter(node => node.type === "findingGroupNode");
+  expect(groups.some(group => byId.get(String(group.data.displayTargetId))!.position.y > pathY)).toBe(true);
+  for (const group of groups) {
+    const owner = byId.get(String(group.data.displayTargetId))!;
+    expect(group.position.x).toBe(owner.position.x);
+    if (owner.position.y === pathY) expect(group.position.y).toBeLessThan(owner.position.y);
+    else expect(group.position.y).toBeGreaterThan(owner.position.y);
+    const link = result.edges.find(edge => edge.target === group.id)!;
+    // The canvas draws only curves: aligned handles make the curve a straight vertical line.
+    expect(link).toMatchObject({type: "smoothstep", data: {directOverview: true}});
+    expect([link.sourceHandle, link.targetHandle]).toEqual(group.position.y < owner.position.y ? ["context-up", "from-below"] : ["context-down", "from-above"]);
+  }
+  const spots = result.nodes.map(node => `${node.position.x},${node.position.y}`);
+  expect(new Set(spots).size).toBe(spots.length);
+});

@@ -19,6 +19,20 @@ from agent_bom.graph.types import EntityType, RelationshipType
 from agent_bom.security import sanitize_text
 
 _RULE = "AGENT_REACHES_PRIVILEGED"
+
+
+def _rule_title() -> str:
+    from agent_bom.graph.toxic_findings import TOXIC_RULES
+
+    return next((rule.title for rule in TOXIC_RULES if rule.id == _RULE), "Agent credential reach")
+
+
+def _rule_name() -> str:
+    from agent_bom.graph.toxic_findings import TOXIC_RULES
+
+    return next((rule.short_name or rule.title for rule in TOXIC_RULES if rule.id == _RULE), "Agent credential reach")
+
+
 # Rendering bound for path payloads only; finding evaluation is never capped.
 MAX_PATHS = 10_000
 
@@ -96,13 +110,15 @@ def project_credential_findings(graph: UnifiedGraph, findings: Any) -> None:
             UnifiedNode(
                 id=node_id,
                 entity_type=EntityType.MISCONFIGURATION,
-                label=sanitize_text(str(row.get("title") or "Agent credential reach"), max_len=500),
+                # Named by its rule: the owner and credentials it restates are this node's edges.
+                label=_rule_name(),
                 severity=severity,
                 attributes={
                     "finding_id": fid,
                     "finding_type": "COMBINATION",
                     "finding_source": "GRAPH_ANALYSIS",
                     "rule_id": _RULE,
+                    "title": sanitize_text(str(row.get("title") or _rule_title()), max_len=500),
                     "owner_node_id": owner,
                     "credential_node_ids": credentials,
                     "finding_ids_by_asset": {owner: [fid]},

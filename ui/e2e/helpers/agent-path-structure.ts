@@ -35,8 +35,9 @@ export async function assertAgentPathStructure(page: Page) {
   }
   expect([...visited].sort()).toEqual(expectedIds);
   await expect.poll(async () => {
-    const bounds = await canvas.locator(".react-flow__node").evaluateAll(nodes => Object.fromEntries(nodes.map(node => [node.getAttribute("data-id"), node.getBoundingClientRect().x])));
-    return pairs.every(([source, target]) => bounds[source!] < bounds[target!]);
+    const bounds = await canvas.locator(".react-flow__node").evaluateAll(nodes => Object.fromEntries(nodes.map(node => { const box = node.getBoundingClientRect(); return [node.getAttribute("data-id"), box.x + box.width / 2]; })));
+    // Relationships read left to right; a finding group hangs in its owner's column.
+    return pairs.every(([source, target]) => target!.startsWith("display:scope-findings:") ? Math.abs(bounds[source!] - bounds[target!]) < 1 : bounds[source!] < bounds[target!]);
   }).toBe(true);
   for (const [index, edge] of edges.entries()) {
     const color = index < 5 ? "--graph-edge-exposure" : edge.source === "role:prod-admin" ? "--graph-edge-risk" : "--graph-edge-structure";
@@ -65,8 +66,7 @@ export async function assertAgentPathStructure(page: Page) {
     await expect(asset.locator("[data-finding-disclosure]")).toHaveCount(0);
     const a = (await asset.boundingBox())!, g = (await group.boundingBox())!;
     expect(g.y).toBeLessThan(a.y);
-    const hop = (await canvas.locator('.react-flow__node[data-id="server:filesystem"]').boundingBox())!.x - (await canvas.locator('.react-flow__node[data-id="agent:developer-copilot"]').boundingBox())!.x;
-    expect(g.x - a.x).toBeLessThanOrEqual(hop / 2 + 1);
+    expect(Math.abs(g.x + g.width / 2 - (a.x + a.width / 2))).toBeLessThan(1);
   }
   await expect(canvas.locator('[data-id="store:ai-training"] [data-compact-marker="sensitive"]')).toHaveAttribute("aria-label", /Recorded critical asset · data classification: confidential/);
   await expect(canvas.locator('[data-id="cred:aws"] [data-compact-marker]')).toHaveCount(0);

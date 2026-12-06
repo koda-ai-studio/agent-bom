@@ -1,9 +1,9 @@
 {
   "release_version": "0.115.8",
-  "captured_at": "2026-12-05T23:14:50.634Z",
-  "source_commit": "bbbad3659c012e3464145b756d21461ab28395f4",
+  "captured_at": "2026-12-06T01:44:35.729Z",
+  "source_commit": "a813cbe9195ce53579b3e6fbaff32fdec0bb1f3b",
   "source_tree": "clean",
-  "capture_inputs_sha256": "sha256:61b6a1c0ba277a21409f1432f3a12ee504da5aa51d96478ecaa455825086bf2c",
+  "capture_inputs_sha256": "sha256:e37ee47437230964cb014b07b68598891c89a773bc29cd926c892bcf7ac1ce67",
   "capture_note": "Deterministically captured from real Next.js dashboard routes in capture mode. The correlation hero views consume the committed, hash-pinned Reference evidence lab — modeled local infrastructure artifact with CVE-2023-4863 and exact canonical joins. Remaining gallery fixtures are explicitly synthetic UI states. No external, customer, or private infrastructure data is used.",
   "screenshots": [
     {
@@ -20,7 +20,7 @@
       "page": "/agents/architecture?capture=1",
       "scope": "The same harness as a flow from entry to finish; returns are markers, observed paths are stated as not available",
       "visible_version": "0.115.8",
-      "sha256": "sha256:3b2393cb95f26761de483972fdf09351e29508438b621df7cf25ef9ec35ddf0b"
+      "sha256": "sha256:031aa00c582893c3321403dfbb936e5765aa45480d68eabe5fb5061f789bd1b8"
     },
     {
       "presentation": "dark mobile",
@@ -36,7 +36,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic cloud estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.8",
-      "sha256": "sha256:fd5df85dbe6c7ca31f7b3f6f8be2abb1f5da49b3f23bbcab23714c6549c974bd"
+      "sha256": "sha256:a38b2532aa499c1edf301a76ca130ab28b5c23fc8ba493140164cee31f355d48"
     },
     {
       "presentation": "light desktop",
@@ -44,7 +44,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic cloud estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.8",
-      "sha256": "sha256:f27b3f8e96ba60d1eebf49cb03b1dcde1445c064a9c3a6b81634468ac261c4fc"
+      "sha256": "sha256:201ae51d39c426c6b7b8be63c0969f6d39557f79f3c390bcceab21a8d3fde0e3"
     },
     {
       "presentation": "dark desktop",
@@ -68,7 +68,7 @@
       "page": "/graph?lens=estate&rollup=0&scan=scan-proof-ai-platform&capture=1",
       "scope": "Explicitly synthetic environment estate with published advisories, derived attack paths and recorded relationships, projected through the shipped graph scope preset; fictional identifiers, no execution or effective-access claim",
       "visible_version": "0.115.8",
-      "sha256": "sha256:ce9a1d40c82fb05b7fedab52911f8d841f39094f884be584e04d6dfc42847333"
+      "sha256": "sha256:a5f8d3e249f0d4b32c48c0bc3885cdaef2f7daa2ea6acefe0628e7540e83ecdc"
     },
     {
       "presentation": "light desktop",
@@ -108,7 +108,7 @@
       "page": "/compliance?asset=pkg%3Anext&scan=scan-proof-ai-platform&capture=1",
       "scope": "Synthetic control applicability mapping explicitly marked not evaluated",
       "visible_version": "0.115.8",
-      "sha256": "sha256:56b2ed792b80eb1c7647d72e53d3a7ddb474cac8a780afbbd03e332d2be85589"
+      "sha256": "sha256:34fbc0878bc2f69d396d7aa8ea9c91c7f06763f6c2abef99c74c4e4b45b473df"
     },
     {
       "presentation": "light mobile",
@@ -236,7 +236,7 @@
       "page": "/agents?name=developer-copilot&view=lifecycle&capture=1",
       "scope": "Developer agent lifecycle across MCP servers, package, tool, credential name, and synthetic finding",
       "visible_version": "0.115.8",
-      "sha256": "sha256:d18e2588902c8a03e7a3041f95d47d4b2f7d44d3328e898659d8723f2ba69f47"
+      "sha256": "sha256:39a01b23171bae1b1de40785b1d0498f054f5fc05765e208ae19431eb8f6147a"
     },
     {
       "presentation": "dark desktop",
@@ -315,7 +315,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.8",
-      "sha256": "sha256:a9a6522ab0b8cffc357d130aa58d52c836435d8ce67f74288d4ab4c7a13de393"
+      "sha256": "sha256:dc953c0f2d7534e878fd978ecbe8fda607e2436399fcebe322387b2aef7920e9"
     },
     {
       "presentation": "light desktop",
@@ -337,7 +337,7 @@
       "evidence_sha256": "sha256:d22eeccc8011ef097c04b7c52adf2c2714fcc5dfa81b4701222b4d89b1937985",
       "correlation_manifest_sha256": "sha256:c265e413daa19de48b9c824562c827c53ccf6d125dd0aa10cadd9cd76c41953a",
       "visible_version": "0.115.8",
-      "sha256": "sha256:6858902ec80033c4174e819d64cb94eb7f1a6482408b99dd37bf4f25accd1f23"
+      "sha256": "sha256:73742869e384a215309d68f43390ce29783b7bdc2584c109bcac481dfc041eb9"
     },
     {
       "presentation": "dark mobile",
@@ -383,7 +383,7 @@
       "page": "/security-graph?lens=estate&scan=scan-proof-ai-platform&rollup=1&capture=1",
       "scope": "Modeled current-state Investigation Canvas at 1512 by 811",
       "visible_version": "0.115.8",
-      "sha256": "sha256:d70ac3eed3a31fecb55e4a2488747ff753451c9ecd85b9414e103e9803af1027"
+      "sha256": "sha256:4c1eb5e315b999dee7952ff800bb3da78f4fd0bcb49e733484203516e3542234"
     },
     {
       "presentation": "light desktop 1568x780",
@@ -399,7 +399,7 @@
       "page": "/graph?capture=1&scan=scan-proof-ai-platform&path=top&layers=user,serviceAccount,role,agent,server,package,vulnerability",
       "scope": "Focused highest-risk directed path from identity source through agent, MCP, package, and finding",
       "visible_version": "0.115.8",
-      "sha256": "sha256:fa0ece73a663cd22d895a90289d45ebfccf61a2b6781c1978a52bb431b85a4fb"
+      "sha256": "sha256:41bf823eccc9863b3d2a1009382f1eaed0c9e77239a5b1ec6a4b62dab9da1142"
     },
     {
       "presentation": "dark desktop",
@@ -407,7 +407,7 @@
       "page": "/graph?lens=context&scan=scan-proof-ai-platform&root=agent%3Adeveloper-copilot&capture=1",
       "scope": "developer-copilot neighborhood: its MCP servers and the tools, credentials and packages they expose",
       "visible_version": "0.115.8",
-      "sha256": "sha256:2307e69c3f5539c0a633d1f9ea239f15754ad72426040d33cb643a9765e3b9c2"
+      "sha256": "sha256:1c0c2e02eced3c17f9b157992d73028d3a183d802585b1ee3e1895b9c224ec29"
     },
     {
       "presentation": "light desktop",
@@ -415,7 +415,7 @@
       "page": "/graph?lens=context&scan=scan-proof-ai-platform&root=agent%3Adeveloper-copilot&capture=1",
       "scope": "developer-copilot neighborhood in the light theme",
       "visible_version": "0.115.8",
-      "sha256": "sha256:8960f7418acff9d7b685112b330df2a013f15b1cfc95d7c98eb54de480e2ddbf"
+      "sha256": "sha256:1284dc35bffc112c147dcfd62d6c7694d3d502002e6396aeaace4fd71e4d80c9"
     },
     {
       "presentation": "dark responsive 1000x900",
@@ -423,7 +423,7 @@
       "page": "/graph?lens=context&scan=scan-proof-ai-platform&root=agent%3Adeveloper-copilot&capture=1",
       "scope": "Same developer-copilot neighborhood in the shared graph workspace",
       "visible_version": "0.115.8",
-      "sha256": "sha256:c489045df804d110a5921d4e00816eba5bd39ea02544e8bb79ea9c8af254bb25"
+      "sha256": "sha256:4403809c74d864e9c2ba8254dea89378da0864c3eeca8af68b9679e57652cdc4"
     },
     {
       "presentation": "light responsive 1000x900",
@@ -439,7 +439,7 @@
       "page": "/security-graph?lens=estate&scan=scan-proof-ai-platform&rollup=1",
       "scope": "README hero: Developer Copilot's exposure path from the Internet to the crown-jewel data an exposed credential opens, with findings branching off their assets",
       "visible_version": "0.115.8",
-      "sha256": "sha256:c6211e221e68e9818aa0066ce026caae65122121723800a29630f020b363889b"
+      "sha256": "sha256:aabc9e4c4b4a25973283a1d04ed3b8fefd59e0e98deaa2bcbf09892d947af948"
     },
     {
       "presentation": "dark desktop, cropped to the drawn path",
@@ -447,7 +447,7 @@
       "page": "/security-graph?lens=estate&scan=scan-proof-ai-platform&rollup=1",
       "scope": "README hero: Developer Copilot's exposure path from the Internet to the crown-jewel data an exposed credential opens, with findings branching off their assets",
       "visible_version": "0.115.8",
-      "sha256": "sha256:ba133637843f910a8b7c90af61f14ca2e36813f71c07773660ff4704bc84a49c"
+      "sha256": "sha256:a52172c1cb70ab109faf822535ff0662b69f9269249aa12fafe7ffcf1e50a57c"
     },
     {
       "presentation": "dark desktop",
@@ -455,7 +455,7 @@
       "page": "/inventory?capture=1",
       "scope": "Unified asset-kind roll-up across discovered packages, MCP servers, agents, cloud, identities, containers, and code",
       "visible_version": "0.115.8",
-      "sha256": "sha256:784749cdf1a9c9ebffadcedd4972d4f14d7647434193656b2b9e1bed81b45e46"
+      "sha256": "sha256:cd2ca2dbe79d32d3bb9a99548a70849ccfa1691b53257596b11d112a1dc70b9f"
     },
     {
       "presentation": "dark desktop",
@@ -479,7 +479,7 @@
       "page": "/findings?capture=1",
       "scope": "Findings queue with seeded package and CVE evidence from the demo estate",
       "visible_version": "0.115.8",
-      "sha256": "sha256:dd9c9cbfc00cfc2fd242434112d106a0b700ef34a50d63f4afe2e5506707b73d"
+      "sha256": "sha256:ce983a3fdaa33e5870e22a9df5858026460f4eca126181aa39839ebad75e11da"
     },
     {
       "presentation": "light desktop",
@@ -495,7 +495,7 @@
       "page": "/remediation?capture=1",
       "scope": "Fix-first remediation table with prioritized packages and framework context",
       "visible_version": "0.115.8",
-      "sha256": "sha256:2c60c94c856c3722573bd9358be27c9a7230152964150cb8f731db2098b09e1c"
+      "sha256": "sha256:e4fb315b9b74114f41b46cca85796199ea3473b863f7babac62dd829a12b3ad4"
     },
     {
       "presentation": "light desktop",

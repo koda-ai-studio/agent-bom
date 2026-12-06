@@ -17,6 +17,7 @@ export function GraphFindingGroupNode({ data }: { data: LineageNodeData }) {
     <div className="relative" style={{ width: GLYPH, height: GLYPH }}>
       <Handle type="target" position={data.phoneLayout ? Position.Top : Position.Left} className={HANDLE} />
       <Handle type="target" id="context" position={Position.Right} className={HANDLE} />
+      <Handle type="target" id="from-above" position={Position.Top} className={HANDLE} />
       {data.phoneLayout && <>
         <Handle type="target" id="phone-left" position={Position.Left} className={HANDLE} />
         <Handle type="target" id="phone-right" position={Position.Right} className={HANDLE} />
@@ -30,8 +31,12 @@ export function GraphFindingGroupNode({ data }: { data: LineageNodeData }) {
       </button></GraphCountHint>
     </div>
     <div data-graph-caption className="flex flex-col items-center">
-    <span style={{ fontSize: "var(--graph-node-label-size, 14px)" }} className={`mt-[0.4em] whitespace-nowrap ${data.pathPresentation ? "font-normal" : "font-semibold"} leading-tight text-foreground`}>{data.pathPresentation && data.label ? data.label : `Findings (${count})`}</span>
+    {data.pathPresentation && data.label
+      ? <span title={data.label} style={{ fontSize: "var(--graph-node-label-size, 14px)", maxWidth: "var(--graph-node-card-width, 240px)" }} className="mt-[0.4em] line-clamp-2 font-normal leading-tight text-foreground">{data.label}</span>
+      : <span style={{ fontSize: "var(--graph-node-label-size, 14px)" }} className="mt-[0.4em] whitespace-nowrap font-semibold leading-tight text-foreground">{`Findings (${count})`}</span>}
     <span style={{ fontSize: "var(--graph-node-meta-size, 12px)" }} className={`${data.pathPresentation ? "mx-auto block w-max max-w-[8.5rem] text-center" : "whitespace-nowrap"} leading-tight text-ink-secondary`}>{data.pathPresentation ? `${(data.readingFindings?.severity ?? "unrated").replace(/^./, c => c.toUpperCase())} severity` : "Click to explore"}<span className="sr-only"> · {count} findings</span></span>
     </div>
+    {/* A link from a card below arrives under the caption, never through it. */}
+    <Handle type="target" id="from-below" position={Position.Bottom} className={HANDLE} />
   </div>;
 }
