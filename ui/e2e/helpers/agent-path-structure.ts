@@ -96,3 +96,13 @@ export function auditAgentCaptions(element: HTMLElement) {
     });
     return { clipped, crossed };
 }
+
+/** Whether the first view shows every node inside a canvas that ends within the window. */
+export function auditFirstFrame(element: HTMLElement) {
+  const frame = element.getBoundingClientRect();
+  const outside = [...element.querySelectorAll(".react-flow__node")].filter(node => {
+    const box = node.getBoundingClientRect();
+    return box.top < frame.top - 1 || box.bottom > frame.bottom + 1 || box.left < frame.left - 1 || box.right > frame.right + 1;
+  }).map(node => node.getAttribute("data-id"));
+  return { nodes: element.querySelectorAll(".react-flow__node").length, outside, endsInWindow: frame.bottom <= window.innerHeight };
+}

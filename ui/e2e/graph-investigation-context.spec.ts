@@ -3,7 +3,16 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./helpers/playwright-test";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 import { installAgentScopeFixture } from "./helpers/agent-scope-fixture";
-import { assertAgentPathStructure } from "./helpers/agent-path-structure";
+import { assertAgentPathStructure, auditFirstFrame } from "./helpers/agent-path-structure";
+
+test("a laptop window opens the agent graph whole, finding groups included, without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1512, height: 841 });
+  const { graph } = await installAgentScopeFixture(page);
+  await page.goto(`/graph?scan=${graph.scan_id}&rollup=1`);
+  const canvas = page.getByTestId("graph-agent-evidence");
+  await expect(canvas.locator('.react-flow__node[data-id^="display:scope-findings:"]')).not.toHaveCount(0);
+  await expect.poll(() => canvas.evaluate(auditFirstFrame)).toMatchObject({ outside: [], endsInWindow: true });
+});
 
 test("agent entry chains stay connected and findings disclose their exact CVE", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
