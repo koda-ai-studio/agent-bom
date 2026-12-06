@@ -32,7 +32,7 @@ _BASE_RISK = {WEAK_NOW: 6.0, QUANTUM_VULNERABLE: 3.5}
 _HARVEST_PRIMITIVES = frozenset({"key-agree", "kem", "pke"})
 _CERT_LONG_LIVED_DAYS = 365 * 5
 _EVIDENCE_FIELDS: tuple[str, ...] = ("algorithm", "variant", "primitive", "key_size", "curve", "mode", "padding", "parameter_set")
-_EVIDENCE_FIELDS += ("api", "library", "language", "material_type", "static_iv")
+_EVIDENCE_FIELDS += ("api", "library", "language", "material_type", "static_iv", "key_file")
 
 
 def crypto_findings(ai_inventory: Any, agents: Optional[list[Any]] = None) -> list[Finding]:

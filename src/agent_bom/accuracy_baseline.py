@@ -60,10 +60,15 @@ def build_accuracy_baseline() -> dict[str, Any]:
             },
             "crypto_bom_corpus": {
                 "guardrail": "tests/test_cbom_accuracy_corpus.py",
-                "corpora": ["tests/fixtures/accuracy_corpus/crypto_python", "tests/fixtures/accuracy_corpus/crypto_js"],
+                "corpora": [
+                    "tests/fixtures/accuracy_corpus/crypto_python",
+                    "tests/fixtures/accuracy_corpus/crypto_js",
+                    "tests/fixtures/accuracy_corpus/crypto_python_keys",
+                ],
                 "guarantee": (
-                    "Hand-labelled crypto uses in Python and JS/TS match exactly on file, line, algorithm and "
-                    "quantum-readiness class (precision and recall 1.0); labelled negatives raise no finding."
+                    "Hand-labelled crypto uses in Python and JS/TS, and key loads resolved to key files in the tree, match "
+                    "exactly on file, line, algorithm and quantum-readiness class (precision and recall 1.0); labelled "
+                    "negatives raise no finding."
                 ),
             },
         },

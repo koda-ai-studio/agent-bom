@@ -1,0 +1,42 @@
+"""Keys loaded from files in the tree: the call site takes the decoded key file's algorithm."""
+
+from pathlib import Path
+
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+SIGNER_KEY = "keys/signer.pem"
+VERIFIER = Path("app/keys/verifier.pub.pem")
+
+
+def load_signer():
+    with open(SIGNER_KEY, "rb") as handle:
+        return serialization.load_pem_private_key(handle.read(), password=None)
+
+
+def load_verifier():
+    return load_pem_public_key(VERIFIER.read_bytes())
+
+
+def load_pq_signer():
+    data = open("keys/pq_signer.pem", "rb").read()
+    return serialization.load_pem_private_key(data, password=None)
+
+
+def load_legacy():
+    return serialization.load_pem_public_key(Path("keys/legacy_rsa.pub.pem").read_bytes())
+
+
+def load_cert():
+    return x509.load_pem_x509_certificate(open("keys/service.crt", "rb").read())
+
+
+def not_resolved(path, blob):
+    serialization.load_pem_private_key(open(path, "rb").read(), None)
+    serialization.load_pem_private_key(open("keys/missing.pem", "rb").read(), None)
+    serialization.load_pem_private_key(open("../../outside.pem", "rb").read(), None)
+    serialization.load_pem_private_key(open("/etc/ssl/private/host.pem", "rb").read(), None)
+    serialization.load_pem_private_key(blob, None)
+    serialization.load_pem_private_key(open("keys/encrypted.pem", "rb").read(), b"pw")
+    return Path("keys/signer.pem").read_bytes()
