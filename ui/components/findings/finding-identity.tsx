@@ -43,15 +43,15 @@ export function FindingIdentityBlock({ vuln, onOpen, occurrencesExpanded, onTogg
           </button>
           <AIAdviceBadge assessment={vuln.ai_assessment} />
         </div>
-        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-3.5">
-          {advisoryId ? <span className="truncate font-mono text-[11px] text-ink-tertiary" title={advisoryId}>{advisoryId}</span> : null}
+        <div className="mt-0.5 flex min-w-0 flex-nowrap items-center gap-x-2 pl-3.5">
+          {advisoryId ? <span className="min-w-0 truncate font-mono text-[11px] text-ink-tertiary" title={advisoryId}>{advisoryId}</span> : null}
           {osv ? (
             <a
               href={osv}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(event) => event.stopPropagation()}
-              className="inline-flex items-center gap-0.5 text-[11px] text-ink-tertiary underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
+              className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-ink-tertiary underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
             >
               OSV
               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -78,7 +78,7 @@ export function OccurrenceBadge({ vuln, expanded, onToggle }: { vuln: EnrichedVu
       aria-expanded={expanded}
       title={state ?? undefined}
       onClick={(event) => { event.stopPropagation(); onToggle(); }}
-      className="inline-flex items-center gap-0.5 rounded-full border border-outline bg-surface px-1.5 py-px text-[11px] font-medium text-ink-secondary transition hover:border-outline-strong hover:text-foreground"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-outline bg-surface px-1.5 text-[11px] font-medium leading-4 text-ink-secondary transition hover:border-outline-strong hover:text-foreground"
     >
       {expanded ? <ChevronDown className="h-3 w-3" aria-hidden="true" /> : <ChevronRight className="h-3 w-3" aria-hidden="true" />}
       {noun}

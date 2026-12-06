@@ -280,8 +280,27 @@ for (const theme of ["light", "dark"] as const) {
     expect((await action.boundingBox())!.x + (await action.boundingBox())!.width).toBeLessThanOrEqual(1440);
     const table = page.getByRole("table", { name: "Findings and supporting evidence" });
     expect(await table.evaluate((node) => node.parentElement!.scrollWidth <= node.parentElement!.clientWidth)).toBe(true);
-    expect((await table.locator("tbody > tr").first().boundingBox())!.height).toBeLessThan(150);
+    expect((await table.locator("tbody > tr").first().boundingBox())!.height).toBeLessThanOrEqual(64);
     await expect(page.locator('time[datetime="2026-07-01T12:00:00Z"]')).toHaveAttribute("title", /2026/);
+  });
+
+  test(`vulnerability rows stay one dense line with a +N asset chip ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1512, height: 841 });
+    await page.addInitScript((value) => localStorage.setItem("agent-bom-theme", value), theme);
+    await routeFindings(page, { ...finding, affected_agents: ["review-agent", "project:release-pipeline", "billing-agent"] });
+    await page.goto("/findings?lane=vulnerabilities");
+    const row = page.getByRole("table", { name: "Findings and supporting evidence" }).locator("tbody > tr").first();
+    const chip = row.getByRole("button", { name: /^3 more affected: review-agent, project:release-pipeline, billing-agent$/ });
+    await expect(chip).toHaveText("+3");
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(60);
+    await expect(row.getByTestId("finding-asset-name")).toHaveText("pyyaml@5.3");
+    for (const id of ["finding-asset-cell", "finding-reach-line", "finding-remediation-line"]) {
+      const height = await row.getByTestId(id).evaluate((node) => node.getBoundingClientRect().height);
+      expect(height, id).toBeLessThanOrEqual(24);
+    }
+    await chip.click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer.getByRole("link", { name: "billing-agent" })).toBeVisible();
   });
 }
 

@@ -347,17 +347,14 @@ describe("FindingsPage", () => {
     await waitFor(() => expect(apiMock.listFindings).toHaveBeenCalledWith(expect.objectContaining({ query: "finding-elsewhere" })));
   });
 
-  it("links package and agent identities back into the findings investigation", async () => {
+  it("links the package back into the findings investigation and names agents in the +N chip", async () => {
     render(<FindingsPage />);
 
     expect(await screen.findByRole("link", { name: "better-sqlite3" })).toHaveAttribute(
       "href",
       "/findings?q=better-sqlite3",
     );
-    expect(screen.getByRole("link", { name: "Developer Copilot" })).toHaveAttribute(
-      "href",
-      "/findings?q=developer-copilot",
-    );
+    expect(screen.getAllByRole("button", { name: /more affected: .*developer-copilot/ }).length).toBeGreaterThan(0);
   });
 
   it("keeps findings visible while a false-positive request awaits approval", async () => {
