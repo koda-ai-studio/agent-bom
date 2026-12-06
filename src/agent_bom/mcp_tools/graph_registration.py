@@ -6,6 +6,7 @@ from typing import Annotated, Any, Callable, Literal
 
 from pydantic import Field
 
+from agent_bom.cbom.families import CryptoClass, CryptoFamily
 from agent_bom.mcp_tools.affected import am_i_affected_impl
 from agent_bom.mcp_tools.agent_architecture import agent_architecture_impl
 from agent_bom.mcp_tools.brief import executive_brief_impl
@@ -334,7 +335,8 @@ def _register_findings_query(
     @mcp.tool(annotations=read_only, title="Findings Query")
     async def findings_query(
         lane: Annotated[
-            str | None, Field(max_length=32, description="Finding lane: vulnerabilities, cloud, iac, secrets, identity, data, other.")
+            str | None,
+            Field(max_length=32, description="Finding lane: vulnerabilities, cloud, iac, secrets, identity, data, crypto, other."),
         ] = None,
         q: Annotated[str | None, Field(max_length=256, description="Free-text match on title, advisory or package.")] = None,
         severity: Annotated[str | None, Field(max_length=16, description="Exact severity: critical, high, medium, low.")] = None,
@@ -350,6 +352,8 @@ def _register_findings_query(
         fix: Annotated[
             Literal["available", "none"] | None, Field(description="Fix availability: a recorded fixed version (available) or none.")
         ] = None,
+        crypto_class: Annotated[CryptoClass | None, Field(description="Crypto lane: weak-now or vulnerable-to-quantum.")] = None,
+        crypto_family: Annotated[CryptoFamily | None, Field(description="Crypto lane: algorithm family (rsa, ecc, dh, hash, ...).")] = None,
         sort: Annotated[str, Field(max_length=32, description="Sort key, as /v1/findings (default effective_reach).")] = "effective_reach",
         limit: Annotated[int, Field(ge=1, le=200, description="Findings per page.")] = 25,
         cursor: Annotated[str | None, Field(max_length=512, description="next_cursor from the previous page.")] = None,
@@ -374,6 +378,8 @@ def _register_findings_query(
             reachability=reachability,
             triage=triage,
             fix=fix,
+            crypto_class=crypto_class,
+            crypto_family=crypto_family,
             sort=sort,
             limit=limit,
             cursor=cursor,

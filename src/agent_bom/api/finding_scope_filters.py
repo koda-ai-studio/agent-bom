@@ -185,7 +185,8 @@ def _finding_sort_key(row: dict[str, Any], sort: str) -> tuple[float, float, flo
     return (-primary, -cvss, -float(sev_rank))
 
 
-_ECHOED_SCOPE_FILTERS = (("provider", "provider"), ("account", "account_ref"), ("environment", "environment"), ("domain", "domain"))
+_ECHOED_SCOPE_FILTERS: tuple[tuple[str, str], ...] = (("provider", "provider"), ("account", "account_ref"), ("environment", "environment"))
+_ECHOED_SCOPE_FILTERS += (("domain", "domain"), ("crypto_class", "crypto_class"), ("crypto_family", "crypto_family"))
 
 
 def _finding_list_filters(

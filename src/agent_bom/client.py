@@ -477,6 +477,9 @@ class AgentBomClient(GraphClientMixin, EndpointClientMixin, GovernanceClientMixi
         cursor: str | None = None,
         include_controls: bool = False,
         fix: str | None = None,
+        lane: str | None = None,
+        crypto_class: str | None = None,
+        crypto_family: str | None = None,
     ) -> JsonObject:
         """List normalized findings from scan jobs and bulk ingests.
 
@@ -505,6 +508,9 @@ class AgentBomClient(GraphClientMixin, EndpointClientMixin, GovernanceClientMixi
                     "status": status,
                     "kev": kev,
                     "fix": fix,
+                    "lane": lane,
+                    "crypto_class": crypto_class,
+                    "crypto_family": crypto_family,
                     "window_days": window_days,
                     "cursor": cursor,
                     "include": "controls" if include_controls else None,
