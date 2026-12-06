@@ -98,11 +98,11 @@ export type LineageNodeData = CompactNodePresentation & {
   semanticLayerIssue?: string | undefined;
   imageSubrow?: boolean | undefined;
   evidenceSources?: string[] | undefined;
-  /** Manifests and image inventories that record this package, folded into its card on a correlation overview. */
   /** The Internet display anchor is drawn with a link to this node. */
   internetAnchored?: boolean;
-  seenIn?: import("@/lib/graph-evidence-fold").SeenIn[] | undefined;
+  seenIn?: import("@/lib/graph-evidence-fold").SeenIn[] | undefined; // manifests and image inventories that record this package, folded into its card
   onExploreFindings?: (() => void) | undefined;
+  inspectFindings?: boolean | undefined; // inspection came from the finding count: the drawer opens on its findings
   complianceTags?: string[] | undefined;
   attributes?: Record<string, unknown> | undefined;
   neighborCount?: number | undefined;

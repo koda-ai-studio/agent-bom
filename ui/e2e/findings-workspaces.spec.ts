@@ -258,6 +258,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`findings-${theme}-${width}.png`), fullPage: true });
       await page.getByRole("button", { name: "Open details for CVE-2026-4242" }).click();
       const drawer = page.getByRole("dialog", { name: "Finding details for CVE-2026-4242" });
+      await drawer.getByRole("button", { name: "Remediate" }).click();
+      await expect(drawer.getByRole("tab", { name: "Remediation" })).toHaveAttribute("aria-selected", "true");
       await expect(drawer.getByRole("link", { name: "Review remediation" })).toHaveAttribute("href", "/remediation?q=CVE-2026-4242");
       await drawer.getByRole("tab", { name: "Evidence" }).click();
       await expect(drawer.getByRole("tab", { name: "Evidence" })).toHaveAttribute("aria-selected", "true");
@@ -278,8 +280,27 @@ for (const theme of ["light", "dark"] as const) {
     expect((await action.boundingBox())!.x + (await action.boundingBox())!.width).toBeLessThanOrEqual(1440);
     const table = page.getByRole("table", { name: "Findings and supporting evidence" });
     expect(await table.evaluate((node) => node.parentElement!.scrollWidth <= node.parentElement!.clientWidth)).toBe(true);
-    expect((await table.locator("tbody > tr").first().boundingBox())!.height).toBeLessThan(150);
+    expect((await table.locator("tbody > tr").first().boundingBox())!.height).toBeLessThanOrEqual(64);
     await expect(page.locator('time[datetime="2026-07-01T12:00:00Z"]')).toHaveAttribute("title", /2026/);
+  });
+
+  test(`vulnerability rows stay one dense line with a +N asset chip ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1512, height: 841 });
+    await page.addInitScript((value) => localStorage.setItem("agent-bom-theme", value), theme);
+    await routeFindings(page, { ...finding, affected_agents: ["review-agent", "project:release-pipeline", "billing-agent"] });
+    await page.goto("/findings?lane=vulnerabilities");
+    const row = page.getByRole("table", { name: "Findings and supporting evidence" }).locator("tbody > tr").first();
+    const chip = row.getByRole("button", { name: /^3 more affected: review-agent, project:release-pipeline, billing-agent$/ });
+    await expect(chip).toHaveText("+3");
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(60);
+    await expect(row.getByTestId("finding-asset-name")).toHaveText("pyyaml@5.3");
+    for (const id of ["finding-asset-cell", "finding-reach-line", "finding-remediation-line"]) {
+      const height = await row.getByTestId(id).evaluate((node) => node.getBoundingClientRect().height);
+      expect(height, id).toBeLessThanOrEqual(24);
+    }
+    await chip.click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer.getByRole("link", { name: "billing-agent" })).toBeVisible();
   });
 }
 
@@ -310,8 +331,9 @@ for (const theme of ["light", "dark"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`unreconfirmed-${theme}-${width}.png`), fullPage: true });
       await drawer.getByRole("tab", { name: "Evidence" }).click();
       await expect(drawer.getByText("scan-workspace-e2e", { exact: true })).toBeVisible();
-      await expect(drawer.getByLabel(/Last observed:/)).toHaveAttribute("aria-label", /Jul 26, 2026/);
       await expect(qualifier).toContainText("2026-09-20T12:00:00Z");
+      await drawer.getByRole("tab", { name: "History" }).click();
+      await expect(drawer.getByLabel(/Last observed:/)).toHaveAttribute("aria-label", /Jul 26, 2026/);
     });
   }
 }

@@ -7,7 +7,8 @@ type Page = Awaited<ReturnType<typeof api.getGraphScopeFindings>>;
 
 export function GraphScopeFindings({ scanId, nodeId, label, expected, excludeNodeIds, onClose, onInspect }: {
   scanId: string; nodeId: string; label: string; expected?: number | undefined; excludeNodeIds?: string[] | undefined;
-  onClose: () => void; onInspect: (id: string, label: string) => void;
+  /** Omitted where the list lives in a tab that closes with its drawer. */
+  onClose?: (() => void) | undefined; onInspect: (id: string, label: string) => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -38,7 +39,7 @@ export function GraphScopeFindings({ scanId, nodeId, label, expected, excludeNod
     return () => { active = false; };
   }, [scanId, nodeId, offset, generation, revision, retry, excludeNodeIds]);
   return <section ref={panel} tabIndex={-1} aria-label={`Findings for ${label}`} className="border-t border-outline p-4 text-sm">
-    <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Findings · {label}</h3><button className="graph-page-action" onClick={onClose}>Close findings</button></div>
+    <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Findings · {label}</h3>{onClose && <button className="graph-page-action" onClick={onClose}>Close findings</button>}</div>
     <p className="my-2 text-xs text-ink-secondary">Distinct open issues in this asset’s containment scope. Shared occurrences of the same advisory and package count once.</p>
     {loading ? <p role="status">Loading scope findings…</p> : error ? <div role="alert">Findings could not be loaded. This is not a clean result. <button className="underline" onClick={() => { setOffset(0); setRetry(n => n + 1); }}>Retry findings</button></div> : page && <>
       {expected !== undefined && expected !== page.total && <p role="status">The current issue count is {page.total}; the earlier badge showed {expected}. Refresh the scope to reconcile revisions.</p>}

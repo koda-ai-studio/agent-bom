@@ -114,6 +114,41 @@ describe("attack path graph model", () => {
     expect(expanded.nodes.some(item => item.kind === "group")).toBe(false);
   });
 
+  it("folds each repeated sibling type when one card fans out to more than three branches", () => {
+    const { graph, selected } = fanOutFixture(3);
+    for (let index = 0; index < 3; index += 1) {
+      graph.nodes.push(node(`cred:${index}`, "credential", `TOKEN_${index}`));
+      graph.edges.push(edge("server:s", `cred:${index}`, "exposes_cred", "static_scan"));
+      graph.attack_paths!.push(path(["agent:a", "server:s", `cred:${index}`], ["uses", "exposes_cred"], 5));
+    }
+    const model = buildAttackPathGraphModel(graph, selected);
+    const groups = model.nodes.filter(item => item.kind === "group");
+    expect(groups.map(group => [group.count, group.parentId]).sort()).toEqual([[3, "server:s"], [3, "server:s"]]);
+    expect(model.nodes.filter(item => /^(endpoint|cred):/.test(item.id))).toHaveLength(0);
+    const expanded = buildAttackPathGraphModel(graph, selected, { expandedGroups: new Set([groups[0]!.id]) });
+    expect(expanded.nodes.filter(item => item.kind === "group")).toHaveLength(1);
+  });
+
+  it("folds each card's leaves into one group when per-type folding still leaves a tall column", () => {
+    const { graph, selected } = fanOutFixture(0);
+    graph.nodes.push(node("server:b", "server", "browser-helper"));
+    graph.edges.push(edge("agent:a", "server:b", "uses"));
+    graph.attack_paths!.push(path(["agent:a", "server:b"], ["uses"], 5));
+    const leaf = (owner: string, id: string, type: string, relationship: string) => {
+      graph.nodes.push(node(id, type, id));
+      graph.edges.push(edge(owner, id, relationship, "static_scan"));
+      graph.attack_paths!.push(path(["agent:a", owner, id], ["uses", relationship], 5));
+    };
+    leaf("server:s", "cred:1", "credential", "exposes_cred"); leaf("server:s", "cred:2", "credential", "exposes_cred"); leaf("server:s", "pkg:flask", "package", "depends_on");
+    leaf("server:b", "cred:3", "credential", "exposes_cred"); leaf("server:b", "pkg:axios", "package", "depends_on"); leaf("server:b", "pkg:lodash", "package", "depends_on");
+    const model = buildAttackPathGraphModel(graph, selected);
+    const groups = model.nodes.filter(item => item.kind === "group").map(group => [group.parentId, group.count, group.label]).sort();
+    expect(groups).toEqual([["server:b", 3, "3 related assets"], ["server:s", 3, "3 related assets"]]);
+    expect(model.nodes.map(item => item.id)).toContain("server:b");
+    const opened = buildAttackPathGraphModel(graph, selected, { expandedGroups: new Set(["group:server:b:related"]) });
+    expect(opened.nodes.map(item => item.id)).toEqual(expect.arrayContaining(["cred:3", "pkg:axios", "pkg:lodash"]));
+  });
+
   it("keeps three siblings visible", () => {
     const { graph, selected } = fanOutFixture(3);
     const model = buildAttackPathGraphModel(graph, selected);

@@ -49,8 +49,8 @@ it("shows a quiet dash with the reason when neither a fix nor a command exists",
 
 vi.mock("@/lib/asset-base", () => ({ ASSET_BASE: "/agent-bom/demo" }));
 
-it("keeps package and agent drill-down links inside the deployment prefix", () => {
+it("keeps the package drill-down link inside the deployment prefix and names the agent in the +N chip", () => {
   mount(row({ agents: ["sample-agent"] }));
   expect(screen.getByRole("link", { name: "requests@2.0" })).toHaveAttribute("href", "/agent-bom/demo/findings?q=requests");
-  expect(screen.getByRole("link", { name: "Sample Agent" })).toHaveAttribute("href", "/agent-bom/demo/findings?q=sample-agent");
+  expect(screen.getByRole("button", { name: "1 more affected: sample-agent" })).toHaveTextContent("+1");
 });

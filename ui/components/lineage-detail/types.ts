@@ -12,6 +12,9 @@ export type LineageDetailProps = {
   relationshipSlot?: ReactNode;
   headerSlot?: ReactNode;
   footerSlot?: ReactNode;
+  /** The asset's open findings, shown as their own tab. */
+  findings?: { count: number; content: ReactNode } | undefined;
+  initialTab?: TabId | undefined;
 };
 
-export type TabId = "overview" | "relationships" | "impact" | "attributes";
+export type TabId = "overview" | "findings" | "relationships" | "impact" | "attributes";

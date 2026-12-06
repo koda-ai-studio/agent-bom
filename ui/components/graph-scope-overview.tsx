@@ -80,7 +80,7 @@ export function GraphScopeOverview(props: Props) {
     </div>
     {unavailable === scope.id && <p role="alert" className="px-4 py-2 text-xs">Original connections could not be loaded. Showing recorded scope aggregates, not direct asset links. <button className="underline" onClick={() => setUnavailable(undefined)}>Retry original connections</button></p>}
     {showList ? <GraphRollupDecisionSurface {...props} /> : <>
-      {originalConnections ? <details className="px-4 pt-2 text-xs text-ink-secondary"><summary>Scope totals</summary><p>{scope.aggregate.descendant_count} contained nodes · {scope.direct_child_count} direct children · {scope.aggregate.issue_count ?? "Unknown"} open {scope.aggregate.issue_count === 1 ? "issue" : "issues"}</p></details> : <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-secondary">
+      {originalConnections ? null : <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-secondary">
       {scope.has_children && <p data-testid="graph-preview-scope-counts">
         {scope.aggregate.descendant_count.toLocaleString()} contained nodes · {scope.direct_child_count.toLocaleString()} direct children
         {typeof scope.aggregate.issue_count === "number" && <> · {scope.aggregate.issue_count.toLocaleString()} open {scope.aggregate.issue_count === 1 ? "issue" : "issues"}</>}
@@ -93,6 +93,7 @@ export function GraphScopeOverview(props: Props) {
       {originalConnections && props.scanId && props.onInspectNode ? <GraphAgentConnections
         onUnavailable={originalUnavailable} key={`${props.scanId}:${scope.id}`} scanId={props.scanId} rootId={scope.id} generation={props.generation}
         onInspect={props.onInspectNode} onFindings={(id, label, aggregate, excludeNodeIds) => setFindings({ id, label, aggregate, excludeNodeIds })} aggregate={scope.aggregate}
+        scopeTotals={`${scope.aggregate.descendant_count} contained nodes · ${scope.direct_child_count} direct children · ${scope.aggregate.issue_count ?? "Unknown"} open ${scope.aggregate.issue_count === 1 ? "issue" : "issues"}`}
       /> : <><ReactFlowProvider key={`${preview.root.id}:${narrow}`}>
         {/* The frame is as tall as the drawn scope at full size, within the room left in the window, so a short scope
             does not sit in an empty canvas. */}

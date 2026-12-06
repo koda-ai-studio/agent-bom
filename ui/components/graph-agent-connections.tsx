@@ -21,10 +21,17 @@ import { GraphScopeContext } from "@/components/graph-scope-context";
 import { graphEdgeEvidence } from "@/lib/graph-edge-evidence";
 import { scopeBreadcrumb } from "@/lib/graph-recorded-boundaries";
 import { GraphScopeBreadcrumb } from "@/components/graph-recorded-boundaries";
+import { GraphAgentDetailsPanel } from "@/components/graph-agent-details-panel";
+import { GraphAgentRelationshipTable } from "@/components/graph-agent-relationship-table";
 import { agentPathGraph } from "@/lib/graph-agent-path";
+import { fittedCanvasHeight, useRoomBelow } from "@/hooks/use-room-below";
 
-export function GraphAgentConnections({ scanId, rootId, generation, onInspect, onFindings, aggregate, onUnavailable }: {
+const FIT = { padding: 0.15, minZoom: 0.65, maxZoom: 1 };
+
+export function GraphAgentConnections({ scanId, rootId, generation, onInspect, onFindings, aggregate, onUnavailable, scopeTotals }: {
   onUnavailable: () => void;
+  /** The scope's contained counts, shown in the details panel. */
+  scopeTotals?: string | undefined;
   scanId: string; rootId: string; generation?: string | undefined;
   onInspect: (id: string, label: string) => void; onFindings: (id: string, label: string, aggregate: GraphRollupAggregate, excludeNodeIds?: string[]) => void; aggregate: GraphRollupAggregate;
 }) {
@@ -35,6 +42,9 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const [neighbors, setNeighbors] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [canvasRef, room] = useRoomBelow();
+  const [view, setView] = useState<"graph" | "table">("graph");
+  const [details, setDetails] = useState(false);
   const narrow = useNarrowViewport();
   useEffect(() => {
     const controller = new AbortController();
@@ -114,15 +124,20 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const assetCount = flow.nodes.filter(node => !node.data.displayOnly).length;
   const connectionList = narrow || flow.nodes.length > 14 || ((neighbors || !pathAvailable) && (graph.nodes.length > 7 || graph.edges.length > 7 || flow.nodes.some(node => node.position.y > 400)));
   return <>
-    <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3"><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{(response && ("truncated" in response ? response.truncated : response.completeness?.truncated)) ? " · partial neighborhood" : ""}.</p>
+    <div role="toolbar" aria-label="Agent connections view" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-outline px-4 py-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{(response && ("truncated" in response ? response.truncated : response.completeness?.truncated)) ? " · partial neighborhood" : ""}.</p></div>
       {!neighbors && pathAvailable && <div role="tablist" aria-label="Entry route" className="flex rounded-lg border border-outline p-0.5 text-xs">
         <button role="tab" aria-selected={selectedEntry === "exposure"} onClick={() => setEntry("exposure")} className={`rounded-md px-3 py-1.5 ${selectedEntry === "exposure" ? "bg-surface-elevated text-foreground" : "text-ink-secondary"}`}>{exposureCount ? `Internet (${exposureCount})` : "Capabilities"}</button>
         {graph.edges.some(edge => edge.target === rootId && edge.relationship === "can_access") && <button role="tab" aria-selected={selectedEntry === "identity"} onClick={() => setEntry("identity")} className={`rounded-md px-3 py-1.5 ${selectedEntry === "identity" ? "bg-surface-elevated text-foreground" : "text-ink-secondary"}`}>Identity ({identityCount})</button>}
       </div>}
-      {!narrow && pathAvailable && <button className="text-xs underline underline-offset-4" aria-pressed={neighbors} onClick={() => setNeighbors(value => !value)}>{neighbors ? "Show path layout" : "Explore neighbours"}</button>}</div>
-    <GraphScopeBreadcrumb label={scope} className="px-4 pt-1" />
-    <GraphScopeContext graph={response!} selected={graph} onInspect={onInspect} compact={!narrow && !neighbors && pathAvailable}
-      contextOpen={contextOpen} toolsOpen={toolsOpen} onContextToggle={() => setContextOpen(value => !value)} onToolsToggle={() => setToolsOpen(value => !value)} />
+      {!narrow && !connectionList && <div role="radiogroup" aria-label="View" className="flex rounded-lg border border-outline p-0.5 text-xs">
+        {(["graph", "table"] as const).map(option => <button key={option} type="button" role="radio" aria-checked={view === option} onClick={() => setView(option)} className={`rounded-md px-3 py-1.5 ${view === option ? "bg-surface-elevated text-foreground" : "text-ink-secondary"}`}>{option === "graph" ? "Graph" : "Table"}</button>)}
+      </div>}
+      {!narrow && pathAvailable && <button className="text-xs underline underline-offset-4" aria-pressed={neighbors} onClick={() => setNeighbors(value => !value)}>{neighbors ? "Show path layout" : "Explore neighbours"}</button>}
+      {!narrow && !connectionList && <button type="button" className="graph-page-action py-1.5 text-xs" aria-expanded={details} onClick={() => setDetails(value => !value)}>Details</button>}
+    </div>
+    {(narrow || connectionList) && <GraphScopeContext graph={response!} selected={graph} onInspect={onInspect}
+      contextOpen={contextOpen} toolsOpen={toolsOpen} onContextToggle={() => setContextOpen(value => !value)} onToolsToggle={() => setToolsOpen(value => !value)} />}
     {connectionList ? <section data-testid="graph-agent-evidence" aria-label="Directed agent connections" className="px-4 py-3 text-sm">
       {rootFinding && <button className="graph-page-action mb-3" onClick={rootFinding.data.onExploreFindings}>Open {rootFinding.data.findingAggregate!.issue_count} {rootFinding.data.findingAggregate!.issue_count === 1 ? "finding" : "findings"} for {labels.get(rootId)}</button>}
       <ul className="divide-y divide-outline">{visibleEdges.map(edge => <li key={edge.id} className="py-3" data-recorded-edge={edge.id}>
@@ -133,18 +148,18 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
       </li>)}</ul>
       <div className="flex flex-wrap gap-2 border-t border-outline pt-3">{findingNodes.filter(node => node.id !== rootId).map(node =>
         <button key={node.id} className="graph-page-action text-xs" onClick={node.data.onExploreFindings}>{node.data.label} · {node.data.findingAggregate!.issue_count} {node.data.findingAggregate!.issue_count === 1 ? "finding" : "findings"}</button>)}</div>
-    </section> : <ReactFlowProvider key={`${rootId}:${narrow}:${neighbors}:${selectedEntry}`}><div data-testid="graph-agent-evidence" data-layout={neighbors || !pathAvailable ? "neighborhood" : "path"} style={{ height: Math.max(420, ...flow.nodes.map(node => node.position.y + (neighbors || !pathAvailable ? 150 : 210))) }}>
-      <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={flow.nodes} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
-        fitView fitViewOptions={{ padding: 0.15, minZoom: 0.65, maxZoom: 1 }} minZoom={0.35} nodesDraggable={false} nodesConnectable={false}
+    </section> : <div className="flex"><div className="min-w-0 flex-1">{view === "table" ? <GraphAgentRelationshipTable graph={graph} onInspect={onInspect} />
+      : <ReactFlowProvider key={`${rootId}:${narrow}:${neighbors}:${selectedEntry}:${details}:${flow.nodes.map(node => node.id).join("|")}`}><div ref={canvasRef} data-testid="graph-agent-evidence" data-layout={neighbors || !pathAvailable ? "neighborhood" : "path"} style={{ height: fittedCanvasHeight(Math.max(420, ...flow.nodes.map(node => node.position.y + (neighbors || !pathAvailable ? 150 : 210))), room) }}>
+      {room !== undefined && <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={flow.nodes} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
+        fitView fitViewOptions={FIT} minZoom={0.35} nodesDraggable={false} nodesConnectable={false}
         proOptions={{ hideAttribution: true }} onNodeClick={(_, node) => { if (!node.data.displayOnly) onInspect(node.id, node.data.label); }}>
         <Background gap={20} size={1} /><LegibleFitControls className={CONTROLS_CLASS} floor={0.65} showInteractive={false} />
-      </ReactFlow></GraphEdgeFocusBoundary>
-    </div></ReactFlowProvider>}
-    {!connectionList && <p className="px-4 py-2 text-xs text-ink-secondary">Amber: exposure route · Red: privileged access · Dashed: modeled · Dotted: evidence unavailable · Solid: recorded. Internet: recorded exposure flag. Focus or hover for the relationship.</p>}
-    {!connectionList && <details className="border-t border-outline px-4 py-2 text-xs"><summary className="cursor-pointer">Relationship evidence ({graph.edges.length})</summary>
-      <ul className="mt-2 divide-y divide-outline">{graph.edges.map(edge => <li key={edge.id} className="py-2">
-        {labels.get(edge.source)} {edge.direction === "bidirectional" ? "↔" : edge.direction === "directed" ? "→" : "—"} {labels.get(edge.target)} · {edge.relationship.replaceAll("_", " ")} · {graphEdgeEvidence(edge.evidence ?? {}).label}
-      </li>)}</ul>
-    </details>}
+      </ReactFlow></GraphEdgeFocusBoundary>}
+    </div></ReactFlowProvider>}</div>
+      {details && <GraphAgentDetailsPanel scopeTotals={scopeTotals} onClose={() => setDetails(false)}>
+        <GraphScopeContext graph={response!} selected={graph} onInspect={onInspect} toolsOpen={toolsOpen} onToolsToggle={() => setToolsOpen(value => !value)}
+          empty="No shared MCP server, Internet exposure or tool control recorded for this scope." inset={false} />
+      </GraphAgentDetailsPanel>}
+    </div>}
   </>;
 }

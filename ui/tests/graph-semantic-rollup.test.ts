@@ -20,7 +20,7 @@ it("wires raw asset count inspection without making a finding or display anchor 
   const raw = { ...owner, data: { ...owner.data, rollup: undefined } };
   const result = withFindingDrilldowns([raw, finding], vi.fn(), inspect);
   result[0]!.data.onExploreFindings!();
-  expect(inspect).toHaveBeenCalledWith(raw);
+  expect(inspect).toHaveBeenCalledWith({ ...raw, data: { ...raw.data, inspectFindings: true } });
   expect(result[1]!.data.onExploreFindings).toBeUndefined();
 });
 
