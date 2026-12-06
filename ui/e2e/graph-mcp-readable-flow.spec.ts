@@ -185,9 +185,11 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
     await page.screenshot({ path:info.outputPath(`mixed-collapsed-${theme}-${width}.png`),fullPage:true });
     // The toolbar remains available when the owner is outside a phone's focused viewport.
     await page.getByRole("button", { name:"Expand findings (3 grouped)",exact:true }).click();
-    await expect(page.locator('.react-flow__node')).toHaveCount(8);
+    // The three findings open together in one frame beside the map, joined to their owner by one link.
+    await expect(page.locator('.react-flow__node:not([data-id^="display:"])')).toHaveCount(8);
+    await expect(page.locator('[data-finding-frame="mcp"]')).toBeVisible();
     await expect(page.locator('.react-flow__node[data-id="cve-1"]')).toContainText("CVE-2026-1000");
-    await expect(page.locator('.react-flow__edge[data-id="config:affects:mcp"]')).toHaveCount(1);
+    await expect(page.locator('.react-flow__edge[data-id="display:finding-frame:mcp:summary"]')).toHaveCount(1);
     await expect(page.locator('[data-graph-adaptive-frame]')).toHaveAttribute("data-graph-camera-settled","true");
     if (width === 1440) {
       await expect.poll(nodesOutsideFrame).toBe(0);

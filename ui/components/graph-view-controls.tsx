@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState, type ReactNode, type ComponentProps } from "react";
-import { RotateCcw, SlidersHorizontal } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode, type ComponentProps } from "react";
+import { RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import {
   FilterPanel,
   graphScopeLabelForFilters,
@@ -24,6 +24,22 @@ type Props = Pick<
 export function GraphViewControls({ filters, onChange, agentNames, validValues, onReset, estateSummary = false, focusedPath = false, children, actions }: Props) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const titleId = useId();
+  const sheet = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    sheet.current?.focus();
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    // Working anywhere else on the page puts the sheet away; its own toolbar (toggle, reset) keeps it open.
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && !sheet.current?.contains(target) && !controls.current?.contains(target)) setOpen(false);
+    };
+    window.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", outside);
+    return () => { window.removeEventListener("keydown", close); document.removeEventListener("pointerdown", outside); };
+  }, [open]);
   const selected = graphScopePresetForFilters(filters);
   const agent = filters.agentName ?? agentNames[0] ?? null;
   const layers = Object.values(filters.layers);
@@ -38,7 +54,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
   ];
 
   return (
-    <section aria-label="Graph view and layers" className="border-b border-outline" data-testid="graph-view-controls">
+    <section ref={controls} aria-label="Graph view and layers" className="border-b border-outline" data-testid="graph-view-controls">
       <div className="flex flex-wrap items-start gap-2 py-1 max-sm:gap-1 max-sm:py-0.5">
         <button
           type="button"
@@ -50,7 +66,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           <SlidersHorizontal className="h-3.5 w-3.5 max-sm:hidden" aria-hidden="true" />
           View &amp; layers
         </button>
-        <div className={`${open ? "order-last flex w-full" : "sr-only"} min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary `} aria-label="Active graph filters">
+        <div className="sr-only" aria-label="Active graph filters">
           {estateSummary ? (
             <span>Estate summary · {filters.severity ? `${filters.severity}+ severity` : "all severities"}. Choose a view or layer to open filtered topology.</span>
           ) : focusedPath ? (
@@ -72,32 +88,48 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
         {actions}
       </div>
       {open && (
-        <div id={panelId} className="space-y-3 border-t border-outline p-3">
-          <p className="text-xs text-ink-secondary">
-            Choose the evidence to display. Hidden layers and bounded pages can omit context; these controls do not change stored evidence.
-          </p>
-          <div className="flex flex-wrap gap-2" aria-label="Graph scope presets">
-            {presets.map(preset => (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={selected === preset.id}
-                onClick={() => onChange(preset.create())}
-                className={selected === preset.id ? "graph-chip-neutral border-emerald-500 bg-emerald-500/10 text-foreground" : "graph-chip-neutral"}
-              >
-                {preset.label}
-              </button>
-            ))}
+        // A filter sheet beside the graph, as a left rail on desktop and a bottom sheet on a phone: the graph and toolbar stay in view.
+        <div id={panelId} ref={sheet} tabIndex={-1} role="dialog" aria-modal="false" aria-labelledby={titleId} data-testid="graph-view-sheet"
+          className="fixed bottom-0 left-0 top-16 z-50 flex w-[400px] flex-col border-r border-outline bg-surface shadow-2xl outline-none max-sm:top-auto max-sm:h-[70dvh] max-sm:w-full max-sm:rounded-t-xl max-sm:border-r-0 max-sm:border-t">
+          <div className="flex items-center justify-between gap-2 border-b border-outline px-4 py-3">
+            <h2 id={titleId} className="text-sm font-semibold text-foreground">View &amp; layers</h2>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Close view and layers" className="rounded-md p-1.5 text-ink-secondary hover:bg-surface-muted hover:text-foreground">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
-          {children}
-          <FilterPanel
-            filters={filters}
-            onChange={onChange}
-            agentNames={agentNames}
-            {...(validValues ? { validValues } : {})}
-            variant="panel"
-            initialLayersOpen
-          />
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">
+            <section aria-labelledby={`${titleId}-views`} className="space-y-2">
+              <h3 id={`${titleId}-views`} className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">Views</h3>
+              <div className="flex flex-wrap gap-1.5" aria-label="Graph scope presets">
+                {presets.map(preset => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={selected === preset.id}
+                    onClick={() => onChange(preset.create())}
+                    className={selected === preset.id ? "graph-chip-neutral border-emerald-500 bg-emerald-500/10 text-foreground" : "graph-chip-neutral"}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+            <FilterPanel
+              filters={filters}
+              onChange={onChange}
+              agentNames={agentNames}
+              {...(validValues ? { validValues } : {})}
+              variant="panel"
+              initialLayersOpen
+            />
+            {children && <section aria-labelledby={`${titleId}-more`} className="space-y-3 border-t border-outline pt-4">
+              <h3 id={`${titleId}-more`} className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">Evidence and export</h3>
+              {children}
+            </section>}
+            <p className="text-xs text-ink-tertiary">
+              Hidden layers and bounded pages can omit context; these controls do not change stored evidence.
+            </p>
+          </div>
         </div>
       )}
     </section>

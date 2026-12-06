@@ -544,7 +544,7 @@ export function FilterPanel({
 }: FilterPanelProps) {
   const [openSections, setOpenSections] = useState({
     layers: initialLayersOpen,
-    severity: true,
+    severity: variant !== "panel",
     edges: false,
     traversal: false,
     agent: true,
@@ -588,14 +588,14 @@ export function FilterPanel({
     <div
       className={
         variant === "panel"
-          ? "grid items-start gap-3 text-xs text-ink-secondary md:grid-cols-2 xl:grid-cols-4"
+          ? "grid items-start gap-3 text-xs text-ink-secondary"
           : "w-48 bg-surface backdrop-blur-sm border-r border-outline p-3 space-y-4 overflow-y-auto text-xs text-ink-secondary"
       }
     >
       <div
         className={
           variant === "panel"
-            ? "flex items-center justify-between md:col-span-2 xl:col-span-4"
+            ? "flex items-center justify-between"
             : "flex items-center justify-between -mt-1 -mx-1 mb-1"
         }
       >

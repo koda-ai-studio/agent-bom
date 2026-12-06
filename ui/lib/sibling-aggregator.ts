@@ -53,6 +53,8 @@ export interface SiblingAggregateOptions {
   visibleSiblingCount?: number;
   /** IDs that must remain expanded (e.g. user clicked-through clusters). */
   expandedClusterIds?: ReadonlySet<string>;
+  /** Assets whose recorded finding count discloses their findings; never pill-collapsed here. */
+  findingOwners?: ReadonlySet<string> | undefined;
 }
 
 export interface SiblingAggregateResult {
@@ -113,6 +115,9 @@ function clusterId(
  * threshold is read per-call so callers can swap it on filter-preset change
  * without rebuilding the function.
  */
+const FINDING_TYPES = new Set<string>(["vulnerability", "misconfiguration"]);
+const hasFindingCount = (node: Node<LineageNodeData>) => typeof (node.data.findingAggregate ?? node.data.rollup?.aggregate)?.issue_count === "number";
+
 export function aggregateSiblings(
   nodes: Node<LineageNodeData>[],
   edges: Edge[],
@@ -146,6 +151,8 @@ export function aggregateSiblings(
     if (!parent || !child) continue;
     const childType = (child.data as LineageNodeData).nodeType;
     if (!childType) continue;
+    // An asset with a recorded finding count discloses its findings itself, as one group that expands in a frame.
+    if (FINDING_TYPES.has(childType) && (hasFindingCount(parent) || options.findingOwners?.has(parent.id))) continue;
     const edgeKind = readEdgeKind(edge);
     const key = siblingGroupKey({ parentId: parent.id, edgeKind, childType });
     const bucket = groups.get(key);

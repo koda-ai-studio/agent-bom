@@ -218,3 +218,15 @@ it("keeps named inventory branches visible and groups only the remainder", () =>
   expect(expanded.nodes).toEqual(nodes);
   expect(expanded.edges).toEqual(edges);
 });
+
+describe("findings of an asset with a recorded count", () => {
+  it("are left to the asset's own finding group instead of a sibling pill", () => {
+    const pkg = makeNode("pkg", "package");
+    pkg.data.findingAggregate = { issue_count: 6 } as LineageNodeData["findingAggregate"];
+    const findings = Array.from({ length: 6 }, (_, index) => makeNode(`cve-${index}`, "vulnerability"));
+    const result = aggregateSiblings([pkg, ...findings], findings.map(item => makeEdge("pkg", item.id, "vulnerable_to")), { thresholdN: 3 });
+    expect(result.clusters.size).toBe(0);
+    const counted = aggregateSiblings([makeNode("pkg", "package"), ...findings], findings.map(item => makeEdge("pkg", item.id, "vulnerable_to")), { thresholdN: 3 });
+    expect(counted.clusters.size).toBe(1);
+  });
+});

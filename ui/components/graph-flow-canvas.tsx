@@ -117,6 +117,7 @@ export function GraphFlowCanvas({ page, flowView }: { page: GraphPageModel; flow
               <GraphCanvasAutoFit
                 boundedPreview={(Boolean(connectionPreview) && !previewExpanded) || (rollupNavigationActive && phoneStacksScopes(narrowViewport, displayNodes.length))}
                 padding={investigationContext ? 0.25 : 0.08}
+                fitInWindow={!rollupNavigationActive}
                 navigationMount={graphNavigationMount}
                 navigationIds={selectedAttackPath?.hops ?? flowView.navigationIds}
                 primaryIds={selectedAttackPath?.hops ?? (selectedNodeId ? undefined : flowView.flow.primaryPath)}

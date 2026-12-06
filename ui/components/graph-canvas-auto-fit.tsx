@@ -17,12 +17,14 @@ const PHONE_NAVIGATOR_HEIGHT = 60;
 
 /** Fit measured compact contexts after a docked inspector changes canvas width.
  * Only geometry changes trigger a fit; hover and evidence updates do not. */
-export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, preserveViewport, onLayoutAspect, onWholeFit, navigationIds, navigationMount, padding = 0.08, boundedPreview = false, primaryIds, primaryZoom }: {
+export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, preserveViewport, onLayoutAspect, onWholeFit, navigationIds, navigationMount, padding = 0.08, boundedPreview = false, fitInWindow = false, primaryIds, primaryZoom }: {
   /** Whether the whole graph frames at a legible zoom on this canvas; a caller may then choose another entry view. */
   onWholeFit?: ((fits: boolean) => void) | undefined;
   /** Opens the path at this exact zoom, for maps read by full cards rather than a short path. */
   primaryZoom?: number | undefined;
   boundedPreview?: boolean;
+  /** A bounded preview may fit the window at a closer zoom instead of growing the page. */
+  fitInWindow?: boolean;
   /** The reading path to frame when the whole graph cannot be legible, in reading order. */
   primaryIds?: string[] | undefined;
   padding?: number;
@@ -88,7 +90,7 @@ export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, pr
     const frameSize = graphAdaptiveFrame({
       bounds: getNodesBounds(nodes), width, inspector, nodeCount: nodes.length, boundedPreview: boundedPreview || portrait || nodes.length <= 12 && nodes.every(node => node.data.semanticLayout === true),
       availableHeight: windowHeight - spaceAbove - 24 - (width < 640 ? PHONE_NAVIGATOR_HEIGHT : 0),
-      focusHeight: focusCardHeight(anchor), focusPadding: padding,
+      focusHeight: focusCardHeight(anchor), focusPadding: padding, fitInWindow,
     });
     onLayoutAspect(frameSize.layoutAspect);
     onWholeFit?.(frameSize.fitAll);
@@ -120,7 +122,7 @@ export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, pr
     // The whole graph is framed only because it reads at the legible zoom with symmetric padding.
     // The controls' left inset narrows the fit slightly, so hold the camera at that zoom; the
     // symmetric margin still covers the difference, so no card leaves the frame.
-    const whole = { minZoom: portrait ? 48 / 56 : legibleFitZoom(width), maxZoom: GRAPH_FIT_MAX_ZOOM };
+    const whole = { minZoom: portrait ? 48 / 56 : frameSize.wholeMinZoom, maxZoom: GRAPH_FIT_MAX_ZOOM };
     let options: FitViewOptions = { padding: phone || portrait ? { top: `${PHONE_CONTROLS_PX}px`, right: "8px", bottom: padding, left: "8px" } : { top: padding, right: padding, bottom: padding, left: CONTROLS_RESERVE }, duration: 0, ...whole,
       ...(focus ? phone ? { nodes: focus, minZoom: GRAPH_PHONE_FOCUS_MIN_ZOOM, maxZoom: 1.1 } : { nodes: focus, minZoom: legibleFitZoom(width), ...(legiblePath ? { maxZoom: PRIMARY_PATH_MAX_ZOOM } : {}), ...(legiblePath && primaryZoom ? { minZoom: primaryZoom, maxZoom: primaryZoom } : {}) } : {}) };
     let fitIds = focus ? new Set(focus.map(node => node.id)) : null;
@@ -173,7 +175,7 @@ export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, pr
     };
     frames.push(requestAnimationFrame(() => settle(0)));
     return () => { cancelled = true; frames.forEach(cancelAnimationFrame); };
-  }, [primaryZoom, boundedPreview, padding, enabled, initialized, width, height, layoutKey, anchorId, inspector, preserveViewport, windowHeight, spaceAbove, canvas, fitView, getNodes, getNodesBounds, getEdges, getViewport, setViewport, onLayoutAspect, onWholeFit, primaryPathKey]);
+  }, [primaryZoom, boundedPreview, fitInWindow, padding, enabled, initialized, width, height, layoutKey, anchorId, inspector, preserveViewport, windowHeight, spaceAbove, canvas, fitView, getNodes, getNodesBounds, getEdges, getViewport, setViewport, onLayoutAspect, onWholeFit, primaryPathKey]);
   // Small screens focus one readable node. Always provide a way to reach the
   // other loaded nodes, including inventory views without an ordered path.
   if (boundedPreview || !initialized || width >= 640 || width <= 0) return null;

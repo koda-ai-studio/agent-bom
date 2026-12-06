@@ -16,18 +16,15 @@
 <p align="center"><b>AI supply-chain BOM: <a href="#what-it-covers">supported</a> agents, MCP servers and AI packages, and what each one can reach.</b></p>
 
 For AppSec, platform and AI teams who run Claude Code, Cursor, Codex or any MCP
-client: agent-bom inventories **agent → MCP server → tool →
-package → credential**, records what each link can reach in code, cloud and
-data, and ranks findings by that reach. It is self-hosted, read-only and
-agentless by default, not a hosted service; local scans need no account.
+client. agent-bom maps **agent → MCP server → tool →
+package → credential**, shows what each link can reach, and ranks findings by
+that reach. Self-hosted, read-only and agentless; local scans need no account.
 
-- **Built for AI tooling.** Finds agents in local client configs and agent frameworks, with the MCP servers, tools, packages and credential names behind each one.
-- **Ranked by reach, not only severity.** Packages are matched against OSV, GitHub advisories and NVD with KEV and EPSS, then ranked by what the affected agent can reach.
-- **Evidence on every edge.** One graph from agent to data; each relationship keeps its source, and a path is not presented as proof of exploitation.
-- **Honest coverage.** Missing evidence is reported as partial, not clean; credential references are names, never secret values.
-- **Free wherever you run it.** Apache-2.0 CLI, GitHub Action and MCP server, plus a Docker Compose or Helm control plane in your own infrastructure.
+- **Ranked by reach.** OSV, GitHub advisories and NVD, with KEV and EPSS, weighted by what the affected agent can reach.
+- **Evidence on every edge.** Each link keeps its source. Gaps show as partial, never clean; credentials appear by name, never value.
+- **Free to run.** Apache-2.0 CLI, GitHub Action and MCP server; Docker Compose or Helm for your team.
 
-<p align="center"><b>One exposed agent, one MCP server, one credential: the path from the Internet to your AI training data.</b></p>
+<p align="center"><b>One exposed agent, one MCP server, one credential: a path to your AI training data.</b></p>
 
 <p align="center"><a href="docs/images/agent-exposure-path-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/agent-exposure-path-light-live.png"><img src="docs/images/agent-exposure-path-dark-live.png" alt="Sample exposure path: from the Internet, an exposed copilot-portal workload with a critical CVE hosts Developer Copilot, which uses a filesystem MCP server that exposes AWS_ROLE_SESSION; that credential can access the crown-jewel s3-ai-training-data bucket, and the server also offers execute_command" width="1100"></picture></a></p>
 
