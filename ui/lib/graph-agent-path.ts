@@ -109,7 +109,7 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
       const color = privilege ? "var(--graph-edge-risk)" : onPath ? "var(--graph-edge-exposure)" : "var(--graph-edge-structure)";
       const from = layout.positions.get(edge.source)!, to = layout.positions.get(edge.target)!;
       const disclosure = edge.data?.relationship === "finding_group", below = to.y > from.y;
-      if (disclosure) return { ...edge, type: "straight", sourceHandle: below ? "context-down" : "context-up", targetHandle: below ? "from-above" : "from-below",
+      if (disclosure) return { ...edge, type: "smoothstep", sourceHandle: below ? "context-down" : "context-up", targetHandle: below ? "from-above" : "from-below",
         style: { ...edge.style, opacity: 1, stroke: color, strokeWidth: 2 },
         data: { ...edge.data, exposurePath: false, directOverview: true, directionEmphasis: false, quietLabel: true, labelVisibility: "auto" } };
       return { ...edge, type: "smoothstep", sourceHandle: to.y < from.y ? "scope-out-0" : to.x < from.x ? "context" : "scope-out-1", targetHandle: to.x < from.x ? "context" : privilege ? "scope-in-lower-left" : from.y > to.y ? "scope-in-2" : "scope-in-1",

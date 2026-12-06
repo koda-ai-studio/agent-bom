@@ -129,12 +129,10 @@ class ToxicMatch:
 
 @dataclass(frozen=True)
 class ToxicRule:
-    """A declarative toxic-combination pattern.
+    """A declarative toxic-combination pattern. ``match`` is a pure ``(graph) -> list[ToxicMatch]``.
 
-    ``match`` is a pure callable ``(graph) -> list[ToxicMatch]``. ``severity`` is
-    the *base* tier of the worst single component the rule looks for; the actual
-    finding escalates one tier above the matched components (see
-    :func:`_escalate`).
+    ``severity`` is the *base* tier of the worst component it looks for; the finding escalates one
+    tier above (see :func:`_escalate`). ``short_name`` names its graph node, whose edges hold the rest.
     """
 
     id: str
@@ -144,7 +142,6 @@ class ToxicRule:
     description: str
     remediation: str
     match: Callable[[UnifiedGraph], list[ToxicMatch]]
-    #: A graph node's name: the finding's participants are its edges, so the name states only the rule.
     short_name: str = ""
 
 

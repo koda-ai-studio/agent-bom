@@ -127,6 +127,8 @@ it("hangs every finding group straight off its owner: above a path card, below a
     if (owner.position.y === pathY) expect(group.position.y).toBeLessThan(owner.position.y);
     else expect(group.position.y).toBeGreaterThan(owner.position.y);
     const link = result.edges.find(edge => edge.target === group.id)!;
+    // The canvas draws only curves: aligned handles make the curve a straight vertical line.
+    expect(link).toMatchObject({type: "smoothstep", data: {directOverview: true}});
     expect([link.sourceHandle, link.targetHandle]).toEqual(group.position.y < owner.position.y ? ["context-up", "from-below"] : ["context-down", "from-above"]);
   }
   const spots = result.nodes.map(node => `${node.position.x},${node.position.y}`);

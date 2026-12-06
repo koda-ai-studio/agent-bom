@@ -17,7 +17,6 @@ export function GraphFindingGroupNode({ data }: { data: LineageNodeData }) {
     <div className="relative" style={{ width: GLYPH, height: GLYPH }}>
       <Handle type="target" position={data.phoneLayout ? Position.Top : Position.Left} className={HANDLE} />
       <Handle type="target" id="context" position={Position.Right} className={HANDLE} />
-      <Handle type="target" id="from-below" position={Position.Bottom} className={HANDLE} />
       <Handle type="target" id="from-above" position={Position.Top} className={HANDLE} />
       {data.phoneLayout && <>
         <Handle type="target" id="phone-left" position={Position.Left} className={HANDLE} />
@@ -37,5 +36,7 @@ export function GraphFindingGroupNode({ data }: { data: LineageNodeData }) {
       : <span style={{ fontSize: "var(--graph-node-label-size, 14px)" }} className="mt-[0.4em] whitespace-nowrap font-semibold leading-tight text-foreground">{`Findings (${count})`}</span>}
     <span style={{ fontSize: "var(--graph-node-meta-size, 12px)" }} className={`${data.pathPresentation ? "mx-auto block w-max max-w-[8.5rem] text-center" : "whitespace-nowrap"} leading-tight text-ink-secondary`}>{data.pathPresentation ? `${(data.readingFindings?.severity ?? "unrated").replace(/^./, c => c.toUpperCase())} severity` : "Click to explore"}<span className="sr-only"> · {count} findings</span></span>
     </div>
+    {/* A link from a card below arrives under the caption, never through it. */}
+    <Handle type="target" id="from-below" position={Position.Bottom} className={HANDLE} />
   </div>;
 }

@@ -54,4 +54,11 @@ describe("GraphFindingGroupNode", () => {
     expect(caption.style.maxWidth).toBe("var(--graph-node-card-width, 240px)");
     expect(caption.getAttribute("title")).toBe(title);
   });
+
+  it("takes a link from below under its caption, so the link never runs through the caption", () => {
+    const { container } = view(data());
+    const below = container.querySelector('[data-handleid="from-below"]')!;
+    expect(below.parentElement?.getAttribute("data-graph-entity")).toBe("finding-group");
+    expect(below.compareDocumentPosition(container.querySelector("[data-graph-caption]")!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
 });
