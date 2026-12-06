@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 
+import { InventoryHeader } from "@/components/inventory/inventory-header";
 import { InventoryErrorState } from "@/components/inventory/inventory-error-state";
 import { InventoryPagination } from "@/components/inventory/inventory-pagination";
 import { InventoryFacetBar } from "@/components/inventory/inventory-facet-bar";
@@ -23,18 +24,7 @@ export function InventoryIndex() {
   const rows = useMemo(() => Object.values(model?.rowsByKind ?? {}).flat(), [model]);
   const { selected, select } = useInventorySelection(rows, model?.scanId, loadAssetDetail);
 
-  const header = (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Asset inventory</h1>
-        <p className="mt-1 max-w-2xl text-sm text-ink-secondary">
-          Explore what exists across your environments, where it comes from, and how it connects.
-        </p>
-        <p className="mt-1 text-xs text-ink-tertiary">Recorded assets are separate from collection and assessment coverage.</p>
-      </div>
-      <Link href="/connections" className="rounded-lg border border-outline px-3 py-2 text-sm hover:bg-surface-muted">Manage connections</Link>
-    </header>
-  );
+  const header = <InventoryHeader tab="assets" />;
 
   const cards = useMemo(() => {
     if (!summary) return [];

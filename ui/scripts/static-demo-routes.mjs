@@ -23,7 +23,7 @@ const REACH_CLASSES = new Set(["authority", "dependency", "derived", "exposure",
 const DAY_MS = 86_400_000;
 const LANE_BY_FINDING_TYPE = {
   vulnerability: "vulnerabilities", malicious_package: "vulnerabilities", misconfiguration: "cloud", iac: "iac",
-  secret: "secrets", identity: "identity", pii_exposure: "data",
+  secret: "secrets", identity: "identity", pii_exposure: "data", quantum_readiness: "crypto",
 };
 
 function fulfill(route, json) {
