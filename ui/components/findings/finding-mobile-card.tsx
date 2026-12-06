@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { FindingAssetCell } from "@/components/findings/finding-asset-cell";
 import { FindingIdentityBlock, OccurrenceList } from "@/components/findings/finding-identity";
 import {
   ControlEvidence, DetectionEvidence, DispositionEvidence, ObservedEvidence, OwnerEvidence, QUIET, ReachSummaryLine,
@@ -12,12 +13,6 @@ import { QuietDash } from "@/components/findings/quiet-dash";
 import type { FindingTriageItem } from "@/lib/api";
 import { FINDING_COLUMN_LABELS, type FindingColumnKey } from "@/lib/finding-columns";
 import type { EnrichedVuln } from "@/lib/findings-view";
-import { packageVersionLabel } from "@/lib/package-version-label";
-
-function firstTwoWithRemainder(items: string[]): string {
-  const head = items.slice(0, 2).join(", ");
-  return items.length > 2 ? `${head} +${items.length - 2} more` : head;
-}
 
 export interface FindingRowHandlers {
   selected: boolean;
@@ -42,12 +37,11 @@ export function MobileFindingCard({ vuln, columns, triage, handlers }: {
   handlers: FindingRowHandlers;
 }) {
   const scope = affectedScope(vuln);
-  const asset = firstTwoWithRemainder([...vuln.packages.map((name, index) => index === 0 ? packageVersionLabel(vuln) : name), ...vuln.agents, ...vuln.affected_servers]);
   const reach = reachText(vuln);
   const verify = verifyCommandFor(vuln);
   const fields: Record<FindingColumnKey, ReactNode> = {
     priority: <SeverityChip vuln={vuln} />,
-    asset: asset || <QuietDash reason={QUIET.asset} />,
+    asset: <FindingAssetCell vuln={vuln} onSelect={handlers.onSelect} />,
     detection: <DetectionEvidence vuln={vuln} />,
     observed: <ObservedEvidence vuln={vuln} />,
     remediation: vuln.fixed_version ? [`Upgrade ${vuln.fixed_version}`, queueLifecycleLine(vuln)].filter(Boolean).join(" · ") : <QuietDash reason={QUIET.fix} />,

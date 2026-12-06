@@ -41,7 +41,7 @@ function ColumnHeader({ children }: { children: ReactNode }) {
 
 const COLUMN_WIDTH_REM: Record<FindingColumnKey, number> = {
   priority: 5.5, asset: 10, detection: 8, observed: 9.5, remediation: 10,
-  reach: 10, owner: 10, controls: 11, disposition: 12, scope: 12,
+  reach: 12.5, owner: 10, controls: 11, disposition: 12, scope: 12,
 };
 const SELECT_REM = 2;
 const ACTION_REM = 6.5;

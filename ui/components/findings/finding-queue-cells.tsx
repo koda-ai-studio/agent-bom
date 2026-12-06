@@ -2,7 +2,7 @@
 
 import { Fragment, type ReactNode } from "react";
 
-import { FindingAffectedAgents } from "@/components/finding-affected-agents";
+import { FindingAssetCell } from "@/components/findings/finding-asset-cell";
 import { LifecycleDate, lifecycleSummary } from "@/components/finding-lifecycle";
 import { QuietDash } from "@/components/findings/quiet-dash";
 import { severityColor, severitySourceLabel, severityText, type FindingTriageItem } from "@/lib/api";
@@ -10,13 +10,11 @@ import type { GraphReachabilityNotAssessedReason } from "@/lib/api-contracts/fin
 import { ASSET_BASE } from "@/lib/asset-base";
 import { humanizeEnum } from "@/lib/enum-labels";
 import type { FindingColumnKey } from "@/lib/finding-columns";
-import { findingHolder } from "@/lib/finding-holder";
 import { findingReachSummary } from "@/lib/finding-row-display";
 import { findingStatusClass, formatFindingTimestamp, formatSlaDue, type EnrichedVuln } from "@/lib/findings-view";
 import { controlLabels } from "@/lib/findings-workspace";
 import { readableNodeId } from "@/lib/node-id-tail";
 import { formatProbabilityPercent } from "@/lib/probability-format";
-import { packageVersionLabel } from "@/lib/package-version-label";
 import { reachabilitySource, reachabilitySourceLabel } from "@/lib/reachability-source";
 
 export const NOT_ASSESSED: Record<GraphReachabilityNotAssessedReason, { label: string; title: string }> = {
@@ -30,7 +28,6 @@ export const QUIET = {
   attestation: "No OpenVEX attestation yet: record a not_affected decision with a justification",
   controls: "No control mapping is recorded; open Compliance to map one",
   scope: "No package, agent or MCP server is recorded",
-  asset: "No package is recorded for this finding",
   reach: "No reachability or exploit intelligence is recorded",
   source: "Detection source not recorded",
   type: "Finding type not recorded",
@@ -78,21 +75,22 @@ export function ReachSummaryLine({ vuln }: { vuln: EnrichedVuln }) {
   return <span title={summary.title} className="cursor-help text-[11px] text-ink-secondary underline decoration-dotted underline-offset-2">{summary.label}</span>;
 }
 
+/** One line: badges never shrink; the exploit and reach text truncates, with everything in the title. */
 function ReachCell({ vuln }: { vuln: EnrichedVuln }) {
   const exploit = exploitText(vuln);
+  const summary = findingReachSummary(vuln);
   const badge = vuln.graph_reachable != null || vuln.graph_reachability_not_assessed_reason;
-  const empty = !badge && !isKev(vuln) && !exploit && !findingReachSummary(vuln);
-  if (empty) return <QuietDash reason={QUIET.reach} />;
+  if (!badge && !isKev(vuln) && !exploit && !summary) return <QuietDash reason={QUIET.reach} />;
+  const text = [exploit, summary?.label].filter(Boolean).join(" · ");
+  const title = [reachText(vuln), summary?.label, summary?.title].filter(Boolean).join("\n");
   return (
-    <div className="flex flex-col items-start gap-1">
-      <div className="flex flex-wrap items-center gap-1">
-        <ReachabilityBadge vuln={vuln} />
-        {isKev(vuln) ? <span className={`${BADGE} border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)]`}>KEV</span> : null}
-      </div>
-      {exploit || findingReachSummary(vuln) ? (
-        <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-ink-secondary">
+    <div data-testid="finding-reach-line" title={title} className="flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden">
+      <span className="shrink-0"><ReachabilityBadge vuln={vuln} /></span>
+      {isKev(vuln) ? <span className={`${BADGE} shrink-0 border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)]`}>KEV</span> : null}
+      {text ? (
+        <span className="min-w-0 truncate text-[11px] text-ink-secondary">
           {exploit ? <span className="font-mono">{exploit}</span> : null}
-          {exploit && findingReachSummary(vuln) ? <span aria-hidden="true" className="text-ink-tertiary">·</span> : null}
+          {exploit && summary ? <span aria-hidden="true" className="text-ink-tertiary"> · </span> : null}
           <ReachSummaryLine vuln={vuln} />
         </span>
       ) : null}
@@ -143,11 +141,15 @@ export function queueLifecycleLine(vuln: EnrichedVuln): string | null {
 
 export function RemediationEvidence({ vuln }: { vuln: EnrichedVuln }) {
   const lifecycle = queueLifecycleLine(vuln);
+  if (!vuln.fixed_version) {
+    return lifecycle ? <span className="flex min-w-0 items-center gap-1.5 text-xs"><QuietDash reason={QUIET.fix} /><span className="min-w-0 truncate text-ink-secondary" title={lifecycle}>{lifecycle}</span></span> : <QuietDash reason={QUIET.fix} />;
+  }
+  const line = [`Upgrade ${vuln.fixed_version}`, lifecycle].filter(Boolean).join(" · ");
   return (
-    <div className="flex flex-col gap-1 text-xs">
-      {vuln.fixed_version ? <span className="font-mono text-[color:var(--status-success)]">Upgrade {vuln.fixed_version}</span> : <QuietDash reason={QUIET.fix} />}
-      {lifecycle ? <span className="text-ink-secondary">{lifecycle}</span> : null}
-    </div>
+    <span data-testid="finding-remediation-line" title={line} className="block truncate text-xs">
+      <span className="font-mono text-[color:var(--status-success)]">Upgrade {vuln.fixed_version}</span>
+      {lifecycle ? <><span aria-hidden="true" className="text-ink-tertiary"> · </span><span className="text-ink-secondary">{lifecycle}</span></> : null}
+    </span>
   );
 }
 
@@ -197,22 +199,6 @@ function ScopeEvidence({ vuln }: { vuln: EnrichedVuln }) {
   return <span className="block max-w-[14rem] truncate" title={scope.join(", ")}>{scope.slice(0, 2).join(", ")}{scope.length > 2 ? ` +${scope.length - 2}` : ""}</span>;
 }
 
-function AssetEvidence({ vuln, onSelect }: { vuln: EnrichedVuln; onSelect: () => void }) {
-  const holder = findingHolder(vuln);
-  return (
-    <div className="flex flex-col gap-1 text-xs">
-      {vuln.packages[0] ? (
-        <a href={`${ASSET_BASE}/findings?q=${encodeURIComponent(vuln.packages[0])}`} onClick={(event) => event.stopPropagation()} title={packageVersionLabel(vuln)}
-          className="line-clamp-2 font-mono text-ink-secondary underline decoration-dotted underline-offset-2 [overflow-wrap:anywhere] transition hover:text-foreground">
-          {packageVersionLabel(vuln)}
-        </a>
-      ) : <QuietDash reason={QUIET.asset} />}
-      {vuln.agents.length > 0 ? <FindingAffectedAgents findingId={vuln.id} agents={vuln.agents} onOpenFinding={onSelect} />
-        : holder.kind === "none" ? null : <span className="text-ink-tertiary" title={holder.title}>{holder.label}</span>}
-    </div>
-  );
-}
-
 /** Evidence cells for the visible columns, in the user's column order. */
 export function EvidenceCells({ vuln, columns, triage, onSelect }: {
   vuln: EnrichedVuln;
@@ -223,7 +209,7 @@ export function EvidenceCells({ vuln, columns, triage, onSelect }: {
   const cell = (content: ReactNode, className = "") => <td className={`px-3 py-2.5 ${className}`}>{content}</td>;
   const cells: Record<FindingColumnKey, ReactNode> = {
     priority: cell(<SeverityChip vuln={vuln} />),
-    asset: cell(<AssetEvidence vuln={vuln} onSelect={onSelect} />),
+    asset: cell(<FindingAssetCell vuln={vuln} onSelect={onSelect} />),
     detection: cell(<DetectionEvidence vuln={vuln} />, "text-xs text-ink-secondary"),
     observed: cell(<ObservedEvidence vuln={vuln} />, "text-xs text-ink-secondary"),
     remediation: cell(<RemediationEvidence vuln={vuln} />),
