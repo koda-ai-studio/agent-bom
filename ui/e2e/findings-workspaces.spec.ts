@@ -258,6 +258,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`findings-${theme}-${width}.png`), fullPage: true });
       await page.getByRole("button", { name: "Open details for CVE-2026-4242" }).click();
       const drawer = page.getByRole("dialog", { name: "Finding details for CVE-2026-4242" });
+      await drawer.getByRole("button", { name: "Remediate" }).click();
+      await expect(drawer.getByRole("tab", { name: "Remediation" })).toHaveAttribute("aria-selected", "true");
       await expect(drawer.getByRole("link", { name: "Review remediation" })).toHaveAttribute("href", "/remediation?q=CVE-2026-4242");
       await drawer.getByRole("tab", { name: "Evidence" }).click();
       await expect(drawer.getByRole("tab", { name: "Evidence" })).toHaveAttribute("aria-selected", "true");
@@ -310,8 +312,9 @@ for (const theme of ["light", "dark"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`unreconfirmed-${theme}-${width}.png`), fullPage: true });
       await drawer.getByRole("tab", { name: "Evidence" }).click();
       await expect(drawer.getByText("scan-workspace-e2e", { exact: true })).toBeVisible();
-      await expect(drawer.getByLabel(/Last observed:/)).toHaveAttribute("aria-label", /Jul 26, 2026/);
       await expect(qualifier).toContainText("2026-09-20T12:00:00Z");
+      await drawer.getByRole("tab", { name: "History" }).click();
+      await expect(drawer.getByLabel(/Last observed:/)).toHaveAttribute("aria-label", /Jul 26, 2026/);
     });
   }
 }

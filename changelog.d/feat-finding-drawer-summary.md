@@ -1,0 +1,2 @@
+### Changed
+- The finding detail drawer leads with a summary: a plain-language title and type line, an action row (Remediate, the existing Investigate / Affected / Not affected triage decisions, Open in investigation, copy link, more actions), and a facts grid built only from fields the finding carries. Detail moves into Overview, Remediation, Evidence and History tabs, long lists collapse behind counts, and the drawer takes about 60% of a desktop window with a lighter backdrop so the list stays visible.

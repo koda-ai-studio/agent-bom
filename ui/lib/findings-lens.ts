@@ -71,16 +71,6 @@ export function findingsSearchPlaceholder(lens: FindingsLens): string {
     : "Search CVE, package, agent…";
 }
 
-export function findingsDrawerEyebrow(lens: FindingsLens): string {
-  return lens === "trust" ? "Evidence & disposition" : "Evidence drawer";
-}
-
-export function findingsDrawerSubtitle(lens: FindingsLens): string {
-  return lens === "trust"
-    ? "Control mapping, impacted assets, remediation, and VEX disposition for GRC and audit."
-    : "Reachability, impacted packages, agent exposure, remediation, and VEX decisioning.";
-}
-
 export function findingsTriageTitle(lens: FindingsLens): string {
   return lens === "trust" ? "Disposition & attestation" : "Review queue";
 }
