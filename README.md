@@ -30,7 +30,7 @@ that reach. Self-hosted, read-only and agentless; local scans need no account.
 
 *Sample data.* [What the sample shows](docs/GALLERY.md#what-the-readme-sample-shows)
 
-<p align="center"><a href="#quick-start"><b>Quick start</b></a> · <a href="site-docs/getting-started/start-by-role.md"><b>Start by role</b></a> · <a href="https://koda-ai-studio.github.io/agent-bom/demo/"><b>Try in browser</b></a> · <a href="#from-laptop-to-team-to-org">Laptop → team → org</a> · <a href="docs/GALLERY.md">Product tour</a> · <a href="https://koda-ai-studio.github.io/agent-bom/mcp-servers/">MCP server risk catalog</a> · <a href="https://koda-ai-studio.github.io/agent-bom/">Docs</a></p>
+<p align="center"><a href="#quick-start"><b>Quick start</b></a> · <a href="site-docs/getting-started/start-by-role.md"><b>Start by role</b></a> · <a href="https://koda-ai-studio.github.io/agent-bom/demo/"><b>Try in browser</b></a> · <a href="#from-laptop-to-team-to-org">Laptop → team → org</a> · <a href="docs/HOW_IT_WORKS.md">How it works</a> · <a href="docs/GALLERY.md">Product tour</a> · <a href="https://koda-ai-studio.github.io/agent-bom/mcp-servers/">MCP server risk catalog</a> · <a href="https://koda-ai-studio.github.io/agent-bom/">Docs</a></p>
 
 ## Quick start
 
@@ -396,7 +396,22 @@ control mappings are not audit certification.
 
 </details>
 
-[Measured matcher proof](site-docs/features/scanning.md#reproducible-matching-evidence) · [Product boundaries](docs/PRODUCT_BOUNDARIES.md) · [Permissions](docs/PERMISSIONS.md) · [Threat model](docs/THREAT_MODEL.md) · [Release verification](docs/RELEASE_VERIFICATION.md) · [Graph data model](docs/graph/DATA_MODEL.md)
+[How it works](docs/HOW_IT_WORKS.md) · [Measured matcher proof](site-docs/features/scanning.md#reproducible-matching-evidence) · [Product boundaries](docs/PRODUCT_BOUNDARIES.md) · [Permissions](docs/PERMISSIONS.md) · [Threat model](docs/THREAT_MODEL.md) · [Release verification](docs/RELEASE_VERIFICATION.md) · [Graph data model](docs/graph/DATA_MODEL.md)
+
+## How it's built
+
+agent-bom is built by two maintainers working with AI coding agents. Every
+change, whoever or whatever wrote it, passes the same gates before it merges:
+- tests in the same change;
+- signed commits;
+- a pull request with the full CI run (unit, browser, secret, dependency and code scanning);
+- a 1,000-line limit per file;
+- a threat-model note for changes that cross a trust boundary;
+- maintainer approval.
+
+A release preflight runs before every tag. To check the performance claims
+yourself, run `python scripts/bench/quick_bench.py` (about a minute; see
+[How it works](docs/HOW_IT_WORKS.md#measure-it-yourself)).
 
 ## Contributing and support
 

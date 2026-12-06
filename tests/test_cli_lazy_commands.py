@@ -13,6 +13,7 @@ from pathlib import Path
 import click
 from click.testing import CliRunner
 
+from agent_bom.cli._grouped_help import PLUMBING_COMMANDS
 from tests.cli_tree_snapshot import FIXTURE, snapshot
 
 _HEAVY = [
@@ -139,9 +140,11 @@ def test_every_visible_command_is_listed_once_in_top_level_help():
     commands_part = output.split("Get started:", 1)[1]
     listed = re.findall(r"^  ([a-z][a-z-]*)\s{2,}", commands_part, flags=re.MULTILINE)
     ctx = click.Context(main, info_name="agent-bom")
-    visible = [name for name in main.list_commands(ctx) if not main.get_command(ctx, name).hidden]
+    visible = [name for name in main.list_commands(ctx) if not main.get_command(ctx, name).hidden and name not in PLUMBING_COMMANDS]
 
     assert sorted(listed) == sorted(visible)
+    footer = output.split("Deployment plumbing", 1)[1]
+    assert all(name in footer for name in PLUMBING_COMMANDS)
     assert len(listed) == len(set(listed))
 
 

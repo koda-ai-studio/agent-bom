@@ -18,7 +18,7 @@ COMMAND_CATEGORIES: OrderedDict[str, list[str]] = OrderedDict(
             "Scanning",
             ["image", "fs", "iac", "sbom", "secrets", "code", "cloud", "skills", "ingest", "check", "verify", "manifest", "scanners"],
         ),
-        ("First run and setup", ["quickstart", "doctor", "demo", "samples", "capabilities", "profiles", "completions", "upgrade"]),
+        ("First run and setup", ["quickstart", "doctor", "demo", "samples", "capabilities", "profiles", "upgrade"]),
         ("Graph and attack paths", ["graph-paths", "graph-correlate", "graph-evidence", "mesh"]),
         (
             "MCP and runtime",
@@ -32,9 +32,6 @@ COMMAND_CATEGORIES: OrderedDict[str, list[str]] = OrderedDict(
                 "runtime",
                 "gateway",
                 "firewall",
-                "proxy-bootstrap",
-                "sidecar-injector",
-                "audit-drain-dlq",
             ],
         ),
         (
@@ -44,7 +41,6 @@ COMMAND_CATEGORIES: OrderedDict[str, list[str]] = OrderedDict(
                 "compliance",
                 "policy",
                 "remediate",
-                "verify-remediation",
                 "campaigns",
                 "ticket",
                 "export",
@@ -55,8 +51,19 @@ COMMAND_CATEGORIES: OrderedDict[str, list[str]] = OrderedDict(
                 "fleet",
             ],
         ),
-        ("Platform and admin", ["serve", "auth", "schedule", "db", "teardown", "self-audit", "plugins", "interactive"]),
+        ("Platform and admin", ["serve", "auth", "schedule", "db", "self-audit", "plugins"]),
     ]
+)
+
+# Deployment and maintenance plumbing: every command still runs; the help names them in one line instead of a row each.
+PLUMBING_COMMANDS: tuple[str, ...] = (
+    "proxy-bootstrap",
+    "sidecar-injector",
+    "audit-drain-dlq",
+    "teardown",
+    "verify-remediation",
+    "interactive",
+    "completions",
 )
 
 CATEGORY_DESCRIPTIONS: dict[str, str] = {
@@ -135,6 +142,8 @@ class GroupedGroup(SuggestingGroup):
             if rows:
                 self._write_section(formatter, category, rows)
 
+        if self._command_categories is COMMAND_CATEGORIES:
+            placed.update(PLUMBING_COMMANDS)
         other = [(name, commands[name]) for name in sorted(commands) if name not in placed]
         if other:
             self._write_section(formatter, "Other", other)
@@ -154,3 +163,9 @@ class GroupedGroup(SuggestingGroup):
             "Run `agent-bom scan . -f html -o report.html` in a project, `agent-bom doctor` "
             "for readiness, or `agent-bom scan --demo --offline` for a labelled sample. `agent-bom COMMAND --help` lists a command's flags."
         )
+        if self._command_categories is COMMAND_CATEGORIES:
+            formatter.write_paragraph()
+            formatter.write_text("Deployment plumbing (each has its own --help):")
+            with formatter.indentation():
+                for start in range(0, len(PLUMBING_COMMANDS), 4):
+                    formatter.write_text("\b\n" + ", ".join(PLUMBING_COMMANDS[start : start + 4]))

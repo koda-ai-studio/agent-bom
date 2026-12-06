@@ -6,6 +6,13 @@ Your infra will vary — treat these as the reference curve, not the
 contract. The target SLOs below are the operator envelope we use for
 pilot and production readiness decisions.
 
+Quickest check (about a minute, no network, database or server): CLI cold
+start, an offline demo scan, and the in-process graph engine at 100k nodes:
+
+```bash
+python scripts/bench/quick_bench.py                  # add --nodes 1000000 for 10^6
+```
+
 Run them yourself:
 
 ```bash

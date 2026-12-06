@@ -109,6 +109,7 @@ the [documentation site](../site-docs/index.md) owns onboarding walkthroughs.
 
 ## Architecture and decisions
 
+- [HOW_IT_WORKS.md](HOW_IT_WORKS.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [graph/CONTRACT.md](graph/CONTRACT.md)
 
