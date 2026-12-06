@@ -163,6 +163,37 @@ def _isolate_home_and_state_dir():
         _pin_isolated_env()
 
 
+_CONNECTIONS_KEY_ENVS = (
+    "AGENT_BOM_CONNECTIONS_KEY",
+    "AGENT_BOM_CONNECTIONS_KEY_FILE",
+    "AGENT_BOM_CONNECTIONS_KEY_PROVIDER",
+    "AGENT_BOM_CONNECTIONS_KEY_REF",
+)
+
+
+@pytest.fixture(autouse=True)
+def _restore_connections_key_env():
+    """Put the at-rest key settings back after every test.
+
+    Booting ``serve`` on loopback seeds a local key and writes
+    ``AGENT_BOM_CONNECTIONS_KEY_FILE`` straight into ``os.environ``; without
+    this, every later test on the worker would seal secrets with it.
+    """
+    before = {name: os.environ.get(name) for name in _CONNECTIONS_KEY_ENVS}
+    yield
+    after = {name: os.environ.get(name) for name in _CONNECTIONS_KEY_ENVS}
+    if after == before:
+        return
+    for name, value in before.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    crypto = sys.modules.get("agent_bom.api.connection_crypto")
+    if crypto is not None:
+        crypto.reset_key_cache()
+
+
 # The control-plane lifecycle stores (agent identity, JIT grants, runtime
 # session/event) are durable-by-default in production: without config they now
 # persist to a SQLite file under AGENT_BOM_STATE_DIR instead of memory. In the

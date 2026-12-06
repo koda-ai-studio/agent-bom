@@ -347,7 +347,10 @@ class TestResolvePackageVersion:
     @pytest.mark.asyncio
     async def test_maven_resolution(self):
         pkg = Package(name="org.apache:commons-lang3", version="unknown", ecosystem="maven")
-        with patch("agent_bom.version_utils.resolve_maven_metadata", return_value=("3.14.0", "Apache-2.0")):
+        with (
+            patch("agent_bom.version_utils.resolve_maven_versions", AsyncMock(return_value=[])),
+            patch("agent_bom.version_utils.resolve_maven_metadata", return_value=("3.14.0", "Apache-2.0")),
+        ):
             client = AsyncMock()
             result = await resolve_package_version(pkg, client)
             assert result is True
