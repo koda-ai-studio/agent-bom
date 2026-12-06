@@ -79,7 +79,7 @@ Consumed by: **FU** Attack-path fusion · **HO** Host compromise (attack-path fu
 |---|---|---|---|---|---|---|---|---|---|
 | `accessed` | `runtime` | runtime | directed | yes | `agent`, `federated_identity`, `role`, `service_account`, `service_principal`, `tool` (+2 more) | `cloud_resource`, `credential`, `credential_ref`, `data_store`, `dataset`, `resource` | 34 | FU, RT | 4 |
 | `acted_as` | `runtime` | runtime | directed | yes | `federated_identity`, `service_account`, `service_principal`, `user` | `agent` | 4 | RT | 0 |
-| `affects` | `finding` | vulnerability | directed | yes | `misconfiguration`, `vulnerability` | `access_policy`, `account`, `agent`, `api_gateway`, `application`, `ci_job` (+17 more) | 28 | BR | 8 (+2 demo) |
+| `affects` | `finding` | vulnerability | directed | yes | `misconfiguration`, `vulnerability` | `access_policy`, `account`, `agent`, `api_gateway`, `application`, `ci_job` (+17 more) | 28 | BR | 9 (+2 demo) |
 | `assumes` | `authority` | identity | directed | yes | `agent`, `cloud_resource`, `cluster`, `container`, `federated_identity`, `model` (+5 more) | `managed_identity`, `role`, `service_account`, `service_principal` | 29 | FU, LT | 8 (+1 demo) |
 | `attached` | `authority` | identity | directed | yes | `group`, `managed_identity`, `role`, `service_account`, `service_principal`, `user` | `access_grant`, `policy` | 12 | — | 3 (+1 demo) |
 | `authenticates_as` | `authority` | governance | directed | yes | `agent`, `credential` | `managed_identity`, `role`, `service_account`, `service_principal` | 7 | FU | 4 |
@@ -169,7 +169,7 @@ Every edge carries `evidence.source` (the collector) and `evidence.tier` (`agent
 | `modeled_infrastructure` | Configuration read from a provider or inventory API. | `ai-inventory`, `aws-organizations`, `cloud-cis`, `cloud-inventory`, `cloud-rbac`, `cloud-security`, `cloud_origin`, `cloud_principal`, `cloud_principal_trust`, `cnapp-overlay`, `gcp-organizations`, `nhi-discovery`, `snowflake-cortex-agents`, `snowflake-exfil`, `snowflake-external-data`, `snowflake-integrations`, `snowflake-objects`, `snowflake-organizations`, `snowflake-pipeline`, `snowflake-services`, `vendor-inventory-export` |
 | `recorded` | Logs, audit trails, usage history or attestations recorded the activity. | `access-advisor`, `authorization-evidence`, `cloud-audit-trail`, `cortex-agent-usage`, `dspm`, `external-import`, `governance-overlay`, `hardware-attestation-ingest`, `kubernetes`, `mcp-audit`, `operator_reported_timestamps`, `persisted-runtime-activity`, `snowflake-governance`, `tpm-quote`, `warehouse-export` |
 | `runtime_observed` | The runtime proxy, gateway or feedback loop observed it live. | `runtime-feedback`, `runtime-identity`, `runtime-proxy`, `runtime-trace`, `snowflake-cortex-observability` |
-| `static_scan` | A scanner read files, manifests or source. | `agent_discovery`, `aspm-overlay`, `ast_analysis`, `browser-extension-scan`, `ci_graph_overlay`, `code_graph_overlay`, `container-scan`, `eval-scan`, `filesystem-scan`, `framework-agent`, `github-actions`, `iac`, `mcp-scan`, `model-scan`, `prompt-scan`, `repo-structure-overlay`, `repo-trust-overlay`, `sast`, `sbom-ingest`, `secret-scan`, `skill-audit`, `source-ast` |
+| `static_scan` | A scanner read files, manifests or source. | `agent_discovery`, `aspm-overlay`, `ast_analysis`, `browser-extension-scan`, `ci_graph_overlay`, `code_graph_overlay`, `container-scan`, `crypto-scan`, `eval-scan`, `filesystem-scan`, `framework-agent`, `github-actions`, `iac`, `mcp-scan`, `model-scan`, `prompt-scan`, `repo-structure-overlay`, `repo-trust-overlay`, `sast`, `sbom-ingest`, `secret-scan`, `skill-audit`, `source-ast` |
 
 Collectors that set their tier at the call site (`edge_evidence(source, tier)`), outside the registry:
 
@@ -219,7 +219,7 @@ Findings (`agent_bom.finding.Finding`) are linked to graph nodes by `graph/asset
 | `CLOUD_CIS` | `cloud-cis` | `modeled_infrastructure` |
 | `CLOUD_SECURITY` | `cloud-security` | `modeled_infrastructure` |
 | `CONTAINER` | — | — |
-| `CRYPTO_SCAN` | — | — |
+| `CRYPTO_SCAN` | `crypto-scan` | `static_scan` |
 | `DSPM` | `dspm` | `recorded` |
 | `EVAL_SCAN` | `eval-scan` | `static_scan` |
 | `EXTERNAL` | — | — |
@@ -348,4 +348,4 @@ Static-scan results. A kind can still be emitted through a table or a variable t
 - Relationship types with no detected non-demo emitter: `acted_as`, `inherits`, `lateral_path`, `remediates`, `shares_cred`, `trace_step`
 - Entity types with no detected non-demo emitter: `cluster`, `credential_ref`, `environment`, `tool_call`
 - Registered collectors never named elsewhere in the source: —
-- Finding sources without a same-named registered collector: `BROWSER_EXT`, `CONTAINER`, `CRYPTO_SCAN`, `EXTERNAL`, `FILESYSTEM`, `GRAPH_ANALYSIS`, `IAC_SCAN`, `PROXY`, `SBOM`, `SKILL`
+- Finding sources without a same-named registered collector: `BROWSER_EXT`, `CONTAINER`, `EXTERNAL`, `FILESYSTEM`, `GRAPH_ANALYSIS`, `IAC_SCAN`, `PROXY`, `SBOM`, `SKILL`

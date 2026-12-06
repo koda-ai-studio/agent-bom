@@ -22,6 +22,7 @@ from agent_bom.core.reachability import node_reachability
 from agent_bom.evidence.finding_node_ids import _dict, _text, finding_row_node_id, stamp_finding_node_ids
 from agent_bom.graph.container import UnifiedGraph
 from agent_bom.graph.container_kind import container_kind_attributes
+from agent_bom.graph.crypto_finding_links import link_crypto_findings
 from agent_bom.graph.declared_assets import declared_asset
 from agent_bom.graph.edge import UnifiedEdge
 from agent_bom.graph.edge_evidence import SOURCE_TIERS, edge_evidence
@@ -62,6 +63,7 @@ _COLLECTORS = {
     "SECRET_SCAN": "secret-scan",
     "DSPM": "dspm",
     "MODEL_SCAN": "model-scan",
+    "CRYPTO_SCAN": "crypto-scan",
 }
 
 
@@ -369,6 +371,7 @@ def project_finding_rows(graph: UnifiedGraph, findings: Any) -> None:
         if asset.entity_type in _OBSERVED_ASSETS and collector not in asset.data_sources:
             # A posture source that names a cloud asset is one more observation of it.
             asset.data_sources.append(collector)
+    link_crypto_findings(graph, rows, lambda row: _declared_finding_node_id(graph, row) or finding_row_node_id(row))
 
 
 __all__ = [
