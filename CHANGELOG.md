@@ -55,6 +55,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 - Every online scan scores its CVEs with EPSS, not only `--enrich`. It asks FIRST only for CVE IDs the local cache does not already score, in bounded batches with a 15-second budget, and never fails the scan. Offline it reads the local cache only. `AGENT_BOM_EPSS_DEFAULT_JOIN=cache` keeps it local and `off` disables it. On an 11-package sample, a default scan went from 0 to 150 of 151 CVEs scored, at 8.4 s instead of 41 s with `--enrich`.
 - MCP schema-risk titles read `MCP schema risk <rule> on <tool> (<property>)`. Finding IDs are unchanged.
+- The agent connections view puts its counts, entry route and controls in one toolbar above the canvas. Scope totals, exposure and tool context, and the legend move into a Details side panel that is closed by default, and the relationship evidence list becomes a Table view you switch to from the toolbar, so the graph is no longer pushed down by stacked bands.
 - `GET /v1/graph/agent-architecture` lists AutoGen and the OpenAI Agents SDK in `coverage.frameworks_modelled`, and `coverage.gaps` no longer lists the CrewAI manager, AutoGen speaker selection or Agents SDK handoffs.
 - The findings queue opens with a severity count strip (Critical, High, Medium, Low, Unscored, plus KEV and Reachable). Counts come from the server's facets for the whole filtered query, not the loaded page, and clicking a count applies that filter.
 - Each finding row leads with the advisory summary, or "Vulnerable package: <name> <version>" when none is recorded, with the advisory ID and OSV link on a smaller line below. Occurrences show as a compact "N assets" badge that still expands the per-asset list.
@@ -71,6 +72,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - An ingest child no longer outlives an API that is killed while the child is still starting. The child used to read its parent's pid only after a multi-second import, so an API killed meanwhile left it running indefinitely; it now watches the API pid the pool hands it, from before the import.
 
 ### Security
+- The SQLite finding-digest triggers are fixed SQL statements instead of text assembled when the store starts. Their inputs were already fixed, so nothing was exploitable; agent-bom's own code scan flagged the pattern, and a test now runs that scan over every storage module.
 - The `--dry-run` data audit and PERMISSIONS.md said MCP env values are never read. They are read in memory to tell a literal secret from a `${VAR}` reference; they are never stored, logged, shown or sent. The wording now says so.
 - The dashboard's build tooling now uses glob 14.0.6 and minimatch 11.0.5, which apply the brace-expansion limit to `ignore` patterns as well as the search pattern (GHSA-qxr8-q827-836c, a medium-severity advisory in build-time dependencies; the published package and images do not run glob) (#6446).
 - The dashboard's lint tooling now resolves cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, fixed in 7.1.0; build-time only) (#6446).
