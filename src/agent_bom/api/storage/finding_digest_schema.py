@@ -32,23 +32,32 @@ _SQLITE_VERSION_DDL = (
     "INSERT OR IGNORE INTO job_row_version_counter VALUES (1, 0)",
 )
 
-_SQLITE_FORGET = "DELETE FROM scan_finding_digests WHERE tenant_id={ref}.tenant_id AND job_id={ref}.job_id;"  # nosec B608 - fixed identifiers
-_SQLITE_STAMP = (
-    "UPDATE job_row_version_counter SET value = value + 1 WHERE singleton = 1;"
-    " INSERT INTO job_row_versions SELECT NEW.tenant_id, NEW.job_id, value FROM job_row_version_counter WHERE singleton = 1"
-    " ON CONFLICT(tenant_id, job_id) DO UPDATE SET version = excluded.version;"
+# One literal statement per job event: nothing in this DDL is assembled at runtime.
+# Each trigger drops the job's digest; insert and update stamp a new row version, delete drops it.
+_SQLITE_DIGEST_TRIGGERS = (
+    (
+        "CREATE TRIGGER IF NOT EXISTS finding_digest_insert AFTER INSERT ON jobs BEGIN DELETE FROM "
+        "scan_finding_digests WHERE tenant_id=NEW.tenant_id AND job_id=NEW.job_id; UPDATE "
+        "job_row_version_counter SET value = value + 1 WHERE singleton = 1; INSERT INTO job_row_versions "
+        "SELECT NEW.tenant_id, NEW.job_id, value FROM job_row_version_counter WHERE singleton = 1 ON "
+        "CONFLICT(tenant_id, job_id) DO UPDATE SET version = excluded.version; END"
+    ),
+    (
+        "CREATE TRIGGER IF NOT EXISTS finding_digest_update AFTER UPDATE ON jobs BEGIN DELETE FROM "
+        "scan_finding_digests WHERE tenant_id=OLD.tenant_id AND job_id=OLD.job_id; DELETE FROM "
+        "scan_finding_digests WHERE tenant_id=NEW.tenant_id AND job_id=NEW.job_id; DELETE FROM "
+        "job_row_versions WHERE (tenant_id, job_id) = (OLD.tenant_id, OLD.job_id) AND (OLD.tenant_id, "
+        "OLD.job_id) <> (NEW.tenant_id, NEW.job_id); UPDATE job_row_version_counter SET value = value + 1 "
+        "WHERE singleton = 1; INSERT INTO job_row_versions SELECT NEW.tenant_id, NEW.job_id, value FROM "
+        "job_row_version_counter WHERE singleton = 1 ON CONFLICT(tenant_id, job_id) DO UPDATE SET version = "
+        "excluded.version; END"
+    ),
+    (
+        "CREATE TRIGGER IF NOT EXISTS finding_digest_delete AFTER DELETE ON jobs BEGIN DELETE FROM "
+        "scan_finding_digests WHERE tenant_id=OLD.tenant_id AND job_id=OLD.job_id; DELETE FROM "
+        "job_row_versions WHERE tenant_id=OLD.tenant_id AND job_id=OLD.job_id; END"
+    ),
 )
-
-
-def _sqlite_trigger_body(event: str) -> str:
-    refs = ("OLD", "NEW") if event == "UPDATE" else ("OLD",) if event == "DELETE" else ("NEW",)
-    body = " ".join(_SQLITE_FORGET.format(ref=ref) for ref in refs)
-    if event == "DELETE":
-        return body + " DELETE FROM job_row_versions WHERE tenant_id=OLD.tenant_id AND job_id=OLD.job_id;"  # nosec B608 - fixed identifiers
-    if event == "UPDATE":
-        body += " DELETE FROM job_row_versions WHERE (tenant_id, job_id) = (OLD.tenant_id, OLD.job_id)"
-        body += " AND (OLD.tenant_id, OLD.job_id) <> (NEW.tenant_id, NEW.job_id);"
-    return body + " " + _SQLITE_STAMP
 
 
 def initialize_sqlite_finding_digests(conn) -> None:  # type: ignore[no-untyped-def]
@@ -56,10 +65,8 @@ def initialize_sqlite_finding_digests(conn) -> None:  # type: ignore[no-untyped-
     conn.execute(DIGEST_TABLE.format(real="REAL", blob="BLOB"))
     for statement in _SQLITE_VERSION_DDL:
         conn.execute(statement)
-    for event in ("INSERT", "UPDATE", "DELETE"):
-        conn.execute(
-            f"CREATE TRIGGER IF NOT EXISTS finding_digest_{event.lower()} AFTER {event} ON jobs BEGIN {_sqlite_trigger_body(event)} END"
-        )
+    for statement in _SQLITE_DIGEST_TRIGGERS:
+        conn.execute(statement)
 
 
 POSTGRES_FINDING_DIGESTS_V1 = (

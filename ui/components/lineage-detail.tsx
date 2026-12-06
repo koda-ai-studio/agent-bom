@@ -7,13 +7,14 @@ import { relationshipSection, impactSection, attributesSection } from "./lineage
 import type { LineageDetailProps, TabId } from "./lineage-detail/types";
 
 export function LineageDetailPanel(props: LineageDetailProps) {
-  const { data, relationshipSlot, headerSlot } = props;
+  const { data, relationshipSlot, headerSlot, findings, initialTab } = props;
   const typeSection = <OverviewDetails {...props} />;
   const relationshipsSection = relationshipSection(data, relationshipSlot);
   const impact = impactSection(data);
   const attributes = attributesSection(data);
   const tabs: { id: TabId; label: string; content: ReactNode }[] = [
     { id: "overview", label: "Overview", content: data.nodeType === "misconfiguration" || data.nodeType === "vulnerability" ? <>{headerSlot}{typeSection}</> : <>{typeSection}{headerSlot}</> },
+    ...(findings ? [{ id: "findings" as const, label: `Findings · ${findings.count}`, content: findings.content }] : []),
     ...(relationshipsSection
       ? [
           {
@@ -37,7 +38,7 @@ export function LineageDetailPanel(props: LineageDetailProps) {
       : []),
   ];
 
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab ?? "overview");
   const activeId = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : (tabs[0]?.id ?? "overview");
@@ -60,7 +61,7 @@ export function LineageDetailPanel(props: LineageDetailProps) {
             aria-selected={selected}
             data-testid={`graph-drawer-tab-${tab.id}`}
             onClick={() => setActiveTab(tab.id)}
-            className={`-mb-px border-b-2 px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-2.5 py-1.5 text-xs font-medium transition-colors ${
               selected
                 ? "border-[color:var(--accent-border)] text-foreground"
                 : "border-transparent text-ink-tertiary hover:text-ink-secondary"

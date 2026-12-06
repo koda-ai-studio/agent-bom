@@ -83,7 +83,10 @@ async def test_resolver_latest_lookup_emits_canonical_maven_purl():
     from agent_bom import resolver
 
     pkg = Package(name="org.apache.commons:commons-text", version="latest", ecosystem="maven")
-    with patch("agent_bom.version_utils.resolve_maven_metadata", AsyncMock(return_value=("1.10.0", None))):
+    with (
+        patch("agent_bom.version_utils.resolve_maven_versions", AsyncMock(return_value=[])),
+        patch("agent_bom.version_utils.resolve_maven_metadata", AsyncMock(return_value=("1.10.0", None))),
+    ):
         assert await resolver.resolve_package_version(pkg, AsyncMock()) is True
     _assert_canonical(pkg.purl, pkg.name, "1.10.0", "maven", "pkg:maven/org.apache.commons/commons-text@1.10.0")
 

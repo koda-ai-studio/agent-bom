@@ -9,7 +9,7 @@ export function withFindingDrilldowns(nodes: Node<LineageNodeData>[], open: (ite
   return nodes.map(node => {
     const rollup = node.data.rollup;
     if (!rollup?.has_children) return inspect && !node.data.displayOnly && !["vulnerability", "misconfiguration"].includes(node.data.nodeType)
-      ? { ...node, data: { ...node.data, onExploreFindings: () => inspect(node) } } : node;
+      ? { ...node, data: { ...node.data, onExploreFindings: () => inspect({ ...node, data: { ...node.data, inspectFindings: true } }) } } : node;
     const explore = () => open(rollup);
     return { ...node, data: { ...node.data, onExploreFindings: explore,
       ...(node.data.readingFindings ? { readingFindings: { ...node.data.readingFindings, toggle: explore } } : {}) } };

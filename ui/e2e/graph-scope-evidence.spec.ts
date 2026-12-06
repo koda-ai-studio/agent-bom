@@ -43,7 +43,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
         expect(d).toMatch(/^M.*C/);
         expect(d).not.toMatch(/[LQ]/);
       }
-      await page.getByText("Exposure and tool context", { exact: true }).click();
+      await page.getByRole("toolbar", { name: "Agent connections view" }).getByRole("button", { name: "Details" }).click();
       await expect(page.getByRole("button", { name: "Internet-exposed: copilot-portal:2.4.0" })).toBeVisible();
     } else {
       await expect(canvas.locator("li[data-recorded-edge]")).toHaveCount(6);
@@ -58,12 +58,15 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
     await page.screenshot({ path: info.outputPath(`tool-control-${theme}-${width}.png`), fullPage: false });
     await page.getByText("Recorded tool control context (1)").click();
     await page.waitForLoadState("networkidle");
-    if (width === 1440) await page.getByText("Exposure and tool context", { exact: true }).click();
+    if (width === 1440) await page.getByRole("toolbar", { name: "Agent connections view" }).getByRole("button", { name: "Details" }).click();
     await page.screenshot({ path: info.outputPath(`agent-first-${theme}-${width}.png`), fullPage: false });
     if (width === 1440) {
-      await page.getByText(/Relationship evidence \(/).click();
-      await expect(page.getByText(/prod-ai-admin → Developer Copilot · can access/)).toBeVisible();
-      await expect(page.getByText(/SRE Runbook Agent → filesystem MCP · uses/)).toBeVisible();
+      const view = page.getByRole("toolbar", { name: "Agent connections view" });
+      await view.getByRole("radio", { name: "Table" }).click();
+      const relationships = page.getByRole("table", { name: "Recorded relationships" });
+      await expect(relationships.getByRole("row").filter({ hasText: "prod-ai-admin" }).filter({ hasText: "Developer Copilot" })).toContainText("can access");
+      await expect(relationships.getByRole("row").filter({ hasText: "SRE Runbook Agent" }).filter({ hasText: "filesystem MCP" })).toContainText("uses");
+      await view.getByRole("radio", { name: "Graph" }).click();
       await canvas.getByRole("button", { name: "Expand 1 finding for filesystem MCP" }).click();
     } else {
       // The exposed workload's critical CVE and the server's shared CVE, each disclosed once.
@@ -92,7 +95,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
     }
     await page.screenshot({ path: info.outputPath(`server-expanded-${theme}-${width}.png`), fullPage: false });
     await page.goto(`/graph?scan=${graph.scan_id}&rollup=1`);
-    if (width === 1440) await page.getByText("Exposure and tool context", { exact: true }).click();
+    if (width === 1440) await page.getByRole("toolbar", { name: "Agent connections view" }).getByRole("button", { name: "Details" }).click();
     await page.getByText("Recorded tool control context (1)").click();
     await page.locator("details").filter({ has: page.getByText("Recorded tool control context (1)", {exact: true}) }).getByRole("button", { name: "execute_command", exact: true }).click();
     await expect.poll(() => queries.at(-1)?.roots).toEqual(["tool:exec"]);
