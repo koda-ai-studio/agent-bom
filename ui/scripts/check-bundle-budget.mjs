@@ -211,11 +211,13 @@ const BUDGETS = {
   // selection export) measures 4698.7 KiB on Linux CI with no new dependency.
   // Keep ~13 KiB of bounded headroom at 4712 KiB; the largest-chunk and
   // shared-runtime ceilings stay fixed.
-  // The Inventory cryptography tab (breakdown cards, filters, paged table and
-  // drawer) and the Crypto findings lane measure 4714.4 KiB on Linux CI with no
-  // new dependency. Keep ~14 KiB of bounded headroom at 4728 KiB; the
-  // largest-chunk and shared-runtime ceilings stay fixed.
-  totalClientJsBytes: 4_841_472,
+  // Two 0.115.8 surfaces each add about 16 KiB with no new dependency: the
+  // Inventory cryptography tab with the Crypto findings lane (4714.4 KiB alone),
+  // and the finding drawer summary, graph toolbar and dense findings rows
+  // (4714.8 KiB alone). Together they measure about 4731 KiB. Keep ~13 KiB of
+  // bounded headroom at 4744 KiB; the largest-chunk and shared-runtime
+  // ceilings stay fixed.
+  totalClientJsBytes: 4_857_856,
   largestChunkBytes: 950_000,
   // The patched Next 16.4.2 runtime measures 442.1 KiB on macOS and Linux CI.
   // Keep 3.9 KiB of bounded headroom; total and largest-chunk ceilings stay fixed.
