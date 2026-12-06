@@ -1,2 +1,0 @@
-### Changed
-- Connections → Lake imports fits a laptop screen: one header row with the Try a sample / Use your export toggle and the mapping guide, three equal step columns that each show a title, one line and the command, and per-step Details plus a collapsed "What successful activation looks like" section for the longer notes. Command blocks wrap inside their step, so no step runs past the content area.

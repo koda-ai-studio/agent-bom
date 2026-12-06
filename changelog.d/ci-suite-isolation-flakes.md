@@ -1,2 +1,0 @@
-### CI
-- Three intermittent suite failures are fixed at the source. A test that boots `serve` on loopback no longer leaves its seeded at-rest key in the environment for later tests on the same worker, which made a webhook registry test fail sealing its secret. A child process that exits while the ingest-kill test reads its status now counts as exited. Two Maven resolution tests no longer query the live registry, where a slow DNS lookup timed them out.
