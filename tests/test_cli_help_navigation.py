@@ -5,7 +5,7 @@ from collections import OrderedDict
 import click
 from click.testing import CliRunner
 
-from agent_bom.cli._grouped_help import GroupedGroup
+from agent_bom.cli._grouped_help import PLUMBING_COMMANDS, GroupedGroup
 
 
 def test_overlapping_categories_render_each_command_once():
@@ -34,8 +34,20 @@ def test_first_run_help_keeps_five_workflow_verbs_and_all_visible_commands():
     with main.make_context("agent-bom", [], resilient_parsing=True) as context:
         for name in main.list_commands(context):
             command = main.get_command(context, name)
-            if command is not None and not command.hidden:
+            if command is not None and not command.hidden and name not in PLUMBING_COMMANDS:
                 assert result.output.count(f"\n  {name} ") == 1, name
+
+
+def test_deployment_plumbing_is_named_once_in_a_footer_instead_of_a_row_each():
+    from agent_bom.cli import main
+
+    output = CliRunner().invoke(main, ["--help"]).output
+    footer = output.split("Deployment plumbing", 1)[1]
+    for name in PLUMBING_COMMANDS:
+        assert f"\n  {name} " not in output, name
+        assert name in footer, name
+    for name in PLUMBING_COMMANDS:
+        assert CliRunner().invoke(main, [name, "--help"]).exit_code == 0, name
 
 
 def test_advanced_scan_help_is_discoverable_before_core_option_list():
