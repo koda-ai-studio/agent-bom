@@ -17,12 +17,13 @@ import {
 
 type Props = Pick<
   ComponentProps<typeof FilterPanel>,
-  "filters" | "onChange" | "agentNames" | "validValues" | "onReset"
+  "filters" | "onChange" | "agentNames" | "validValues" | "onReset" | "traversalExtra"
 > & { estateSummary?: boolean; focusedPath?: boolean; children?: ReactNode; actions?: ReactNode };
 
 /** One canonical filter model drives both this control and shareable graph URLs. */
-export function GraphViewControls({ filters, onChange, agentNames, validValues, onReset, estateSummary = false, focusedPath = false, children, actions }: Props) {
+export function GraphViewControls({ filters, onChange, agentNames, validValues, onReset, traversalExtra, estateSummary = false, focusedPath = false, children, actions }: Props) {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"filters" | "evidence">("filters");
   const panelId = useId();
   const titleId = useId();
   const sheet = useRef<HTMLDivElement>(null);
@@ -97,38 +98,45 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">
-            <section aria-labelledby={`${titleId}-views`} className="space-y-2">
-              <h3 id={`${titleId}-views`} className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">Views</h3>
-              <div className="flex flex-wrap gap-1.5" aria-label="Graph scope presets">
-                {presets.map(preset => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={selected === preset.id}
-                    onClick={() => onChange(preset.create())}
-                    className={selected === preset.id ? "graph-chip-neutral border-emerald-500 bg-emerald-500/10 text-foreground" : "graph-chip-neutral"}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-            <FilterPanel
-              filters={filters}
-              onChange={onChange}
-              agentNames={agentNames}
-              {...(validValues ? { validValues } : {})}
-              variant="panel"
-              initialLayersOpen
-            />
-            {children && <section aria-labelledby={`${titleId}-more`} className="space-y-3 border-t border-outline pt-4">
-              <h3 id={`${titleId}-more`} className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">Evidence and export</h3>
-              {children}
-            </section>}
-            <p className="text-xs text-ink-tertiary">
-              Hidden layers and bounded pages can omit context; these controls do not change stored evidence.
-            </p>
+          {children && <div role="tablist" aria-label="View & layers sections" className="flex gap-1 border-b border-outline px-4">
+            {(["filters", "evidence"] as const).map(id => (
+              <button key={id} type="button" role="tab" id={`${titleId}-tab-${id}`} aria-selected={tab === id} aria-controls={`${titleId}-panel`} onClick={() => setTab(id)}
+                className={`-mb-px border-b-2 px-2 py-2 text-xs ${tab === id ? "border-emerald-500 font-medium text-foreground" : "border-transparent text-ink-secondary hover:text-foreground"}`}>
+                {id === "filters" ? "Filters" : "Evidence & export"}
+              </button>
+            ))}
+          </div>}
+          <div id={`${titleId}-panel`} role={children ? "tabpanel" : undefined} aria-labelledby={children ? `${titleId}-tab-${tab}` : undefined} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+            {tab === "filters" || !children ? <>
+              <section aria-labelledby={`${titleId}-views`} className="space-y-1.5">
+                <h3 id={`${titleId}-views`} className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">View</h3>
+                <div className="flex flex-wrap gap-1" aria-label="Graph scope presets">
+                  {presets.map(preset => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={selected === preset.id}
+                      onClick={() => onChange(preset.create())}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] ${selected === preset.id ? "border-emerald-500 bg-emerald-500/10 text-foreground" : "border-outline text-ink-secondary hover:text-foreground"}`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <FilterPanel
+                filters={filters}
+                onChange={onChange}
+                agentNames={agentNames}
+                {...(validValues ? { validValues } : {})}
+                variant="panel"
+                initialLayersOpen
+                traversalExtra={traversalExtra}
+              />
+              <p className="text-[11px] text-ink-tertiary">
+                Hidden layers and bounded pages can omit context; these controls do not change stored evidence.
+              </p>
+            </> : children}
           </div>
         </div>
       )}

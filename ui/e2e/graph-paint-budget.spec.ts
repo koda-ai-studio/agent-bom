@@ -132,6 +132,7 @@ test("loads scenario and operator code only after view controls open", async ({ 
   await expect(page.locator("[data-graph-adaptive-frame]")).toHaveAttribute("data-graph-camera-settled", "true");
   for (const chunk of chunks) expect(requested.some(path => path.endsWith(chunk))).toBe(false);
   await page.getByRole("button", { name: "View & layers", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence & export" }).click();
   await expect(page.getByLabel("Architecture scenario", { exact: true })).toBeVisible();
   await page.getByText("Advanced controls", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Evidence, drift, and operator tools" })).toBeVisible();

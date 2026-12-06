@@ -4,7 +4,7 @@ import { isStaticDemo } from "@/lib/static-demo";
 
 import dynamic from "next/dynamic";
 import { useInvestigationFlowView } from "@/hooks/use-investigation-flow-view";
-import { GraphAdvancedControls } from "@/components/graph-advanced-controls";
+import { GraphAdvancedControls, GraphTraversalDirection } from "@/components/graph-advanced-controls";
 import { GraphAnalysisStatusBanner, pathAnalysisStatus } from "@/components/graph-analysis-status";
 import { BlastRadiusPanel } from "@/components/graph-blast-radius-panel";
 import { GraphConnectionsList } from "@/components/graph-connections-list";
@@ -158,6 +158,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
             }}
             agentNames={flow.agentNames}
             validValues={validValues}
+            traversalExtra={<GraphTraversalDirection page={page} />}
             estateSummary={rollupCanvasOwnsPresentation}
             focusedPath={Boolean(selectedAttackPath)}
             onReset={() => {

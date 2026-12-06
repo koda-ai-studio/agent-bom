@@ -855,10 +855,10 @@ for (const theme of ["light", "dark"] as const) {
     await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
     await page.goto(`/graph?scan=${scanId}&investigate=1&root=${encodeURIComponent(ids[3]!)}&depth=3&scope=expanded`);
     await page.getByRole("button", { name: "View & layers", exact: true }).click();
+    await page.getByRole("button", { name: /^Traversal / }).click();
     await expect(page.getByRole("combobox", {name: "Traversal direction"})).toBeVisible();
     await expect(page.getByTestId("graph-viewport-scope")).toContainText("4 nodes · 3 relationships");
     await page.getByRole("combobox", {name: "Traversal direction"}).selectOption("reverse");
-    await page.getByRole("button", { name: /^Traversal / }).click();
     await page.getByRole("combobox", {name: "Graph traversal depth"}).selectOption("3");
     await page.getByRole("button", { name: "View & layers", exact: true }).click();
     const close = page.getByRole("button", { name: "Close", exact: true });
@@ -977,6 +977,7 @@ for (const theme of ["light", "dark"] as const) {
     await header.getByText("Search graph", { exact: true }).click();
     await header.getByRole("button", { name: "View & layers", exact: true }).click();
     await expect(header.getByRole("button", { name: "View & layers", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await header.getByRole("tab", { name: "Evidence & export" }).click();
     await expect(header.getByText("Advanced controls", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
