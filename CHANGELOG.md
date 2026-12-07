@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.115.9] - 2026-12-06
+
+### Fixed
+- Release publication tolerates main advancing after tagging while still requiring ancestry and successful CI and runtime acceptance on the exact tagged commit. Pre-tag checks continue to require current main.
+
 ## [0.115.8] - 2026-12-05
 
 ### Highlights
@@ -5509,7 +5514,8 @@ Two new product surfaces (inter-agent firewall + per-run discovery envelope) plu
 
 ---
 
-[Unreleased]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.8...HEAD
+[Unreleased]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.9...HEAD
+[0.115.9]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.8...v0.115.9
 [0.115.8]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.7...v0.115.8
 [0.115.7]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.6...v0.115.7
 [0.115.6]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.5...v0.115.6

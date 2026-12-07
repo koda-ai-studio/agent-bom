@@ -1,9 +1,9 @@
 manifest_version: 1
 
 version:
-  name: v0_115_8
+  name: v0_115_9
   patch: 0
-  label: "agent-bom 0.115.8"
+  label: "agent-bom 0.115.9"
   comment: >-
     Map the full trust chain from AI agents and MCP servers to CVEs,
     credentials, and blast radius. Discover, scan, and secure your
@@ -18,10 +18,10 @@ artifacts:
   container_services:
     uses_gpu: false
     images:
-      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom:v0_115_8
-      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom-ui:v0_115_8
-      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom-scanner:v0_115_8
-      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom-mcp-runtime:v0_115_8
+      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom:v0_115_9
+      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom-ui:v0_115_9
+      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom-scanner:v0_115_9
+      - /agent_bom_provider/spcs/agent_bom_repo/agent-bom-mcp-runtime:v0_115_9
 
 privileges:
   - CREATE COMPUTE POOL:

@@ -38,6 +38,7 @@ jobs:
           --sha "${{ github.sha }}"
           --branch main
           --workflow ci.yml
+          --allow-main-ancestor
 
       - name: Verify exact main runtime acceptance
         env:
@@ -48,6 +49,7 @@ jobs:
           --sha "${{ github.sha }}"
           --branch main
           --workflow runtime-acceptance.yml
+          --allow-main-ancestor
 
       - name: Extract version from tag
         id: meta
