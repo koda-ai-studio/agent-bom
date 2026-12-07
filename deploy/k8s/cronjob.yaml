@@ -21,7 +21,7 @@ spec:
           serviceAccountName: agent-bom
           containers:
             - name: scanner
-              image: agentbom/agent-bom:0.115.7
+              image: agentbom/agent-bom:0.115.9
               command: ["agent-bom"]
               args:
                 - "scan"
