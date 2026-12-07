@@ -180,7 +180,7 @@ am_i_affected(q="pillow@9.0.0")
 ```
 
 ### registry_lookup
-Look up an MCP server in the 1462-entry server security metadata registry.
+Look up an MCP server in the 1497-entry server security metadata registry.
 ```
 registry_lookup(server_name="brave-search")
 ```
