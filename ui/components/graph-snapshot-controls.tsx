@@ -19,7 +19,7 @@ export function GraphSnapshotControls({ page }: { page: GraphPageModel }) {
         value={selectedScanId}
         title={selectedSnapshotTitle}
         onChange={(event) => setSelectedScanId(event.target.value)}
-        className="graph-page-select w-64 min-w-0 max-w-full truncate sm:w-72"
+        className="graph-page-select w-64 min-w-0 max-w-full truncate sm:w-44"
       >
         {selectedScanId && selectedScanId !== currentEstateId && !snapshots.some(item => item.scan_id === selectedScanId) && <option value={selectedScanId}>{selectedScanId}</option>}
         {currentEstateId && !snapshots.some(item => item.scan_id === currentEstateId) && <option value={currentEstateId}>Current tenant estate</option>}
@@ -32,7 +32,7 @@ export function GraphSnapshotControls({ page }: { page: GraphPageModel }) {
 
       {!rollupDecisionActive && <FullscreenButton />}
       {!rollupDecisionActive && presentation.enabled && !captureMode && displayNodes.length > 0 && graphRenderer.kind === "react-flow" && <details>
-        <summary className="graph-page-action cursor-pointer">Layout</summary>
+        <summary className="graph-page-action flex min-h-[38px] cursor-pointer items-center">Layout</summary>
         <GraphInteractionToolbar
         editing={presentation.editing}
         hasSelection={Boolean(selectedNodeId)}

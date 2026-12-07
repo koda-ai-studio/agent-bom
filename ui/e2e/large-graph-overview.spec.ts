@@ -517,7 +517,7 @@ test("identity investigation links preserve the selected root during client navi
   const query = page.waitForRequest((request) => request.url().endsWith("/v1/graph/query") && request.method() === "POST");
   await page.getByRole("link", { name: /Investigated identity.*86/ }).click();
   expect((await query).postDataJSON()).toMatchObject({ scan_id: scanId, roots: ["pkg:42"], max_depth: 1, max_nodes: 4, max_edges: 96 });
-  await page.getByText("Search graph", { exact: true }).click();
+  await page.locator("summary[title=\"Search graph\"]").click();
   await expect(page.getByRole("textbox", { name: "Search nodes, tags, severities, or attributes" })).toHaveValue("Investigated identity");
   await expect(page).toHaveURL(/root=pkg%3A42/);
   await expect(page.getByTestId("sigma-graph-overview")).toBeHidden();
@@ -546,15 +546,16 @@ test("root investigations expose depth and direction controls with bounded reque
   expect(reverseResponse?.ok()).toBe(true);
   await reverseResponse!.finished();
   await expect(page.getByText("Loading related assets · current view retained", { exact: true })).toBeHidden();
-  await page.getByText("Graph options", { exact: true }).click();
+  await page.getByRole("button", { name: "View & layers", exact: true }).click();
+  await expect(page.getByTestId("graph-view-sheet")).toBeHidden();
   const canvas = page.locator(".react-flow");
   const documentTop = () => canvas.evaluate(element => element.getBoundingClientRect().top + window.scrollY);
   const top = await documentTop();
+  await page.getByTitle("Graph options", { exact: true }).click();
   await page.locator(".graph-legend-dock-summary:visible").click();
   await expect(page.locator(".graph-legend-dock-content:visible").getByText(/Arrows show recorded direction/)).toBeVisible();
-  // The separated legend grows above the canvas instead of covering its nodes.
-  const legendBottom = await page.locator(".graph-legend-dock-content:visible").evaluate(element => element.getBoundingClientRect().bottom + window.scrollY);
-  expect(await documentTop()).toBeGreaterThanOrEqual(legendBottom);
+  // Graph options and its legend open over the canvas, so the canvas never jumps.
+  expect(await documentTop()).toBe(top);
   await page.locator(".graph-legend-dock-summary:visible").click();
   expect(await documentTop()).toBe(top);
   await expect(page).toHaveURL(/root=pkg%3A42/);

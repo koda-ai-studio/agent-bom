@@ -23,7 +23,7 @@ export function GraphViewportScope({ collapsedFindings, canonicalVisibleNodes, t
   connections?: { loaded: number; total: number } | undefined;
   onMoreConnections?: (() => void) | undefined;
 }) {
-  return <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="graph-viewport-scope">
+  return <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:contents" data-testid="graph-viewport-scope">
     {stories && <label className="flex items-center gap-2 text-foreground">Follow
       <select aria-label="Follow a connected flow" value={stories.value} onChange={event => stories.onChange(event.target.value)} className="graph-page-action max-w-64">
         {stories.options.map(story => <option key={story.id} value={story.id}>{story.label}</option>)}
@@ -42,7 +42,8 @@ export function GraphViewportScope({ collapsedFindings, canonicalVisibleNodes, t
     <button type="button" onClick={onFitAll} className={LINK}>Fit all</button>
     {findingsToggle && <button type="button" onClick={findingsToggle} className={LINK}>{collapsedFindings ? `Expand findings (${collapsedFindings} grouped)` : "Collapse findings"}</button>}
     {supporting && <button type="button" aria-expanded={supporting.expanded} onClick={supporting.onToggle} className={LINK}>{supporting.expanded ? "Hide supporting context" : `Show supporting context (${supporting.count})`}</button>}
-    {connections && <span data-testid="graph-connection-progress">Showing {connections.loaded} of {connections.total} connections</span>}
-    {onMoreConnections && <button type="button" className="graph-page-action min-h-11 sm:min-h-7" onClick={onMoreConnections}>Show more connections</button>}
+    {connections && !onMoreConnections && <span data-testid="graph-connection-progress">{connections.loaded} of {connections.total} connections</span>}
+    {onMoreConnections && <button type="button" aria-label="Show more connections" className="graph-page-action graph-action-compact min-h-11 sm:min-h-7" onClick={onMoreConnections}>
+      Show more{connections && <span data-testid="graph-connection-progress" className="ml-1 text-ink-secondary">({connections.loaded} of {connections.total})</span>}</button>}
   </div>;
 }

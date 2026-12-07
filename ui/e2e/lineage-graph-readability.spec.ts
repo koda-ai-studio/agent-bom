@@ -424,7 +424,7 @@ async function captureGraphScreenshot(page: Page, testInfo: TestInfo, theme: "da
       await legendToggle.click();
     } else {
       const legend = page.locator(".graph-legend-dock > summary");
-      if (!await legend.isVisible()) await page.getByText("Graph options", { exact: true }).click();
+      if (!await legend.isVisible()) await page.getByTitle("Graph options", { exact: true }).click();
       await legend.click();
     }
     // Graph chrome may render the legend in the evidence shelf instead of on
@@ -682,9 +682,9 @@ for (const width of [1440, 390]) {
       }
       // Auto suppresses captions at phone zoom; explicit Show must reveal
       // complete relationship words and group counts at every viewport.
-      await page.getByText("Graph options", { exact: true }).click();
+      await page.getByTitle("Graph options", { exact: true }).click();
       await page.getByLabel("Relationship labels", { exact: true }).selectOption("show");
-      await page.getByText("Graph options", { exact: true }).click();
+      await page.getByTitle("Graph options", { exact: true }).click();
       const groupedLabels = page.locator(".graph-relationship-label").filter({ hasText: /×22\b/ });
       await expect(groupedLabels).toHaveCount(2);
       await expect(groupedLabels.first()).toBeVisible();

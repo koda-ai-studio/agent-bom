@@ -30,13 +30,14 @@ export function GraphFlowControl({ value, automaticLabel, available, disabledRea
   // On a phone's narrow row a standing reason moves to Graph options; a just-chosen flow's note stays with it.
   const message = compact ? note : disabledReason ?? note;
   return <div data-testid="graph-flow-control" title={disabledReason} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-    <label className="flex items-center gap-2"><span className={compact ? "sr-only" : undefined}>View</span>
+    <label className="flex items-center gap-2"><span className={compact ? "sr-only" : "sr-only"}>View</span>
       <select aria-label="Investigation flow" title={compact && value === "auto" ? automaticLabel : undefined} value={value} disabled={Boolean(disabledReason)} onChange={event => onChange(event.target.value as InvestigationFlow)}
-        className={`rounded-md border border-outline bg-background px-2 py-1 text-foreground disabled:opacity-60 ${compact ? "min-h-11 w-[8.5rem]" : ""}`}>
+        className={`rounded-md border border-outline bg-background px-2 py-1 text-foreground disabled:opacity-60 ${compact ? "min-h-11 w-[8.5rem]" : "max-w-48"}`}>
         <option value="auto">{compact ? compactAutomaticLabel(automaticLabel) : automaticLabel}</option>
         {FLOWS.map(flow => <option key={flow} value={flow} disabled={!available[flow]}>{FLOW_NAMES[flow]}{available[flow] ? "" : ` (${ABSENT[flow]})`}</option>)}
       </select>
     </label>
-    {message && <span role="status" data-testid="graph-flow-status" className="min-w-0 text-ink-secondary">{message}</span>}
+    {/* The chosen option already reads "(no findings)", so its note is only announced. */}
+    {message && <span role="status" data-testid="graph-flow-status" className={message === note && value !== "auto" && !available[value] ? "sr-only" : "min-w-0 text-ink-secondary"}>{message}</span>}
   </div>;
 }
