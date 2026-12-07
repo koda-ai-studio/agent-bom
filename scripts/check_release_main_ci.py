@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require a release tag to point at the exact, green main commit."""
+"""Require exact-commit CI proof and main membership for a release candidate."""
 
 from __future__ import annotations
 
@@ -118,6 +118,24 @@ def _verify_merge_group_jobs(repo: str, workflow: str, sha: str, fetch_json: Fet
     raise ReleaseProofError(f"release job proof missing successful jobs: {', '.join(sorted(required_jobs))}")
 
 
+def _verify_main_membership(repo: str, sha: str, branch: str, fetch_json: FetchJSON, allow_ancestor: bool) -> None:
+    ref_payload = _fetch_safely(fetch_json, f"/repos/{repo}/git/ref/heads/{quote(branch, safe='')}")
+    ref_object = ref_payload.get("object")
+    main_sha = ref_object.get("sha") if isinstance(ref_object, Mapping) else None
+    if isinstance(main_sha, str) and main_sha.lower() == sha:
+        return
+    if not allow_ancestor:
+        raise ReleaseProofError(f"candidate {sha} does not equal current {branch}")
+    if not isinstance(main_sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", main_sha):
+        raise ReleaseProofError("release ancestor proof returned an invalid branch SHA")
+    # Compare immutable SHAs, not a moving branch name. Main advancing after a
+    # tag does not invalidate that tag's own CI; a divergent commit still fails.
+    comparison = _fetch_safely(fetch_json, f"/repos/{repo}/compare/{sha}...{main_sha.lower()}")
+    merge_base = comparison.get("merge_base_commit")
+    if comparison.get("status") != "ahead" or not isinstance(merge_base, Mapping) or merge_base.get("sha") != sha:
+        raise ReleaseProofError(f"candidate {sha} is not a proven ancestor of {branch}")
+
+
 def verify_release_candidate(
     *,
     repo: str,
@@ -125,6 +143,7 @@ def verify_release_candidate(
     branch: str = "main",
     workflow: str = "ci.yml",
     fetch_json: FetchJSON,
+    allow_main_ancestor: bool = False,
 ) -> dict[str, str | int]:
     """Return the exact successful CI run or fail closed."""
     _validate_inputs(repo, sha, branch, workflow)
@@ -132,12 +151,7 @@ def verify_release_candidate(
         raise ReleaseProofError(f"unsupported release proof workflow: {workflow}")
     expected_sha = sha.lower()
 
-    ref_endpoint = f"/repos/{repo}/git/ref/heads/{quote(branch, safe='')}"
-    ref_payload = _fetch_safely(fetch_json, ref_endpoint)
-    ref_object = ref_payload.get("object")
-    main_sha = ref_object.get("sha") if isinstance(ref_object, Mapping) else None
-    if not isinstance(main_sha, str) or main_sha.lower() != expected_sha:
-        raise ReleaseProofError(f"candidate {expected_sha} does not equal current {branch}")
+    _verify_main_membership(repo, expected_sha, branch, fetch_json, allow_main_ancestor)
 
     query = urlencode({"branch": branch, "event": "push", "head_sha": expected_sha, "per_page": 100})
     runs_endpoint = f"/repos/{repo}/actions/workflows/{quote(workflow, safe='')}/runs?{query}"
@@ -209,6 +223,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sha", required=True, help="Full release candidate commit SHA")
     parser.add_argument("--branch", default="main")
     parser.add_argument("--workflow", default="ci.yml")
+    parser.add_argument(
+        "--allow-main-ancestor",
+        action="store_true",
+        help="Publication only: allow main to advance after tagging; exact-commit CI proof remains required.",
+    )
     args = parser.parse_args(argv)
     try:
         proof = verify_release_candidate(
@@ -217,6 +236,7 @@ def main(argv: list[str] | None = None) -> int:
             branch=args.branch,
             workflow=args.workflow,
             fetch_json=_github_fetch,
+            allow_main_ancestor=args.allow_main_ancestor,
         )
     except ReleaseProofError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

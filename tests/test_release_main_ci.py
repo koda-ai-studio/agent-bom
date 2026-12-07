@@ -126,6 +126,60 @@ def test_stale_candidate_sha_is_rejected_before_ci_lookup() -> None:
         )
 
 
+def _advanced_main_fetcher(*, status="ahead", merge_base=SHA, runs=None):
+    ordinary = _fetcher(branch_sha="e" * 40, runs=runs)
+
+    def fetch(endpoint):
+        if "/compare/" in endpoint:
+            assert endpoint.endswith(f"/compare/{SHA}...{'e' * 40}")
+            return {"status": status, "merge_base_commit": {"sha": merge_base}}
+        return ordinary(endpoint)
+
+    return fetch
+
+
+def test_publication_accepts_green_tag_after_main_advances() -> None:
+    checker = _load_script()
+    proof = checker.verify_release_candidate(
+        repo="msaad00/agent-bom", sha=SHA, allow_main_ancestor=True, fetch_json=_advanced_main_fetcher()
+    )
+    assert proof["sha"] == SHA
+    assert proof["run_id"] == 123
+
+
+@pytest.mark.parametrize("status,merge_base", [("diverged", "f" * 40), ("behind", SHA), ("ahead", "f" * 40), (None, SHA)])
+def test_publication_rejects_unproven_main_ancestry(status, merge_base) -> None:
+    checker = _load_script()
+    with pytest.raises(checker.ReleaseProofError, match="ancestor"):
+        checker.verify_release_candidate(
+            repo="msaad00/agent-bom",
+            sha=SHA,
+            allow_main_ancestor=True,
+            fetch_json=_advanced_main_fetcher(status=status, merge_base=merge_base),
+        )
+
+
+@pytest.mark.parametrize("run", [_run(conclusion="failure"), _run(head_sha="e" * 40), _run(status="in_progress")])
+def test_publication_ancestry_never_substitutes_for_exact_commit_ci(run) -> None:
+    checker = _load_script()
+    with pytest.raises(checker.ReleaseProofError, match="completed successful main push"):
+        checker.verify_release_candidate(
+            repo="msaad00/agent-bom",
+            sha=SHA,
+            allow_main_ancestor=True,
+            fetch_json=_advanced_main_fetcher(runs=[run]),
+        )
+
+
+def test_only_publication_opts_into_main_ancestry() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+    steps = workflow["jobs"]["version-guard"]["steps"]
+    proofs = [step["run"] for step in steps if "scripts/check_release_main_ci.py" in step.get("run", "")]
+    assert len(proofs) == 2
+    assert all("--allow-main-ancestor" in command for command in proofs)
+    assert "--allow-main-ancestor" not in (ROOT / "scripts/preflight_release.sh").read_text()
+
+
 @pytest.mark.parametrize(
     "run",
     [
