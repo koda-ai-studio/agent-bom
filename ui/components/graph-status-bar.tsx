@@ -113,11 +113,12 @@ export function GraphStatusBar({ page, flowView, relationshipLabels, inline = fa
       groups={investigationContext.groups} selected={selectedContextGroup}
       visibleNodes={displayNodes.length} loadedNodes={scenarioElements.nodes.length}
       crossContextEdges={contextElements.crossContextEdges} onSelect={selectContextGroup} />}
-    <details className={inline ? "relative text-xs" : "ml-auto text-xs open:w-full"} data-testid="graph-options">
+    <details className={inline ? "text-xs" : "ml-auto text-xs open:w-full"} data-testid="graph-options">
       <summary title="Graph options" className={`graph-page-action graph-action-compact ${inline ? "flex items-center " : "ml-auto "}w-fit cursor-pointer max-sm:min-h-11`}>
         {inline && <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />}<span className={inline ? "sr-only" : undefined}>Graph options</span></summary>
+      {/* Inline, the panel anchors to the toolbar rather than the button, so it never reaches under the side navigation. */}
       <div className={inline
-        ? "absolute right-0 top-full z-30 mt-2 flex w-[36rem] max-w-[calc(100vw-4rem)] flex-wrap items-start gap-3 rounded-xl border border-outline bg-surface p-3 shadow-lg"
+        ? "absolute right-0 top-full z-30 mt-1 flex w-[36rem] max-w-full flex-wrap items-start gap-3 rounded-xl border border-outline bg-surface p-3 shadow-lg"
         : "mt-2 flex w-full flex-wrap items-start gap-3 rounded-xl border border-outline bg-surface p-3"}>
         <GraphHeadlineMetrics details={!narrowViewport} page={page} supportingFolded={flowView.supporting.focused || flowView.supporting.available && !flowView.supporting.expanded} />
         {narrowViewport && flowView.control?.disabledReason && <p role="status" data-testid="graph-flow-status" className="text-ink-secondary">{flowView.control.disabledReason}</p>}

@@ -89,6 +89,20 @@ test("an investigation's view, counts and Fit all share one control row with the
   expect(canvas!.y - (toggle!.y + toggle!.height)).toBeLessThan(40);
 });
 
+test("graph options open as a popover inside the workspace, clear of the side navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await fixture(page);
+  await page.goto("/graph?scan=snapshot&root=vuln%3Ademo&lens=context");
+  await expect(page.locator(".react-flow__node")).toHaveCount(2);
+  const canvasTop = (await page.locator("[data-graph-adaptive-frame]").boundingBox())!.y;
+  await page.getByTitle("Graph options", { exact: true }).click();
+  const panel = page.getByTestId("graph-options").locator("> div");
+  await expect(panel).toBeVisible();
+  const nav = await page.locator("aside").first().boundingBox();
+  expect((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(nav!.x + nav!.width);
+  expect((await page.locator("[data-graph-adaptive-frame]").boundingBox())!.y).toBe(canvasTop);
+});
+
 test("a saved scope link opens that scope instead of returning to the estate",async({page})=>{
  const requests=await fixture(page);
  await page.goto("/graph?scan=snapshot&rollup=1&rollup_node=server%3Apinned");
