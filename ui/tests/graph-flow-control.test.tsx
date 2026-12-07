@@ -29,6 +29,12 @@ describe("GraphFlowControl", () => {
     expect(select().disabled).toBe(false);
   });
 
+  it("only announces a note the chosen option already shows", () => {
+    render(<GraphFlowControl value="vulnerability" automaticLabel="Automatic · current layout" available={{ ...allAvailable, vulnerability: false }} note="No findings in this view." onChange={vi.fn()} />);
+    expect(select().selectedOptions[0]!.textContent).toContain("(no findings)");
+    expect(screen.getByRole("status").className).toBe("sr-only");
+  });
+
   it("says what Automatic chose on a phone's narrow row and keeps the full label as the tooltip", () => {
     render(<GraphFlowControl value="auto" automaticLabel="Automatic · connection preview" available={allAvailable} compact onChange={() => {}} />);
     expect(screen.getByRole<HTMLOptionElement>("option", { name: "Auto · preview" }).selected).toBe(true);

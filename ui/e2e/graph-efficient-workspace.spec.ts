@@ -75,6 +75,20 @@ for (const theme of ["light", "dark"]) test(`small graph uses its canvas and def
   await expect.poll(() => requests.filter(p => p.startsWith("/v1/graph/diff?")).length).toBe(1);
   await expect.poll(() => requests.filter(p => p.startsWith("/v1/graph/edges/changes?")).length).toBe(1);
 });
+test("an investigation's view, counts and Fit all share one control row with the scope and View & layers", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fixture(page);
+  await page.goto("/graph?scan=snapshot&root=vuln%3Ademo&lens=context");
+  await expect(page.locator(".react-flow__node")).toHaveCount(2);
+  const toggle = await page.getByRole("button", { name: "View & layers", exact: true }).boundingBox();
+  const fit = await page.getByRole("button", { name: "Fit all", exact: true }).boundingBox();
+  const options = await page.getByTestId("graph-options").boundingBox();
+  for (const box of [fit, options]) expect(Math.abs(box!.y + box!.height / 2 - (toggle!.y + toggle!.height / 2))).toBeLessThan(12);
+  // One control row: the canvas starts right under it.
+  const canvas = await page.locator("[data-graph-adaptive-frame]").boundingBox();
+  expect(canvas!.y - (toggle!.y + toggle!.height)).toBeLessThan(40);
+});
+
 test("a saved scope link opens that scope instead of returning to the estate",async({page})=>{
  const requests=await fixture(page);
  await page.goto("/graph?scan=snapshot&rollup=1&rollup_node=server%3Apinned");

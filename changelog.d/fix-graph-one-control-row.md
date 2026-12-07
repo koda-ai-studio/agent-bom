@@ -1,0 +1,2 @@
+### Changed
+- The graph investigation's controls sit in one row on desktop: the scope, snapshot and layout controls now share a row with the view selector, the node and relationship counts, Fit all, Show more, Graph options, search, View & layers and Reset view. The canvas starts about 85 px higher. Search, Graph options and Reset view are icon buttons with their names as tooltips. Graph options opens as a popover instead of pushing the canvas down. Phones keep the status bar under the canvas.

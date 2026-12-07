@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { isStaticDemo } from "@/lib/static-demo";
 
 import dynamic from "next/dynamic";
@@ -135,8 +136,8 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
 
           <div className="relative sm:mt-1">
           <GraphViewControls
-            actions={!narrowViewport ? <div className="order-first flex min-w-0 flex-1 flex-wrap items-center gap-2"><GraphScopeNavigation page={page} /><GraphSnapshotControls page={page} /><details className="relative ml-auto">
-              <summary className="graph-page-action cursor-pointer">Search graph</summary>
+            actions={!narrowViewport ? <div className="order-first flex min-w-0 flex-1 flex-wrap items-center gap-2"><GraphScopeNavigation page={page} /><GraphSnapshotControls page={page} />{!rollupDecisionActive && !groupedMapActive && <GraphStatusBar inline page={page} flowView={flowView} relationshipLabels={relationshipLabels} />}<details className="relative ml-auto">
+              <summary className="graph-page-action flex min-h-[38px] cursor-pointer items-center" title="Search graph"><Search className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">Search graph</span></summary>
               <div className="absolute right-0 top-full z-30 mt-2 w-96 max-w-[calc(100vw-4rem)] rounded-xl border border-outline bg-surface p-3 shadow-lg"><GraphSearchForm page={page} /></div>
             </details></div> : <>
               <details data-testid="mobile-graph-view">
@@ -214,7 +215,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
               onPage={(offset) => setRollupChildPage({ key: rollupChildPageKey, offset, generation: rollupView?.snapshot_generation })}
             />
           )}
-          {!rollupDecisionActive && <GraphStatusBar page={page} flowView={flowView} relationshipLabels={relationshipLabels} />}
+          {!rollupDecisionActive && narrowViewport && <GraphStatusBar page={page} flowView={flowView} relationshipLabels={relationshipLabels} />}
           <GraphChangesDialog page={page} />
           {mobileListActive && (investigationMode
             ? <GraphConnectionsList rootId={investigationMode.rootId} nodes={displayNodes} edges={relationshipLabels.edges} memberNodes={flowNodeById}

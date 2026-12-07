@@ -1,5 +1,6 @@
 "use client";
 
+import { Settings2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { GraphChangesEntry } from "@/components/graph-changes-entry";
 import { GraphLegendDock } from "@/components/graph-chrome";
@@ -18,7 +19,9 @@ import { snapshotChangesHeadline } from "@/lib/graph-estate-changes";
 const GraphChangesPanel = dynamic(() => import("@/components/graph-changes-panel").then(mod => mod.GraphChangesPanel), { ssr: false });
 const GraphSnapshotDiff = dynamic(() => import("@/components/graph-snapshot-diff").then(mod => mod.GraphSnapshotDiff), { ssr: false });
 
-type Props = { page: GraphPageModel; flowView: ReturnType<typeof useInvestigationFlowView>; relationshipLabels: ReturnType<typeof useRelationshipLabelControl> };
+type Props = { page: GraphPageModel; flowView: ReturnType<typeof useInvestigationFlowView>; relationshipLabels: ReturnType<typeof useRelationshipLabelControl>;
+  /** Rendered inside the desktop toolbar row, so view, counts and Fit all sit beside the scope and View & layers. */
+  inline?: boolean };
 
 function GraphConnectionPreview({ page }: { page: GraphPageModel }) {
   const { connectionPreview, previewExpanded, setPreviewRoot, setPreviewExpanded, loadRootInvestigation } = page;
@@ -86,7 +89,7 @@ function GraphViewportCounts({ page, flowView }: Pick<Props, "page" | "flowView"
  * On a phone, and on the WebGL overview where flows are paused, the secondary pieces fold into Graph options.
  * Estate changes stay inline on the current estate: they are the answer to "what is different today".
  */
-export function GraphStatusBar({ page, flowView, relationshipLabels }: Props) {
+export function GraphStatusBar({ page, flowView, relationshipLabels, inline = false }: Props) {
   const {
     firstFramePending, showViewportScope, showChangesEntry, showScopeEvidence, showContextControls, showLegend, mobileListAvailable, narrowViewport, viewingCurrentEstate, graphRenderer,
     displayNodes, scenarioElements, investigationContext, selectedContextGroup, contextElements, selectContextGroup, legendItems,
@@ -97,7 +100,9 @@ export function GraphStatusBar({ page, flowView, relationshipLabels }: Props) {
   const scopeEvidence = (props: { compact?: boolean; label?: string }) => <GraphScopeEvidence edges={webgl ? relationshipLabels.edges : flowView.canonicalEdges} scope={webgl ? "loaded" : "visible"} inline {...props} />;
   if (firstFramePending) return null;
   if (!(showViewportScope || showChangesEntry || showScopeEvidence || showContextControls || showLegend || mobileListAvailable)) return null;
-  return <div data-testid="graph-status-bar" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-outline px-3 py-1.5 max-sm:gap-x-1 max-sm:px-0 max-sm:py-0.5">
+  return <div data-testid="graph-status-bar" className={inline
+    ? "contents"
+    : "flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-outline px-3 py-1.5 max-sm:gap-x-1 max-sm:px-0 max-sm:py-0.5"}>
     {!narrowViewport && <GraphHeadlineMetrics compact page={page} supportingFolded={flowView.supporting.focused || flowView.supporting.available && !flowView.supporting.expanded} />}
     {narrowViewport && <GraphViewSwitch page={page} />}
     {!webgl && flowControl}
@@ -108,9 +113,12 @@ export function GraphStatusBar({ page, flowView, relationshipLabels }: Props) {
       groups={investigationContext.groups} selected={selectedContextGroup}
       visibleNodes={displayNodes.length} loadedNodes={scenarioElements.nodes.length}
       crossContextEdges={contextElements.crossContextEdges} onSelect={selectContextGroup} />}
-    <details className="ml-auto text-xs open:w-full" data-testid="graph-options">
-      <summary className="graph-page-action graph-action-compact ml-auto w-fit cursor-pointer max-sm:min-h-11">Graph options</summary>
-      <div className="mt-2 flex w-full flex-wrap items-start gap-3 rounded-xl border border-outline bg-surface p-3">
+    <details className={inline ? "relative text-xs" : "ml-auto text-xs open:w-full"} data-testid="graph-options">
+      <summary title="Graph options" className={`graph-page-action graph-action-compact ${inline ? "flex items-center " : "ml-auto "}w-fit cursor-pointer max-sm:min-h-11`}>
+        {inline && <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />}<span className={inline ? "sr-only" : undefined}>Graph options</span></summary>
+      <div className={inline
+        ? "absolute right-0 top-full z-30 mt-2 flex w-[36rem] max-w-[calc(100vw-4rem)] flex-wrap items-start gap-3 rounded-xl border border-outline bg-surface p-3 shadow-lg"
+        : "mt-2 flex w-full flex-wrap items-start gap-3 rounded-xl border border-outline bg-surface p-3"}>
         <GraphHeadlineMetrics details={!narrowViewport} page={page} supportingFolded={flowView.supporting.focused || flowView.supporting.available && !flowView.supporting.expanded} />
         {narrowViewport && flowView.control?.disabledReason && <p role="status" data-testid="graph-flow-status" className="text-ink-secondary">{flowView.control.disabledReason}</p>}
         {webgl && flowControl}

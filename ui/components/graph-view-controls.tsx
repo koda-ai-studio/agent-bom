@@ -82,9 +82,9 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           <span>Depth {filters.maxDepth} · {filters.pageSize} ranked nodes</span>
           </>}
         </div>
-        <button type="button" onClick={onReset} className="graph-chip-neutral inline-flex min-h-[38px] items-center text-xs" aria-label="Reset view">
-          <RotateCcw className="h-3.5 w-3.5 sm:hidden" aria-hidden="true" />
-          <span className="sr-only sm:not-sr-only">Reset view</span>
+        <button type="button" onClick={onReset} className="graph-chip-neutral inline-flex min-h-[38px] items-center text-xs" aria-label="Reset view" title="Reset view">
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="sr-only">Reset view</span>
         </button>
         {actions}
       </div>
