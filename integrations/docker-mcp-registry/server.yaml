@@ -23,7 +23,7 @@ about:
 
 source:
   project: https://github.com/koda-ai-studio/agent-bom
-  commit: 0ec264933223891f2878eb339374ea0cf212e6b0
+  commit: 407daff6949ef330dcf522f5ffcabe68e8018a79
 
 run:
   env:

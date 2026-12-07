@@ -23,7 +23,7 @@ services:
   api:
     # Docker's default 10 s stop kills the API mid-drain; 60 s matches the Helm grace period (25 s drain budget).
     stop_grace_period: 60s
-    image: agentbom/agent-bom:${AGENT_BOM_IMAGE_TAG:-0.115.7}
+    image: agentbom/agent-bom:${AGENT_BOM_IMAGE_TAG:-0.115.9}
     restart: unless-stopped
     command: >
       api
@@ -73,7 +73,7 @@ services:
       start_period: 10s
 
   ui:
-    image: agentbom/agent-bom-ui:${AGENT_BOM_IMAGE_TAG:-0.115.7}
+    image: agentbom/agent-bom-ui:${AGENT_BOM_IMAGE_TAG:-0.115.9}
     restart: unless-stopped
     environment:
       # The browser same-origins to this UI; the UI's Node server proxies
