@@ -1,6 +1,6 @@
 # Security Metadata Registry
 
-A curated registry of 1462 MCP server security metadata entries.
+A curated registry of 1497 MCP server security metadata entries.
 
 Browse the reviewed entries, with why each has its risk level, in the [MCP server risk catalog](../mcp-servers/index.md).
 

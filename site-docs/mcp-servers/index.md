@@ -18,9 +18,9 @@ uvx agent-bom registry search <server>
 - **Risk level** describes what a server's tools can do (write files, run commands, reach cloud or data services), not a vulnerability. Package CVEs are reported by a scan.
 - **Credential variables** are inferred from the server's documentation and configuration; confirm them against your own setup.
 - **Manually verified** entries were checked against the server's source by a maintainer.
-- The registry also holds **1350 servers** synced from public MCP registries without a risk review yet. They are searchable with `agent-bom registry search`.
+- The registry also holds **1385 servers** synced from public MCP registries without a risk review yet. They are searchable with `agent-bom registry search`.
 
-Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-studio/agent-bom/issues/new?template=inaccurate_finding.yml).
+Registry updated 2026-12-07. [Suggest a correction](https://github.com/koda-ai-studio/agent-bom/issues/new?template=inaccurate_finding.yml).
 
 ## High risk (40)
 
@@ -125,7 +125,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### ClickHouse
 
-`mcp-clickhouse` (pypi, 0.8.0)
+`mcp-clickhouse` (pypi, 0.9.0)
 
 - **Why high:** Executes raw SQL queries via CLICKHOUSE_PASSWORD. Arbitrary data read/write/delete possible across all databases.
 - **Category:** database
@@ -191,7 +191,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Filesystem
 
-`@modelcontextprotocol/server-filesystem` (npm, 2.4.1)
+`@modelcontextprotocol/server-filesystem` (npm, 2.4.2)
 
 - **Why high:** write_file and create_directory grant full filesystem write access within configured paths.
 - **Category:** filesystem
@@ -235,7 +235,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Kubernetes
 
-`mcp-server-kubernetes` (npm, 4.2.3)
+`mcp-server-kubernetes` (npm, 4.2.5)
 
 - **Why high:** Full Kubernetes cluster management via KUBECONFIG. Can apply manifests, scale deployments, and delete resources.
 - **Category:** infrastructure
@@ -290,7 +290,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### OpenClaw
 
-`openclaw` (npm, 2026.11.12)
+`openclaw` (npm, 2026.12.4)
 
 - **Why high:** Full system access including filesystem, browser, code execution, and multi-channel messaging via OPENAI_API_KEY and ANTHROPIC_API_KEY. Credential exposure enables complete agent takeover.
 - **Category:** ai-agent
@@ -633,7 +633,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Fetch (Python)
 
-`mcp-server-fetch` (pypi, 2026.11.27)
+`mcp-server-fetch` (pypi, 2026.12.5)
 
 - **Why medium:** Can fetch arbitrary HTTP URLs, enabling SSRF and internal network probing. No credential storage but network access is unbounded.
 - **Category:** web
@@ -666,7 +666,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Git
 
-`mcp-server-git` (pypi, 2026.11.27)
+`mcp-server-git` (pypi, 2026.12.5)
 
 - **Why medium:** Read/write access to local Git repositories. Can commit and push code changes without credential exposure.
 - **Category:** developer-tools
@@ -809,7 +809,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Obsidian
 
-`mcp-server-obsidian` (npm, 0.1.0)
+`mcp-server-obsidian` (npm, 2.1.0)
 
 - **Why medium:** Read/write access to Obsidian vault notes via OBSIDIAN_VAULT_PATH. Risk bounded to local vault files.
 - **Category:** productivity
@@ -1053,7 +1053,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Everything
 
-`@modelcontextprotocol/server-everything` (npm, 2.4.0)
+`@modelcontextprotocol/server-everything` (npm, 2.4.1)
 
 - **Why low:** Demo/testing server with no real-world side effects. No credential exposure or network access.
 - **Category:** testing
@@ -1130,7 +1130,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Memory
 
-`@modelcontextprotocol/server-memory` (npm, 2.2.2)
+`@modelcontextprotocol/server-memory` (npm, 2.2.3)
 
 - **Why low:** Local knowledge graph storage only. No credential exposure or network access.
 - **Category:** memory
@@ -1185,7 +1185,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Sequential Thinking
 
-`@modelcontextprotocol/server-sequential-thinking` (npm, 2.2.0)
+`@modelcontextprotocol/server-sequential-thinking` (npm, 2.2.1)
 
 - **Why low:** Local computation only. No credential exposure or network access.
 - **Category:** reasoning
@@ -1207,7 +1207,7 @@ Registry updated 2026-11-30. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Time
 
-`mcp-server-time` (pypi, 2026.11.27)
+`mcp-server-time` (pypi, 2026.12.5)
 
 - **Why low:** Local computation only. No credential exposure or network access.
 - **Category:** utilities
