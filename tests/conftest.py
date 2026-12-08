@@ -181,14 +181,13 @@ def _restore_connections_key_env():
     """
     before = {name: os.environ.get(name) for name in _CONNECTIONS_KEY_ENVS}
     yield
-    after = {name: os.environ.get(name) for name in _CONNECTIONS_KEY_ENVS}
-    if after == before:
-        return
     for name, value in before.items():
         if value is None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
+    # A test's monkeypatch can restore the environment before this teardown
+    # while leaving resolved key material cached. Always reset that cache.
     crypto = sys.modules.get("agent_bom.api.connection_crypto")
     if crypto is not None:
         crypto.reset_key_cache()
