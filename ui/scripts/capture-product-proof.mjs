@@ -2615,7 +2615,7 @@ async function writeScreenshotManifest(outputDir = IMAGE_DIR) {
     })),
     ...["light", "dark"].map(theme => ({
       path: `agent-exposure-path-${theme}-live.png`,
-      page: `/security-graph?lens=estate&scan=${REFERENCE_CORRELATION_ID}&rollup=1`,
+      page: `/security-graph?lens=estate&scan=${REFERENCE_CORRELATION_ID}&rollup=summary`,
       scope: "README hero: the reference lab workload's exposure path from the Internet through its public service and deployment to the customer records its identity can open, with its MCP server and findings branching off",
       presentation: `${theme} desktop, cropped to the drawn path`,
     })),
@@ -3239,7 +3239,7 @@ async function main() {
       const heroPage = await newCapturePage(theme, { width: 1600, height: 1000 });
       await capture(
         heroPage,
-        `/security-graph?lens=estate&scan=${REFERENCE_CORRELATION_ID}&rollup=1&capture=1`,
+        `/security-graph?lens=estate&scan=${REFERENCE_CORRELATION_ID}&rollup=summary&capture=1`,
         `agent-exposure-path-${theme}-live.png`,
         async (canvasPage) => {
           await canvasPage.waitForLoadState("networkidle");

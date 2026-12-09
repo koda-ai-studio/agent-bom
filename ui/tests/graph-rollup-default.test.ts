@@ -21,6 +21,8 @@ describe("parseGraphRollupUrlPreference", () => {
     expect(parseGraphRollupUrlPreference(new URLSearchParams("rollup=0"))).toBe(
       "off",
     );
+    // The scope summary is roll-up navigation too.
+    expect(parseGraphRollupUrlPreference(new URLSearchParams("rollup=summary"))).toBe("force");
   });
 
   it("parses rollup_node drill param", () => {
