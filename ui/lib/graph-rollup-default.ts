@@ -11,7 +11,7 @@ export function parseGraphRollupUrlPreference(
 ): GraphRollupUrlPreference {
   const rollup = params.get("rollup");
   if (rollup === "0" || rollup === "false") return "off";
-  if (rollup === "1" || rollup === "true") return "force";
+  if (rollup === "1" || rollup === "true" || rollup === "summary") return "force";
   return "default";
 }
 

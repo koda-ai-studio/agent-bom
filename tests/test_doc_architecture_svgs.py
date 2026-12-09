@@ -215,8 +215,14 @@ def test_readme_embeds_cli_and_investigation_and_links_workflow_detail() -> None
     # The environment graph stays off the front page until its rework passes review; its caveats stay in the gallery.
     assert "graph-environment-dark-live.png" not in readme
     gallery = (ROOT / "docs" / "GALLERY.md").read_text(encoding="utf-8")
-    sample = gallery.split("## What the README sample shows", 1)[1].split("\n## ", 1)[0]
-    for caveat in ("fictional sample estate", "not observed at runtime", "collected snapshot", "display context, not a traversable step"):
+    sample = gallery.split("## What the README graph shows", 1)[1].split("\n## ", 1)[0]
+    for caveat in (
+        "reference evidence lab",
+        "not exercised",
+        "collected snapshots",
+        "display context, not a traversable step",
+        "not an exploit",
+    ):
         assert caveat in " ".join(sample.split())
 
 

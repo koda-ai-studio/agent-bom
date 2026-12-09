@@ -79,12 +79,13 @@ helm upgrade --install agent-bom oci://ghcr.io/koda-ai-studio/charts/agent-bom -
 
 ## Product views
 
-**One exposed agent, one MCP server, one credential: the path from the Internet to your AI training data.**
+**One public service, one agent, one identity grant: the path from the Internet to customer records.**
 
-![Sample exposure path: from the Internet, an exposed copilot-portal workload with a critical CVE hosts Developer Copilot, which uses a filesystem MCP server that exposes AWS_ROLE_SESSION; that credential can access the crown-jewel s3-ai-training-data bucket, and the server also offers execute_command](https://raw.githubusercontent.com/koda-ai-studio/agent-bom/main/docs/images/agent-exposure-path-dark-live.png)
+![Reference lab exposure path: from the Internet, the public reference-evidence-api Kubernetes service fronts a container whose image carries CVE-2023-4863; the reference workload agent runs on it and authenticates as its service account, which is granted access to modeled customer records; the agent also uses the document-review MCP server, which provides render_untrusted_image](https://raw.githubusercontent.com/koda-ai-studio/agent-bom/main/docs/images/agent-exposure-path-dark-live.png)
 
-The path from the Internet to the data an exposed credential opens, with
-findings branching off the assets that hold them. Sample data.
+The path from the Internet to the data an agent's identity can open, with
+findings branching off the assets that hold them. Reference lab data: recorded
+configuration, an SBOM advisory match and modeled permissions, not an exploit.
 
 ![agent-bom dashboard overview](https://raw.githubusercontent.com/koda-ai-studio/agent-bom/main/docs/images/dashboard-live.png)
 

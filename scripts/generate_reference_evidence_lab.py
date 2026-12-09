@@ -466,7 +466,7 @@ def _snapshots(
         _node(
             "service:reference-api",
             EntityType.CLOUD_RESOURCE,
-            f"Public {kubernetes['service_name']} service",
+            str(kubernetes["service_name"]),
             source="kubernetes_iac",
             attributes={
                 "canonical_id": f"kubernetes-uid:{kubernetes['service_uid']}",
@@ -520,11 +520,13 @@ def _snapshots(
             index=2,
         )
     )
+    # The agent runs on the container, the shape Kubernetes hosting projection
+    # records; attack paths step from a compute host to what it hosts.
     iac.add_edge(
         _edge(
-            "container:iac:reference-api",
             "workload:reference-api",
-            RelationshipType.CONTAINS,
+            "container:iac:reference-api",
+            RelationshipType.HOSTED_ON,
             scan_id=iac.scan_id,
             source_kind="kubernetes_iac",
             evidence_tier="modeled_infrastructure",
@@ -703,6 +705,25 @@ def _snapshots(
     return [repo, sbom, iac, mcp, runtime, identity_graph]
 
 
+def _capture_rollup(graph: Any) -> dict[str, Any]:
+    """The roll-up and node aggregates the API computes for the correlated snapshot."""
+    from agent_bom.graph.rollup import containment_descendants, rollup_view
+    from agent_bom.graph.rollup_node import node_aggregate, scope_findings
+    from agent_bom.graph.semantic_layer import semantic_layer
+
+    aggregates = {}
+    for node_id in sorted(graph.nodes):
+        aggregate = node_aggregate(graph, node_id)
+        if aggregate is not None:
+            aggregates[node_id] = {"semantic_layer": semantic_layer(graph.nodes[node_id]), "aggregate": aggregate.to_dict()}
+    return {
+        "rollup": rollup_view(graph),
+        "node_aggregates": aggregates,
+        "scope_descendants": {node_id: containment_descendants(graph, node_id) for node_id in sorted(graph.nodes)},
+        "scope_findings": {node_id: scope_findings(graph, node_id) for node_id in sorted(graph.nodes)},
+    }
+
+
 async def _build_payload() -> dict[str, Any]:
     scanner_evidence = await _scanner_evidence()
     source_artifacts, sources = _source_evidence()
@@ -798,6 +819,7 @@ async def _build_payload() -> dict[str, Any]:
             "capture_fixture": {
                 "graph": _served_graph(output, completed.result_manifest["output"]["attack_paths"]),
                 "fix_first": fix_first,
+                "rollup": _capture_rollup(output),
                 "snapshots": [
                     {
                         "scan_id": graph.scan_id,

@@ -14,7 +14,7 @@ from agent_bom.graph.container import AttackPath, UnifiedGraph
 from agent_bom.graph.correlation_scope import CORRELATION_IDENTITY_VERSION
 from agent_bom.graph.edge import UnifiedEdge
 from agent_bom.graph.edge_evidence import recorded_tier
-from agent_bom.graph.hop_evidence import authority_evidence, runtime_evidence_references
+from agent_bom.graph.hop_evidence import authority_evidence, host_step_edges, runtime_evidence_references
 from agent_bom.graph.runtime_receipts import runtime_outcome as _runtime_outcome
 from agent_bom.graph.runtime_receipts import runtime_receipts_limited
 from agent_bom.graph.runtime_receipts import runtime_state as _runtime_state
@@ -156,6 +156,7 @@ def resolve_typed_hop(
         for edge in (hop_edges.get((source, target), []) if hop_edges is not None else graph.adjacency.get(source, []))
         if edge.source == source and edge.target == target and _relationship(edge) == relationship
     ]
+    candidates = candidates or host_step_edges(graph, source, target, relationship)
     if len(candidates) != 1:
         return None, "ambiguous_hop_relationship" if candidates else "hop_relationship_not_recorded"
     return candidates[0], None
@@ -226,9 +227,8 @@ def _hop_receipt(graph: UnifiedGraph, source: str, target: str, relationship: st
             and _has_relationship_provenance(edge)
             and _correlation_identity_current(edge)
             and freshness in {"fresh", "stale_allowed"}
-            and edge.source == source
-            and edge.target == target
         ),
+        **({"recorded_direction": "inverse_host_step"} if edge.source == target else {}),
         "truncated": False,
         **({"authority": authority} if authority is not None else {}),
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { queryStaticAttackPaths } from "../lib/static-demo-attack-paths.mjs";
-import { graphNodeAggregatesResponse, nodeAggregatesFixtureIds, nodeAggregatesResponse, rollupResponse, scopeFindingsResponse } from "./product-proof-rollup.mjs";
+import { nodeAggregatesFixtureIds, nodeAggregatesResponse, rollupResponse, scopeFindingsResponse } from "./product-proof-rollup.mjs";
 import { auditRenderedGraph, graphGrammarExpression, renderedRelationshipCurves, sharedRelationshipRuns } from "./graph-visual-audit.mjs";
 import { chromium, expect } from "@playwright/test";
 import { spawn, spawnSync } from "node:child_process";
@@ -99,6 +99,8 @@ if (
 const REFERENCE_CORRELATION_ID = REFERENCE_LAB.correlation.correlation_id;
 const REFERENCE_RELATIONSHIP_LAYERS = "sourceFile,container,package,vulnerability";
 const referenceGraph = REFERENCE_LAB.capture_fixture.graph;
+// The roll-up and node aggregates the backend computed for the correlated snapshot.
+const REFERENCE_ROLLUP = REFERENCE_LAB.capture_fixture.rollup;
 // The correlation's whole view folds manifests and image inventories into the package they record: what it draws.
 const CANVAS_NODE_TYPE = { source_file: "sourceFile", config_file: "configFile" };
 const referenceOverview = foldPackageEvidence(
@@ -1487,8 +1489,9 @@ export async function installRoutes(page, fixtureGraph = graph) {
     scenarios: [graphScenario()],
   }));
   await page.route("**/v1/graph/rollup?**", (route) => {
-    const body = rollupResponse();
-    assertCaptureSnapshotScope(route.request().url(), SCAN_ID, [body.scan_id]);
+    const reference = new URL(route.request().url()).searchParams.get("scan_id") === REFERENCE_CORRELATION_ID;
+    const body = reference ? structuredClone(REFERENCE_ROLLUP.rollup) : rollupResponse();
+    assertCaptureSnapshotScope(route.request().url(), reference ? REFERENCE_CORRELATION_ID : SCAN_ID, [body.scan_id]);
     return fulfill(route, body);
   });
   // With no node named, the read-only demo's default answer: every node's aggregate for both fixture scans. The demo
@@ -1496,14 +1499,14 @@ export async function installRoutes(page, fixtureGraph = graph) {
   await page.route("**/v1/graph/node-aggregates", (route) => {
     const all = (ids) => new URL(`http://fixture/v1/graph/node-aggregates?${ids.map((id) => `node_id=${encodeURIComponent(id)}`).join("&")}`);
     const fixtureRows = nodeAggregatesResponse(all(Object.keys(nodeAggregatesFixtureIds())));
-    const referenceRows = graphNodeAggregatesResponse(all(referenceGraph.nodes.map((node) => node.id)), referenceGraph);
+    const referenceRows = nodeAggregatesResponse(all(referenceGraph.nodes.map((node) => node.id)), null, REFERENCE_ROLLUP);
     return fulfill(route, { ...fixtureRows, aggregates: [...fixtureRows.aggregates, ...referenceRows.aggregates], missing_node_ids: [] });
   });
   await page.route("**/v1/graph/node-aggregates?**", (route) => {
     const url = new URL(route.request().url());
     // The reference correlation view reads its path card's finding counts from the reference lab graph.
     const reference = url.searchParams.get("scan_id") === REFERENCE_CORRELATION_ID;
-    const body = reference ? graphNodeAggregatesResponse(url, referenceGraph) : nodeAggregatesResponse(url);
+    const body = reference ? nodeAggregatesResponse(url, null, REFERENCE_ROLLUP) : nodeAggregatesResponse(url);
     assertCaptureSnapshotScope(route.request().url(), reference ? REFERENCE_CORRELATION_ID : SCAN_ID, [body.scan_id]);
     return fulfill(route, body);
   });
@@ -1550,9 +1553,13 @@ export async function installRoutes(page, fixtureGraph = graph) {
     changed: [],
     count: 0,
   }));
-  await page.route("**/v1/graph/scope-findings?**", route => fulfill(route, scopeFindingsResponse(new URL(route.request().url()))));
+  await page.route("**/v1/graph/scope-findings?**", route => {
+    const url = new URL(route.request().url());
+    return fulfill(route, scopeFindingsResponse(url, url.searchParams.get("scan_id") === REFERENCE_CORRELATION_ID ? REFERENCE_ROLLUP : undefined));
+  });
   await page.route("**/v1/graph/query", (route) => {
     const request = route.request().postDataJSON();
+    const graph = request.scan_id === REFERENCE_CORRELATION_ID ? referenceGraph : fixtureGraph;
     const roots = request.roots ?? [];
     const allowed = request.relationship_types?.length ? new Set(request.relationship_types) : null;
     const traversable = graph.edges.filter(edge => !allowed || allowed.has(edge.relationship));
@@ -2367,7 +2374,8 @@ async function captureFrame(page, urlPath, filename, beforeShot, options = {}) {
     // A README frame is the drawn tree alone: the canvas cropped to its nodes, with no app chrome or empty band.
     const clip = options.clipToNodes ? await page.locator(options.clipToNodes).first().evaluate((canvas, pad) => {
       const frame = canvas.getBoundingClientRect();
-      const boxes = [...canvas.querySelectorAll(".react-flow__node")].map(node => node.getBoundingClientRect());
+      // Captions overflow their node box; crop to what is drawn.
+      const boxes = [...canvas.querySelectorAll(".react-flow__node, .react-flow__node *")].map(node => node.getBoundingClientRect()).filter(box => box.width && box.height);
       const left = Math.max(frame.left, Math.min(...boxes.map(box => box.left)) - pad);
       const top = Math.max(frame.top, Math.min(...boxes.map(box => box.top)) - pad);
       const right = Math.min(frame.right, Math.max(...boxes.map(box => box.right)) + pad);
@@ -2607,8 +2615,8 @@ async function writeScreenshotManifest(outputDir = IMAGE_DIR) {
     })),
     ...["light", "dark"].map(theme => ({
       path: `agent-exposure-path-${theme}-live.png`,
-      page: `/security-graph?lens=estate&scan=${SCAN_ID}&rollup=1`,
-      scope: "README hero: Developer Copilot's exposure path from the Internet to the crown-jewel data an exposed credential opens, with findings branching off their assets",
+      page: `/security-graph?lens=estate&scan=${REFERENCE_CORRELATION_ID}&rollup=summary`,
+      scope: "README hero: the reference lab workload's exposure path from the Internet through its public service and deployment to the customer records its identity can open, with its MCP server and findings branching off",
       presentation: `${theme} desktop, cropped to the drawn path`,
     })),
     {
@@ -2710,7 +2718,8 @@ async function main() {
     await waitForOwnedServer(BASE_URL, server);
     browser = await chromium.launch();
     const newCapturePage = async (theme, viewport, fixtureGraph = graph) => {
-      const capturePage = await browser.newPage({ viewport, deviceScaleFactor: 1 });
+      // Pinned so recorded timestamps render the same on every capture machine.
+      const capturePage = await browser.newPage({ viewport, deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-US" });
       await capturePage.clock.setFixedTime(REFERENCE_CAPTURE_NOW);
       await installRoutes(capturePage, fixtureGraph);
       // The home-page proof comes from the real offline demo API, including
@@ -2815,6 +2824,8 @@ async function main() {
         await expect(p.getByRole("link", { name: "Inspect source evidence" })).toHaveAttribute("href", `/security-graph?lens=estate&node=cve%3Anext&scan=${SCAN_ID}`);
       }, { expectedText: ["Mapped · Not evaluated", "Why this is linked", "Assessment still needed", "mapping only", "Export control evidence"],
         rejectedText: ["Recorded failed check"], expectedApiPaths: ["/v1/graph/incident-edges"], assertNoHorizontalOverflow: true });
+      // These checks read the controls frame above, which a preview run may have skipped.
+      if (!CAPTURE_ONLY || CAPTURE_ONLY.test(`component-controls-${theme}-live.png`)) {
       await componentPage.setViewportSize({ width: 390, height: 844 });
       await expect(componentPage.getByRole("region", { name: "Selected control evidence" })).toBeVisible();
       await componentPage.getByRole("link", { name: "Inspect source evidence" }).scrollIntoViewIfNeeded();
@@ -2822,6 +2833,7 @@ async function main() {
       if (await componentPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("Component controls overflow on mobile");
       await componentPage.getByText("Supporting evidence", { exact: true }).click();
       await expect(componentPage.getByText("Supporting check detail was not recorded.", { exact: true })).toBeVisible();
+      }
       await componentPage.close();
     }
 
@@ -3224,22 +3236,22 @@ async function main() {
       await relationshipPage.close();
     }
     for (const theme of ["light", "dark"]) {
-      const heroPage = await newCapturePage(theme, { width: 1440, height: 1000 });
+      const heroPage = await newCapturePage(theme, { width: 1600, height: 1000 });
       await capture(
         heroPage,
-        `/security-graph?lens=estate&scan=${SCAN_ID}&rollup=1&capture=1`,
+        `/security-graph?lens=estate&scan=${REFERENCE_CORRELATION_ID}&rollup=summary&capture=1`,
         `agent-exposure-path-${theme}-live.png`,
         async (canvasPage) => {
           await canvasPage.waitForLoadState("networkidle");
           const pathCanvas = canvasPage.getByTestId("graph-agent-evidence");
           await pathCanvas.waitFor({ state: "visible", timeout: 30_000 });
           await expect(pathCanvas).toHaveAttribute("data-layout", "path");
-          await expect(pathCanvas.locator('.react-flow__node[data-id="store:ai-training"]')).toBeVisible();
-          await expect(pathCanvas.locator('.react-flow__node[data-id="display:scope-findings:container:copilot-portal"]')).toHaveCount(1);
+          await expect(pathCanvas.locator('.react-flow__node[data-id="data-store:reference-customer-records"]')).toBeVisible();
+          await expect(pathCanvas.locator('.react-flow__node[data-id="service:reference-api"]')).toBeVisible();
           await canvasPage.waitForTimeout(500);
         },
         {
-          expectedText: ["Agent connections", "s3-ai-training-data", "AWS_ROLE_SESSION", "execute_command"],
+          expectedText: ["Agent connections", "Modeled customer records", "document-review MCP", "Internet"],
           readySelector: '[data-testid="graph-agent-evidence"] .react-flow__node',
           // The README frame keeps the path itself; peer and admin-route captions stay in the app.
           hideSelectors: ['[data-testid="graph-agent-evidence"] .react-flow__controls', '[data-testid="graph-agent-evidence"] button[data-graph-caption]'],

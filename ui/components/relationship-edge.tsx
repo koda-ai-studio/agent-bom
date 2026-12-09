@@ -138,7 +138,7 @@ export function RelationshipEdge(props: EdgeProps) {
     props.sourceX + 6 + (props.targetX - props.sourceX) / 8, (props.sourceY + props.targetY) / 2];
   // Drop through the gap between caption columns, then enter the lower row level.
   const dx = props.targetX - props.sourceX;
-  const lateDescent: [string, number, number] = [`M${props.sourceX},${props.sourceY} C${props.sourceX + dx / 3},${props.sourceY} ${props.sourceX + dx / 4},${props.targetY} ${props.targetX},${props.targetY}`,
+  const lateDescent: [string, number, number] = [`M${props.sourceX},${props.sourceY} C${props.sourceX + dx / 2},${props.sourceY} ${props.sourceX + dx / 2},${props.targetY} ${props.targetX},${props.targetY}`,
     props.sourceX + dx / 2, (props.sourceY + props.targetY) / 2];
   const [path, routeX, routeY] = props.data?.lateDescent ? lateDescent : props.data?.earlyRise ? earlyRise : props.data?.directOverview ? getBezierPath(props) : relationshipPath(props, obstacles, props.data?.phoneLayout ? undefined : portLane);
   const anchor = props.data?.labelAnchor === "source" || props.data?.labelAnchor === "target" ? anchoredLabelPoint(props, props.data.labelAnchor) : null;

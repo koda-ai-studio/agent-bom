@@ -217,7 +217,11 @@ const BUDGETS = {
   // (4714.8 KiB alone). Together they measure about 4731 KiB. Keep ~13 KiB of
   // bounded headroom at 4744 KiB; the largest-chunk and shared-runtime
   // ceilings stay fixed.
-  totalClientJsBytes: 4_857_856,
+  // The agent path view's endpoint entry, identity reach and one-occurrence
+  // findings measure 4744.1 KiB on Linux CI with no new dependency. Keep ~12 KiB
+  // of bounded headroom at 4756 KiB; the largest-chunk and shared-runtime
+  // ceilings stay fixed.
+  totalClientJsBytes: 4_870_144,
   largestChunkBytes: 950_000,
   // The patched Next 16.4.2 runtime measures 442.1 KiB on macOS and Linux CI.
   // Keep 3.9 KiB of bounded headroom; total and largest-chunk ceilings stay fixed.

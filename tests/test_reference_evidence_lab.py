@@ -56,7 +56,7 @@ def test_reference_lab_preserves_source_receipts_and_evidence_boundaries() -> No
     )
 
     path = payload["proof_path"]
-    assert path["edges"] == ["exposed_to", "contains", "authenticates_as", "has_permission"]
+    assert path["edges"] == ["exposed_to", "hosted_on", "authenticates_as", "has_permission"]
     assert path["vuln_ids"] == []
     assert path["tool_exposure"] == []
     assert all(hop["runtime_observed_state"] == "not_observed" for hop in path["hop_evidence"])
@@ -94,10 +94,23 @@ def test_reference_lab_preserves_source_receipts_and_evidence_boundaries() -> No
     cve_cards = [card for card in cards if card["title"].startswith("CVE-2023-4863")]
     assert sorted(card["id"].split("::")[0] for card in identity_cards) == ["agent:model:reference-workload", "service:reference-api"]
     assert len(cve_cards) == len(cards) - len(identity_cards)
+    # The agent runs on the deployment that ships the image, so the image's CVE is the
+    # agent's: the hosting chain rides on the agent's card instead of a second entry.
     assert sorted(card["id"].split("::")[0] for card in cve_cards) == [
         "agent:model:reference-workload",
-        "container:iac:reference-api",
         "source:pinned-package",
+    ]
+    agent_cve = next(
+        item for item in served if item["source"] == "agent:model:reference-workload" and item["target"].startswith("vulnerability:")
+    )
+    assert agent_cve["analysis"]["alternate_chains"] == [
+        [
+            "agent:model:reference-workload",
+            "container:iac:reference-api",
+            "container:sbom:reference-api",
+            "package:mcp:pillow",
+            "vulnerability:sbom:cve-2023-4863",
+        ]
     ]
     assert all(card["attack_path"]["reachability"] == "likely" for card in cards)
     risks = [card["attack_path"]["composite_risk"] for card in cards]

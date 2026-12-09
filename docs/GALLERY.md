@@ -265,18 +265,28 @@ These are application captures, not mockups. Overview, Findings and remediation 
 
 [Choose a deployment](../site-docs/deployment/overview.md) · [Enterprise configuration](TRUST.md) · [Connect cloud accounts](CLOUD_CONNECT.md)
 
-## What the README sample shows
+## What the README graph shows
 
-The README graphs show a fictional sample estate. The lead image is one agent's
-exposure path. The Internet link comes from the workload's recorded
-`internet_exposed` flag; it is display context, not a traversable step. Each
-other line is a recorded relationship read from configuration or inventory,
-such as the credential's IAM policy grant to the bucket; these links are
-not observed at runtime.
-The crown on `s3-ai-training-data` comes from its recorded data sensitivity.
-"Findings" branches open the distinct issues counted in that asset's scope.
-Path analysis covers the collected snapshot only. See
-[agent, hosting and model context](graph/AGENT_CONTEXT.md).
+The lead image is the hash-pinned [reference evidence lab](../examples/reference-evidence-lab/README.md),
+correlated from six local snapshots and drawn by the product's agent path view.
+Solid lines are parsed or scanned relationships; dashed lines are modeled ones.
+
+- **Internet → service:** the Kubernetes Service records `internet_exposed`; the
+  Internet card is display context, not a traversable step.
+- **Service → container → agent:** the Service fronts the deployment's container
+  (modeled `exposed_to`), and the agent runs on that container (modeled `hosted_on`).
+- **Agent → service account → customer records:** the agent authenticates as its
+  workload identity, which holds a modeled permission grant. The grant was not
+  exercised and no cloud access was attempted.
+- **CVE-2023-4863:** the bundled offline scanner matched `pillow@9.0.0` in the
+  image SBOM. The same occurrence reaches the document-review MCP server through
+  its image binding, so it is drawn once and counted on both cards.
+- **document-review → render_untrusted_image:** parsed from the MCP configuration.
+  The local gateway also recorded one allowed call and one policy block for this
+  tool; that receipt is in the neighbourhood view and the correlation panel.
+
+The image shows recorded and modeled reach, not an exploit. Path analysis covers
+the collected snapshots only. See [agent, hosting and model context](graph/AGENT_CONTEXT.md).
 
 ## Reproduce the README screenshots
 
