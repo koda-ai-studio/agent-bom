@@ -16,19 +16,25 @@
 <p align="center"><b>AI supply-chain BOM: <a href="#what-it-covers">supported</a> agents, MCP servers and AI packages, and what each one can reach.</b></p>
 
 For AppSec, platform and AI teams who run Claude Code, Cursor, Codex or any MCP
-client. agent-bom maps **agent → MCP server → tool →
-package → credential**, shows what each link can reach, and ranks findings by
-that reach. Self-hosted, read-only and agentless; local scans need no account.
+client. agent-bom maps agents to their MCP servers, then connects servers to
+tools, packages and credential references. It ranks findings using the
+relationships and reachability evidence in the collected snapshot. Self-hosted,
+read-only and agentless; local scans need no account.
 
 - **Ranked by reach.** OSV, GitHub advisories and NVD, with KEV and EPSS, weighted by what the affected agent can reach.
 - **Evidence on every edge.** Each link keeps its source. Gaps show as partial, never clean; credentials appear by name, never value.
 - **Free to run.** Apache-2.0 CLI, GitHub Action and MCP server; Docker Compose or Helm for your team.
 
-<p align="center"><b>One exposed agent, one MCP server, one credential: a path to your AI training data.</b></p>
+<p align="center"><b>See what is configured, what is vulnerable, and which permissions are modeled.</b></p>
 
-<p align="center"><a href="docs/images/agent-exposure-path-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/agent-exposure-path-light-live.png"><img src="docs/images/agent-exposure-path-dark-live.png" alt="Sample exposure path: from the Internet, an exposed copilot-portal workload with a critical CVE hosts Developer Copilot, which uses a filesystem MCP server that exposes AWS_ROLE_SESSION; that credential can access the crown-jewel s3-ai-training-data bucket, and the server also offers execute_command" width="1100"></picture></a></p>
+<p align="center"><a href="docs/images/readme-evidence-dark.svg"><picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/images/readme-evidence-light-mobile.svg">
+  <source media="(max-width: 600px)" srcset="docs/images/readme-evidence-dark-mobile.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme-evidence-light.svg">
+  <img src="docs/images/readme-evidence-dark.svg" alt="Reference lab graph: a workload uses the document-review MCP server, which provides a tool and has a modeled dependency on Pillow. The bundled scanner matches Pillow to CVE-2023-4863. A separate modeled identity and permission branch leads to customer records. Solid arrows show parsed or scanned relationships; dashed arrows show modeled relationships. No exploit or cloud access demonstrated." width="1100">
+</picture></a></p>
 
-*Sample data.* [What the sample shows](docs/GALLERY.md#what-the-readme-sample-shows)
+*Reproducible local lab: parsed configuration, an advisory match and modeled permissions—not an exploit or live-cloud proof.* [Evidence and reproduction](docs/GALLERY.md#what-the-readme-sample-shows)
 
 <p align="center"><a href="#quick-start"><b>Quick start</b></a> · <a href="site-docs/getting-started/start-by-role.md"><b>Start by role</b></a> · <a href="https://koda-ai-studio.github.io/agent-bom/demo/"><b>Try in browser</b></a> · <a href="#from-laptop-to-team-to-org">Laptop → team → org</a> · <a href="docs/HOW_IT_WORKS.md">How it works</a> · <a href="docs/GALLERY.md">Product tour</a> · <a href="https://koda-ai-studio.github.io/agent-bom/mcp-servers/">MCP server risk catalog</a> · <a href="https://koda-ai-studio.github.io/agent-bom/">Docs</a></p>
 

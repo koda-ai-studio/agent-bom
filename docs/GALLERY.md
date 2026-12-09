@@ -267,16 +267,43 @@ These are application captures, not mockups. Overview, Findings and remediation 
 
 ## What the README sample shows
 
-The README graphs show a fictional sample estate. The lead image is one agent's
-exposure path. The Internet link comes from the workload's recorded
-`internet_exposed` flag; it is display context, not a traversable step. Each
-other line is a recorded relationship read from configuration or inventory,
-such as the credential's IAM policy grant to the bucket; these links are
-not observed at runtime.
-The crown on `s3-ai-training-data` comes from its recorded data sensitivity.
-"Findings" branches open the distinct issues counted in that asset's scope.
-Path analysis covers the collected snapshot only. See
-[agent, hosting and model context](graph/AGENT_CONTEXT.md).
+The lead README diagram is generated from selected relationships in the
+[reference evidence lab](../examples/reference-evidence-lab/README.md), not a
+product screenshot or an observed attack path. Every arrow retains the source
+relationship and evidence tier from the hash-pinned `correlation-proof.json`.
+
+- **Solid arrows:** the MCP parser records the configured server and declared
+  tool; the bundled scanner matches Pillow 9.0.0 to CVE-2023-4863.
+- **Dashed arrows:** the server-to-package link is modeled from its pinned image
+  binding; the workload identity and permission grant are modeled infrastructure.
+  They do not prove authentication, effective cloud permissions or a data read.
+- **Local execution:** the lab separately observes one allowed gateway tool call
+  and verifies an explicit tool-name policy block before upstream execution.
+  This proves local enforcement, not exploitation or cloud-resource activity.
+
+The diagram omits Internet exposure because this selected evidence does not
+prove public reachability. A vulnerable dependency and a permission grant are
+separate branches, not a demonstrated chain of compromise. Display names are
+shortened for readability; SVG titles retain the original entity labels.
+The historical package version is a bounded advisory fixture, not an upgrade
+recommendation.
+
+Regenerate the diagram from the checked-in lab proof:
+
+```bash
+python scripts/render_readme_evidence_graph.py
+python scripts/render_readme_evidence_graph.py --check
+```
+
+The renderer verifies the proof and source hashes and refuses missing
+relationships or changed evidence tiers. It produces light/dark desktop and
+mobile SVGs; review all four rendered views after a change. To rerun the actual
+parsers and gateway smoke, use the reference lab commands linked above.
+
+Other product captures use a fictional sample estate. Their Internet link is
+display context, not a traversable step; configuration and inventory links are
+not observed at runtime. Path analysis covers the collected snapshot only.
+See [agent, hosting and model context](graph/AGENT_CONTEXT.md).
 
 ## Reproduce the README screenshots
 
