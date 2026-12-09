@@ -386,15 +386,17 @@ def test_mesh_storefront_capture_does_not_leave_a_portrait_blank_tail() -> None:
     assert width / height >= 1.6, "A small neighborhood should fill a landscape storefront image"
 
 
-def test_readme_hero_is_the_captured_exposure_path_in_both_themes() -> None:
+def test_readme_hero_is_the_lab_projection_in_both_themes() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     pypi = (ROOT / "docs" / "registry" / "PYPI_README.md").read_text(encoding="utf-8")
     manifest = json.loads((ROOT / "docs" / "images" / "product-screenshots.json").read_text(encoding="utf-8"))
     captured = {entry["path"] for entry in manifest["screenshots"]}
     for theme in ("light", "dark"):
-        image = f"agent-exposure-path-{theme}-live.png"
-        assert image in readme
-        assert image in captured
-        assert (ROOT / "docs" / "images" / image).is_file()
+        for suffix in ("", "-mobile"):
+            image = f"readme-evidence-{theme}{suffix}.svg"
+            assert image in readme
+            assert (ROOT / "docs" / "images" / image).is_file()
+        assert f"agent-exposure-path-{theme}-live.png" in captured
     assert "agent-exposure-path-dark-live.png" in pypi
-    assert "*Sample data.*" in readme
+    assert "Reproducible local lab" in readme
+    assert "not an exploit or live-cloud proof" in readme
