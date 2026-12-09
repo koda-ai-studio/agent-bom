@@ -147,14 +147,14 @@ describe("product proof capture contract", () => {
     expect(source).not.toContain("lens=estate&rollup=1");
     expect(source).toContain("Modeled current-state Investigation Canvas at 1512 by 811");
     expect(source).not.toContain("Observed current-state Investigation Canvas at the audited");
-    expect(source).toContain("assertCaptureSnapshotScope(route.request().url(), SCAN_ID, [body.scan_id])");
+    expect(source).toContain("assertCaptureSnapshotScope(route.request().url(), reference ? REFERENCE_CORRELATION_ID : SCAN_ID, [body.scan_id])");
     expect(source).toContain("[body.current.scan_id, body.scenario.base_scan_id]");
     expect(source).toContain('newCapturePage("dark", { width: 1512, height: 811 })');
     expect(source).toContain('newCapturePage("light", { width: 1568, height: 780 })');
     // Fifteen scopes do not frame whole legibly at 1512x811, so the current state is the ranked overview.
     expect(source).toContain(`canvasPage.locator('[data-testid="graph-scope-overview"]').waitFor`);
     expect(source).toContain('expectedText: ["Investigation", "Agent connections", "Showing 7 assets · 6 recorded connections", "Browse inventory", "execute_command", "AWS_ROLE_SESSION", "s3-ai-training-data"]');
-    expect(source).toContain("const body = rollupResponse();");
+    expect(source).toContain("const body = reference ? structuredClone(REFERENCE_ROLLUP.rollup) : rollupResponse();");
     expect(source).not.toContain("top_level: graph.nodes.slice(0, 30)");
     expect(source).toContain('page.route("**/v1/graph/scenarios"');
     expect(source).toContain('page.route(`**/v1/graph/scenarios/${SCENARIO_ID}/comparison?**`');

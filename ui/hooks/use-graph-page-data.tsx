@@ -235,6 +235,8 @@ export function useGraphPageData() {
     );
     rollupPreferenceRef.current = preference;
     setRollupDismissed(rollupDismissedForPreference(preference));
+    // An explicit rollup=1 asks for the scope summary, as "Return to summary" does, at any estate size.
+    if (parseGraphRollupUrlPreference(searchParams) === "force") setRollupSummaryRequested(true);
     const requestedScanId =
       searchParams.get("scan") || searchParams.get("scan_id") || "";
     if (requestedScanId) {

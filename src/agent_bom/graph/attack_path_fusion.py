@@ -110,13 +110,18 @@ def _rel(edge: UnifiedEdge) -> RelationshipType:
     return edge.relationship
 
 
-def _is_compute_host(node: UnifiedNode | None) -> bool:
+def is_compute_host(node: UnifiedNode | None) -> bool:
     if node is None:
         return False
     if node.entity_type == EntityType.CONTAINER:
         return True
     attributes = node.attributes or {}
     return node.entity_type == EntityType.CLOUD_RESOURCE and is_compute_instance(attributes.get("resource_type"), node.id)
+
+
+def is_host_step(graph: UnifiedGraph, source: str, relationship: str) -> bool:
+    """Whether a chain may read a workload's ``hosted_on`` edge backwards from ``source``, its compute host."""
+    return relationship == RelationshipType.HOSTED_ON.value and is_compute_host(graph.nodes.get(source))
 
 
 def traversal_steps(graph: UnifiedGraph, node_id: str, hops: list[str] | None = None) -> list[tuple[UnifiedEdge, str]]:
@@ -126,7 +131,7 @@ def traversal_steps(graph: UnifiedGraph, node_id: str, hops: list[str] | None = 
         for edge in graph.adjacency.get(node_id, [])
         if edge.traversable and _rel(edge) in _TRAVERSABLE_RELS and (hops is None or _owner_admits(graph, edge, hops))
     ]
-    if not _is_compute_host(graph.nodes.get(node_id)):
+    if not is_compute_host(graph.nodes.get(node_id)):
         return steps
     forward, backward = _HOST_STEP_RELS - {RelationshipType.HOSTED_ON}, _HOST_STEP_RELS - {RelationshipType.HOSTS}
     steps += [(edge, edge.target) for edge in graph.adjacency.get(node_id, []) if _rel(edge) in forward]

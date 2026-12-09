@@ -134,3 +134,34 @@ it("hangs every finding group straight off its owner: above a path card, below a
   const spots = result.nodes.map(node => `${node.position.x},${node.position.y}`);
   expect(new Set(spots).size).toBe(spots.length);
 });
+
+it("draws the reference lab as one tree: Internet, endpoint, host, agent, identity, data; the MCP server branches", async () => {
+  const proof = JSON.parse((await import("node:fs")).readFileSync("../examples/reference-evidence-lab/generated/correlation-proof.json", "utf8"));
+  const root = "agent:model:reference-workload";
+  const table = proof.capture_fixture.rollup;
+  const graph = scopeEvidenceGraph(proof.capture_fixture.graph as UnifiedGraphData, root, true);
+  const flow = buildUnifiedFlowGraph(graph, { layers: createExpandedGraphFilters().layers, severity: null, agentName: null, vulnOnly: false, maxDepth: 32 });
+  flow.nodes = flow.nodes.map(node => {
+    const findings = table.scope_findings[node.id] ?? [];
+    return { ...node, data: { ...node.data, findingAggregate: table.node_aggregates[node.id]?.aggregate, onExploreFindings: () => {},
+      soleFinding: findings.length === 1 ? { label: findings[0].label, severity: findings[0].severity } : undefined } };
+  });
+  const result = agentPathGraph(graph, flow, root, () => {});
+  const pos = (id: string) => result.nodes.find(node => node.id === id)!.position;
+  const path = ["display:internet", "service:reference-api", "container:iac:reference-api", root, "identity:model:reference-workload", "data-store:reference-customer-records"];
+  for (let i = 1; i < path.length; i++) {
+    expect(pos(path[i]!).x).toBeGreaterThan(pos(path[i - 1]!).x);
+    expect(pos(path[i]!).y).toBe(pos(path[0]!).y);
+  }
+  const pairs = new Set(path.slice(1).map((id, index) => `${path[index]}>${id}`));
+  for (const edge of result.edges) expect(edge.style?.stroke === "var(--graph-edge-exposure)").toBe(pairs.has(`${edge.source}>${edge.target}`));
+  // The server branches below the path; its tool sits one column past it, reached once.
+  expect(pos("server:mcp:document-review").y).toBeGreaterThan(pos(root).y);
+  expect(pos("tool:runtime:render-untrusted-image").y).toBe(pos("server:mcp:document-review").y);
+  expect(pos("tool:runtime:render-untrusted-image").x).toBeGreaterThan(pos("server:mcp:document-review").x);
+  expect(result.edges.filter(edge => edge.target === "tool:runtime:render-untrusted-image").map(edge => edge.data?.relationship)).toEqual(["provides_tool"]);
+  // One CVE occurrence is drawn once, on the exposed host.
+  const groups = result.nodes.filter(node => node.type === "findingGroupNode");
+  expect(groups.map(node => [node.data.displayTargetId, node.data.label])).toEqual([["container:iac:reference-api", "CVE-2023-4863"]]);
+  expect(result.edges.filter(edge => !edge.data?.displayOnly).every(edge => graph.edges.some(record => record.id === edge.id))).toBe(true);
+});

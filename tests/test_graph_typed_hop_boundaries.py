@@ -137,3 +137,30 @@ def test_merged_runtime_receipts_reopen_with_exact_identity_and_conflicting_evid
             {"event_id": "event:2", "trace_id": "trace:2"},
         ]
         assert payload["reachability"] == "unknown"
+
+
+@pytest.mark.parametrize(("host_type", "complete"), [(EntityType.CONTAINER, True), (EntityType.CLUSTER, False)])
+def test_host_step_reads_the_workloads_hosted_on_receipt_only_from_a_compute_host(host_type, complete):
+    graph = UnifiedGraph(scan_id="snapshot", tenant_id="tenant")
+    graph.analysis_status["attack_path_fusion"] = GraphAnalysisStatus(status=GraphAnalysisState.COMPLETE)
+    graph.add_node(UnifiedNode(id="host:h", entity_type=host_type, label="h"))
+    graph.add_node(UnifiedNode(id="agent:a", entity_type=EntityType.AGENT, label="a"))
+    graph.add_edge(
+        UnifiedEdge(
+            source="agent:a",
+            target="host:h",
+            relationship=RelationshipType.HOSTED_ON,
+            evidence={"freshness": "fresh", "source": "kubernetes"},
+            provenance={"source": "kubernetes"},
+            source_scan_id="snapshot",
+        )
+    )
+    path = AttackPath(source="host:h", target="agent:a", hops=["host:h", "agent:a"], edges=["hosted_on"])
+    annotate_attack_path_evidence(path, graph)
+    receipt = path.hop_evidence[0]
+    assert receipt["complete"] is complete
+    if complete:
+        assert receipt["canonical_edge_id"] == graph.edges[0].canonical_id
+        assert receipt["recorded_direction"] == "inverse_host_step"
+    else:
+        assert receipt["reason_codes"] == ["hop_relationship_not_recorded"]

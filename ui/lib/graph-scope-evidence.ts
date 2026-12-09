@@ -1,7 +1,20 @@
 import type { UnifiedGraphData } from "@/lib/graph-schema";
+import { internetExposure } from "@/lib/graph-internet-context";
 
 const SERVERS = new Set(["server", "mcp_server"]);
 const FINDINGS = new Set(["vulnerability", "misconfiguration", "finding", "iac_finding"]);
+const IDENTITY_BINDINGS = new Set(["authenticates_as", "assumes"]);
+const GRANTS = new Set(["has_permission", "can_access"]);
+
+/** [identity, resource] pairs the agent's own runtime identity is granted, crown jewels first; at most three. */
+export function agentIdentityReach(graph: UnifiedGraphData, root: string): [string, string][] {
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  const jewel = (id: string) => (byId.get(id)?.attributes.risk_context as { crown_jewel?: unknown } | undefined)?.crown_jewel === true || byId.get(id)?.entity_type === "data_store";
+  const identities = new Set(graph.edges.filter(edge => edge.source === root && IDENTITY_BINDINGS.has(edge.relationship) && byId.has(edge.target)).map(edge => edge.target));
+  return graph.edges.filter(edge => identities.has(edge.source) && GRANTS.has(edge.relationship) && byId.has(edge.target) && edge.target !== root)
+    .map(edge => [edge.source, edge.target] as [string, string])
+    .sort((a, b) => Number(jewel(b[1])) - Number(jewel(a[1])) || a[1].localeCompare(b[1])).slice(0, 3);
+}
 
 /** A bounded original-edge neighborhood; only suppress a shared-server shortcut when both uses edges are present. */
 export function scopeEvidenceGraph(graph: UnifiedGraphData, root: string, includeImpact = false): UnifiedGraphData {
@@ -28,6 +41,10 @@ export function scopeEvidenceGraph(graph: UnifiedGraphData, root: string, includ
     for (const id of impact) chosen.add(id);
     // What an exposed credential can open is the end of the story, so its recorded access is included.
     for (const edge of graph.edges) if (edge.relationship === "can_access" && impact.includes(edge.source) && byId.get(edge.source)?.entity_type === "credential" && byId.has(edge.target)) chosen.add(edge.target);
+    // The internet-facing endpoint in front of the host the agent runs on, and the data its own identity can open.
+    const hosts = graph.edges.filter(edge => edge.source === root && edge.relationship === "hosted_on").map(edge => edge.target);
+    for (const edge of graph.edges) if (edge.relationship === "exposed_to" && hosts.includes(edge.target) && internetExposure(byId.get(edge.source)?.attributes) === true) chosen.add(edge.source);
+    for (const id of agentIdentityReach(graph, root).flat()) chosen.add(id);
   }
   const edges = graph.edges.filter(edge => chosen.has(edge.source) && chosen.has(edge.target)).filter(edge => {
     if (edge.relationship !== "shares_server") return true;

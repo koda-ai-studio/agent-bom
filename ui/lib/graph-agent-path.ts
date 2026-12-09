@@ -8,6 +8,7 @@ import type { AttackPathGraphModel } from "@/lib/attack-path-graph-model";
 import { layoutAttackPathGraph } from "@/lib/attack-path-graph-layout";
 import { graphEdgeEvidence, graphEvidenceDash } from "@/lib/graph-edge-evidence";
 import { internetExposure, INTERNET_ANCHOR_ID, withInternetAnchor } from "@/lib/graph-internet-context";
+import { agentIdentityReach } from "@/lib/graph-scope-evidence";
 
 type Flow = { nodes: Node<LineageNodeData>[]; edges: Edge[] };
 const SERVER = new Set(["server", "mcp_server"]);
@@ -43,6 +44,8 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
         evidenceMode: evidence.mode, directOverview: true, quietLabel: record.id !== access?.id, labelVisibility: record.id === access?.id ? "show" : "auto", directionEmphasis: true },
     }, record, records);
   });
+  // A tool its drawn server provides is reached once; the agent's invocation receipt stays in the neighbourhood view.
+  edges = edges.filter(edge => edge.data?.relationship !== "invoked" || !edges.some(link => link.target === edge.target && link.data?.relationship === "provides_tool" && servers.has(link.source)));
   const contextual = entry === "exposure" ? withInternetAnchor(nodes, edges) : { nodes, edges };
   nodes = contextual.nodes; edges = contextual.edges.map(edge => edge.data?.displayOnly ? {
     ...edge, style: { ...edge.style, strokeDasharray: undefined },
@@ -51,24 +54,34 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
   } : edge);
   const byId = new Map(nodes.map(node => [node.id, node]));
   const exposedHost = edges.find(edge => edge.target === root && edge.data?.inverseRecordedRelationship && internetExposure(byId.get(edge.source)?.data.attributes) === true)?.source;
+  // A host reached through an internet-facing endpoint (a load-balanced service) enters through that endpoint.
+  const fronted = exposedHost ? undefined : edges.find(edge => edge.data?.relationship === "exposed_to" && hosted.has(edge.target) && internetExposure(byId.get(edge.source)?.data.attributes) === true);
+  const hub = exposedHost ?? fronted?.target;
   const hasImpact = (id: string) => graph.edges.some(edge => edge.source === id && ["provides_tool", "exposes_cred"].includes(edge.relationship));
   const rankedServers = [...servers].sort((a, b) => Number(hasImpact(b)) - Number(hasImpact(a)) || (byId.get(b)?.data.findingAggregate?.issue_count ?? 0) - (byId.get(a)?.data.findingAggregate?.issue_count ?? 0) || a.localeCompare(b));
   const impact = edges.filter(edge => edge.source === rankedServers[0] && ["provides_tool", "exposes_cred"].includes(String(edge.data?.relationship)));
   const tool = impact.find(edge => records.get(edge.target)?.attributes.tool_class === "shell")?.target ?? impact[0]?.target;
-  const entryIds = entry === "identity" ? [...(assumption ? [assumption.source] : []), ...(access ? [access.source] : [])] : exposedHost ? [INTERNET_ANCHOR_ID, exposedHost] : internetExposure(byId.get(root)?.data.attributes) === true ? [INTERNET_ANCHOR_ID] : [];
+  const entryIds = entry === "identity" ? [...(assumption ? [assumption.source] : []), ...(access ? [access.source] : [])] : exposedHost ? [INTERNET_ANCHOR_ID, exposedHost] : fronted ? [INTERNET_ANCHOR_ID, fronted.source, fronted.target] : internetExposure(byId.get(root)?.data.attributes) === true ? [INTERNET_ANCHOR_ID] : [];
   // An exposed credential's recorded access ends the story at the data it opens, crown jewels first.
   const reach = edges.filter(edge => edge.data?.relationship === "can_access" && impact.some(link => link.target === edge.source));
   const jewel = (id: string) => (records.get(id)?.attributes.risk_context as { crown_jewel?: unknown } | undefined)?.crown_jewel === true;
   const ending = [...reach].sort((a, b) => Number(jewel(b.target)) - Number(jewel(a.target)) || a.target.localeCompare(b.target))[0];
-  const tail = ending ? [ending.source, ending.target] : tool ? [tool] : [];
-  const primary = [...entryIds, root, ...rankedServers.slice(0, 1), ...tail];
+  // Without a credential to follow, the story ends at the data the agent's own identity can open.
+  const own = ending ? undefined : agentIdentityReach(graph, root).find(pair => pair.every(id => byId.has(id)));
+  const tail = ending ? [ending.source, ending.target] : own ?? (tool ? [tool] : []);
+  const primary = own ? [...entryIds, root, ...own] : [...entryIds, root, ...rankedServers.slice(0, 1), ...tail];
   const branchLanes = new Map<string, number>();
   for (const edge of [...impact, ...reach]) if (!tail.includes(edge.target)) branchLanes.set(edge.target, 1);
-  for (const server of rankedServers.slice(1)) branchLanes.set(server, 1);
+  for (const server of rankedServers.slice(own ? 0 : 1)) branchLanes.set(server, 1);
 
-  for (const owner of [...(exposedHost && entry === "exposure" ? [exposedHost] : []), root, ...rankedServers]) {
+  // One occurrence is drawn once: a lone finding already shown on an earlier card is not repeated on a branch.
+  const shown = new Set<string>();
+  for (const owner of [...(hub && entry === "exposure" ? [hub] : []), root, ...rankedServers]) {
     const asset = byId.get(owner)!, aggregate = asset.data.findingAggregate;
     if (!aggregate?.issue_count || !asset.data.onExploreFindings) continue;
+    const sole = aggregate.issue_count === 1 ? asset.data.soleFinding?.label : undefined;
+    if (sole && shown.has(sole)) continue;
+    if (sole) shown.add(sole);
     const id = `display:scope-findings:${owner}`;
     const group: Node<LineageNodeData> = { id, type: "findingGroupNode", position: { x: 0, y: 0 }, data: {
       label: aggregate.issue_count === 1 && asset.data.soleFinding ? asset.data.soleFinding.label : `Findings (${aggregate.issue_count})`, nodeType: "misconfiguration", displayOnly: true, displayTargetId: owner,
@@ -82,8 +95,9 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
     branchLanes.set(id, primary.includes(owner) ? -1 : (branchLanes.get(owner) ?? 1) + 1);
   }
   const columns = new Map(primary.map((id, index) => [id, index]));
+  // A branch card sits one column past its deepest placed parent (a tool its server provides, not the agent's invoke).
   for (let pass = 0; pass < nodes.length; pass++) for (const edge of edges) {
-    if (columns.has(edge.source) && !columns.has(edge.target)) columns.set(edge.target, columns.get(edge.source)! + 1);
+    if (columns.has(edge.source) && !primary.includes(edge.target) && (columns.get(edge.target) ?? -Infinity) < columns.get(edge.source)! + 1) columns.set(edge.target, Math.min(columns.get(edge.source)! + 1, primary.length + 1));
     if (columns.has(edge.target) && !columns.has(edge.source)) columns.set(edge.source, columns.get(edge.target)! - 1);
   }
   for (const node of nodes) if (!columns.has(node.id)) columns.set(node.id, 0);

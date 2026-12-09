@@ -7,7 +7,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from agent_bom.graph.container import AttackPath
+from agent_bom.graph.container import AttackPath, UnifiedGraph
+from agent_bom.graph.edge import UnifiedEdge
 from agent_bom.graph.runtime_receipts import runtime_records
 from agent_bom.graph.types import RelationshipType
 
@@ -302,3 +303,16 @@ def hop_evidence_schema() -> dict[str, Any]:
         return value
 
     return inline(schema)
+
+
+def host_step_edges(graph: UnifiedGraph, source: str, target: str, relationship: str) -> list[UnifiedEdge]:
+    """The workload's ``hosted_on`` edge a chain reads backwards from its compute host; empty for any other hop."""
+    from agent_bom.graph.attack_path_fusion import is_host_step
+
+    if not is_host_step(graph, source, relationship):
+        return []
+    return [
+        edge
+        for edge in graph.adjacency.get(target, [])
+        if edge.target == source and getattr(edge.relationship, "value", edge.relationship) == relationship
+    ]
