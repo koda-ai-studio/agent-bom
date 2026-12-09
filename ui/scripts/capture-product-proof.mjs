@@ -2718,7 +2718,8 @@ async function main() {
     await waitForOwnedServer(BASE_URL, server);
     browser = await chromium.launch();
     const newCapturePage = async (theme, viewport, fixtureGraph = graph) => {
-      const capturePage = await browser.newPage({ viewport, deviceScaleFactor: 1 });
+      // Pinned so recorded timestamps render the same on every capture machine.
+      const capturePage = await browser.newPage({ viewport, deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-US" });
       await capturePage.clock.setFixedTime(REFERENCE_CAPTURE_NOW);
       await installRoutes(capturePage, fixtureGraph);
       // The home-page proof comes from the real offline demo API, including
