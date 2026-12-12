@@ -357,14 +357,15 @@ def test_rescan_with_vulns(tmp_path):
     }
     base.write_text(json.dumps(baseline_data))
 
-    # Mock OSV query returning empty (vuln resolved)
+    # Empty advisory data is an observation about the baseline version, not installed state.
     with patch("agent_bom.scan_cache.ScanCache") as mock_cache_cls, patch("agent_bom.scanners.query_osv_batch", return_value={}):
         mock_cache = MagicMock()
         mock_cache.evict_many.return_value = 1
         mock_cache_cls.return_value = mock_cache
         result = runner.invoke(rescan_command, [str(base)])
         assert result.exit_code == 0
-        assert "Resolved" in result.output
+        assert "No longer reported" in result.output
+        assert "remediation is not verified" in result.output
 
 
 def test_rescan_with_remaining_vulns(tmp_path):

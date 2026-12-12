@@ -1,4 +1,4 @@
-"""Tests for the rescan (remediation verification) command."""
+"""Tests for the rescan (baseline advisory recheck) command."""
 
 from __future__ import annotations
 
@@ -100,20 +100,20 @@ class TestRescanCommand:
         result = self.runner.invoke(main, ["report", "rescan", str(p)])
         assert result.exit_code == 0
 
-    def test_all_resolved_exits_0(self, tmp_path):
+    def test_all_advisories_absent_exits_0(self, tmp_path):
         p = self._write_baseline(BASELINE_WITH_VULNS, tmp_path)
-        # Mock OSV returning nothing (all packages now clean)
+        # Mock a complete lookup with no current advisories for the baseline versions.
         with (
             patch("agent_bom.scan_cache.ScanCache") as mock_cache_cls,
             patch("agent_bom.scanners.query_osv_batch", new_callable=AsyncMock) as mock_osv,
         ):
             mock_cache_cls.return_value = MagicMock()
             mock_cache_cls.return_value.evict_many.return_value = 2
-            # OSV returns empty — all vulns resolved
+            # OSV returns empty; installed state remains unverified.
             mock_osv.return_value = {}
             result = self.runner.invoke(main, ["report", "rescan", str(p)])
         assert result.exit_code == 0, result.output
-        assert "Resolved" in result.output
+        assert "No longer reported" in result.output
 
     def test_remaining_vulns_exits_1(self, tmp_path):
         p = self._write_baseline(BASELINE_WITH_VULNS, tmp_path)
@@ -152,9 +152,10 @@ class TestRescanCommand:
             self.runner.invoke(main, ["report", "rescan", str(p), "--output", str(out)])
         assert out.exists()
         data = json.loads(out.read_text())
-        assert data["type"] == "remediation_verification"
+        assert data["type"] == "advisory_recheck"
+        assert data["remediation_verified"] is False
         assert "summary" in data
-        assert "resolved" in data
+        assert "no_longer_reported" in data
         assert "remaining" in data
 
     def test_writes_markdown_output(self, tmp_path):
@@ -170,8 +171,8 @@ class TestRescanCommand:
             self.runner.invoke(main, ["report", "rescan", str(p), "--md", str(md)])
         assert md.exists()
         content = md.read_text()
-        assert "Remediation Verification Report" in content
-        assert "Resolved" in content
+        assert "Advisory Recheck Report" in content
+        assert "No longer reported" in content
 
     def test_baseline_not_found_fails(self, tmp_path):
         result = self.runner.invoke(main, ["report", "rescan", str(tmp_path / "nonexistent.json")])
@@ -204,4 +205,4 @@ class TestRescanCommand:
         data = json.loads(out.read_text())
         assert len(data["newly_found"]) == 1
         assert data["newly_found"][0]["id"] == "CVE-NEW-999"
-        assert len(data["resolved"]) == 1  # CVE-OLD-001 resolved
+        assert len(data["no_longer_reported"]) == 1  # CVE-OLD-001 no longer reported by the advisory lookup
