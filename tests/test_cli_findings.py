@@ -73,7 +73,7 @@ class FakeFindingsClient:
 def _install_fake_client(monkeypatch) -> type[FakeFindingsClient]:
     FakeFindingsClient.calls = []
     FakeFindingsClient.init_kwargs = {}
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", FakeFindingsClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", FakeFindingsClient)
     return FakeFindingsClient
 
 
@@ -324,7 +324,7 @@ class ConnRefusedClient:
 
 
 def _install_refused_client(monkeypatch) -> None:
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", ConnRefusedClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", ConnRefusedClient)
 
 
 def test_findings_list_connection_refused_is_friendly(monkeypatch) -> None:

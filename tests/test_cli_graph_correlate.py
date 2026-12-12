@@ -54,7 +54,7 @@ def _run(status: str) -> dict[str, Any]:
 
 def _install(monkeypatch) -> type[FakeCorrelationClient]:
     FakeCorrelationClient.calls = []
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", FakeCorrelationClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", FakeCorrelationClient)
     return FakeCorrelationClient
 
 

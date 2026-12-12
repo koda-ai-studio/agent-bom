@@ -58,7 +58,7 @@ class FakeGraphClient:
 
 def _install(monkeypatch) -> type[FakeGraphClient]:
     FakeGraphClient.calls = []
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", FakeGraphClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", FakeGraphClient)
     return FakeGraphClient
 
 
@@ -127,7 +127,7 @@ class ConnRefusedClient:
 
 
 def test_graph_paths_connection_refused_is_friendly(monkeypatch) -> None:
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", ConnRefusedClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", ConnRefusedClient)
     result = CliRunner().invoke(main, ["graph-paths", "attack"])
     assert result.exit_code != 0
     assert "Connection refused" not in result.output

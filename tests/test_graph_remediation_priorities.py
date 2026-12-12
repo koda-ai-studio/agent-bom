@@ -193,7 +193,7 @@ def test_cli_fixes_reads_server_priorities_and_preserves_snapshot(monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", Client)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", Client)
     command = CliRunner().invoke(main, ["graph-paths", "fixes", "--scan-id", graph.scan_id, "--format", "json"])
     assert command.exit_code == 0, command.output
     payload = json.loads(command.output)

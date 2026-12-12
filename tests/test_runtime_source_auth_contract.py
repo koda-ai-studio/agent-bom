@@ -260,7 +260,7 @@ def test_producer_rejects_invalid_origin_before_network(monkeypatch, origin):
     monkeypatch.setenv("AGENT_BOM_API_URL", origin)
     monkeypatch.setenv("AGENT_BOM_API_KEY", "private-credential")
     monkeypatch.delenv("AGENT_BOM_API_TOKEN", raising=False)
-    with patch("agent_bom.cloud.runtime_evidence_client.AgentBomClient") as client:
+    with patch("agent_bom.client.AgentBomClient") as client:
         with pytest.raises(SourceAuthenticationError):
             push_runtime_evidence(source_id="edr-1", payload=[], reason="Validate integration")
     client.assert_not_called()

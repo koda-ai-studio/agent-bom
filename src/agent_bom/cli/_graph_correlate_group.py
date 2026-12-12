@@ -5,11 +5,15 @@ from __future__ import annotations
 import time
 import uuid
 from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 import click
 
 from agent_bom.cli._findings_group import _common_api_options, _emit_json, _make_client, _run_request, _string
-from agent_bom.client import AgentBomClient, JsonObject
+from agent_bom.client import JsonObject
+
+if TYPE_CHECKING:
+    from agent_bom.client import AgentBomClient
 
 
 def _mapping(value: object) -> Mapping[str, object]:

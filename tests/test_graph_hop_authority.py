@@ -251,7 +251,7 @@ def test_api_and_cli_preserve_same_authority_and_tenant_boundary(tmp_path, monke
         def exposure_paths(self, **kwargs):
             return payload
 
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", Client)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", Client)
     result = CliRunner().invoke(main, ["graph-paths", "exposure", "--scan-id", graph.scan_id, "--format", "json"])
     assert result.exit_code == 0
     assert json.loads(result.output)["paths"][0]["hopEvidence"][0]["authority"] == authority
