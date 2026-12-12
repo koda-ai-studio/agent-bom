@@ -161,6 +161,7 @@ def test_first_run_matrix_covers_windows_and_preserves_failure_artifacts():
     upload = next(step for step in job["steps"] if step.get("if") == "always()")
     assert "repository" in upload["with"]["path"]
     assert "offline" in upload["with"]["path"]
+    assert "server*.log" in upload["with"]["path"]
 
 
 def test_repository_qualification_checks_locked_inventory_not_just_exit_code():
@@ -240,3 +241,21 @@ def test_server_wait_retries_a_connection_reset_while_the_port_binds(monkeypatch
     monkeypatch.setattr(verify_first_run.time, "sleep", lambda _seconds: None)
     verify_first_run._wait_for_server("http://127.0.0.1:1", SimpleNamespace(poll=lambda: None), timeout=5)
     assert len(calls) == 3
+
+
+def test_server_lifecycle_owns_python_instead_of_a_console_launcher(tmp_path, monkeypatch):
+    """Terminating a Windows console launcher need not terminate its server child."""
+    from types import SimpleNamespace
+
+    calls = []
+    stopped = []
+    process = SimpleNamespace(poll=lambda: None, terminate=lambda: stopped.append("terminate"), wait=lambda **kw: stopped.append("wait"))
+    monkeypatch.setattr(verify_first_run.subprocess, "Popen", lambda argv, **kw: calls.append((argv, kw)) or process)
+    monkeypatch.setattr(verify_first_run, "_wait_for_server", lambda base, child: None)
+    env = {"AGENT_BOM_DB": str(tmp_path / "state.db")}
+    child = verify_first_run._start_server(tmp_path, env, 8422, "server")
+    assert calls[0][0][:4] == [verify_first_run.sys.executable, "-m", "agent_bom", "serve"]
+    assert calls[0][1]["cwd"] == tmp_path
+    assert calls[0][1]["env"] == env
+    verify_first_run._stop_server(child)
+    assert stopped == ["terminate", "wait"]

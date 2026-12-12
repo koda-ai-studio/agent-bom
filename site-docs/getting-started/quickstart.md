@@ -58,13 +58,16 @@ written to logs or files.
 ```bash
 pip install 'agent-bom[ui]'
 agent-bom quickstart --project /path/to/repository --dry-run
-agent-bom quickstart --project /path/to/repository --run
+agent-bom quickstart --project /path/to/repository --run --open
 ```
 
 This scans only the selected project's manifests, lockfiles and MCP
 configuration, retains a private JSON report, and reads back the exact scan
-and graph before printing Findings and Investigation links. Start the printed
-server command before opening them. Each run has a separate evidence directory;
+and graph before printing Findings and Investigation links. For the default local
+tenant, `--open` starts the loopback server and opens that scan's graph (Ctrl+C
+stops the server). Omit `--open` to start the printed server command manually.
+Non-default tenants must omit `--open` and configure a matching authenticated
+principal. Each run has a separate evidence directory;
 the command does not alter project files or apply fixes.
 
 A partial scan can also activate its retained evidence after both database

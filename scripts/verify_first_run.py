@@ -215,10 +215,24 @@ def _stop_server(process) -> None:
             process.wait(timeout=10)
 
 
-def _start_server(executable: Path, output: Path, env: dict, port: int, name: str):
+def _start_server(output: Path, env: dict, port: int, name: str):
     with (output / f"{name}.log").open("w", encoding="utf-8") as log:
+        # Own the server interpreter itself. Windows console launchers can leave
+        # a child alive when terminated, racing the next server on the same port.
         process = subprocess.Popen(
-            [str(executable), "serve", "--persist", env["AGENT_BOM_DB"], "--host", "127.0.0.1", "--port", str(port), "--log-json"],
+            [
+                sys.executable,
+                "-m",
+                "agent_bom",
+                "serve",
+                "--persist",
+                env["AGENT_BOM_DB"],
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "--log-json",
+            ],
             cwd=output,
             env=env,
             stdout=log,
@@ -350,7 +364,7 @@ def run(output: Path, expected_version: str, install_seconds: float | None = Non
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         base = f"http://127.0.0.1:{port}"
-        process = _start_server(executable, output, env, port, "server")
+        process = _start_server(output, env, port, "server")
         session = _local_session(base)
         receipt["authentication"] = "anonymous_graph_rejected_loopback_session_accepted"
         graph = _read_graph(session, base, scan_id)
@@ -359,7 +373,7 @@ def run(output: Path, expected_version: str, install_seconds: float | None = Non
         receipt["timings_seconds"]["first_rendered_graph"] = receipt["views"][0]["elapsed_seconds"]
         shutil.copyfile(output / "sample/agent-bom-report.json", output / "first-report.json")
         _stop_server(process)
-        process = _start_server(executable, output, env, port, "server-restarted")
+        process = _start_server(output, env, port, "server-restarted")
         session = _local_session(base)
         receipt["restart"] = validate_retained(graph, _read_graph(session, base, scan_id), scan_id)
         command("repeat-quickstart", ["quickstart", "--run", "--offline", "--sample-dir", str(output / "sample")], 0)
