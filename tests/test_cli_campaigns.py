@@ -93,7 +93,7 @@ class FakeCampaignsClient:
 def _install_fake(monkeypatch) -> type[FakeCampaignsClient]:
     FakeCampaignsClient.calls = []
     FakeCampaignsClient.init_kwargs = {}
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", FakeCampaignsClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", FakeCampaignsClient)
     return FakeCampaignsClient
 
 
@@ -205,7 +205,7 @@ class ConnRefusedClient:
 
 
 def test_campaigns_list_connection_refused_is_friendly(monkeypatch) -> None:
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", ConnRefusedClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", ConnRefusedClient)
     result = CliRunner().invoke(main, ["campaigns", "list"])
     assert result.exit_code != 0
     assert "Connection refused" not in result.output

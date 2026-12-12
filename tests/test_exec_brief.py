@@ -37,7 +37,7 @@ def test_brief_cli_uses_authenticated_client_and_returns_json(monkeypatch):
         def close(self):
             calls.append("closed")
 
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", Client)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", Client)
     result = CliRunner().invoke(main, ["report", "brief", "--tenant", "brief-tenant", "--limit", "3", "--format", "json"])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["tenant_id"] == "brief-tenant"

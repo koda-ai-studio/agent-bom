@@ -10,20 +10,21 @@ from typing import Any, TypeVar
 
 import click
 
+from agent_bom import client as api_client
 from agent_bom.cbom.families import CRYPTO_FAMILIES, CRYPTO_FINDING_CLASSES
-from agent_bom.client import AgentBomApiError, AgentBomClient, JsonObject
+from agent_bom.client import AgentBomApiError, JsonObject
 from agent_bom.core.settings import env_opt, env_str
 from agent_bom.evidence.finding_lanes import FINDING_LANES
 
 _RequestResult = TypeVar("_RequestResult")
 
 
-def _make_client(api_url: str | None, api_key: str | None, bearer_token: str | None, tenant_id: str | None) -> AgentBomClient:
+def _make_client(api_url: str | None, api_key: str | None, bearer_token: str | None, tenant_id: str | None) -> api_client.AgentBomClient:
     base_url = api_url or env_str("AGENT_BOM_API_URL", "http://127.0.0.1:8422")
     resolved_api_key = api_key or env_opt("AGENT_BOM_API_KEY")
     resolved_bearer_token = bearer_token or env_opt("AGENT_BOM_API_TOKEN")
     resolved_tenant_id = tenant_id or env_opt("AGENT_BOM_TENANT_ID")
-    return AgentBomClient(
+    return api_client.AgentBomClient(
         base_url=base_url,
         api_key=resolved_api_key,
         bearer_token=resolved_bearer_token,
@@ -132,7 +133,7 @@ def _print_triage_table(payload: JsonObject) -> None:
         )
 
 
-def _run_request(client: AgentBomClient, callback: Callable[[AgentBomClient], _RequestResult]) -> _RequestResult:
+def _run_request(client: api_client.AgentBomClient, callback: Callable[[api_client.AgentBomClient], _RequestResult]) -> _RequestResult:
     import httpx
 
     with contextlib.closing(client):

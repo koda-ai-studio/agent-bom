@@ -7,7 +7,7 @@ import os
 from typing import Any
 from urllib.parse import urlsplit
 
-from agent_bom.client import AgentBomClient
+from agent_bom import client as api_client
 from agent_bom.cloud.runtime_source_auth import SourceAuthenticationError
 
 
@@ -47,7 +47,7 @@ def push_runtime_evidence(
     signals = payload.get("signals") if isinstance(payload, dict) else payload
     if not isinstance(signals, list) or len(signals) > 1000 or not all(isinstance(row, dict) for row in signals):
         raise ValueError("Runtime evidence must contain at most 1000 signal objects")
-    with AgentBomClient(
+    with api_client.AgentBomClient(
         base_url=origin,
         api_key=api_key,
         bearer_token=token,

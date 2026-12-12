@@ -35,7 +35,7 @@ class FakeComplianceClient:
 def _install(monkeypatch, status: str) -> type[FakeComplianceClient]:
     FakeComplianceClient.calls = []
     FakeComplianceClient.status = status
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", FakeComplianceClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", FakeComplianceClient)
     return FakeComplianceClient
 
 
@@ -94,7 +94,7 @@ class ConnRefusedClient:
 
 
 def test_compliance_eval_connection_refused_is_friendly(monkeypatch) -> None:
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", ConnRefusedClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", ConnRefusedClient)
     result = CliRunner().invoke(main, ["compliance", "eval", "--framework", "soc2"])
     assert result.exit_code != 0
     assert "Connection refused" not in result.output

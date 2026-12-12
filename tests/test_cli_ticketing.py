@@ -50,7 +50,7 @@ class FakeTicketClient:
 def _install_fake(monkeypatch) -> type[FakeTicketClient]:
     FakeTicketClient.calls = []
     FakeTicketClient.init_kwargs = {}
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", FakeTicketClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", FakeTicketClient)
     return FakeTicketClient
 
 
@@ -139,7 +139,7 @@ class ConnRefusedClient:
 
 
 def test_ticket_list_connection_refused_is_friendly(monkeypatch) -> None:
-    monkeypatch.setattr("agent_bom.cli._findings_group.AgentBomClient", ConnRefusedClient)
+    monkeypatch.setattr("agent_bom.client.AgentBomClient", ConnRefusedClient)
     result = CliRunner().invoke(main, ["ticket", "list"])
     assert result.exit_code != 0
     assert "Connection refused" not in result.output
