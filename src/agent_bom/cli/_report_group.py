@@ -4,7 +4,7 @@ Usage::
 
     agent-bom report history             # list saved scan reports
     agent-bom report diff <a> <b>        # diff two scan reports or SBOMs
-    agent-bom report rescan              # re-scan to verify remediation
+    agent-bom report rescan              # recheck advisories for baseline package versions
     agent-bom report compliance-narrative report.json
     agent-bom report query "SELECT ..."  # query the local scan analytics store
     agent-bom report storage              # inspect local mirror size and retention
