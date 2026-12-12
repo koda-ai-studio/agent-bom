@@ -49,13 +49,23 @@ def _plan(project: Path, evidence_dir: Path, offline: bool, port: int) -> None:
     click.echo("  " + shlex.join(command))
 
 
-def activate_project(*, project: Path, evidence_dir: Path | None, offline: bool, execute: bool, port: int) -> None:
+def _validate_project_tenant(*, open_ui: bool) -> None:
+    """Fail closed before scanning when the selected tenant cannot use the handoff."""
     try:
-        resolve_cli_tenant_id_strict()
+        tenant = resolve_cli_tenant_id_strict()
     except (RuntimeError, ValueError):
         raise click.ClickException(
             "Project activation requires a valid explicit tenant for a shared deployment; set AGENT_BOM_TENANT_ID."
         ) from None
+    if open_ui and tenant != "default":
+        raise click.UsageError(
+            "--open supports the default local tenant only. Omit --open and use the printed server command "
+            "with an authenticated principal for the selected tenant."
+        )
+
+
+def activate_project(*, project: Path, evidence_dir: Path | None, offline: bool, execute: bool, port: int, open_ui: bool = False) -> None:
+    _validate_project_tenant(open_ui=open_ui)
     project = project.resolve()
     destination = (evidence_dir or state_home.state_path("activations") / str(uuid4())).expanduser().resolve()
     environment = os.environ.copy()
@@ -112,7 +122,9 @@ def activate_project(*, project: Path, evidence_dir: Path | None, offline: bool,
     else:
         graph = quickstart._verify_persisted_graph(report_path=report, graph_db=graph_db, scan_started_at=started)
         quickstart._persist_completed_scan(report, control_db, graph["scan_id"], started)
-    _receipt_and_handoff(project, destination, report, graph, control_db, graph_db, offline, port, partial=partial)
+    handoff = _receipt_and_handoff(project, destination, report, graph, control_db, graph_db, offline, port, partial=partial)
+    if open_ui:
+        quickstart._open_dashboard(handoff, port=port)
     if partial:
         raise click.exceptions.Exit(1)
 
@@ -128,7 +140,7 @@ def _receipt_and_handoff(
     port: int,
     *,
     partial: bool = False,
-) -> None:
+) -> quickstart._Handoff:
     tenant = resolve_cli_tenant_id_strict()
     base = f"http://127.0.0.1:{port}"
     query = urlencode({"scan": graph["scan_id"]})
@@ -177,3 +189,9 @@ def _receipt_and_handoff(
     click.echo("Findings: " + links["findings"])
     click.echo("Investigation: " + links["investigation"])
     click.echo("After a change, rerun quickstart --project with a new evidence directory; compare scoped scans before claiming a fix.")
+    return {
+        "control_plane_db": control_db,
+        "graph_db": graph_db,
+        "graph_url": links["investigation"],
+        "exit_code": int(partial),
+    }
