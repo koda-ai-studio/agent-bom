@@ -31,6 +31,7 @@ from agent_bom.models import Agent, AgentType, MCPServer, Package, ServerSurface
 from .base import CloudDiscoveryError
 from .collection_errors import COLLECTION_ERRORS
 from .databricks_connection import databricks_read_warning, discovery_error_hint, resolved_workspace_host, sdk_value
+from .databricks_errors import databricks_read_errors, read_inventory
 from .gpu_managed_compute import databricks_gpu_profile, databricks_node_gpu_counts
 from .normalization import build_cloud_origin, build_cloud_state, build_package_purl, normalize_cloud_lifecycle_state
 
@@ -71,7 +72,7 @@ def discover(
 
     try:
         ws = workspace_client if workspace_client is not None else WorkspaceClient(**ws_kwargs)
-    except Exception as exc:
+    except databricks_read_errors() as exc:
         warnings.append(f"Could not connect to Databricks. {databricks_read_warning('workspace', exc)} {discovery_error_hint(exc)}")
         return agents, warnings
 
@@ -110,12 +111,9 @@ def _discover_cluster_agents(
     """Build one agent per in-scope cluster that has installed libraries."""
     agents: list[Agent] = []
     # ── Clusters + Libraries ──────────────────────────────────────────────
-    clusters = []
-    try:
-        for cluster in ws.clusters.list():
-            clusters.append(cluster)
-    except Exception as exc:  # noqa: BLE001 - classified, fixed-text coverage gap; earlier pages kept
-        warnings.append(f"{databricks_read_warning('clusters', exc)} {discovery_error_hint(exc)}")
+    result = read_inventory("clusters", ws.clusters.list)
+    clusters = result.records
+    warnings.extend(result.warnings)
 
     node_gpus = databricks_node_gpu_counts(ws) if clusters else {}
     for cluster in clusters:
@@ -204,19 +202,17 @@ def _discover_serving_agents(
 ) -> list[Agent]:
     """Build one agent per in-scope model serving endpoint."""
     agents: list[Agent] = []
-    # ── Model Serving Endpoints ───────────────────────────────────────────
-    try:
-        for ep in ws.serving_endpoints.list():
-            try:
-                agent = _serving_endpoint_agent(ep, resolved_host)
-            except COLLECTION_ERRORS as exc:
-                warnings.append(databricks_read_warning("serving-endpoints", exc))
-                continue
-            if agent is not None:
-                agents.append(agent)
+    result = read_inventory("serving-endpoints", ws.serving_endpoints.list)
+    warnings.extend(result.warnings)
+    for ep in result.records:
+        try:
+            agent = _serving_endpoint_agent(ep, resolved_host)
+        except COLLECTION_ERRORS as exc:
+            warnings.append(databricks_read_warning("serving-endpoints", exc))
+            continue
+        if agent is not None:
+            agents.append(agent)
 
-    except Exception as exc:  # noqa: BLE001 - classified, fixed-text coverage gap; earlier pages kept
-        warnings.append(f"{databricks_read_warning('serving-endpoints', exc)} {discovery_error_hint(exc)}")
     return agents
 
 
@@ -314,7 +310,7 @@ def _get_cluster_packages(
                     seen.add(pkg.name.lower())
                     packages.append(pkg)
 
-    except Exception as exc:
+    except databricks_read_errors() as exc:
         warnings.append(databricks_read_warning("cluster-libraries", exc))
 
     return packages
