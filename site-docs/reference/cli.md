@@ -297,6 +297,9 @@ agent-bom check requests@2.33.0 -e pypi -f json -o check.json
 # version_source is registry_latest, or registry_latest_prerelease when only pre-releases exist
 agent-bom check lodash -e npm -f json
 agent-bom report diff before.json after.json -f json -o diff.json
+# Inspect diff.json: comparison.status must be comparable before absent findings
+# count as resolved. Partial, inventory-only, legacy or mismatched-scope reports
+# retain unverified_absences and exit 1. Rescan the same project completely.
 agent-bom report pipeline-events scan-job.json -o pipeline-events.jsonl
 
 # gzip: a .gz suffix on a json, sarif, cyclonedx, spdx or spdx2 output writes gzip

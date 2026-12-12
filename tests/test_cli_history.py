@@ -212,8 +212,9 @@ def test_diff_accepts_sbom_baseline_and_latest_report(tmp_path):
 
     with patch("agent_bom.history.latest_report", return_value=latest), patch("agent_bom.cli._history.print_diff") as mock_print:
         result = runner.invoke(diff_cmd, [str(baseline)])
-        assert result.exit_code == 0
+        assert result.exit_code == 1  # Inventory-only SBOMs cannot prove complete vulnerability coverage.
         mock_print.assert_called_once()
+        assert mock_print.call_args.args[0]["comparison"]["status"] == "unavailable"
 
 
 def test_diff_accepts_two_sboms(tmp_path):
@@ -262,9 +263,10 @@ def test_diff_accepts_two_sboms(tmp_path):
 
     with patch("agent_bom.cli._history.print_diff") as mock_print:
         result = runner.invoke(diff_cmd, [str(baseline), str(current)])
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         diff_payload = mock_print.call_args.args[0]
         assert diff_payload["summary"]["new_packages"] == 1
+        assert diff_payload["comparison"]["status"] == "unavailable"
 
 
 def test_diff_json_output(tmp_path):
@@ -705,6 +707,6 @@ def test_diff_uses_invocation_console_after_another_caller_captures_output(tmp_p
     base.write_text(json.dumps(_make_report_data()))
     current.write_text(json.dumps(_make_report_data()))
     result = CliRunner().invoke(diff_cmd, [str(base), str(current), "--quiet"])
-    assert result.exit_code == 0
-    assert "No changes since baseline." in result.output
+    assert result.exit_code == 1
+    assert "Comparison unverified" in result.output
     assert previous_stream.getvalue() == ""

@@ -386,8 +386,13 @@ class TestExceptionStore:
 class TestBaselineComparison:
     """Test scan-to-scan diff and trend analysis."""
 
-    def _make_report(self, vulns: list[dict]) -> dict:
-        return {"blast_radius": vulns}
+    def _make_report(self, vulns: list[dict], *, day: int = 1) -> dict:
+        return {
+            "blast_radius": vulns,
+            "generated_at": f"2026-12-{day:02d}T00:00:00Z",
+            "scan_run": {"outcome": "complete"},
+            "project_inventory": {"repository_context": {"scope_id": "test-project"}},
+        }
 
     def _make_vuln(self, vuln_id: str, pkg: str, severity: str = "high") -> dict:
         return {
@@ -410,7 +415,7 @@ class TestBaselineComparison:
         from agent_bom.baseline import compare_reports
 
         prev = self._make_report([self._make_vuln("CVE-1", "pkg-a"), self._make_vuln("CVE-2", "pkg-b")])
-        curr = self._make_report([self._make_vuln("CVE-1", "pkg-a")])
+        curr = self._make_report([self._make_vuln("CVE-1", "pkg-a")], day=2)
         diff = compare_reports(prev, curr)
         assert diff.resolved_count == 1
         assert diff.resolved_vulns[0]["vulnerability_id"] == "CVE-2"
@@ -439,7 +444,7 @@ class TestBaselineComparison:
         from agent_bom.baseline import compare_reports
 
         prev = self._make_report([self._make_vuln("CVE-1", "a"), self._make_vuln("CVE-2", "b")])
-        curr = self._make_report([self._make_vuln("CVE-1", "a")])
+        curr = self._make_report([self._make_vuln("CVE-1", "a")], day=2)
         diff = compare_reports(prev, curr)
         assert diff.improving is True
         assert diff.net_change == -1
@@ -455,7 +460,7 @@ class TestBaselineComparison:
         from agent_bom.baseline import compare_reports
 
         prev = self._make_report([self._make_vuln("CVE-1", "a")])
-        curr = self._make_report([])
+        curr = self._make_report([], day=2)
         diff = compare_reports(prev, curr)
         d = diff.to_dict()
         assert d["resolved_count"] == 1

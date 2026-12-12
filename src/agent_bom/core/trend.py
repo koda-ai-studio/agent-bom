@@ -19,6 +19,8 @@ def trend_direction(new: int, resolved: int) -> str:
 
 def trend_sentence(new: int, resolved: int, *, partial: bool = False) -> str:
     """``Worse than the last scan: 3 new, 1 resolved.`` (plain text, no markup)."""
+    if partial:
+        return f"Comparison unverified: {new} newly observed. Complete evidence from the same scope is required to verify resolution."
     direction = trend_direction(new, resolved)
     head = {
         "worse": "Worse than the last scan",

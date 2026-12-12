@@ -112,12 +112,18 @@ def test_inventory_returns_counts(tmp_path):
 
 def test_diff_accepts_report_dicts():
     baseline = {
+        "generated_at": "2026-12-01T00:00:00Z",
+        "scan_run": {"outcome": "complete"},
+        "project_inventory": {"repository_context": {"scope_id": "test-project"}},
         "blast_radius": [
             {"vulnerability_id": "CVE-2026-OLD", "package": "oldpkg", "ecosystem": "pypi"},
         ],
         "agents": [],
     }
     current = {
+        "generated_at": "2026-12-02T00:00:00Z",
+        "scan_run": {"outcome": "complete"},
+        "project_inventory": {"repository_context": {"scope_id": "test-project"}},
         "blast_radius": [
             {"vulnerability_id": "CVE-2026-NEW", "package": "newpkg", "ecosystem": "pypi"},
         ],

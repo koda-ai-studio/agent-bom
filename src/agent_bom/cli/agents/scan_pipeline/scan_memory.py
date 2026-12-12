@@ -69,8 +69,8 @@ def remember_and_report(opts: ScanOptions, st: ScanState) -> bool:
 
     try:
         key = memory.target_key(target_parts(opts))
-        outcome = str((st.current_report_json.get("scan_run") or {}).get("outcome") or "complete")
-        current = memory.build_summary(st.current_report_json, outcome=outcome)
+        outcome = str((st.current_report_json.get("scan_run") or {}).get("outcome") or "unknown")
+        current = memory.build_summary(st.current_report_json, outcome=outcome, scope_id=key)
         previous = memory.load_summary(key)
         if previous is not None:
             change = memory.compare(previous, current)

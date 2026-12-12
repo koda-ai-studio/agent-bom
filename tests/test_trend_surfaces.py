@@ -14,7 +14,8 @@ def test_direction_compares_new_against_resolved() -> None:
     assert trend_direction(0, 2) == "better"
     assert trend_direction(1, 1) == "unchanged"
     assert trend_sentence(3, 1) == "Worse than the last scan: 3 new, 1 resolved."
-    assert "partial" in trend_sentence(0, 0, partial=True)
+    assert "unverified" in trend_sentence(0, 0, partial=True)
+    assert "Better" not in trend_sentence(0, 5, partial=True)
 
 
 def test_console_delta_line_names_the_direction() -> None:

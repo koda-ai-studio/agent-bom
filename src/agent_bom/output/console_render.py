@@ -43,6 +43,7 @@ from agent_bom.output.finding_views import (
     package_version,
     sanitize_output_text,
 )
+from agent_bom.output.report_diff import diff_summary_parts
 from agent_bom.security import sanitize_launch_command, sanitize_path_label
 
 
@@ -760,40 +761,10 @@ def print_export_hint(report: AIBOMReport) -> None:
 def print_diff(diff: dict, *, quiet: bool = False, console: Console | None = None) -> None:
     """Print a human-readable diff between two scan reports."""
     console = console if console is not None else _console()
-    summary = diff["summary"]
     baseline_ts = diff["baseline_generated_at"]
     current_ts = diff["current_generated_at"]
-    parts = []
-    if summary["new_findings"]:
-        parts.append(f"[red bold]+{summary['new_findings']} new[/red bold]")
-    if summary["resolved_findings"]:
-        parts.append(f"[green bold]-{summary['resolved_findings']} resolved[/green bold]")
-    if summary["unchanged_findings"]:
-        parts.append(f"[dim]{summary['unchanged_findings']} unchanged[/dim]")
-    if summary["new_packages"]:
-        parts.append(f"[yellow]{summary['new_packages']} new package(s)[/yellow]")
-    if summary["removed_packages"]:
-        parts.append(f"[dim]{summary['removed_packages']} removed package(s)[/dim]")
+    parts = diff_summary_parts(diff)
     inventory_diff = diff.get("inventory_diff", {})
-    inv_summary = inventory_diff.get("summary", {}) if isinstance(inventory_diff, dict) else {}
-    if inv_summary.get("new_servers"):
-        parts.append(f"[cyan]{inv_summary['new_servers']} new server(s)[/cyan]")
-    if inv_summary.get("removed_servers"):
-        parts.append(f"[dim]{inv_summary['removed_servers']} removed server(s)[/dim]")
-    if inv_summary.get("changed_servers"):
-        parts.append(f"[magenta]{inv_summary['changed_servers']} changed server fingerprint(s)[/magenta]")
-    if inv_summary.get("changed_tools"):
-        parts.append(f"[magenta]{inv_summary['changed_tools']} changed tool(s)[/magenta]")
-    if inv_summary.get("changed_resources"):
-        parts.append(f"[magenta]{inv_summary['changed_resources']} changed resource(s)[/magenta]")
-    if inv_summary.get("new_tools"):
-        parts.append(f"[cyan]{inv_summary['new_tools']} new tool(s)[/cyan]")
-    if inv_summary.get("new_resources"):
-        parts.append(f"[cyan]{inv_summary['new_resources']} new resource(s)[/cyan]")
-    if inv_summary.get("new_relationships"):
-        parts.append(f"[cyan]{inv_summary['new_relationships']} new relationship(s)[/cyan]")
-    if inv_summary.get("removed_relationships"):
-        parts.append(f"[dim]{inv_summary['removed_relationships']} removed relationship(s)[/dim]")
 
     if quiet:
         if parts:

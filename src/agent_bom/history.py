@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import BinaryIO, Optional, cast
 
+from agent_bom.evidence.report_comparison import comparison_basis
 from agent_bom.models import Package
 from agent_bom.output.report_packing import load_report_document
 from agent_bom.package_utils import canonical_package_key, vulnerability_occurrence_key
@@ -254,10 +255,11 @@ def diff_reports(baseline: dict, current: dict) -> dict:
 
     Returns a dict with:
       new       – findings in current not in baseline
-      resolved  – findings in baseline not in current
+      resolved  – findings absent from a later complete scan of the same scope
       unchanged – findings in both
       summary   – human-readable counts
     """
+    comparison = comparison_basis(baseline, current)
     baseline_vulns = _extract_blast_vulns(baseline)
     current_vulns = _extract_blast_vulns(current)
 
@@ -272,6 +274,10 @@ def diff_reports(baseline: dict, current: dict) -> dict:
         new.extend(current_entries[matched_count:])
         resolved.extend(baseline_entries[matched_count:])
 
+    unverified_absences = resolved if comparison["status"] != "comparable" else []
+    if unverified_absences:
+        resolved = []
+
     # Package-level changes
     baseline_pkgs = _extract_packages(baseline)
     current_pkgs = _extract_packages(current)
@@ -283,6 +289,8 @@ def diff_reports(baseline: dict, current: dict) -> dict:
         "current_generated_at": current.get("generated_at", "unknown"),
         "new": new,
         "resolved": resolved,
+        "unverified_absences": unverified_absences,
+        "comparison": comparison,
         "unchanged": unchanged,
         "new_packages": new_pkgs,
         "removed_packages": removed_pkgs,
@@ -290,6 +298,7 @@ def diff_reports(baseline: dict, current: dict) -> dict:
         "summary": {
             "new_findings": len(new),
             "resolved_findings": len(resolved),
+            "unverified_absences": len(unverified_absences),
             "unchanged_findings": len(unchanged),
             "new_packages": len(new_pkgs),
             "removed_packages": len(removed_pkgs),

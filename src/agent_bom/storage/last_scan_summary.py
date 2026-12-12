@@ -23,6 +23,7 @@ from typing import Any, Mapping
 
 from agent_bom.core.settings import env_flag
 from agent_bom.core.trend import trend_direction
+from agent_bom.evidence.report_comparison import compact_comparison_metadata
 from agent_bom.history import _get_inventory_snapshot, diff_reports
 from agent_bom.security import sanitize_text
 from agent_bom.storage import state_home
@@ -57,7 +58,7 @@ def _entities(snapshot: Mapping[str, Any], kind: str) -> list[dict[str, str]]:
     return items
 
 
-def build_summary(report_json: Mapping[str, Any], *, outcome: str) -> dict[str, Any]:
+def build_summary(report_json: Mapping[str, Any], *, outcome: str, scope_id: str | None = None) -> dict[str, Any]:
     findings = [
         {
             "vulnerability_id": str(br.get("vulnerability_id") or ""),
@@ -68,11 +69,16 @@ def build_summary(report_json: Mapping[str, Any], *, outcome: str) -> dict[str, 
         if isinstance(br, Mapping) and br.get("vulnerability_id")
     ]
     snapshot = _get_inventory_snapshot(dict(report_json))
+    metadata = compact_comparison_metadata(report_json, scope_id=scope_id)
+    if outcome != "complete":
+        metadata["scan_run"]["outcome"] = "partial"
     return {
         "schema": SCHEMA,
         "generated_at": str(report_json.get("generated_at") or ""),
         "outcome": outcome,
-        "truncated": len(report_json.get("blast_radius") or []) > MAX_FINDINGS,
+        **metadata,
+        "truncated": len(report_json.get("blast_radius") or []) > MAX_FINDINGS
+        or any(len(snapshot.get(kind) or []) > MAX_ENTITIES for kind in ("servers", "tools")),
         "blast_radius": findings,
         "inventory_snapshot": {"servers": _entities(snapshot, "servers"), "tools": _entities(snapshot, "tools")},
     }
@@ -121,6 +127,7 @@ class ScanChange:
     new_servers: int
     new_tools: int
     partial: bool
+    unverified_absences: int = 0
 
     @property
     def unchanged(self) -> bool:
@@ -130,7 +137,7 @@ class ScanChange:
 def compare(previous: Mapping[str, Any], current_summary: Mapping[str, Any]) -> ScanChange:
     diff = diff_reports(dict(previous), dict(current_summary))
     inventory = diff["inventory_diff"]["summary"]
-    partial = any(item.get("outcome") != "complete" or item.get("truncated") for item in (previous, current_summary))
+    partial = diff["comparison"]["status"] != "comparable"
     return ScanChange(
         previous_at=str(previous.get("generated_at") or "unknown"),
         new_findings=diff["summary"]["new_findings"],
@@ -138,6 +145,7 @@ def compare(previous: Mapping[str, Any], current_summary: Mapping[str, Any]) -> 
         new_servers=inventory.get("new_servers", 0),
         new_tools=inventory.get("new_tools", 0),
         partial=partial,
+        unverified_absences=diff["summary"]["unverified_absences"],
     )
 
 
@@ -148,6 +156,12 @@ def _plural(count: int, noun: str) -> str:
 def delta_line(change: ScanChange) -> str:
     """One console line (Rich markup) describing the change since the last scan."""
     when = change.previous_at[:16].replace("T", " ")
+    if change.partial:
+        return (
+            f"  [bold]Since last scan[/bold] ({when}): comparison unverified; "
+            f"{change.new_findings} newly observed, {change.unverified_absences} absent with resolution unverified. "
+            "[dim]Complete evidence from the same scope is required.[/dim]"
+        )
     if change.unchanged:
         body = "no new or resolved vulnerabilities, no new MCP servers or tools"
     else:
@@ -174,7 +188,8 @@ def trend_payload(change: ScanChange) -> dict[str, Any]:
         "new_servers": change.new_servers,
         "new_tools": change.new_tools,
         "partial": change.partial,
-        "direction": trend_direction(change.new_findings, change.resolved_findings),
+        "direction": "unknown" if change.partial else trend_direction(change.new_findings, change.resolved_findings),
+        "unverified_absences": change.unverified_absences,
     }
 
 
