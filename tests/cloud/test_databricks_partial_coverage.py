@@ -5,15 +5,16 @@ from types import SimpleNamespace
 import pytest
 
 from agent_bom.cloud import databricks
+from agent_bom.cloud.base import CloudDiscoveryError
 from agent_bom.models import Package
 
 
-class DeniedError(Exception):
+class DeniedError(CloudDiscoveryError):
     pass
 
 
 @pytest.mark.parametrize("resource", ["clusters", "serving_endpoints"])
-@pytest.mark.parametrize("failure", [DeniedError, RuntimeError])
+@pytest.mark.parametrize("failure", [DeniedError, OSError])
 def test_later_page_failure_retains_prior_inventory(monkeypatch, resource, failure):
     cluster = SimpleNamespace(cluster_id="fixture-cluster", cluster_name="fixture", state="RUNNING")
     endpoint = SimpleNamespace(name="fixture-endpoint", state=SimpleNamespace(ready=SimpleNamespace(value="READY")))

@@ -2392,7 +2392,6 @@
       "raw_env_reads": 2
     },
     "cloud/databricks.py": {
-      "broad_except": 4,
       "raw_env_reads": 1
     },
     "cloud/databricks_iam.py": {

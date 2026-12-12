@@ -14,7 +14,8 @@ def _mock_databricks_modules():
     """Create mock databricks SDK modules."""
     mock_sdk = MagicMock()
     mock_errors = MagicMock()
-    mock_errors.PermissionDenied = type("PermissionDenied", (Exception,), {})
+    mock_errors.DatabricksError = type("DatabricksError", (Exception,), {})
+    mock_errors.PermissionDenied = type("PermissionDenied", (mock_errors.DatabricksError,), {})
     mock_sdk.errors = mock_errors
     return {
         "databricks": mock_sdk,
@@ -48,7 +49,7 @@ def test_discover_no_sdk():
 def test_discover_connection_failure():
     mods = _mock_databricks_modules()
     mock_sdk = mods["databricks.sdk"]
-    mock_sdk.WorkspaceClient.side_effect = RuntimeError("connection failed")
+    mock_sdk.WorkspaceClient.side_effect = OSError("connection failed")
 
     with patch.dict(sys.modules, mods):
         from agent_bom.cloud import databricks
