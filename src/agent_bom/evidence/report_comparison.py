@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
@@ -71,9 +73,6 @@ def comparison_basis(previous: Mapping[str, Any], current: Mapping[str, Any]) ->
 
 def compact_comparison_metadata(report: Mapping[str, Any], *, scope_id: str | None = None) -> dict[str, Any]:
     """Retain bounded hashes and coverage status, without paths or issue messages."""
-    import hashlib
-    import json
-
     complete, scopes = _coverage(report)
     coverage_key = hashlib.sha256(json.dumps([scopes, report.get("scan_sources")], sort_keys=True).encode()).hexdigest()
     return {
