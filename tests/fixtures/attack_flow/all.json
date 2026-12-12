@@ -1,0 +1,324 @@
+{
+  "nodes": [
+    {
+      "id": "cve:CVE-2024-1234",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "cve",
+        "label": "CVE-2024-1234",
+        "severity": "critical",
+        "cvss_score": 9.8,
+        "epss_score": 0.72,
+        "is_kev": true,
+        "risk_score": 9.2,
+        "fixed_version": "4.19.0",
+        "owasp_tags": [
+          "LLM05",
+          "LLM06"
+        ],
+        "atlas_tags": [
+          "AML.T0010"
+        ],
+        "nist_ai_rmf_tags": [
+          "MAP-3.5"
+        ],
+        "owasp_mcp_tags": [
+          "MCP01"
+        ],
+        "owasp_agentic_tags": [
+          "ASI01"
+        ],
+        "eu_ai_act_tags": [
+          "article-9"
+        ]
+      }
+    },
+    {
+      "id": "pkg:express@4.18.2",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 350,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "package",
+        "label": "express",
+        "version": "4.18.2",
+        "ecosystem": "npm",
+        "version_provenance": {
+          "version_source": "lockfile",
+          "confidence": "exact"
+        },
+        "version_source": "lockfile",
+        "version_confidence": "exact"
+      }
+    },
+    {
+      "id": "srv:filesystem",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 700,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "server",
+        "label": "filesystem"
+      }
+    },
+    {
+      "id": "agent:claude-desktop",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "agent",
+        "label": "claude-desktop",
+        "agent_type": "claude-desktop",
+        "status": "configured"
+      }
+    },
+    {
+      "id": "cred:DB_PASSWORD",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 60
+      },
+      "data": {
+        "nodeType": "credential",
+        "label": "DB_PASSWORD"
+      }
+    },
+    {
+      "id": "tool:read_file",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "tool",
+        "label": "read_file"
+      }
+    },
+    {
+      "id": "tool:write_file",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 216
+      },
+      "data": {
+        "nodeType": "tool",
+        "label": "write_file"
+      }
+    },
+    {
+      "id": "cve:CVE-2024-5678",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 0,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "cve",
+        "label": "CVE-2024-5678",
+        "severity": "high",
+        "cvss_score": 7.5,
+        "epss_score": 0.15,
+        "is_kev": false,
+        "risk_score": 6.8,
+        "fixed_version": "4.17.21",
+        "owasp_tags": [
+          "LLM05"
+        ],
+        "atlas_tags": [],
+        "nist_ai_rmf_tags": [],
+        "owasp_mcp_tags": [],
+        "owasp_agentic_tags": [],
+        "eu_ai_act_tags": []
+      }
+    },
+    {
+      "id": "pkg:lodash@4.17.20",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 350,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "package",
+        "label": "lodash",
+        "version": "4.17.20",
+        "ecosystem": "npm",
+        "version_provenance": {},
+        "version_source": null,
+        "version_confidence": null
+      }
+    },
+    {
+      "id": "srv:github",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 700,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "server",
+        "label": "github"
+      }
+    },
+    {
+      "id": "agent:cursor",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "agent",
+        "label": "cursor",
+        "agent_type": "cursor",
+        "status": "configured"
+      }
+    },
+    {
+      "id": "tool:create_issue",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 312
+      },
+      "data": {
+        "nodeType": "tool",
+        "label": "create_issue"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e:cve:CVE-2024-1234->pkg:express@4.18.2",
+      "source": "cve:CVE-2024-1234",
+      "target": "pkg:express@4.18.2",
+      "type": "smoothstep",
+      "animated": true,
+      "style": {
+        "stroke": "#dc2626"
+      }
+    },
+    {
+      "id": "e:pkg:express@4.18.2->srv:filesystem",
+      "source": "pkg:express@4.18.2",
+      "target": "srv:filesystem",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#3b82f6"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->agent:claude-desktop",
+      "source": "srv:filesystem",
+      "target": "agent:claude-desktop",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#10b981"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->cred:DB_PASSWORD",
+      "source": "srv:filesystem",
+      "target": "cred:DB_PASSWORD",
+      "type": "smoothstep",
+      "animated": true,
+      "style": {
+        "stroke": "#eab308"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->tool:read_file",
+      "source": "srv:filesystem",
+      "target": "tool:read_file",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#a855f7"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->tool:write_file",
+      "source": "srv:filesystem",
+      "target": "tool:write_file",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#a855f7"
+      }
+    },
+    {
+      "id": "e:cve:CVE-2024-5678->pkg:lodash@4.17.20",
+      "source": "cve:CVE-2024-5678",
+      "target": "pkg:lodash@4.17.20",
+      "type": "smoothstep",
+      "animated": true,
+      "style": {
+        "stroke": "#ea580c"
+      }
+    },
+    {
+      "id": "e:pkg:lodash@4.17.20->srv:github",
+      "source": "pkg:lodash@4.17.20",
+      "target": "srv:github",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#3b82f6"
+      }
+    },
+    {
+      "id": "e:srv:github->agent:claude-desktop",
+      "source": "srv:github",
+      "target": "agent:claude-desktop",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#10b981"
+      }
+    },
+    {
+      "id": "e:srv:github->agent:cursor",
+      "source": "srv:github",
+      "target": "agent:cursor",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#10b981"
+      }
+    },
+    {
+      "id": "e:srv:github->tool:create_issue",
+      "source": "srv:github",
+      "target": "tool:create_issue",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#a855f7"
+      }
+    }
+  ],
+  "stats": {
+    "total_cves": 2,
+    "total_packages": 2,
+    "total_servers": 2,
+    "total_agents": 2,
+    "total_credentials": 1,
+    "total_tools": 3,
+    "severity_counts": {
+      "critical": 1,
+      "high": 1,
+      "medium": 0,
+      "low": 0
+    },
+    "lateral_edges": 0,
+    "cross_poison_servers": 0
+  }
+}

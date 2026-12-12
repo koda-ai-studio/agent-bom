@@ -4177,13 +4177,9 @@
     "output/agent_mesh.py::build_agent_mesh": {
       "function_lines": 166
     },
-    "output/attack_flow.py::build_attack_flow": {
-      "complexity": 33,
-      "function_lines": 342
-    },
     "output/attack_flow.py::build_lateral_movement_flow": {
       "complexity": 18,
-      "function_lines": 179
+      "function_lines": 177
     },
     "output/badge.py": {
       "deferred_imports": 1

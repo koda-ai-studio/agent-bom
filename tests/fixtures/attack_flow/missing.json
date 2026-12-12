@@ -1,0 +1,85 @@
+{
+  "nodes": [
+    {
+      "id": "cve:unknown",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "cve",
+        "label": "unknown",
+        "severity": "low",
+        "cvss_score": null,
+        "epss_score": null,
+        "is_kev": false,
+        "risk_score": null,
+        "fixed_version": null,
+        "owasp_tags": [],
+        "atlas_tags": [],
+        "nist_ai_rmf_tags": [],
+        "owasp_mcp_tags": [],
+        "owasp_agentic_tags": [],
+        "eu_ai_act_tags": []
+      }
+    },
+    {
+      "id": "pkg:unknown",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 350,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "package",
+        "label": "unknown",
+        "version": "",
+        "ecosystem": "",
+        "version_provenance": {},
+        "version_source": null,
+        "version_confidence": null
+      }
+    },
+    {
+      "id": "tool:fallback",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "tool",
+        "label": "fallback"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e:cve:unknown->pkg:unknown",
+      "source": "cve:unknown",
+      "target": "pkg:unknown",
+      "type": "smoothstep",
+      "animated": true,
+      "style": {
+        "stroke": "#3b82f6"
+      }
+    }
+  ],
+  "stats": {
+    "total_cves": 1,
+    "total_packages": 1,
+    "total_servers": 0,
+    "total_agents": 0,
+    "total_credentials": 0,
+    "total_tools": 1,
+    "severity_counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 1
+    },
+    "lateral_edges": 0,
+    "cross_poison_servers": 0
+  }
+}
