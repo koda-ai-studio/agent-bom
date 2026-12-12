@@ -18,6 +18,8 @@ import threading
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
+from agent_bom.evidence.report_comparison import comparison_basis
+
 logger = logging.getLogger(__name__)
 
 # Bound identities transferred/retained while projecting a history request.
@@ -35,6 +37,8 @@ class BaselineDiff:
     new_count: int = 0
     resolved_count: int = 0
     persistent_count: int = 0
+    unverified_absences: list[dict] = field(default_factory=list)
+    comparison: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.new_count = len(self.new_vulns)
@@ -60,6 +64,9 @@ class BaselineDiff:
             "persistent_count": self.persistent_count,
             "net_change": self.net_change,
             "improving": self.improving,
+            "unverified_absences": len(self.unverified_absences),
+            "unverified_absent_vulns": self.unverified_absences,
+            "comparison": self.comparison,
         }
 
 
@@ -68,6 +75,7 @@ def compare_reports(previous: dict, current: dict) -> BaselineDiff:
 
     Each report should have a 'blast_radius' key with vulnerability entries.
     """
+    comparison = comparison_basis(previous, current)
     prev_vulns = _extract_vuln_map(previous)
     curr_vulns = _extract_vuln_map(current)
 
@@ -98,7 +106,9 @@ def compare_reports(previous: dict, current: dict) -> BaselineDiff:
 
     return BaselineDiff(
         new_vulns=new_vulns,
-        resolved_vulns=resolved_vulns,
+        resolved_vulns=resolved_vulns if comparison["status"] == "comparable" else [],
+        unverified_absences=resolved_vulns if comparison["status"] != "comparable" else [],
+        comparison=comparison,
         persistent_vulns=persistent_vulns,
         severity_changes=severity_changes,
     )

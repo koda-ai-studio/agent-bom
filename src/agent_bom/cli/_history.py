@@ -331,8 +331,8 @@ def diff_cmd(baseline: str, current: Optional[str], output_format: str, output: 
 
     \b
     Exit codes:
-      0  No new findings
-      1  New vulnerability findings detected
+      0  Comparable scans with no new findings
+      1  New findings or insufficient evidence for a complete comparison
     """
     from agent_bom.history import diff_reports, latest_report, load_report_or_sbom
 
@@ -367,7 +367,7 @@ def diff_cmd(baseline: str, current: Optional[str], output_format: str, output: 
     else:
         print_diff(diff, quiet=quiet, console=console)
 
-    if diff["summary"]["new_findings"] > 0:
+    if diff["summary"]["new_findings"] > 0 or diff.get("comparison", {}).get("status") == "unavailable":
         sys.exit(1)
 
 
