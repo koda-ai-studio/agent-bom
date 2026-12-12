@@ -103,5 +103,5 @@ jobs:
             ${{ runner.temp }}/first-run-evidence/repository.log
             ${{ runner.temp }}/first-run-evidence/offline.json
             ${{ runner.temp }}/first-run-evidence/offline.log
-            ${{ runner.temp }}/first-run-evidence/server.log
+            ${{ runner.temp }}/first-run-evidence/server*.log
           retention-days: 14

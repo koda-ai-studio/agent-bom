@@ -111,7 +111,7 @@ def quickstart_cmd(
     open_ui: bool,
 ) -> None:
     """Print — or with --run, execute — a local first-run onboarding path."""
-    _reject_conflicting_flags(dry_run=dry_run, write_sample=write_sample, execute=execute, open_ui=open_ui, project=project)
+    _reject_conflicting_flags(dry_run=dry_run, write_sample=write_sample, execute=execute, open_ui=open_ui)
 
     if project is not None:
         from agent_bom.cli._project_activation import activate_project
@@ -120,7 +120,7 @@ def quickstart_cmd(
         context = click.get_current_context()
         if any(context.get_parameter_source(name) == click.core.ParameterSource.COMMANDLINE for name in sample_options):
             raise click.UsageError("Sample and gateway options apply only to sample quickstart, not --project.")
-        activate_project(project=project, evidence_dir=evidence_dir, offline=offline, execute=execute, port=port)
+        activate_project(project=project, evidence_dir=evidence_dir, offline=offline, execute=execute, port=port, open_ui=open_ui)
         return
     if evidence_dir is not None:
         raise click.UsageError("--evidence-dir requires --project.")
@@ -177,15 +177,13 @@ def quickstart_cmd(
     click.echo("Everything in this lane can run locally. Use 'agent-bom[all]' for all first-run extras; MLflow remains separate.")
 
 
-def _reject_conflicting_flags(*, dry_run: bool, write_sample: bool, execute: bool, open_ui: bool, project: Path | None) -> None:
+def _reject_conflicting_flags(*, dry_run: bool, write_sample: bool, execute: bool, open_ui: bool) -> None:
     if dry_run and write_sample:
         raise click.UsageError("--dry-run cannot be combined with --write-sample.")
     if dry_run and execute:
         raise click.UsageError("--dry-run cannot be combined with --run.")
     if open_ui and not execute:
         raise click.UsageError("--open requires --run.")
-    if open_ui and project is not None:
-        raise click.UsageError("--open applies to the sample --run; with --project, start the printed server command.")
 
 
 def _run_quickstart(

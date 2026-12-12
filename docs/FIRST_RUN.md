@@ -238,7 +238,7 @@ To start a separate local dashboard from your own project:
 ```bash
 pip install 'agent-bom[ui]'
 agent-bom quickstart --project /path/to/repository --dry-run
-agent-bom quickstart --project /path/to/repository --run
+agent-bom quickstart --project /path/to/repository --run --open
 ```
 
 The project lane reads the selected repository's manifests, lockfiles and MCP
@@ -266,7 +266,11 @@ Failed scans or unverifiable graph/job writes retain available evidence without
 a receipt. The hash identifies report bytes; it does not authenticate a
 collector or verify remediation.
 
-Start the printed server command before opening either link. On a loopback
+For the default local tenant, `--open` starts the loopback server and opens the
+verified scan's graph after its receipt is written. Ctrl+C stops the server.
+Without `--open`, start the printed server command before opening either link.
+Non-default tenants must omit `--open`; it rejects that combination before scanning.
+On a loopback
 bind the server mints a new dev API key on every start and the browser signs in
 automatically; for the default tenant the printed `AGENT_BOM_NO_AUTH_ROLE=analyst`
 gives that key and browser session the analyst role. A non-default
