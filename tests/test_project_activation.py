@@ -162,6 +162,60 @@ def test_evidence_dir_requires_project(tmp_path):
     assert "--project" in result.output
 
 
+@pytest.mark.parametrize("partial", [False, True])
+def test_project_open_launches_verified_snapshot_and_preserves_exit(project, tmp_path, scan, monkeypatch, partial):
+    monkeypatch.setenv("AGENT_BOM_TENANT_ID", "default")
+    opened = []
+    destination = tmp_path / "opened"
+
+    def run(args, **kwargs):
+        Path(args[args.index("-o") + 1]).write_text(json.dumps({"scan_run": {"outcome": "partial" if partial else "complete"}}))
+        return subprocess.CompletedProcess(args, int(partial))
+
+    def open_dashboard(handoff, *, port):
+        assert (destination / "activation.json").is_file()
+        opened.append((handoff, port))
+
+    monkeypatch.setattr("agent_bom.cli._quickstart.subprocess.run", run)
+    monkeypatch.setattr("agent_bom.cli._quickstart._persist_completed_scan", lambda *args, **kwargs: None)
+    monkeypatch.setattr("agent_bom.cli._quickstart._open_dashboard", open_dashboard)
+    result = CliRunner().invoke(
+        main, ["quickstart", "--project", str(project), "--run", "--open", "--port", "8522", "--evidence-dir", str(destination)]
+    )
+    assert result.exit_code == int(partial), result.output
+    assert opened == [
+        (
+            {
+                "control_plane_db": tmp_path / "control.db",
+                "graph_db": tmp_path / "graph.db",
+                "graph_url": "http://127.0.0.1:8522/security-graph?scan=selected+%2Fscan%3F",
+                "exit_code": int(partial),
+            },
+            8522,
+        )
+    ]
+
+
+def test_project_open_rejects_nondefault_tenant_before_scan(project, scan, monkeypatch):
+    opened = []
+    monkeypatch.setattr("agent_bom.cli._quickstart._open_dashboard", lambda *args, **kwargs: opened.append(args))
+    result = CliRunner().invoke(main, ["quickstart", "--project", str(project), "--run", "--open"])
+    assert result.exit_code == 2, result.output
+    assert "authenticated" in result.output
+    assert not scan and not opened
+
+
+def test_project_open_never_launches_failed_scan(project, tmp_path, scan, monkeypatch):
+    monkeypatch.setenv("AGENT_BOM_TENANT_ID", "default")
+    opened = []
+    monkeypatch.setattr("agent_bom.cli._quickstart._open_dashboard", lambda *args, **kwargs: opened.append(args))
+    monkeypatch.setattr("agent_bom.cli._quickstart.subprocess.run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 2))
+    result = CliRunner().invoke(main, ["quickstart", "--project", str(project), "--run", "--open"])
+    assert result.exit_code == 1, result.output
+    assert "no activation receipt" in result.output
+    assert not opened
+
+
 def test_real_project_scan_retains_exact_job_and_graph(project, tmp_path):
     from agent_bom.api.store import SQLiteJobStore
     from agent_bom.db.graph_store import load_graph, open_graph_db
