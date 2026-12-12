@@ -105,14 +105,17 @@ def test_delta_uses_the_shared_diff_judgement() -> None:
     current = memory.build_summary(
         _report_json([("CVE-1", "requests@2.20.0"), ("CVE-3", "pillow@9.0.0")], ["pw", "fs"]), outcome="complete"
     )
+    previous["comparison_scope_id"] = current["comparison_scope_id"] = "target-a"
+    current["generated_at"] = "2026-11-02T10:00:00+00:00"
     change = memory.compare(previous, current)
     assert (change.new_findings, change.resolved_findings, change.new_servers, change.partial) == (1, 1, 1, False)
     line = memory.delta_line(change)
     assert "Since last scan" in line and "1 new vulnerability" in line and "1 resolved" in line and "1 new MCP server" in line
-    same = memory.compare(current, current)
+    same = memory.compare(current, {**current, "generated_at": "2026-11-03T10:00:00+00:00"})
     assert same.unchanged and "no new or resolved" in memory.delta_line(same)
     partial = memory.compare(previous, memory.build_summary(_report_json([], []), outcome="partial"))
-    assert partial.partial and "partial scan" in memory.delta_line(partial)
+    assert partial.partial and "comparison unverified" in memory.delta_line(partial)
+    assert partial.resolved_findings == 0
 
 
 def test_target_key_does_not_store_inputs_and_distinguishes_targets() -> None:

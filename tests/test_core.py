@@ -783,13 +783,15 @@ def test_diff_resolved_finding():
     from agent_bom.history import diff_reports
 
     baseline = {
-        "generated_at": "2025-01-01T00:00:00",
+        "generated_at": "2025-01-01T00:00:00Z",
+        "scan_run": {"outcome": "complete"},
+        "project_inventory": {"repository_context": {"scope_id": "test-project"}},
         "agents": [],
         "blast_radius": [
             {"vulnerability_id": "CVE-2023-10", "package": "axios@1.6.0", "ecosystem": "npm", "severity": "HIGH"},
         ],
     }
-    current = {"generated_at": "2025-01-02T00:00:00", "agents": [], "blast_radius": []}
+    current = {**baseline, "generated_at": "2025-01-02T00:00:00Z", "agents": [], "blast_radius": []}
     diff = diff_reports(baseline, current)
     assert diff["summary"]["resolved_findings"] == 1
     assert len(diff["resolved"]) == 1

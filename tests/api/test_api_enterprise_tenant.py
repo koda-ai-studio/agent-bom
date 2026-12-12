@@ -1043,6 +1043,11 @@ async def test_export_audit_entries_rejects_unknown_format():
 
 @pytest.mark.asyncio
 async def test_compare_baseline_is_tenant_scoped(isolated_job_store):
+    metadata = {
+        "generated_at": "2026-04-20T00:01:00Z",
+        "scan_run": {"outcome": "complete"},
+        "project_inventory": {"repository_context": {"scope_id": "tenant-alpha-project"}},
+    }
     alpha_job = ScanJob(
         job_id="job-alpha",
         tenant_id="tenant-alpha",
@@ -1050,7 +1055,7 @@ async def test_compare_baseline_is_tenant_scoped(isolated_job_store):
         created_at="2026-04-20T00:00:00Z",
         completed_at="2026-04-20T00:01:00Z",
         request=ScanRequest(),
-        result={"blast_radius": [{"vulnerability_id": "CVE-alpha", "package": "alpha@1.0.0", "severity": "high"}]},
+        result={**metadata, "blast_radius": [{"vulnerability_id": "CVE-alpha", "package": "alpha@1.0.0", "severity": "high"}]},
     )
     alpha_current_job = ScanJob(
         job_id="job-alpha-current",
@@ -1059,7 +1064,7 @@ async def test_compare_baseline_is_tenant_scoped(isolated_job_store):
         created_at="2026-04-21T00:00:00Z",
         completed_at="2026-04-21T00:01:00Z",
         request=ScanRequest(),
-        result={"blast_radius": []},
+        result={**metadata, "generated_at": "2026-04-21T00:01:00Z", "blast_radius": []},
     )
     beta_job = ScanJob(
         job_id="job-beta",
