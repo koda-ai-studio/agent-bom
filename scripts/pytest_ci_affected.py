@@ -32,6 +32,9 @@ SMOKE_TESTS = (
     "tests/test_public_frontdoor_contract.py",
     "tests/test_public_release_contracts.py",
     "tests/test_cli_cold_start.py",
+    # Lazy command registration hides transitive help/option changes from
+    # direct-import matching; validate the complete CLI surface on every PR.
+    "tests/test_cli_lazy_commands.py",
     "tests/test_docs_toolchain.py",
     "tests/test_public_docs_cli_alignment.py",
     "tests/test_readme_demo_excerpt.py",

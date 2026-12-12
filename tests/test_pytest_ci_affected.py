@@ -20,6 +20,22 @@ def test_contract_smoke_always_checks_the_line_ceiling_baseline() -> None:
     assert "tests/test_check_line_ceiling.py" in SMOKE_TESTS
 
 
+@pytest.mark.parametrize(
+    "changed",
+    ["src/agent_bom/cli/_history.py", "src/agent_bom/cli/_advisory_recheck.py", "pyproject.toml"],
+)
+def test_pr_smoke_checks_the_transitive_cli_command_tree(changed: str) -> None:
+    """Lazy commands and dependency changes escape direct-import matching."""
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/pytest_ci_affected.py"), "--root", ".", "--include-smoke", "--correctness", changed],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "tests/test_cli_lazy_commands.py" in result.stdout.splitlines()
+
+
 @pytest.mark.parametrize("changed", ["ui/lib/api-posture.ts", "ui/components/executive-brief/panel.tsx", "ui/app/graph/page.tsx"])
 def test_ui_pr_smoke_checks_the_transitive_canvas_contract(changed: str) -> None:
     result = subprocess.run(
