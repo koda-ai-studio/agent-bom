@@ -215,7 +215,10 @@ def test_quickstart_handoff_identifies_artifact_scope_and_snapshot(tmp_path, _fa
         assert "Package-CVE lookup: skipped (offline inventory); zero CVEs is not a clean verdict." in result.output
     else:
         assert "Package-CVE lookup: requested; inspect scan_run and coverage_warnings in the JSON report." in result.output
-    assert "agent-bom scan . -f json -o agent-bom-report.json" in result.output
+    assert "agent-bom quickstart --project . --dry-run" in result.output
+    assert "agent-bom quickstart --project . --run" in result.output
+    assert "private evidence directory" in result.output
+    assert "project files stay read-only" in result.output
 
 
 def test_quickstart_run_prints_the_configured_control_plane_database(tmp_path, _fake_scan, monkeypatch):

@@ -392,8 +392,11 @@ def _print_quickstart_handoff(
     if not open_ui:
         click.echo("  Or rerun with --open to start the server and open the graph in your browser.")
     click.echo("")
-    click.echo("Next, scan your own repository from its root (uses network advisory lookup):")
-    click.echo("  agent-bom scan . -f json -o agent-bom-report.json")
+    click.echo("Next, activate your own repository in the dashboard from its root (uses network advisory lookup):")
+    click.echo("  agent-bom quickstart --project . --dry-run")
+    click.echo("  agent-bom quickstart --project . --run")
+    click.echo("  # retains the report and graph in a private evidence directory; project files stay read-only.")
+    click.echo("  # add --offline to skip package-CVE lookup; this does not establish a clean verdict.")
     click.echo("  # review scan_run and coverage_warnings before interpreting finding counts.")
     if policy_path is not None:
         click.echo("")
