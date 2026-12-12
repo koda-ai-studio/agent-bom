@@ -1,0 +1,18 @@
+{
+  "nodes": [],
+  "edges": [],
+  "stats": {
+    "total_cves": 0,
+    "total_packages": 0,
+    "total_servers": 0,
+    "total_agents": 0,
+    "total_credentials": 0,
+    "total_tools": 0,
+    "severity_counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    }
+  }
+}

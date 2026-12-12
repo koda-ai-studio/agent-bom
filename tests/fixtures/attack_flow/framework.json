@@ -1,0 +1,197 @@
+{
+  "nodes": [
+    {
+      "id": "cve:CVE-2024-1234",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "cve",
+        "label": "CVE-2024-1234",
+        "severity": "critical",
+        "cvss_score": 9.8,
+        "epss_score": 0.72,
+        "is_kev": true,
+        "risk_score": 9.2,
+        "fixed_version": "4.19.0",
+        "owasp_tags": [
+          "LLM05",
+          "LLM06"
+        ],
+        "atlas_tags": [
+          "AML.T0010"
+        ],
+        "nist_ai_rmf_tags": [
+          "MAP-3.5"
+        ],
+        "owasp_mcp_tags": [
+          "MCP01"
+        ],
+        "owasp_agentic_tags": [
+          "ASI01"
+        ],
+        "eu_ai_act_tags": [
+          "article-9"
+        ]
+      }
+    },
+    {
+      "id": "pkg:express@4.18.2",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 350,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "package",
+        "label": "express",
+        "version": "4.18.2",
+        "ecosystem": "npm",
+        "version_provenance": {
+          "version_source": "lockfile",
+          "confidence": "exact"
+        },
+        "version_source": "lockfile",
+        "version_confidence": "exact"
+      }
+    },
+    {
+      "id": "srv:filesystem",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 700,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "server",
+        "label": "filesystem"
+      }
+    },
+    {
+      "id": "agent:claude-desktop",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 0
+      },
+      "data": {
+        "nodeType": "agent",
+        "label": "claude-desktop",
+        "agent_type": "claude-desktop",
+        "status": "configured"
+      }
+    },
+    {
+      "id": "cred:DB_PASSWORD",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 60
+      },
+      "data": {
+        "nodeType": "credential",
+        "label": "DB_PASSWORD"
+      }
+    },
+    {
+      "id": "tool:read_file",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "tool",
+        "label": "read_file"
+      }
+    },
+    {
+      "id": "tool:write_file",
+      "type": "attackFlowNode",
+      "position": {
+        "x": 1050,
+        "y": 216
+      },
+      "data": {
+        "nodeType": "tool",
+        "label": "write_file"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e:cve:CVE-2024-1234->pkg:express@4.18.2",
+      "source": "cve:CVE-2024-1234",
+      "target": "pkg:express@4.18.2",
+      "type": "smoothstep",
+      "animated": true,
+      "style": {
+        "stroke": "#dc2626"
+      }
+    },
+    {
+      "id": "e:pkg:express@4.18.2->srv:filesystem",
+      "source": "pkg:express@4.18.2",
+      "target": "srv:filesystem",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#3b82f6"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->agent:claude-desktop",
+      "source": "srv:filesystem",
+      "target": "agent:claude-desktop",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#10b981"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->cred:DB_PASSWORD",
+      "source": "srv:filesystem",
+      "target": "cred:DB_PASSWORD",
+      "type": "smoothstep",
+      "animated": true,
+      "style": {
+        "stroke": "#eab308"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->tool:read_file",
+      "source": "srv:filesystem",
+      "target": "tool:read_file",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#a855f7"
+      }
+    },
+    {
+      "id": "e:srv:filesystem->tool:write_file",
+      "source": "srv:filesystem",
+      "target": "tool:write_file",
+      "type": "smoothstep",
+      "style": {
+        "stroke": "#a855f7"
+      }
+    }
+  ],
+  "stats": {
+    "total_cves": 1,
+    "total_packages": 1,
+    "total_servers": 1,
+    "total_agents": 1,
+    "total_credentials": 1,
+    "total_tools": 2,
+    "severity_counts": {
+      "critical": 1,
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "lateral_edges": 0,
+    "cross_poison_servers": 0
+  }
+}
