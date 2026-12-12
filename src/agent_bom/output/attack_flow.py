@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .attack_flow_nodes import AttackFlowBuilder, _severity_color  # noqa: F401 - compatibility re-export
+from .attack_flow_nodes import AttackFlowBuilder  # noqa: F401 - compatibility re-export
 
 _Y_SPACING = 120
 
