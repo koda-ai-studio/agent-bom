@@ -1,13 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./helpers/playwright-test";
 import { ownedFindingAggregates, routeNodeAggregates, withSemanticLayer } from "./helpers/graph-rollup-mocks";
+import { GRAPH_EDGE_KIND_META, type GraphEdgeKindKey } from "../lib/graph-schema.generated";
 
 const stamp = "2026-11-05T00:00:00Z";
 const node = (id: string, entity_type: string, label: string, attributes = {}, severity = "none") => withSemanticLayer({
   id, entity_type, label, attributes, severity, status: "active", risk_score: 0, dimensions: {}, data_sources: ["synthetic-fixture"], compliance_tags: [],
 });
-const edge = (source: string, target: string, relationship: string, direction = "directed") => ({
-  id: `${source}:${relationship}:${target}`, source, target, relationship, direction, traversable: true, weight: 1,
+const edge = (source: string, target: string, relationship: GraphEdgeKindKey) => ({
+  id: `${source}:${relationship}:${target}`, source, target, relationship, direction: GRAPH_EDGE_KIND_META[relationship].direction, traversable: GRAPH_EDGE_KIND_META[relationship].traversable, weight: 1,
   evidence: { tier: "static_scan", source: "synthetic-fixture" }, first_seen: stamp, last_seen: stamp,
 });
 const cloud = {
@@ -23,9 +24,9 @@ const cloud = {
 };
 const agent = {
   nodes: [node("agent", "agent", "Developer Copilot"), node("role", "role", "prod-ai-admin"),
-    node("policy", "policy", "default-deny gateway policy"), node("host", "container", "copilot-portal:2.4.0"), node("peer", "agent", "SRE Runbook Agent")],
-  edges: [edge("role", "agent", "can_access"), edge("policy", "agent", "manages"), edge("agent", "host", "hosted_on"),
-    edge("agent", "peer", "shares_server", "bidirectional"), edge("peer", "host", "hosted_on")],
+    node("manager", "group", "Platform operators"), node("host", "container", "copilot-portal:2.4.0"), node("peer", "agent", "SRE Runbook Agent")],
+  edges: [edge("role", "agent", "can_access"), edge("manager", "agent", "manages"), edge("agent", "host", "hosted_on"),
+    edge("agent", "peer", "shares_server"), edge("peer", "host", "hosted_on")],
 };
 
 async function serve(page: Page, fixture: typeof cloud, rollup: boolean) {
@@ -106,7 +107,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
     expect(errors).toEqual([]);
   });
 
-  test(`agent focus distinguishes access from hosting and policy ${theme} ${width}`, async ({ page }, info) => {
+  test(`agent focus distinguishes access from hosting and management ${theme} ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
     await serve(page, agent, true);
@@ -128,7 +129,15 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
     if (width === 1440) {
       await expect(canvas.locator("[data-reading-focus]")).toHaveCount(1);
       await expect(canvas.locator(".react-flow__edge")).toHaveCount(agent.edges.length);
-      await expect(canvas.locator(".graph-relationship-label:visible")).toHaveCount(agent.edges.filter(edge => edge.relationship === "can_access").length);
+      const focus = await canvas.locator('[data-id="agent"]').boundingBox();
+      const hosting = await canvas.locator('[data-id="peer:hosted_on:host"] .react-flow__edge-path').boundingBox();
+      expect(hosting!.y).toBeGreaterThan(focus!.y + focus!.height);
+      for (const link of agent.edges) {
+        const verb = link.relationship === "hosted_on" ? "hosts" : link.relationship.replaceAll("_", " ");
+        const label = canvas.locator(`.graph-relationship-label[data-edge-id="${link.id}"]`);
+        await expect(label).toBeVisible();
+        await expect(label).toContainText(new RegExp(verb, "i"));
+      }
       await expect(canvas.locator(".react-flow__node")).toHaveCount(5);
       await expect(canvas.locator("[data-internet-anchor]")).toHaveCount(0);
       await stable(page);

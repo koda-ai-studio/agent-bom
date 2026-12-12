@@ -80,9 +80,28 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
     const outgoing = base.nodes.filter(node => node.id !== rootId && !incoming.includes(node) && base.edges.some(edge => edge.source === rootId && edge.target === node.id));
     const ancestors = base.nodes.filter(node => !incoming.includes(node) && graph.edges.some(edge => edge.source === node.id && edge.relationship === "assumes" && incoming.some(parent => parent.id === edge.target)));
     const peers = base.nodes.filter(node => node.id !== rootId && !incoming.includes(node) && !outgoing.includes(node) && !ancestors.includes(node));
+    // Put a shared host and its other workload on the same row below
+    // the focus. Otherwise their direct link appears to pass through it.
+    const shared = (neighbors || !pathAvailable) && !ancestors.length && !peers.length
+      && incoming.length <= 3 && outgoing.length <= 2
+      ? base.edges.find(edge => edge.data?.relationship === "hosts"
+        && incoming.some(host => host.id === edge.source) && outgoing.some(peer => peer.id === edge.target)
+        && base.edges.some(link => link.source === edge.source && link.target === rootId && link.data?.relationship === "hosts"))
+      : undefined;
+    const inputs = incoming.filter(node => node.id !== shared?.source);
+    const inputOrigin = shared ? inputs.length - 1 : (inputs.length - 1) / 2;
+    const showVerbs = Boolean(shared) && base.edges.length <= 5;
+    const positionFor = (node: typeof base.nodes[number]) => {
+      if (node.id === rootId) return { x: 360, y: 160 };
+      if (node.id === shared?.source) return { x: 0, y: 350 };
+      if (node.id === shared?.target) return { x: 720, y: 350 };
+      if (ancestors.includes(node)) return { x: 0, y: -35 };
+      if (inputs.includes(node)) return { x: 0, y: 160 + (inputs.indexOf(node) - inputOrigin) * 190 };
+      if (outgoing.includes(node)) return { x: 720, y: shared ? 0 : outgoing.indexOf(node) * 190 };
+      return { x: 360, y: 380 + peers.indexOf(node) * 190 };
+    };
     const nodes = base.nodes.map(node => ({ ...node,
-      position: ancestors.includes(node) ? { x: 0, y: -35 } : node.id === rootId ? { x: 360, y: 160 } : incoming.includes(node) ? { x: 0, y: 160 + (incoming.indexOf(node) - (incoming.length - 1) / 2) * 190 }
-        : outgoing.includes(node) ? { x: 720, y: outgoing.indexOf(node) * 190 } : { x: 360, y: 380 + peers.indexOf(node) * 190 },
+      position: positionFor(node),
       style: { ...node.style, width: 220, "--graph-node-name-scale": 1 },
       data: { ...node.data, semanticLayout: true, scopePorts: true, captionAbove: ancestors.includes(node), readingFocus: node.id === rootId,
       ...(() => {
@@ -95,15 +114,16 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
     const positions = new Map(nodes.map(node => [node.id, node.position]));
     const edges = base.edges.map(edge => {
       const risk = edge.data?.relationship === "can_access";
+      const port = shared ? (edge.target === shared.target ? 2 : 0) : outgoing.findIndex(node => node.id === edge.target);
       const color = risk ? "var(--graph-edge-risk)" : "var(--graph-edge-structure)";
       return { ...edge, type: "smoothstep",
       ...(typeof edge.markerEnd === "object" ? { markerEnd: { ...edge.markerEnd, color } } : {}),
       ...(typeof edge.markerStart === "object" ? { markerStart: { ...edge.markerStart, color } } : {}),
       ...(positions.get(edge.source)!.x > positions.get(edge.target)!.x ? { sourceHandle: "context", targetHandle: "context" } : {}),
-      ...(edge.source === rootId && outgoing.length <= 3 ? { sourceHandle: `scope-out-${outgoing.findIndex(node => node.id === edge.target)}` } : {}),
+      ...(edge.source === rootId && port >= 0 && outgoing.length <= 3 ? { sourceHandle: `scope-out-${port}` } : {}),
       ...(ancestors.some(node => node.id === edge.source) ? { sourceHandle: "context" } : {}),
       style: { ...edge.style, opacity: 1, strokeWidth: 2, stroke: color },
-      data: { ...edge.data, directionEmphasis: true, labelVisibility: risk ? "show" : "auto", quietLabel: !risk, directOverview: true } }; });
+      data: { ...edge.data, directionEmphasis: true, labelVisibility: risk || showVerbs ? "show" : "auto", quietLabel: !risk && !showVerbs, directOverview: true } }; });
     if (!neighbors && pathAvailable) return agentPathGraph(graph, { nodes, edges }, rootId, onInspect, selectedEntry, () => setEntry("identity"));
     const context = withInternetAnchor(nodes, edges);
     return {
