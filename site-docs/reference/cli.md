@@ -411,3 +411,18 @@ Contract](remediate-output.md).
 | `AGENT_BOM_ALLOW_PRIVATE_EGRESS_URLS` | Allow HTTP / loopback outbound URLs for local fleet sync pilots | Only when pushing to local HTTP endpoints |
 | `AGENT_BOM_SKIP_UPDATE_CHECK` / `AGENT_BOM_OFFLINE` | Suppress background PyPI version check on CLI startup | Air-gap / offline installs |
 | `AGENT_BOM_REGISTRY_MAX_IMAGES` / `AGENT_BOM_REGISTRY_MAX_TAGS_PER_REPO` | Cap the `cloud registry-scan` work list | Only for registry sweeps |
+
+
+## Recheck advisories for baseline versions
+
+```bash
+agent-bom report rescan before.json --output recheck.json --md recheck.md
+```
+
+The JSON and Markdown artifacts distinguish still-reported, newly reported,
+no-longer-reported, and unverified advisories. Incomplete lookups exit 2;
+remaining or newly reported advisories exit 1. The receipt identifies itself as
+`advisory_recheck` with `remediation_verified: false`: it queries the versions
+recorded in `before.json`, without inspecting installed state. After changing a
+project, run a new project scan and compare its evidence; use
+`agent-bom verify-remediation --help` for installed Python metadata verification.
