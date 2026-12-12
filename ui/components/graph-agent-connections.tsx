@@ -12,6 +12,7 @@ import type { CSSProperties } from "react";
 import { lineageNodeTypes, type LineageNodeData } from "@/components/lineage-nodes";
 import { relationshipEdgeTypes } from "@/components/relationship-edge";
 import { createExpandedGraphFilters } from "@/components/lineage-filter";
+import { useDisplayNodeMeasurements } from "@/hooks/use-display-node-measurements";
 import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import { LegibleFitControls } from "@/components/graph-legible-controls";
 import { CONTROLS_CLASS } from "@/lib/graph-utils";
@@ -110,6 +111,9 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
       edges: context.edges.map(edge => edge.data?.displayOnly ? { ...edge, targetHandle: "above", style: { ...edge.style, stroke: "var(--graph-edge-exposure)" }, data: { ...edge.data, directOverview: true, directionEmphasis: true, labelVisibility: "hide" } } : edge),
     };
   }, [graph, rootId, aggregate, onFindings, onInspect, records, neighbors, pathAvailable, selectedEntry]);
+  // A scope or badge refresh replaces the controlled nodes. Retain their
+  // dimensions so React Flow keeps the handles and edges between renders.
+  const measured = useDisplayNodeMeasurements(flow?.nodes ?? []);
   if (error) return <div role="alert" className="p-4 text-sm">Recorded connections could not be loaded. <button className="underline" onClick={() => setRetry(n => n + 1)}>Retry connections</button></div>;
   if (!graph || !flow) return <p role="status" className="p-4">Loading recorded connections…</p>;
   const labels = new Map(graph.nodes.map(node => [node.id, node.label]));
@@ -150,7 +154,7 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
         <button key={node.id} className="graph-page-action text-xs" onClick={node.data.onExploreFindings}>{node.data.label} · {node.data.findingAggregate!.issue_count} {node.data.findingAggregate!.issue_count === 1 ? "finding" : "findings"}</button>)}</div>
     </section> : <div className="flex"><div className="min-w-0 flex-1">{view === "table" ? <GraphAgentRelationshipTable graph={graph} onInspect={onInspect} />
       : <ReactFlowProvider key={`${rootId}:${narrow}:${neighbors}:${selectedEntry}:${details}:${flow.nodes.map(node => node.id).join("|")}`}><div ref={canvasRef} data-testid="graph-agent-evidence" data-layout={neighbors || !pathAvailable ? "neighborhood" : "path"} style={{ height: fittedCanvasHeight(Math.max(420, ...flow.nodes.map(node => node.position.y + (neighbors || !pathAvailable ? 150 : 210))), room) }}>
-      {room !== undefined && <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={flow.nodes} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
+      {room !== undefined && <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={measured.nodes} onNodesChange={measured.onNodesChange} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
         fitView fitViewOptions={FIT} minZoom={0.35} nodesDraggable={false} nodesConnectable={false}
         proOptions={{ hideAttribution: true }} onNodeClick={(_, node) => { if (!node.data.displayOnly) onInspect(node.id, node.data.label); }}>
         <Background gap={20} size={1} /><LegibleFitControls className={CONTROLS_CLASS} floor={0.65} showInteractive={false} />

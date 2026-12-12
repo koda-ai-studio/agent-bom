@@ -10,6 +10,14 @@ const group: N = { id: "display:findings:asset", position: { x: 370, y: 0 }, dat
 const dimensions = (id: string, width: number): NodeChange<N> => ({ id, type: "dimensions", dimensions: { width, height: 180 } });
 
 describe("useDisplayNodeMeasurements", () => {
+  it("retains asset dimensions across badge refreshes in a read-only graph", () => {
+    const { result, rerender } = renderHook((nodes: N[]) => useDisplayNodeMeasurements(nodes), { initialProps: [asset] });
+    act(() => result.current.onNodesChange([dimensions(asset.id, 220)]));
+    rerender([{ ...asset, data: { ...asset.data, label: "Updated asset" } }]);
+    expect(result.current.nodes[0]?.measured).toEqual({ width: 220, height: 180 });
+    expect(result.current.nodes[0]?.data.label).toBe("Updated asset");
+  });
+
   it("forwards canonical changes and keeps display nodes out of the persisted layout", () => {
     const persist = vi.fn();
     const { result } = renderHook(() => useDisplayNodeMeasurements([asset, group], persist));

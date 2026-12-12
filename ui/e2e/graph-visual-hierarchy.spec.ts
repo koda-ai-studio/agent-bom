@@ -113,6 +113,17 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
     await page.goto("/graph?scan=hierarchy&rollup=1");
     const canvas = page.getByTestId("graph-agent-evidence");
     await expect(canvas).toBeVisible();
+    if (width === 1440) {
+      await expect(canvas.locator(".react-flow__edge")).toHaveCount(agent.edges.length);
+      await stable(page);
+      // Re-selecting the active scope must not hide already measured nodes.
+      await canvas.evaluate(el => {
+        const observer = new MutationObserver(() => {
+          if (el.querySelector(".react-flow__node[style*='visibility: hidden']")) el.setAttribute("data-lost-measurements", "true");
+        });
+        observer.observe(el, { subtree: true, attributes: true, attributeFilter: ["style"] });
+      });
+    }
     await page.getByLabel("Connection scope").selectOption("agent");
     if (width === 1440) {
       await expect(canvas.locator("[data-reading-focus]")).toHaveCount(1);
@@ -121,6 +132,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
       await expect(canvas.locator(".react-flow__node")).toHaveCount(5);
       await expect(canvas.locator("[data-internet-anchor]")).toHaveCount(0);
       await stable(page);
+      expect(await canvas.getAttribute("data-lost-measurements")).toBeNull();
       for (const link of agent.edges) {
         const rendered = canvas.locator(`.react-flow__edge[data-id="${link.id}"]`);
         await expect(rendered.locator(".react-flow__edge-path")).toHaveAttribute("marker-end", /.+/);
