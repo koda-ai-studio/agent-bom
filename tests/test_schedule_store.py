@@ -557,6 +557,20 @@ class TestParseCronNext:
 # ─── scheduler_loop ───────────────────────────────────────────────────────────
 
 
+def _run_scheduler_poll(store, mock_scan):
+    """Stop at the first poll boundary, after dispatch and persistence finish."""
+    from agent_bom.api.scheduler import scheduler_loop
+
+    async def run():
+        with patch("asyncio.sleep", side_effect=asyncio.CancelledError) as pause:
+            with pytest.raises(asyncio.CancelledError):
+                await scheduler_loop(store, mock_scan, interval_seconds=60)
+            # The error path backs off for 120 seconds instead.
+            pause.assert_awaited_once_with(60)
+
+    asyncio.run(run())
+
+
 class TestSchedulerLoop:
     @pytest.fixture(autouse=True)
     def isolate_quota_database(self, monkeypatch):
@@ -569,7 +583,6 @@ class TestSchedulerLoop:
 
     def test_triggers_due_schedule(self):
         """Scheduler loop triggers due scans."""
-        from agent_bom.api.scheduler import scheduler_loop
 
         store = InMemoryScheduleStore()
         store.put(_make_schedule("s1", next_run="2020-01-01T00:00:00+00:00", enabled=True), tenant_id="default")
@@ -580,21 +593,11 @@ class TestSchedulerLoop:
             triggered.append({"config": config, "metadata": metadata})
             return "job-123"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            await asyncio.sleep(0.1)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
-        asyncio.run(_run())
+        _run_scheduler_poll(store, mock_scan)
         assert len(triggered) >= 1
 
     def test_in_memory_store_ignores_postgres_env(self, monkeypatch):
         """Global Postgres env should not block non-Postgres schedule stores."""
-        from agent_bom.api.scheduler import scheduler_loop
 
         store = InMemoryScheduleStore()
         store.put(_make_schedule("s1", next_run="2020-01-01T00:00:00+00:00", enabled=True), tenant_id="default")
@@ -606,16 +609,7 @@ class TestSchedulerLoop:
             triggered.append({"config": config, "metadata": metadata})
             return "job-123"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            await asyncio.sleep(0.1)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
-        asyncio.run(_run())
+        _run_scheduler_poll(store, mock_scan)
         assert len(triggered) >= 1
 
     def test_in_memory_store_does_not_enter_postgres_rls_bypass(self, monkeypatch):
@@ -623,7 +617,6 @@ class TestSchedulerLoop:
         import contextlib
 
         from agent_bom.api import postgres_store
-        from agent_bom.api.scheduler import scheduler_loop
 
         @contextlib.contextmanager
         def fail_if_called():
@@ -641,21 +634,11 @@ class TestSchedulerLoop:
             triggered.append({"config": config, "metadata": metadata})
             return "job-123"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            await asyncio.sleep(0.1)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
-        asyncio.run(_run())
+        _run_scheduler_poll(store, mock_scan)
         assert len(triggered) >= 1
 
     def test_skips_disabled_schedule(self):
         """Scheduler loop skips disabled schedules."""
-        from agent_bom.api.scheduler import scheduler_loop
 
         store = InMemoryScheduleStore()
         store.put(_make_schedule("s1", next_run="2020-01-01T00:00:00+00:00", enabled=False), tenant_id="default")
@@ -666,21 +649,11 @@ class TestSchedulerLoop:
             triggered.append({"config": config, "metadata": metadata})
             return "job-123"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            await asyncio.sleep(0.1)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
-        asyncio.run(_run())
+        _run_scheduler_poll(store, mock_scan)
         assert len(triggered) == 0
 
     def test_updates_last_run(self):
         """Scheduler updates last_run after triggering."""
-        from agent_bom.api.scheduler import scheduler_loop
 
         store = InMemoryScheduleStore()
         store.put(_make_schedule("s1", next_run="2020-01-01T00:00:00+00:00", enabled=True), tenant_id="default")
@@ -690,16 +663,7 @@ class TestSchedulerLoop:
             triggered.append({"config": config, "metadata": metadata})
             return "job-456"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            await asyncio.sleep(0.1)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
-        asyncio.run(_run())
+        _run_scheduler_poll(store, mock_scan)
         updated = store.get("s1", tenant_id="default")
         assert updated.last_run is not None
         assert updated.last_job_id == "job-456"
@@ -709,7 +673,6 @@ class TestSchedulerLoop:
 
     def test_deleted_schedule_is_not_resurrected_after_trigger(self):
         """A concurrent source deletion can remove a schedule during dispatch."""
-        from agent_bom.api.scheduler import scheduler_loop
 
         store = InMemoryScheduleStore()
         store.put(_make_schedule("s1", next_run="2020-01-01T00:00:00+00:00", enabled=True), tenant_id="default")
@@ -718,22 +681,12 @@ class TestSchedulerLoop:
             store.delete(metadata["schedule_id"], tenant_id=metadata["tenant_id"])
             return "job-after-delete"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            await asyncio.sleep(0.1)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
-        asyncio.run(_run())
+        _run_scheduler_poll(store, mock_scan)
         assert store.get("s1", tenant_id="default") is None
 
     def test_postgres_scheduler_binds_tenant_before_dispatch(self, monkeypatch):
         """Maintenance discovery must not leave the dispatch callback on the default RLS tenant."""
         from agent_bom.api.postgres_common import _current_tenant
-        from agent_bom.api.scheduler import scheduler_loop
 
         class PostgresScheduleStore(InMemoryScheduleStore):
             pass
@@ -776,20 +729,8 @@ class TestSchedulerLoop:
             observed_tenants.append(_current_tenant.get())
             return "tenant-job"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            # Wait for the dispatch rather than a fixed window a loaded runner can miss.
-            deadline = asyncio.get_running_loop().time() + 5
-            while not observed_tenants and asyncio.get_running_loop().time() < deadline:
-                await asyncio.sleep(0.01)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
         with patch("agent_bom.api.postgres_common._get_pool", return_value=_FakePool()):
-            asyncio.run(_run())
+            _run_scheduler_poll(store, mock_scan)
 
         assert observed_tenants
         assert set(observed_tenants) == {"tenant-alpha"}
@@ -797,7 +738,6 @@ class TestSchedulerLoop:
 
     def test_skips_due_scans_without_postgres_leader_lock(self, monkeypatch):
         """Only the replica holding the advisory lock should trigger schedules."""
-        from agent_bom.api.scheduler import scheduler_loop
 
         class PostgresScheduleStore(InMemoryScheduleStore):
             pass
@@ -833,16 +773,7 @@ class TestSchedulerLoop:
             triggered.append({"config": config, "metadata": metadata})
             return "job-123"
 
-        async def _run():
-            task = asyncio.create_task(scheduler_loop(store, mock_scan, interval_seconds=0))
-            await asyncio.sleep(0.05)
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass  # expected: the task was just cancelled
-
         with patch("agent_bom.api.postgres_common._get_pool", return_value=_FakePool()):
-            asyncio.run(_run())
+            _run_scheduler_poll(store, mock_scan)
 
         assert triggered == []
