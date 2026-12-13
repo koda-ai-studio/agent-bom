@@ -3,6 +3,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, Iterable
 
+import pytest
+
 from agent_bom.cloud.authorization_evidence import EvidenceSourceState
 from agent_bom.cloud.azure_authorization_collector import collect_azure_authorization
 
@@ -230,7 +232,7 @@ def test_malformed_nested_deny_rule_marks_source_partial() -> None:
     assert source["diagnostics"] == ["dropped 1 malformed deny assignment record"]
 
 
-class _DeniedError(Exception):
+class _DeniedError(OSError):
     status_code = 403
 
 
@@ -302,3 +304,55 @@ def test_deny_assignment_access_denied_is_structured() -> None:
             "resource_type": "Azure deny assignments",
         }
     ]
+
+
+class _ReadError(OSError):
+    def __init__(self, code: int):
+        super().__init__("private provider details")
+        self.status_code = code
+
+
+@pytest.mark.parametrize(("code", "status"), [(403, "denied"), (429, "throttled"), (503, "unavailable")])
+@pytest.mark.parametrize("name", ["role_assignments", "deny_assignments", "role_definitions"])
+def test_read_failure_preserves_evidence_and_classifies_status(code, status, name):
+    def pages():
+        yield _assignment("sp-1") if name == "role_assignments" else _deny_assignment()
+        raise _ReadError(code)
+
+    client = _client()
+    if name == "role_definitions":
+
+        def fail(_role_id):
+            raise _ReadError(code)
+
+        client.role_definitions.get_by_id = fail
+    else:
+        getattr(client, name).values = pages()
+    warnings, missing = [], []
+    result = collect_azure_authorization(object(), "sub-1", client=client, warnings=warnings, missing=missing)
+    sources = {item["name"]: item for item in result["authorization_sources"]}
+    assert len(result[name]) == (0 if name == "role_definitions" else 1)
+    assert sources[name]["collection_status"] == status
+    assert sources[name]["state"] != "complete"
+    if name == "role_assignments":
+        assert sources["role_definitions"]["state"] != "complete"
+        assert result["role_assignments"][0]["role_name"] == "Storage Reader"
+    assert bool(missing) == (code == 403)
+    assert warnings and "private provider details" not in repr((warnings, result))
+
+
+def test_empty_feeds_are_successful_without_warnings():
+    warnings = []
+    result = collect_azure_authorization(object(), "sub-1", client=_client(assignments=[], denies=[]), warnings=warnings)
+    assert all(s["collection_status"] == "empty" and s["state"] == "complete" for s in result["authorization_sources"])
+    assert not warnings
+
+
+def test_unexpected_defect_is_not_a_provider_outcome():
+    def broken():
+        raise RuntimeError("defect")
+
+    client = _client()
+    client.role_assignments.list_for_subscription = broken
+    with pytest.raises(RuntimeError, match="defect"):
+        collect_azure_authorization(object(), "sub-1", client=client, warnings=[])
