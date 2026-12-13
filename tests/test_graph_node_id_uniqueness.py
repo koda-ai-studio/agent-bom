@@ -104,3 +104,23 @@ def test_cli_demo_graph_export_has_unique_node_ids(tmp_path: Path) -> None:
     node_ids = {e["data"]["id"] for e in nodes}
     dangling = [e["data"] for e in elements if "source" in e["data"] and not {e["data"]["source"], e["data"]["target"]} <= node_ids]
     assert dangling == []
+
+
+@pytest.mark.parametrize("collapse", [False, True])
+@pytest.mark.parametrize("include", [False, True])
+def test_graph_server_risk_matches_distinct_versioned_package_edges(collapse, include) -> None:
+    report, brs = _shared_package_report()
+    affected, clean = report.agents[0].mcp_servers
+    affected.packages.append(affected.packages[0])
+    clean.packages = [Package(name="requests", version="2.32.0", ecosystem="pypi")]
+    rows = [e["data"] for e in build_graph_elements(report, brs, collapse_cves=collapse, include_cve_nodes=include)]
+    risk = next(row for row in rows if affected.name in row.get("tip", "") and "vulnPackageCount" in row)
+    safe = next(row for row in rows if clean.name in row.get("tip", "") and "vulnPackageCount" in row)
+    assert risk["type"] == "server_vuln"
+    assert risk["label"].startswith("RISK ")
+    assert "Vulnerable packages: 1" in risk["tip"]
+    edges = [row for row in rows if row.get("source") == risk["id"] and row["type"] == "depends_on"]
+    assert risk["vulnPackageCount"] == len(edges) == 1
+    assert risk["vulnCount"] == edges[0]["vulnCount"] == 1
+    assert safe["type"] == "server_clean"
+    assert safe["vulnPackageCount"] == safe["vulnCount"] == 0

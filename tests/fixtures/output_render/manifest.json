@@ -1,6 +1,6 @@
 {
  "demo": {
-  "html": "637e0d93e9e190bf0e9df73e55b4a293449d74248072cbae9c0626268d2ad488",
+  "html": "ea5d6e728e073bee69cc27fe0eb43843fd9f6742a0846ca2fbe33efb06c89816",
   "html_offline": "8b733f43fedfa6b8eb112d36c36cb8a6a5e3b1ddf099a105ea1d7f0e10202787",
   "sarif_exclude_unfixable": "08891d515387a7d33e4267bea610be5396165516440bb3f8f16871350496db43",
   "sarif_file": "49bf82d6f8497a24e452681dc53ec519f58b9ee93264eaf8313934590c3443ec",
@@ -14,7 +14,7 @@
   "sarif_stdout": "22153cf4f2e1d6f77abfe93da6c42b5056e1fbf09313af06f09b08159bb7b605"
  },
  "rich": {
-  "html": "a459726a75dbfead04ab469139785e01c7baf8dbad8b619452b471692247af5c",
+  "html": "0080ba701610a44a82433b01d22807dd40ce1a2573c2a798cb466f6d220d4c3a",
   "html_offline": "ee7d9a34bf93c39b7671164030f567eade500a99afd41a00e17bac310843aea2",
   "sarif_exclude_unfixable": "f8506af59f49c07a51833c63a2876a54fd7e3bf17a842ac9cc5e84a175eee1a6",
   "sarif_file": "4b9ad081d749fb2c76742e7e031adb7bcd484b4306e144fcabbddea7fc3bcf9a",

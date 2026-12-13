@@ -4273,23 +4273,18 @@
       "deferred_imports": 3
     },
     "output/graph.py": {
-      "deferred_imports": 6,
-      "file_lines": 925
+      "deferred_imports": 4,
+      "file_lines": 828
     },
     "output/graph.py::_append_repo_structure_elements": {
-      "complexity": 25,
-      "function_lines": 153
+      "complexity": 21,
+      "function_lines": 141
     },
     "output/graph.py::_append_source_tool_elements": {
-      "complexity": 20,
-      "function_lines": 163
+      "function_lines": 97
     },
     "output/graph.py::build_attack_flow_elements": {
-      "function_lines": 122
-    },
-    "output/graph.py::build_graph_elements": {
-      "complexity": 27,
-      "function_lines": 318
+      "function_lines": 113
     },
     "output/graph.py::sanitize_graph_elements": {
       "complexity": 16

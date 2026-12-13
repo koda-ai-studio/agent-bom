@@ -13,11 +13,44 @@ let credentialsOnly=false;
 let activeSeverity='all';
 const expandedPackages = new Map();
 cytoscape.use(cytoscapeDagre);
+const compact=window.matchMedia('(max-width: 767px)').matches;
+function graphLayout(fit=true){{
+  return {{
+    name:'dagre',rankDir:compact ? 'TB' : 'LR',align:'DL',
+    nodeSep:compact ? 14 : 90,edgeSep:20,rankSep:compact ? 56 : 132,
+    padding:compact ? 12 : 56,ranker:'network-simplex',acyclicer:'greedy',
+    animate:false,fit
+  }};
+}}
+// Sanitized export labels are single-line. Wrap only the display copy.
+function graphLabel(node){{
+  const d=node.data();
+  const label=String(d.label || '');
+  const count=d.vulnCount;
+  const cves=count+' '+(count===1 ? 'CVE' : 'CVEs');
+  if(String(d.type).startsWith('server_')){{
+    const suffix=d.packageCount+' pkg'+(count ? ' • '+count+' CVEs' : '');
+    if(label.endsWith(suffix)){{
+      const name=label.slice(0,-suffix.length).trimEnd();
+      return name+'\\n'+d.packageCount+' pkg'+(count ? (compact ? '\\n' : ' • ')+cves : '');
+    }}
+  }}
+  if(d.type==='pkg_vuln' && d.collapsedCves && d.version){{
+    const marker='@'+d.version+' ';
+    const at=label.lastIndexOf(marker);
+    if(at>0){{
+      const title=label.slice(0,at)+(compact ? '\\n' : '@')+d.version;
+      const summary=label.slice(at+marker.length).replace(' • '+count+' CVEs',(compact ? '\\n' : ' • ')+cves);
+      return title+'\\n'+summary;
+    }}
+  }}
+  return label;
+}}
 const cy=cytoscape({{
   container:document.getElementById('cy'),elements:els,
-  layout:{{name:'dagre',rankDir:'LR',align:'DL',nodeSep:90,edgeSep:20,rankSep:240,padding:56,ranker:'network-simplex',acyclicer:'greedy'}},
+  layout:graphLayout(),
   style:[
-    {{selector:'node',style:{{'label':'data(label)','text-wrap':'wrap','text-max-width':180,
+    {{selector:'node',style:{{'label':graphLabel,'text-wrap':'wrap','text-max-width':180,
       'font-size':14,'font-weight':700,'min-zoomed-font-size':6,'text-valign':'center','color':'#e7e9ea','width':160,'height':46,
       'shape':'roundrectangle','background-color':'#2f3336','border-width':1.2,'border-color':'#444',
       'text-outline-width':2,'text-outline-color':'#0f1419'}}}},
@@ -101,6 +134,10 @@ const cy=cytoscape({{
     {{selector:'edge[type="contains"]',style:{{'line-color':'#0d9488','target-arrow-color':'#0d9488','width':1.6}}}},
     {{selector:'edge[type="has_finding"]',style:{{'line-style':'dashed','line-color':'#a371f7','target-arrow-color':'#a371f7','width':1.8}}}},
     {{selector:'edge[type="affects"]',style:{{'line-style':'dashed','line-color':'#ff5d5d','target-arrow-color':'#ff5d5d','width':1.8}}}},
+    ...(compact ? [{{selector:'node',style:{{
+      'width':104,'height':100,'font-size':14,'text-max-width':94,
+      'text-overflow-wrap':'anywhere','text-wrap':'wrap'
+    }}}}] : []),
     {{selector:'.faded',style:{{'opacity':0.08}}}},
     {{selector:'.focus',style:{{'opacity':1,'border-width':4,'border-color':'#58a6ff','z-index':9999}}}},
     {{selector:'edge.focus',style:{{'opacity':1,'line-color':'#58a6ff','target-arrow-color':'#58a6ff','width':2.4}}}},
@@ -111,19 +148,7 @@ const cy=cytoscape({{
 const riskByNodeId = new Map(topRisks.map((risk)=>[risk.nodeId, risk]));
 
 function runGraphLayout(){{
-  cy.layout({{
-    name:'dagre',
-    rankDir:'LR',
-    align:'DL',
-    nodeSep:90,
-    edgeSep:20,
-    rankSep:240,
-    padding:56,
-    ranker:'network-simplex',
-    acyclicer:'greedy',
-    animate:false,
-    fit:false,
-  }}).run();
+  cy.layout(graphLayout(false)).run();
 }}
 
 function severityClass(sev){{
@@ -416,7 +441,7 @@ function fitAll(){{
   document.getElementById('chip-focus').classList.remove('active');
   applyFilters();
   cy.resize();
-  cy.fit(cy.elements(':visible'), 60);
+  cy.fit(cy.elements(':visible'), compact ? 12 : 60);
 }}
 
 function focusNode(nodeId, opts){{

@@ -111,3 +111,11 @@ def test_desktop_layout_keeps_overlays_off_the_canvas() -> None:
     assert "position: fixed" not in desktop[desktop.index("#controls {{") : desktop.index("#controls button")]
     toggle = _function(_GRAPH_HTML_TEMPLATE_BODY, "togglePanel")
     assert "classList.toggle('collapsed')" in toggle and "fitAll();" in toggle
+
+
+def test_phone_graph_uses_compact_vertical_ranks_on_first_draw_and_relayout() -> None:
+    body = _GRAPH_HTML_TEMPLATE_BODY
+    assert "rankDir:compact ? 'TB' : 'LR'" in body
+    assert "layout:graphLayout()" in body
+    assert "cy.layout(graphLayout(false))" in body
+    assert "compact ? 12 : 60" in _function(body, "fitAll")

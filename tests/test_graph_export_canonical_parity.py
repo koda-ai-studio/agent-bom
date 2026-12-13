@@ -49,7 +49,9 @@ def test_cli_graph_format_uses_canonical_ids_and_entity_types(tmp_path_factory):
     mismatched = [(node["id"], node.get("entity_type")) for node in nodes if canonical.get(node["id"]) != node.get("entity_type")]
     assert mismatched == []
     # The display kind stays available to the HTML renderer.
-    assert {"server_cred", "pkg_vuln", "cve", "finding"} <= {node["type"] for node in nodes}
+    assert {"server_vuln", "pkg_vuln", "cve", "finding"} <= {node["type"] for node in nodes}
+    # A risk badge takes precedence without losing the credential indicator.
+    assert any(node["type"] == "server_vuln" and node["hasCredentials"] and node["vulnPackageCount"] > 0 for node in nodes)
     ids = {node["id"] for node in nodes}
     for element in cytoscape["elements"]:
         if "source" in element["data"]:
