@@ -12,6 +12,7 @@ import type { CSSProperties } from "react";
 import { lineageNodeTypes, type LineageNodeData } from "@/components/lineage-nodes";
 import { relationshipEdgeTypes } from "@/components/relationship-edge";
 import { createExpandedGraphFilters } from "@/components/lineage-filter";
+import { useDisplayNodeMeasurements } from "@/hooks/use-display-node-measurements";
 import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
 import { LegibleFitControls } from "@/components/graph-legible-controls";
 import { CONTROLS_CLASS } from "@/lib/graph-utils";
@@ -79,9 +80,28 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
     const outgoing = base.nodes.filter(node => node.id !== rootId && !incoming.includes(node) && base.edges.some(edge => edge.source === rootId && edge.target === node.id));
     const ancestors = base.nodes.filter(node => !incoming.includes(node) && graph.edges.some(edge => edge.source === node.id && edge.relationship === "assumes" && incoming.some(parent => parent.id === edge.target)));
     const peers = base.nodes.filter(node => node.id !== rootId && !incoming.includes(node) && !outgoing.includes(node) && !ancestors.includes(node));
+    // Put a shared host and its other workload on the same row below
+    // the focus. Otherwise their direct link appears to pass through it.
+    const shared = (neighbors || !pathAvailable) && !ancestors.length && !peers.length
+      && incoming.length <= 3 && outgoing.length <= 2
+      ? base.edges.find(edge => edge.data?.relationship === "hosts"
+        && incoming.some(host => host.id === edge.source) && outgoing.some(peer => peer.id === edge.target)
+        && base.edges.some(link => link.source === edge.source && link.target === rootId && link.data?.relationship === "hosts"))
+      : undefined;
+    const inputs = incoming.filter(node => node.id !== shared?.source);
+    const inputOrigin = shared ? inputs.length - 1 : (inputs.length - 1) / 2;
+    const showVerbs = Boolean(shared) && base.edges.length <= 5;
+    const positionFor = (node: typeof base.nodes[number]) => {
+      if (node.id === rootId) return { x: 360, y: 160 };
+      if (node.id === shared?.source) return { x: 0, y: 350 };
+      if (node.id === shared?.target) return { x: 720, y: 350 };
+      if (ancestors.includes(node)) return { x: 0, y: -35 };
+      if (inputs.includes(node)) return { x: 0, y: 160 + (inputs.indexOf(node) - inputOrigin) * 190 };
+      if (outgoing.includes(node)) return { x: 720, y: shared ? 0 : outgoing.indexOf(node) * 190 };
+      return { x: 360, y: 380 + peers.indexOf(node) * 190 };
+    };
     const nodes = base.nodes.map(node => ({ ...node,
-      position: ancestors.includes(node) ? { x: 0, y: -35 } : node.id === rootId ? { x: 360, y: 160 } : incoming.includes(node) ? { x: 0, y: 160 + (incoming.indexOf(node) - (incoming.length - 1) / 2) * 190 }
-        : outgoing.includes(node) ? { x: 720, y: outgoing.indexOf(node) * 190 } : { x: 360, y: 380 + peers.indexOf(node) * 190 },
+      position: positionFor(node),
       style: { ...node.style, width: 220, "--graph-node-name-scale": 1 },
       data: { ...node.data, semanticLayout: true, scopePorts: true, captionAbove: ancestors.includes(node), readingFocus: node.id === rootId,
       ...(() => {
@@ -94,15 +114,16 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
     const positions = new Map(nodes.map(node => [node.id, node.position]));
     const edges = base.edges.map(edge => {
       const risk = edge.data?.relationship === "can_access";
+      const port = shared ? (edge.target === shared.target ? 2 : 0) : outgoing.findIndex(node => node.id === edge.target);
       const color = risk ? "var(--graph-edge-risk)" : "var(--graph-edge-structure)";
       return { ...edge, type: "smoothstep",
       ...(typeof edge.markerEnd === "object" ? { markerEnd: { ...edge.markerEnd, color } } : {}),
       ...(typeof edge.markerStart === "object" ? { markerStart: { ...edge.markerStart, color } } : {}),
       ...(positions.get(edge.source)!.x > positions.get(edge.target)!.x ? { sourceHandle: "context", targetHandle: "context" } : {}),
-      ...(edge.source === rootId && outgoing.length <= 3 ? { sourceHandle: `scope-out-${outgoing.findIndex(node => node.id === edge.target)}` } : {}),
+      ...(edge.source === rootId && port >= 0 && outgoing.length <= 3 ? { sourceHandle: `scope-out-${port}` } : {}),
       ...(ancestors.some(node => node.id === edge.source) ? { sourceHandle: "context" } : {}),
       style: { ...edge.style, opacity: 1, strokeWidth: 2, stroke: color },
-      data: { ...edge.data, directionEmphasis: true, labelVisibility: risk ? "show" : "auto", quietLabel: !risk, directOverview: true } }; });
+      data: { ...edge.data, directionEmphasis: true, labelVisibility: risk || showVerbs ? "show" : "auto", quietLabel: !risk && !showVerbs, directOverview: true } }; });
     if (!neighbors && pathAvailable) return agentPathGraph(graph, { nodes, edges }, rootId, onInspect, selectedEntry, () => setEntry("identity"));
     const context = withInternetAnchor(nodes, edges);
     return {
@@ -110,6 +131,9 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
       edges: context.edges.map(edge => edge.data?.displayOnly ? { ...edge, targetHandle: "above", style: { ...edge.style, stroke: "var(--graph-edge-exposure)" }, data: { ...edge.data, directOverview: true, directionEmphasis: true, labelVisibility: "hide" } } : edge),
     };
   }, [graph, rootId, aggregate, onFindings, onInspect, records, neighbors, pathAvailable, selectedEntry]);
+  // A scope or badge refresh replaces the controlled nodes. Retain their
+  // dimensions so React Flow keeps the handles and edges between renders.
+  const measured = useDisplayNodeMeasurements(flow?.nodes ?? []);
   if (error) return <div role="alert" className="p-4 text-sm">Recorded connections could not be loaded. <button className="underline" onClick={() => setRetry(n => n + 1)}>Retry connections</button></div>;
   if (!graph || !flow) return <p role="status" className="p-4">Loading recorded connections…</p>;
   const labels = new Map(graph.nodes.map(node => [node.id, node.label]));
@@ -150,7 +174,7 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
         <button key={node.id} className="graph-page-action text-xs" onClick={node.data.onExploreFindings}>{node.data.label} · {node.data.findingAggregate!.issue_count} {node.data.findingAggregate!.issue_count === 1 ? "finding" : "findings"}</button>)}</div>
     </section> : <div className="flex"><div className="min-w-0 flex-1">{view === "table" ? <GraphAgentRelationshipTable graph={graph} onInspect={onInspect} />
       : <ReactFlowProvider key={`${rootId}:${narrow}:${neighbors}:${selectedEntry}:${details}:${flow.nodes.map(node => node.id).join("|")}`}><div ref={canvasRef} data-testid="graph-agent-evidence" data-layout={neighbors || !pathAvailable ? "neighborhood" : "path"} style={{ height: fittedCanvasHeight(Math.max(420, ...flow.nodes.map(node => node.position.y + (neighbors || !pathAvailable ? 150 : 210))), room) }}>
-      {room !== undefined && <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={flow.nodes} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
+      {room !== undefined && <GraphEdgeFocusBoundary><ReactFlow style={{ "--graph-node-label-size": "18px", "--graph-node-meta-size": "14px", "--graph-node-glyph-size": "76px", "--graph-node-icon-size": "36px" } as CSSProperties} nodes={measured.nodes} onNodesChange={measured.onNodesChange} edges={flow.edges} nodeTypes={lineageNodeTypes} edgeTypes={relationshipEdgeTypes}
         fitView fitViewOptions={FIT} minZoom={0.35} nodesDraggable={false} nodesConnectable={false}
         proOptions={{ hideAttribution: true }} onNodeClick={(_, node) => { if (!node.data.displayOnly) onInspect(node.id, node.data.label); }}>
         <Background gap={20} size={1} /><LegibleFitControls className={CONTROLS_CLASS} floor={0.65} showInteractive={false} />
