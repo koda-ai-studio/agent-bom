@@ -22,24 +22,28 @@ type SourceInput = {
   dataSources?: string[] | undefined;
 };
 
+function brand(id: string, label: string, monogram: string, accent = "#70809c"): AgentSource {
+  return { id, label, src: `${ASSET_BASE}/logos/${id}.svg`, monogram, accent, mono: true };
+}
+
 const BRANDS: Record<string, AgentSource> = {
   okta: { id: "okta", label: "Okta", src: `${ASSET_BASE}/logos/okta.svg`, monogram: "Ok", accent: "#70809c", mono: true, badgeMonogram: true },
-  databricks: { id: "databricks", label: "Databricks", src: `${ASSET_BASE}/logos/databricks.svg`, monogram: "Da", accent: "#70809c", mono: true },
-  kubernetes: { id: "kubernetes", label: "Kubernetes", src: `${ASSET_BASE}/logos/kubernetes.svg`, monogram: "Ku", accent: "#70809c", mono: true },
-  clickhouse: { id: "clickhouse", label: "ClickHouse", src: `${ASSET_BASE}/logos/clickhouse.svg`, monogram: "Cl", accent: "#70809c", mono: true },
+  databricks: brand("databricks", "Databricks", "Da"),
+  kubernetes: brand("kubernetes", "Kubernetes", "Ku"),
+  clickhouse: brand("clickhouse", "ClickHouse", "Cl"),
 
   claude: { id: "claude", label: "Claude", src: `${ASSET_BASE}/logos/claude.svg`, monogram: "Cl", accent: "#c76b4e", appIcon: true },
-  cursor: { id: "cursor", label: "Cursor", src: `${ASSET_BASE}/logos/cursor.svg`, monogram: "Cu", accent: "#8170d5", mono: true },
+  cursor: brand("cursor", "Cursor", "Cu", "#8170d5"),
   openai: { id: "openai", label: "OpenAI", src: `${ASSET_BASE}/logos/openai.svg`, monogram: "OA", accent: "#169c88", darkMark: true },
-  windsurf: { id: "windsurf", label: "Windsurf", src: `${ASSET_BASE}/logos/windsurf.svg`, monogram: "W", accent: "#158d96", mono: true },
-  copilot: { id: "copilot", label: "GitHub Copilot", src: `${ASSET_BASE}/logos/copilot.svg`, monogram: "Co", accent: "#7565d8", mono: true },
+  windsurf: brand("windsurf", "Windsurf", "W", "#158d96"),
+  copilot: brand("copilot", "GitHub Copilot", "Co", "#7565d8"),
   snowflake: { id: "snowflake", label: "Snowflake", src: `${ASSET_BASE}/logos/snowflake.svg`, monogram: "Sn", accent: "#278dbe" },
-  aws: { id: "aws", label: "AWS", src: `${ASSET_BASE}/logos/aws.svg`, monogram: "AWS", accent: "#bd790f", mono: true },
+  aws: brand("aws", "AWS", "AWS", "#bd790f"),
   azure: { id: "azure", label: "Azure", src: `${ASSET_BASE}/logos/azure.svg`, monogram: "Az", accent: "#168bd1" },
   gcp: { id: "gcp", label: "Google Cloud", src: `${ASSET_BASE}/logos/gcp.svg`, monogram: "GC", accent: "#4285c4" },
-  gitlab: { id: "gitlab", label: "GitLab", src: `${ASSET_BASE}/logos/gitlab.svg`, monogram: "GL", accent: "#70809c", mono: true },
-  apacheairflow: { id: "apacheairflow", label: "Apache Airflow", src: `${ASSET_BASE}/logos/apacheairflow.svg`, monogram: "AF", accent: "#70809c", mono: true },
-  github: { id: "github", label: "GitHub", src: `${ASSET_BASE}/logos/github.svg`, monogram: "GH", accent: "#70809c", mono: true },
+  gitlab: brand("gitlab", "GitLab", "GL"),
+  apacheairflow: brand("apacheairflow", "Apache Airflow", "AF"),
+  github: brand("github", "GitHub", "GH"),
 };
 
 // Product types are more specific than collector or hosting metadata.
