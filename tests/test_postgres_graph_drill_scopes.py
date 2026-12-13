@@ -10,7 +10,7 @@ import pytest
 
 from agent_bom.graph import EntityType, RelationshipType, UnifiedEdge, UnifiedGraph, UnifiedNode
 from agent_bom.graph.drill_materialize import materialize_drill_scopes
-from agent_bom.graph.rollup import ROLLUP_RELATIONSHIPS, drill_down
+from agent_bom.graph.rollup import ROLLUP_RELATIONSHIPS, drill_down, rollup_view
 from tests.test_graph_drill_scopes import BUDGET, generate_drill_estate
 
 pytestmark = pytest.mark.graph_contract("warn")
@@ -182,7 +182,6 @@ def test_overlapping_children_reconcile_each_page_on_both_stores(store):
 
 
 def test_top_level_and_scope_findings_equal_the_load_path_on_both_stores(store):
-    from agent_bom.graph.rollup import rollup_view
     from agent_bom.graph.rollup_node import ScopeIndex
 
     tenant, scan = _ids()
@@ -220,3 +219,25 @@ def test_stored_relationship_breakdown_equals_the_live_group_by_on_both_stores(s
     for edge in present:
         expected[edge.relationship.value] = expected.get(edge.relationship.value, 0) + 1
     assert stored["relationship_types"] == expected
+
+
+def test_fleet_pages_match_traversal_and_ignore_non_agent_hosting(store):
+    tenant, scan = _ids()
+    graph = UnifiedGraph(created_at="2026-11-29T00:00:00+00:00")
+    graph.add_node(UnifiedNode(id="endpoint", entity_type=EntityType.FLEET, label="Workstation"))
+    graph.add_node(UnifiedNode(id="provider", entity_type=EntityType.PROVIDER, label="Local"))
+    agents = {f"agent-{i}" for i in range(10)}
+    for agent in sorted(agents):
+        graph.add_node(UnifiedNode(id=agent, entity_type=EntityType.AGENT, label=agent))
+        graph.add_edge(UnifiedEdge(source="endpoint", target=agent, relationship=RelationshipType.HOSTS))
+    graph.add_edge(UnifiedEdge(source="endpoint", target="provider", relationship=RelationshipType.HOSTS))
+    full = _saved(store, graph, tenant, scan)
+    with tenant_scope(tenant):
+        scope = {"tenant_id": tenant, "scan_id": scan}
+        assert store.stored_top_level(**scope) == rollup_view(full)
+        seen = []
+        for offset in range(0, 10, 3):
+            page = store.stored_drill_down(**scope, node_id="endpoint", offset=offset, limit=3)
+            assert page == drill_down(full, "endpoint", offset=offset, limit=3)
+            seen.extend(child["id"] for child in page["children"])
+        assert seen == sorted(agents)

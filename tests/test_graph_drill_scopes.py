@@ -366,3 +366,22 @@ class TestNodeAggregates:
         index = ScopeIndex(_reference(store, "default"), suppressed)
         assert rows[0]["aggregate"] == index.aggregate("acct-1").to_dict()
         assert rows[0]["finding_disclosure"] == index.disclosure("acct-1")
+
+
+def test_pre_fleet_rollups_fall_back_to_snapshot_in_all_read_paths(tmp_path):
+    import sqlite3
+
+    graph = generate_drill_estate()
+    graph.add_node(UnifiedNode(id="endpoint", label="Workstation", entity_type=EntityType.FLEET))
+    store = _store(tmp_path, graph)
+    scope = {"tenant_id": TENANT, "scan_id": SCAN}
+    assert store.stored_node_aggregates(**scope, node_ids=["acct-0"]) is not None
+    with sqlite3.connect(tmp_path / "graph.db") as conn:
+        conn.execute(
+            "UPDATE graph_drill_scopes SET extra = json_remove(extra, '$.rollup_revision') WHERE tenant_id=? AND scan_id=?", (TENANT, SCAN)
+        )
+    assert store.stored_top_level(**scope) is None
+    assert store.stored_drill_down(**scope, node_id="org-0") is None
+    assert store.stored_node_aggregates(**scope, node_ids=["acct-0"]) is None
+    assert store.stored_scope_findings(**scope, node_id="org-0") is None
+    assert drill_down(_reference(store), "org-0")["children"]

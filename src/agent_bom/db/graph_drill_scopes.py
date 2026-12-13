@@ -21,6 +21,9 @@ from agent_bom.graph.drill_materialize import DrillChild, DrillIndex, DrillScope
 from agent_bom.graph.drill_overlap import unpack
 from agent_bom.graph.stats_breakdown import STATS_BREAKDOWN_SQL
 
+# Stored aggregates predating fleet containment can omit bound agents.
+_ROLLUP_REVISION = 1
+
 #: Children first, so a partial delete never leaves a child without its scope.
 DRILL_SCOPE_TABLES: tuple[str, ...] = (
     "graph_drill_children",
@@ -123,7 +126,7 @@ def _scope_rows(tenant: str, scan: str, index: DrillIndex | Sequence[DrillScope]
             json.dumps(edges),
             int(scope.overlap),
             blob,
-            json.dumps(scope.extra),
+            json.dumps({**scope.extra, "rollup_revision": _ROLLUP_REVISION}),
         )
 
 
@@ -242,13 +245,25 @@ class DrillReader:
     def rows(self, sql: str, params: Sequence[Any]) -> list[Any]:
         return list(self._execute(sql.replace("?", "%s") if self.postgres else sql, (self.tenant, self.scan, *params)).fetchall())
 
+    def _compatible(self, extra: str) -> bool:
+        revision = json.loads(extra or "{}").get("rollup_revision")
+        if revision is not None:
+            return revision == _ROLLUP_REVISION
+        # Legacy snapshots without a fleet have unchanged semantics and can keep their index.
+        return not self.rows("SELECT 1 FROM graph_nodes WHERE tenant_id = ? AND scan_id = ? AND entity_type = 'fleet' LIMIT 1", ())
+
+    def current_scope(self, parent_id: str) -> bool:
+        """Check aggregate compatibility without loading the edge blob."""
+        rows = self.rows("SELECT extra FROM graph_drill_scopes WHERE tenant_id = ? AND scan_id = ? AND parent_id = ?", (parent_id,))
+        return bool(rows and self._compatible(rows[0][0]))
+
     def head(self, parent_id: str) -> Any:
         found = self.rows(
             "SELECT child_count, edges, overlap, edge_blob, extra, parent_index FROM graph_drill_scopes "
             "WHERE tenant_id = ? AND scan_id = ? AND parent_id = ?",
             (parent_id,),
         )
-        return found[0] if found else None
+        return found[0] if found and self._compatible(found[0][4]) else None
 
     def page(self, parent_id: str, head: Any, *, offset: int, limit: int | None) -> dict[str, Any]:
         unlimited = None if self.postgres else -1

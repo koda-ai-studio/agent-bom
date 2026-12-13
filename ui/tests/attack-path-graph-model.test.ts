@@ -215,3 +215,12 @@ describe("attack path evidence graph", () => {
     expect(evidence.attack_paths).toEqual([selected]);
   });
 });
+
+it("keeps the first recorded workload as entry when an Internet exposure marker precedes it", () => {
+  const { graph } = branchingFixture();
+  const selected = path(["server:github", "pkg:next", "cve:next"], ["depends_on", "vulnerable_to"]);
+  const model = buildAttackPathGraphModel(graph, selected);
+  expect(model.nodes.filter(node => node.role === "entry").map(node => node.id)).toEqual(["server:github"]);
+  expect(model.nodes.filter(node => node.role === "target").map(node => node.id)).toEqual(["cve:next"]);
+  expect(model.nodes.find(node => node.displayOnly)?.label).toBe("Internet");
+});

@@ -83,6 +83,8 @@ _ESTATE_TYPED_CONTAINMENT_TARGETS: dict[str, Optional[frozenset[str]]] = {
 # VM instance owns its vulnerabilities. Typed by endpoint so an unrelated USES / DEPENDS_ON edge never parents.
 _AGENT_STACK_CONTAINMENT: frozenset[tuple[str, str, str]] = frozenset(
     {
+        # The endpoint overlay binds agents by exact source ID. This is inventory membership only.
+        (RelationshipType.HOSTS.value, EntityType.FLEET.value, EntityType.AGENT.value),
         (RelationshipType.USES.value, EntityType.AGENT.value, EntityType.SERVER.value),
         (RelationshipType.USES.value, EntityType.AGENT.value, EntityType.RESOURCE.value),
         (RelationshipType.DEPENDS_ON.value, EntityType.RESOURCE.value, EntityType.PACKAGE.value),

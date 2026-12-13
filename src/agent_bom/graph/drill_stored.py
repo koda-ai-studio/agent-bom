@@ -18,7 +18,7 @@ from agent_bom.graph.drill_overlap import edge_rows, reconciliation_counts
 from agent_bom.graph.node import UnifiedNode
 from agent_bom.graph.path_derivation import _node_type_value
 from agent_bom.graph.provider_inheritance import provider_fields
-from agent_bom.graph.rollup import _filters_dict, _instance_context, _page_meta
+from agent_bom.graph.rollup import _container_for, _filters_dict, _instance_context, _page_meta
 from agent_bom.graph.rollup_aggregate import reconciliation_metadata
 from agent_bom.graph.rollup_edges import MAX_CROSS_CONTAINER_EDGES, _connections, _entry_connections, combine_reasons, edge_count_metadata
 from agent_bom.graph.semantic_layer import semantic_layer
@@ -57,7 +57,8 @@ def _row(child: DrillChild, node: UnifiedNode, lookup: UnifiedGraph) -> dict[str
         "entity_type": _node_type_value(node),
         "semantic_layer": semantic_layer(node),
         "severity": node.severity or "",
-        "is_container": child.is_container,
+        # Older top-level rows marked every orphan as a leaf, even a provider or fleet.
+        "is_container": child.is_container or _container_for(node, {}),
         "has_children": child.direct_child_count > 0,
         "direct_child_count": child.direct_child_count,
         "aggregate": dict(child.aggregate),
