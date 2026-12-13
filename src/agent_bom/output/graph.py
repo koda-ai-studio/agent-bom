@@ -11,12 +11,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from agent_bom.asset_provenance import package_version_provenance
 from agent_bom.core.risk_display import risk_label
 from agent_bom.graph import SEVERITY_RANK as _SEVERITY_RANK
 from agent_bom.graph.compat import stamp_export_entity_types
 from agent_bom.graph.node import stable_node_id
 from agent_bom.graph.repository_identity import repository_scope, scoped_node_id
+from agent_bom.output.finding_views import cve_findings, topology_package_key, topology_vuln_dict
 from agent_bom.output.finding_views import package_graph_node_id as _package_node_id
 from agent_bom.output.graph_framework_agents import append_framework_agent_elements
 from agent_bom.output.graph_html import _CDN_FALLBACK_TAGS as _CDN_FALLBACK_TAGS
@@ -37,6 +37,7 @@ from agent_bom.output.graph_inventory import (
     package_edge_type,
     server_node_id,
 )
+from agent_bom.output.graph_packages import PackageEvidence, PackageGraph
 from agent_bom.output.graph_policy import _SEVERITY_BADGE as _SEVERITY_BADGE
 from agent_bom.output.graph_policy import _graph_policy_finding_elements as _graph_policy_finding_elements
 from agent_bom.output.graph_policy import _graph_policy_findings as _graph_policy_findings
@@ -48,9 +49,9 @@ from agent_bom.security import sanitize_launch_command, sanitize_text
 
 if TYPE_CHECKING:
     from agent_bom.finding import Finding
-    from agent_bom.models import AIBOMReport, BlastRadius
+    from agent_bom.models import Agent, AIBOMReport, BlastRadius, MCPServer
 
-__all__ = ["_CDN_FALLBACK_TAGS", "_GRAPH_HTML_TEMPLATE", "_PackageVulnSummary", "_SEVERITY_BADGE", "_VENDOR_JS_FILES",
+__all__ = ["_CDN_FALLBACK_TAGS", "_GRAPH_HTML_TEMPLATE", "_PackageVulnSummary", "_SEVERITY_BADGE", "_SEVERITY_RANK", "_VENDOR_JS_FILES",
     "_graph_overview", "_graph_policy_finding_elements", "_graph_policy_findings", "_graph_priority_summary", "_html_escape",
     "_json_for_script", "_norm_repo_dir", "_provider_label", "_sanitize_graph_reference_payload", "_summarize_package_vulns",
     "_to_offline_graph_html", "_vendor_script_tags"]  # fmt: skip
@@ -90,23 +91,16 @@ def build_graph_elements(
       - ``depends_on``  — server → package
       - ``affects``     — package → CVE
     """
-    from agent_bom.output.finding_views import cve_findings, topology_package_key, topology_vuln_dict
-
     findings = findings if findings is not None else cve_findings(report, blast_radii)
     elements: list[dict] = []
-    vuln_pkg_keys: set[tuple[str, str, str]] = {topology_package_key(finding) for finding in findings}
-
-    # Track which provider nodes we've already created
     providers_seen: set[str] = set()
-
-    cve_nodes_seen: set[str] = set()
-    # A package shared by several servers is one node with one edge per server.
-    pkg_edge_evidence: dict[str, dict[str, Any]] = {}
 
     pkg_to_vulns: dict[tuple[str, str, str], list[dict]] = {}
     for finding in findings:
         key = topology_package_key(finding)
         pkg_to_vulns.setdefault(key, []).append(topology_vuln_dict(finding))
+
+    packages = PackageGraph(pkg_to_vulns, collapse_cves, include_cve_nodes)
 
     for agent in report.agents:
         aid, static = append_agent_elements(elements, agent, providers_seen, endpoint_scope)
@@ -115,244 +109,150 @@ def build_graph_elements(
         # ── Server nodes ──────────────────────────────────────────────
         for srv in agent.mcp_servers:
             sid = server_node_id(agent, static, srv, endpoint_scope)
-            vuln_count = sum(1 for p in srv.packages if (p.name, p.ecosystem) in vuln_pkg_keys)
-            has_vuln = vuln_count > 0
-            has_cred = srv.has_credentials
-            has_blocking_intel = bool(getattr(srv, "security_blocked", False))
-            has_security_intel = bool(getattr(srv, "security_intelligence", []))
-            if has_blocking_intel:
-                stype = "server_blocked"
-            elif has_vuln:
-                stype = "server_vuln"
-            elif has_security_intel:
-                stype = "server_intel"
-            elif has_cred:
-                stype = "server_cred"
-            else:
-                stype = "server_clean"
-
-            vulnerable_pkg_count = sum(1 for p in srv.packages if (p.name, p.ecosystem) in vuln_pkg_keys)
-            total_pkg_vulns = 0
-            critical_pkg_vulns = 0
-            for pkg in srv.packages:
-                summary = _summarize_package_vulns(pkg_to_vulns.get((pkg.name, pkg.ecosystem, pkg.version), []))
-                total_pkg_vulns += int(summary["vulnCount"])
-                critical_pkg_vulns += int(summary["counts"]["critical"])  # type: ignore[index]
-
-            pkg_note = f"\nPackages: {len(srv.packages)}"
-            if vuln_count:
-                pkg_note += f"\nVulnerable packages: {vulnerable_pkg_count}"
-                pkg_note += f"\nTotal CVEs: {total_pkg_vulns}"
-                if critical_pkg_vulns:
-                    pkg_note += f"\nCritical CVEs: {critical_pkg_vulns}"
-            cinfo = f"\nCredentials: {', '.join(srv.credential_names)}" if has_cred else ""
-            pkg_badge = f"{len(srv.packages)} pkg"
-            if total_pkg_vulns:
-                pkg_badge += f" • {total_pkg_vulns} CVEs"
-            server_label = f"{srv.name}\n{pkg_badge}"
-            if has_blocking_intel:
-                server_label = "BLOCK " + server_label
-            elif has_security_intel:
-                server_label = "INTEL " + server_label
-            elif has_cred:
-                server_label = "KEY " + server_label
-            elif has_vuln:
-                server_label = "RISK " + server_label
-            intelligence = list(getattr(srv, "security_intelligence", []) or [])
-            intelligence_titles = [
-                str(item.get("title") or item.get("entry_id") or "")
-                for item in intelligence
-                if isinstance(item, dict) and (item.get("title") or item.get("entry_id"))
-            ][:5]
-            security_warnings = list(getattr(srv, "security_warnings", []) or [])
-
-            server_data = {
-                "id": sid,
-                "label": server_label,
-                "type": stype,
-                "tip": f"{'Inventory source' if static else 'MCP Server'}: {srv.name}{pkg_note}{cinfo}",
-                "command": sanitize_launch_command(srv.command or "", srv.args or [], max_args=3)[:80],
-                "packageCount": len(srv.packages),
-                "vulnPackageCount": vulnerable_pkg_count,
-                "vulnCount": total_pkg_vulns,
-                "criticalCount": critical_pkg_vulns,
-                "securityBlocked": has_blocking_intel,
-                "securityIntelligenceCount": len(intelligence),
-                "securityIntelligence": json.dumps(intelligence_titles),
-                "securityWarnings": json.dumps(security_warnings[:5]),
-                "hasCredentials": has_cred,
-                "credentials": json.dumps(srv.credential_names) if srv.credential_names else "[]",
-                "toolNames": json.dumps([t.name for t in srv.tools[:10]]) if srv.tools else "[]",
-            }
-            append_server_elements(elements, aid, static, server_data)
-
-            tool_ids: list[tuple[str, str]] = []
-            for tool in srv.tools:
-                tool_id = f"tool:{sid}:{tool.name}"
-                tool_ids.append((tool.name, tool_id))
-                elements.append(
-                    {
-                        "data": {
-                            "id": tool_id,
-                            "label": tool.name,
-                            "type": "tool",
-                            "tip": f"MCP Tool: {tool.name}\nServer: {srv.name}",
-                            "server": sid,
-                            "searchText": " ".join([tool.name, srv.name, agent.name]).lower(),
-                        }
-                    }
-                )
-                elements.append(
-                    {
-                        "data": {
-                            "source": sid,
-                            "target": tool_id,
-                            "type": "provides_tool",
-                        }
-                    }
-                )
-
-            for cred in srv.credential_names:
-                cred_id = f"cred:{sid}:{cred}"
-                elements.append(
-                    {
-                        "data": {
-                            "id": cred_id,
-                            "label": cred,
-                            "type": "credential",
-                            "tip": f"Credential: {cred}\nServer: {srv.name}",
-                            "server": sid,
-                            "searchText": " ".join([cred, srv.name, agent.name]).lower(),
-                        }
-                    }
-                )
-                elements.append(
-                    {
-                        "data": {
-                            "source": sid,
-                            "target": cred_id,
-                            "type": "exposes_cred",
-                        }
-                    }
-                )
-                for tool_name, tool_id in tool_ids:
-                    elements.append(
-                        {
-                            "data": {
-                                "source": cred_id,
-                                "target": tool_id,
-                                "type": "reaches_tool",
-                                "relationship": "reaches_tool",
-                                "server": sid,
-                                "credential_env_var": cred,
-                                "tool": tool_name,
-                                "mapping_method": "server_scope_conservative",
-                                "confidence": "medium",
-                            }
-                        }
-                    )
-
-            # ── Package nodes (vulnerable only) ───────────────────────
-            server_pkg_ids: set[str] = set()
-            for pkg in srv.packages:
-                pkg_key = (pkg.name, pkg.ecosystem, pkg.version)
-                if pkg_key not in vuln_pkg_keys:
-                    continue
-
-                pid = _package_node_id(*pkg_key, agent_name=agent.name, server_name=srv.name, scoped=collapse_cves, purl=pkg.purl)
-                if pid in server_pkg_ids:
-                    continue
-                server_pkg_ids.add(pid)
-                if pid in pkg_edge_evidence:
-                    occurrence = json.dumps(package_version_provenance(pkg))
-                    edge = {"source": sid, "target": pid, "type": pkg_edge_type, **pkg_edge_evidence[pid], "versionProvenance": occurrence}
-                    elements.append({"data": edge})
-                    continue
-
-                package_vulns = pkg_to_vulns.get(pkg_key, [])
-                vuln_summary = _summarize_package_vulns(package_vulns)
-                vc = int(vuln_summary["vulnCount"])
-                vuln_ids = list(vuln_summary["vulnIds"])
-                max_severity = str(vuln_summary["maxSeverity"])
-                summary_label = f"{pkg.name}\n{pkg.version}"
-                if collapse_cves and vc:
-                    summary_label = f"{pkg.name}@{pkg.version}\n{vuln_summary['summaryText']} • {vc} CVEs"
-                version_provenance = package_version_provenance(pkg)
-                elements.append(
-                    {
-                        "data": {
-                            "id": pid,
-                            "label": summary_label,
-                            "type": "pkg_vuln",
-                            "tip": (
-                                f"Package: {pkg.name}\n"
-                                f"Version: {pkg.version}\n"
-                                f"Ecosystem: {pkg.ecosystem}\n"
-                                f"Vulnerabilities: {vc if vc else '(via blast radius)'}\n"
-                                f"Highest severity: {max_severity}"
-                            ),
-                            "ecosystem": pkg.ecosystem,
-                            "version": pkg.version,
-                            "versionSource": version_provenance.get("version_source", "unknown"),
-                            "versionConfidence": version_provenance.get("confidence", "unknown"),
-                            "versionProvenance": json.dumps(version_provenance),
-                            "vulnIds": json.dumps(vuln_ids),
-                            "vulnCount": vc,
-                            "maxSeverity": max_severity,
-                            "criticalCount": vuln_summary["counts"]["critical"],
-                            "highCount": vuln_summary["counts"]["high"],
-                            "mediumCount": vuln_summary["counts"]["medium"],
-                            "lowCount": vuln_summary["counts"]["low"],
-                            "unknownCount": vuln_summary["counts"]["unknown"],
-                            "collapsedCves": collapse_cves,
-                            "cveList": json.dumps(package_vulns),
-                            "searchText": " ".join([pkg.name, pkg.version, pkg.ecosystem, *vuln_ids]).lower(),
-                        }
-                    }
-                )
-                pkg_edge_evidence[pid] = {"maxSeverity": max_severity, "vulnCount": vc}
-                edge = {"source": sid, "target": pid, "type": pkg_edge_type, "versionProvenance": json.dumps(version_provenance)}
-                elements.append({"data": {**edge, **pkg_edge_evidence[pid]}})
-
-                # ── CVE nodes ─────────────────────────────────────────
-                if include_cve_nodes and not collapse_cves and pkg_key in pkg_to_vulns:
-                    for vuln_info in package_vulns:
-                        cve_id = f"vuln:{vuln_info['id']}"
-                        if cve_id not in cve_nodes_seen:
-                            cve_nodes_seen.add(cve_id)
-                            sev = vuln_info["severity"]
-                            severity_weight = _SEVERITY_RANK.get(sev, 1)
-                            elements.append(
-                                {
-                                    "data": {
-                                        "id": cve_id,
-                                        "label": f"{vuln_info['id']}\n{sev.upper()}",
-                                        "type": "cve",
-                                        "kind": "cve",
-                                        "tip": (f"{vuln_info['id']}\nSeverity: {sev}\n{vuln_info['summary']}"),
-                                        "severity": sev,
-                                        "severityClass": f"cve_{sev}",
-                                        "severityWeight": severity_weight,
-                                        "cvssScore": vuln_info.get("cvss_score", 0),
-                                        "summary": vuln_info.get("summary", ""),
-                                        "fixVersion": vuln_info.get("fix_version", ""),
-                                        "owaspTags": vuln_info.get("owasp_tags", []),
-                                        "atlasTags": vuln_info.get("atlas_tags", []),
-                                        "nistAiRmfTags": vuln_info.get("nist_ai_rmf_tags", []),
-                                        "owaspMcpTags": vuln_info.get("owasp_mcp_tags", []),
-                                        "owaspAgenticTags": vuln_info.get("owasp_agentic_tags", []),
-                                        "euAiActTags": vuln_info.get("eu_ai_act_tags", []),
-                                    }
-                                }
-                            )
-                        # Edge: package → CVE
-                        elements.append({"data": {"source": pid, "target": cve_id, "type": "affects"}})
+            matched = packages.for_server(agent.name, srv)
+            append_server_elements(elements, aid, static, _server_data(srv, sid, bool(static), matched))
+            _append_tools_and_credentials(elements, agent, srv, sid)
+            packages.append(elements, sid, pkg_edge_type, matched)
 
     _append_source_tool_elements(elements, report)
     append_framework_agent_elements(elements, report, endpoint_scope)
-    _append_repo_structure_elements(elements, report, collapse_cves=collapse_cves, vuln_pkg_keys=vuln_pkg_keys)
+    _append_repo_structure_elements(elements, report, collapse_cves=collapse_cves, vuln_pkg_keys=set(pkg_to_vulns))
     elements.extend(_graph_policy_finding_elements(report, unified_findings, endpoint_scope))
     return stamp_export_entity_types(elements)
+
+
+def _server_data(srv: MCPServer, sid: str, static: bool, matched: dict[str, PackageEvidence]) -> dict[str, Any]:
+    vulnerable_pkg_count = len(matched)
+    total_pkg_vulns = sum(item.summary["vulnCount"] for item in matched.values())
+    critical_pkg_vulns = sum(item.summary["counts"]["critical"] for item in matched.values())
+    has_vuln = bool(matched)
+    has_cred = srv.has_credentials
+    has_blocking_intel = bool(getattr(srv, "security_blocked", False))
+    has_security_intel = bool(getattr(srv, "security_intelligence", []))
+    if has_blocking_intel:
+        stype = "server_blocked"
+    elif has_vuln:
+        stype = "server_vuln"
+    elif has_security_intel:
+        stype = "server_intel"
+    elif has_cred:
+        stype = "server_cred"
+    else:
+        stype = "server_clean"
+
+    pkg_note = f"\nPackages: {len(srv.packages)}"
+    if has_vuln:
+        pkg_note += f"\nVulnerable packages: {vulnerable_pkg_count}"
+        pkg_note += f"\nTotal CVEs: {total_pkg_vulns}"
+        if critical_pkg_vulns:
+            pkg_note += f"\nCritical CVEs: {critical_pkg_vulns}"
+    cinfo = f"\nCredentials: {', '.join(srv.credential_names)}" if has_cred else ""
+    pkg_badge = f"{len(srv.packages)} pkg"
+    if total_pkg_vulns:
+        pkg_badge += f" • {total_pkg_vulns} CVEs"
+    server_label = f"{srv.name}\n{pkg_badge}"
+    if has_blocking_intel:
+        server_label = "BLOCK " + server_label
+    elif has_security_intel:
+        server_label = "INTEL " + server_label
+    elif has_cred:
+        server_label = "KEY " + server_label
+    elif has_vuln:
+        server_label = "RISK " + server_label
+    intelligence = list(getattr(srv, "security_intelligence", []) or [])
+    intelligence_titles = [
+        str(item.get("title") or item.get("entry_id") or "")
+        for item in intelligence
+        if isinstance(item, dict) and (item.get("title") or item.get("entry_id"))
+    ][:5]
+    security_warnings = list(getattr(srv, "security_warnings", []) or [])
+
+    return {
+        "id": sid,
+        "label": server_label,
+        "type": stype,
+        "tip": f"{'Inventory source' if static else 'MCP Server'}: {srv.name}{pkg_note}{cinfo}",
+        "command": sanitize_launch_command(srv.command or "", srv.args or [], max_args=3)[:80],
+        "packageCount": len(srv.packages),
+        "vulnPackageCount": vulnerable_pkg_count,
+        "vulnCount": total_pkg_vulns,
+        "criticalCount": critical_pkg_vulns,
+        "securityBlocked": has_blocking_intel,
+        "securityIntelligenceCount": len(intelligence),
+        "securityIntelligence": json.dumps(intelligence_titles),
+        "securityWarnings": json.dumps(security_warnings[:5]),
+        "hasCredentials": has_cred,
+        "credentials": json.dumps(srv.credential_names) if srv.credential_names else "[]",
+        "toolNames": json.dumps([t.name for t in srv.tools[:10]]) if srv.tools else "[]",
+    }
+
+
+def _append_tools_and_credentials(elements: list[dict], agent: Agent, srv: MCPServer, sid: str) -> None:
+    tool_ids: list[tuple[str, str]] = []
+    for tool in srv.tools:
+        tool_id = f"tool:{sid}:{tool.name}"
+        tool_ids.append((tool.name, tool_id))
+        elements.append(
+            {
+                "data": {
+                    "id": tool_id,
+                    "label": tool.name,
+                    "type": "tool",
+                    "tip": f"MCP Tool: {tool.name}\nServer: {srv.name}",
+                    "server": sid,
+                    "searchText": " ".join([tool.name, srv.name, agent.name]).lower(),
+                }
+            }
+        )
+        elements.append(
+            {
+                "data": {
+                    "source": sid,
+                    "target": tool_id,
+                    "type": "provides_tool",
+                }
+            }
+        )
+
+    for cred in srv.credential_names:
+        cred_id = f"cred:{sid}:{cred}"
+        elements.append(
+            {
+                "data": {
+                    "id": cred_id,
+                    "label": cred,
+                    "type": "credential",
+                    "tip": f"Credential: {cred}\nServer: {srv.name}",
+                    "server": sid,
+                    "searchText": " ".join([cred, srv.name, agent.name]).lower(),
+                }
+            }
+        )
+        elements.append(
+            {
+                "data": {
+                    "source": sid,
+                    "target": cred_id,
+                    "type": "exposes_cred",
+                }
+            }
+        )
+        for tool_name, tool_id in tool_ids:
+            elements.append(
+                {
+                    "data": {
+                        "source": cred_id,
+                        "target": tool_id,
+                        "type": "reaches_tool",
+                        "relationship": "reaches_tool",
+                        "server": sid,
+                        "credential_env_var": cred,
+                        "tool": tool_name,
+                        "mapping_method": "server_scope_conservative",
+                        "confidence": "medium",
+                    }
+                }
+            )
 
 
 def _append_source_tool_elements(elements: list[dict], report: "AIBOMReport") -> None:
@@ -451,6 +351,10 @@ def _append_source_tool_elements(elements: list[dict], report: "AIBOMReport") ->
                 }
             )
 
+    _append_entrypoints(elements, raw_entrypoints, known_nodes, known_edges)
+
+
+def _append_entrypoints(elements: list[dict], raw_entrypoints: list, known_nodes: set[str], known_edges: set[tuple[str, str, str]]) -> None:
     for raw in raw_entrypoints:
         if not isinstance(raw, dict):
             continue
@@ -520,6 +424,20 @@ def _append_source_tool_elements(elements: list[dict], report: "AIBOMReport") ->
             )
 
 
+def _packages_by_directory(report: AIBOMReport, collapse_cves: bool, vuln_pkg_keys: set[tuple[str, str, str]]) -> dict[str, list[str]]:
+    pkgs_by_dir: dict[str, list[str]] = {}
+    for agent in report.agents:
+        for srv in agent.mcp_servers:
+            dir_path = _norm_repo_dir(srv.name)
+            for pkg in srv.packages:
+                pkg_key = (pkg.name, pkg.ecosystem, pkg.version)
+                if pkg_key not in vuln_pkg_keys:
+                    continue
+                pid = _package_node_id(*pkg_key, agent_name=agent.name, server_name=srv.name, scoped=collapse_cves, purl=pkg.purl)
+                pkgs_by_dir.setdefault(dir_path, []).append(pid)
+    return pkgs_by_dir
+
+
 def _append_repo_structure_elements(
     elements: list[dict],
     report: "AIBOMReport",
@@ -581,17 +499,7 @@ def _append_repo_structure_elements(
     def dir_label(path: str) -> str:
         return "." if path == "" else path.rsplit("/", 1)[-1]
 
-    # Vulnerable package nodes keyed by normalised directory path.
-    pkgs_by_dir: dict[str, list[str]] = {}
-    for agent in report.agents:
-        for srv in agent.mcp_servers:
-            dir_path = _norm_repo_dir(srv.name)
-            for pkg in srv.packages:
-                pkg_key = (pkg.name, pkg.ecosystem, pkg.version)
-                if pkg_key not in vuln_pkg_keys:
-                    continue
-                pid = _package_node_id(*pkg_key, agent_name=agent.name, server_name=srv.name, scoped=collapse_cves, purl=pkg.purl)
-                pkgs_by_dir.setdefault(dir_path, []).append(pid)
+    pkgs_by_dir = _packages_by_directory(report, collapse_cves, vuln_pkg_keys)
 
     records: dict[str, dict] = {}
     for record in directories:
@@ -684,7 +592,7 @@ def build_attack_flow_elements(
     Static project/SBOM contexts use inventory nodes and ``recorded_in`` edges;
     inventory presence does not establish a runtime compromise.
     """
-    from agent_bom.output.finding_views import cve_findings, package_ecosystem, package_name, package_version, severity_value
+    from agent_bom.output.finding_views import package_ecosystem, package_name, package_version, severity_value
 
     findings = findings if findings is not None else cve_findings(report, blast_radii)
     if not findings:
@@ -871,8 +779,6 @@ def export_graph_html(
     Supports zoom, pan, click-to-inspect, legend, and PNG export.
     """
     from pathlib import Path
-
-    from agent_bom.output.finding_views import cve_findings
 
     findings = cve_findings(report, blast_radii)
     policy_findings = _graph_policy_findings(report)
