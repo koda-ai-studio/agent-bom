@@ -19,9 +19,11 @@ _SELECT_LOCKED = "SELECT data FROM runtime_behaviour_profiles WHERE tenant_id = 
 class BehaviourProfileStore(Protocol):
     durable: bool
 
-    def get(self, tenant_id: str, identity_id: str, issuer: str) -> dict: ...
+    def get(self, tenant_id: str, identity_id: str, issuer: str) -> dict:
+        pass
 
-    def record(self, observation: Observation) -> tuple[dict, list[dict]]: ...
+    def record(self, observation: Observation) -> tuple[dict, list[dict]]:
+        pass
 
 
 class SqlBehaviourProfileStore:
