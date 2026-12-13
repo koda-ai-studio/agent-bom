@@ -9,12 +9,16 @@ not an empty policy set.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Iterable
 
 from agent_bom.cloud.authorization_evidence import EvidenceSourceState
 
-from .aws_inventory import is_access_denied_error, record_discovery_failure
+from .aws_inventory import build_missing_permission
+from .azure_errors import azure_read_errors, azure_read_status
+from .collection_errors import CollectionError, CollectionStatus, collection_warning
 
 _DEFAULT_MAX_RECORDS = int(os.environ.get("AGENT_BOM_AZURE_AUTHORIZATION_MAX_RECORDS", "50000") or "50000")
 
@@ -39,18 +43,10 @@ def _source(
     return {
         "name": name,
         "state": state.value,
+        "collection_status": state.value,
         "diagnostics": sorted({_text(item) for item in diagnostics if _text(item)}),
         "provenance": sorted({_text(item) for item in provenance if _text(item)}),
     }
-
-
-def _bounded(values: Iterable[Any], maximum: int) -> tuple[list[Any], bool]:
-    records: list[Any] = []
-    for value in values:
-        if len(records) >= maximum:
-            return records, True
-        records.append(value)
-    return records, False
 
 
 def _assignment_record(assignment: Any, subscription_id: str) -> dict[str, Any] | None:
@@ -127,6 +123,108 @@ def _deny_record(assignment: Any) -> dict[str, Any] | None:
     }
 
 
+@dataclass
+class _Feed:
+    name: str
+    api_group: str
+    method: str
+    resource: str
+    records: list[dict[str, Any]] = field(default_factory=list)
+    state: EvidenceSourceState = EvidenceSourceState.COMPLETE
+    diagnostics: list[str] = field(default_factory=list)
+    failure: CollectionStatus | None = None
+    dropped: int = 0
+
+    def source(self) -> dict[str, Any]:
+        result = _source(self.name, self.state, diagnostics=self.diagnostics, provenance=(f"azure.{self.api_group}.{self.method}",))
+        if self.failure:
+            result["collection_status"] = self.failure.value
+        elif self.state is EvidenceSourceState.COMPLETE:
+            result["collection_status"] = CollectionStatus.COMPLETE.value if self.records else CollectionStatus.EMPTY.value
+        return result
+
+
+@dataclass
+class _ReadContext:
+    warnings: list[str]
+    missing: list[dict[str, str]] | None
+
+    def failed(self, feed: _Feed, exc: Exception) -> None:
+        status = azure_read_status(exc)
+        resource = f"Azure {feed.resource}"
+        if status is CollectionStatus.DENIED:
+            permission = f"Microsoft.Authorization/{feed.api_group}/read"
+            self.warnings.append(f"{resource}: role lacks {permission}. Assessment incomplete.")
+            if self.missing is not None:
+                self.missing.append(build_missing_permission(cloud="azure", permission=permission, resource_type=resource))
+        else:
+            self.warnings.append(collection_warning("azure", feed.name, CollectionError(status)))
+        feed.diagnostics.append(status.value)
+        if feed.failure is CollectionStatus.DENIED:
+            return
+        if status is CollectionStatus.DENIED:
+            feed.state = EvidenceSourceState.ACCESS_DENIED
+        elif feed.records or feed.name == "role_definitions":
+            feed.state = EvidenceSourceState.PARTIAL
+        else:
+            feed.state = EvidenceSourceState.UNAVAILABLE
+        if feed.failure is not CollectionStatus.THROTTLED or status is CollectionStatus.DENIED:
+            feed.failure = status
+
+
+def _read_assignments(
+    feed: _Feed,
+    read: Callable[[], Iterable[Any]],
+    convert: Callable[[Any], dict[str, Any] | None],
+    maximum: int,
+    context: _ReadContext,
+) -> None:
+    try:
+        for index, item in enumerate(read()):
+            if index >= maximum:
+                feed.state = EvidenceSourceState.TRUNCATED
+                feed.diagnostics.append(f"collection capped at {maximum} records")
+                break
+            record = convert(item)
+            if record is None:
+                feed.dropped += 1
+            else:
+                feed.records.append(record)
+    except azure_read_errors() as exc:
+        context.failed(feed, exc)
+    if feed.dropped:
+        noun = "record" if feed.dropped == 1 else "records"
+        feed.diagnostics.append(f"dropped {feed.dropped} malformed {feed.resource.removesuffix('s')} {noun}")
+        if feed.state is EvidenceSourceState.COMPLETE:
+            feed.state = EvidenceSourceState.PARTIAL
+
+
+def _read_roles(client: Any, assignments: _Feed, context: _ReadContext) -> _Feed:
+    roles = _Feed("role_definitions", "roleDefinitions", "getById", "role definition")
+    roles.state = assignments.state
+    roles.failure = assignments.failure
+    if assignments.state is EvidenceSourceState.TRUNCATED:
+        roles.diagnostics.append("role set is bounded by truncated assignments")
+    elif assignments.failure:
+        roles.diagnostics.append(f"role set incomplete because assignment read was {assignments.failure.value}")
+    elif assignments.dropped:
+        noun = "record was" if assignments.dropped == 1 else "records were"
+        roles.diagnostics.append(f"role set incomplete because {assignments.dropped} malformed role assignment {noun} dropped")
+
+    role_ids = sorted({item["role_definition_id"] for item in assignments.records}, key=str.casefold)
+    for role_id in role_ids:
+        try:
+            roles.records.append(_role_record(client.role_definitions.get_by_id(role_id), role_id))
+        except azure_read_errors() as exc:
+            roles.diagnostics.append(f"unresolved role definition: {role_id}")
+            context.failed(roles, exc)
+    role_names = {item["id"].casefold(): item["role_name"] for item in roles.records}
+    for assignment in assignments.records:
+        assignment["role_name"] = role_names.get(assignment["role_definition_id"].casefold(), "")
+    roles.records.sort(key=lambda item: item["id"].casefold())
+    return roles
+
+
 def collect_azure_authorization(
     credential: Any,
     subscription_id: str,
@@ -140,7 +238,10 @@ def collect_azure_authorization(
 
     ``max_records`` is applied independently to assignment and deny streams.
     One extra item is read to prove truncation; Azure SDK pageable iterators
-    continue across all service pages until that bound is reached.
+    continue across all service pages until that bound is reached. A source's
+    state gates evaluation. Its collection_status also distinguishes successful
+    empty feeds from denied and throttled reads, including upstream limits on
+    the set of role definitions requested.
     """
     maximum = _DEFAULT_MAX_RECORDS if max_records is None else max_records
     if maximum < 1:
@@ -165,137 +266,24 @@ def collect_azure_authorization(
             }
         client = AuthorizationManagementClient(credential, subscription_id)
 
-    assignment_state = EvidenceSourceState.COMPLETE
-    assignment_diagnostics: list[str] = []
-    raw_assignments: list[Any] = []
-    try:
-        raw_assignments, assignments_truncated = _bounded(client.role_assignments.list_for_subscription(), maximum)
-        if assignments_truncated:
-            assignment_state = EvidenceSourceState.TRUNCATED
-            assignment_diagnostics.append(f"collection capped at {maximum} records")
-    except Exception as exc:  # noqa: BLE001 - provider failures become explicit evidence states
-        assignment_state = EvidenceSourceState.ACCESS_DENIED if is_access_denied_error(exc) else EvidenceSourceState.UNAVAILABLE
-        assignment_diagnostics.append(type(exc).__name__)
-        record_discovery_failure(
-            exc=exc,
-            resource_type="Azure role assignments",
-            permission="Microsoft.Authorization/roleAssignments/read",
-            cloud="azure",
-            warnings=warnings,
-            missing=missing,
-        )
-
-    assignments: list[dict[str, Any]] = []
-    dropped_assignments = 0
-    for item in raw_assignments:
-        record = _assignment_record(item, subscription_id)
-        if record is None:
-            dropped_assignments += 1
-        else:
-            assignments.append(record)
-    if dropped_assignments:
-        noun = "record" if dropped_assignments == 1 else "records"
-        assignment_diagnostics.append(f"dropped {dropped_assignments} malformed role assignment {noun}")
-        if assignment_state is EvidenceSourceState.COMPLETE:
-            assignment_state = EvidenceSourceState.PARTIAL
-
-    role_ids = sorted({item["role_definition_id"] for item in assignments}, key=str.casefold)
-    roles: list[dict[str, Any]] = []
-    role_state = EvidenceSourceState.COMPLETE
-    role_diagnostics: list[str] = []
-    if assignment_state is EvidenceSourceState.TRUNCATED:
-        role_state = EvidenceSourceState.TRUNCATED
-        role_diagnostics.append("role set is bounded by truncated assignments")
-    elif dropped_assignments:
-        role_state = EvidenceSourceState.PARTIAL
-        noun = "record was" if dropped_assignments == 1 else "records were"
-        role_diagnostics.append(f"role set incomplete because {dropped_assignments} malformed role assignment {noun} dropped")
-    elif assignment_state is not EvidenceSourceState.COMPLETE:
-        role_state = assignment_state
-        role_diagnostics.append("role assignment feed is unavailable")
-
-    for role_id in role_ids:
-        try:
-            role = _role_record(client.role_definitions.get_by_id(role_id), role_id)
-            roles.append(role)
-        except Exception as exc:  # noqa: BLE001 - one missing definition makes the role feed incomplete
-            denied = is_access_denied_error(exc)
-            if denied:
-                role_state = EvidenceSourceState.ACCESS_DENIED
-            elif role_state is not EvidenceSourceState.ACCESS_DENIED:
-                role_state = EvidenceSourceState.PARTIAL
-            role_diagnostics.append(f"unresolved role definition: {role_id}")
-            record_discovery_failure(
-                exc=exc,
-                resource_type="Azure role definition",
-                permission="Microsoft.Authorization/roleDefinitions/read",
-                cloud="azure",
-                warnings=warnings,
-                missing=missing,
-            )
-
-    role_names = {item["id"].casefold(): item["role_name"] for item in roles}
-    for assignment in assignments:
-        assignment["role_name"] = role_names.get(assignment["role_definition_id"].casefold(), "")
-
-    deny_state = EvidenceSourceState.COMPLETE
-    deny_diagnostics: list[str] = []
-    raw_denies: list[Any] = []
-    try:
-        raw_denies, denies_truncated = _bounded(client.deny_assignments.list(), maximum)
-        if denies_truncated:
-            deny_state = EvidenceSourceState.TRUNCATED
-            deny_diagnostics.append(f"collection capped at {maximum} records")
-    except Exception as exc:  # noqa: BLE001 - provider failures become explicit evidence states
-        deny_state = EvidenceSourceState.ACCESS_DENIED if is_access_denied_error(exc) else EvidenceSourceState.UNAVAILABLE
-        deny_diagnostics.append(type(exc).__name__)
-        record_discovery_failure(
-            exc=exc,
-            resource_type="Azure deny assignments",
-            permission="Microsoft.Authorization/denyAssignments/read",
-            cloud="azure",
-            warnings=warnings,
-            missing=missing,
-        )
-    denies: list[dict[str, Any]] = []
-    dropped_denies = 0
-    for item in raw_denies:
-        record = _deny_record(item)
-        if record is None:
-            dropped_denies += 1
-        else:
-            denies.append(record)
-    if dropped_denies:
-        noun = "record" if dropped_denies == 1 else "records"
-        deny_diagnostics.append(f"dropped {dropped_denies} malformed deny assignment {noun}")
-        if deny_state is EvidenceSourceState.COMPLETE:
-            deny_state = EvidenceSourceState.PARTIAL
-
+    context = _ReadContext(warnings, missing)
+    assignments = _Feed("role_assignments", "roleAssignments", "listForSubscription", "role assignments")
+    _read_assignments(
+        assignments,
+        lambda: client.role_assignments.list_for_subscription(),
+        lambda item: _assignment_record(item, subscription_id),
+        maximum,
+        context,
+    )
+    roles = _read_roles(client, assignments, context)
+    denies = _Feed("deny_assignments", "denyAssignments", "list", "deny assignments")
+    _read_assignments(denies, lambda: client.deny_assignments.list(), _deny_record, maximum, context)
     return {
         "authorization_observed_at": observed_at,
-        "role_assignments": sorted(assignments, key=lambda item: (item["id"], item["principal_id"])),
-        "role_definitions": sorted(roles, key=lambda item: item["id"].casefold()),
-        "deny_assignments": sorted(denies, key=lambda item: (item["id"], item["scope"])),
-        "authorization_sources": [
-            _source(
-                "role_assignments",
-                assignment_state,
-                diagnostics=assignment_diagnostics,
-                provenance=("azure.roleAssignments.listForSubscription",),
-            ),
-            _source(
-                "role_definitions",
-                role_state,
-                diagnostics=role_diagnostics,
-                provenance=("azure.roleDefinitions.getById",),
-            ),
-            _source(
-                "deny_assignments",
-                deny_state,
-                diagnostics=deny_diagnostics,
-                provenance=("azure.denyAssignments.list",),
-            ),
-        ],
+        "role_assignments": sorted(assignments.records, key=lambda item: (item["id"], item["principal_id"])),
+        "role_definitions": roles.records,
+        "deny_assignments": sorted(denies.records, key=lambda item: (item["id"], item["scope"])),
+        "authorization_sources": [assignments.source(), roles.source(), denies.source()],
     }
 
 

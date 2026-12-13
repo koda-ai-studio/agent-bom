@@ -2248,12 +2248,7 @@
       "function_lines": 103
     },
     "cloud/azure_authorization_collector.py": {
-      "broad_except": 3,
       "raw_env_reads": 1
-    },
-    "cloud/azure_authorization_collector.py::collect_azure_authorization": {
-      "complexity": 24,
-      "function_lines": 170
     },
     "cloud/azure_blob_data_classifier.py": {
       "broad_except": 3,

@@ -40,11 +40,11 @@ class _Obj:
             setattr(self, key, value)
 
 
-class _AccessDenied(Exception):  # noqa: N818 - mirrors the Azure SDK access-denied shape
+class _AccessDenied(OSError):  # noqa: N818 - mirrors the Azure SDK access-denied shape
     status_code = 403
 
 
-class _Throttled(Exception):  # noqa: N818 - mirrors the Azure SDK throttling shape
+class _Throttled(OSError):  # noqa: N818 - mirrors the Azure SDK throttling shape
     status_code = 429
 
 

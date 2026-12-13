@@ -228,8 +228,8 @@
           "Skipped Azure App Services: role lacks Microsoft.Web/sites/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
           "Skipped Azure network security groups: role lacks Microsoft.Network/networkSecurityGroups/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
           "Skipped Azure managed identities: role lacks Microsoft.ManagedIdentity/userAssignedIdentities/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
-          "Skipped Azure role assignments: role lacks Microsoft.Authorization/roleAssignments/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
-          "Skipped Azure deny assignments: role lacks Microsoft.Authorization/denyAssignments/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
+          "Azure role assignments: role lacks Microsoft.Authorization/roleAssignments/read. Assessment incomplete.",
+          "Azure deny assignments: role lacks Microsoft.Authorization/denyAssignments/read. Assessment incomplete.",
           "Skipped Azure Key Vaults: role lacks Microsoft.KeyVault/vaults/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
           "Skipped Azure Container Registries: role lacks Microsoft.ContainerRegistry/registries/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
           "Skipped Azure Cosmos DB accounts: role lacks Microsoft.DocumentDB/databaseAccounts/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
@@ -448,6 +448,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -456,6 +457,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -464,6 +466,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -606,6 +609,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -614,6 +618,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -622,6 +627,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -762,6 +768,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -770,6 +777,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -778,6 +786,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -918,8 +927,9 @@
         {
           "name": "role_assignments",
           "state": "access_denied",
+          "collection_status": "denied",
           "diagnostics": [
-            "_AccessDenied"
+            "denied"
           ],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -928,8 +938,9 @@
         {
           "name": "role_definitions",
           "state": "access_denied",
+          "collection_status": "denied",
           "diagnostics": [
-            "role assignment feed is unavailable"
+            "role set incomplete because assignment read was denied"
           ],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -938,8 +949,9 @@
         {
           "name": "deny_assignments",
           "state": "access_denied",
+          "collection_status": "denied",
           "diagnostics": [
-            "_AccessDenied"
+            "denied"
           ],
           "provenance": [
             "azure.denyAssignments.list"
@@ -956,7 +968,7 @@
             "name": "deny_assignments",
             "state": "access_denied",
             "diagnostics": [
-              "_AccessDenied"
+              "denied"
             ],
             "provenance": [
               "azure.denyAssignments.list"
@@ -966,7 +978,7 @@
             "name": "role_assignments",
             "state": "access_denied",
             "diagnostics": [
-              "_AccessDenied"
+              "denied"
             ],
             "provenance": [
               "azure.roleAssignments.listForSubscription"
@@ -976,7 +988,7 @@
             "name": "role_definitions",
             "state": "access_denied",
             "diagnostics": [
-              "role assignment feed is unavailable"
+              "role set incomplete because assignment read was denied"
             ],
             "provenance": [
               "azure.roleDefinitions.getById"
@@ -1028,8 +1040,8 @@
         "Skipped Azure App Services: role lacks Microsoft.Web/sites/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
         "Skipped Azure network security groups: role lacks Microsoft.Network/networkSecurityGroups/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
         "Skipped Azure managed identities: role lacks Microsoft.ManagedIdentity/userAssignedIdentities/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
-        "Skipped Azure role assignments: role lacks Microsoft.Authorization/roleAssignments/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
-        "Skipped Azure deny assignments: role lacks Microsoft.Authorization/denyAssignments/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
+        "Azure role assignments: role lacks Microsoft.Authorization/roleAssignments/read. Assessment incomplete.",
+        "Azure deny assignments: role lacks Microsoft.Authorization/denyAssignments/read. Assessment incomplete.",
         "Skipped Azure Key Vaults: role lacks Microsoft.KeyVault/vaults/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
         "Skipped Azure Container Registries: role lacks Microsoft.ContainerRegistry/registries/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
         "Skipped Azure Cosmos DB accounts: role lacks Microsoft.DocumentDB/databaseAccounts/read — add it to the read-only policy to cover this resource type. ((AuthorizationFailed) The client does not have authorization to perform action)",
@@ -1340,6 +1352,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -1348,6 +1361,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -1356,6 +1370,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -1497,6 +1512,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -1505,6 +1521,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -1513,6 +1530,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -1653,6 +1671,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -1661,6 +1680,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -1669,6 +1689,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -1811,6 +1832,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -1819,6 +1841,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -1827,6 +1850,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -2246,6 +2270,7 @@
         {
           "name": "role_assignments",
           "state": "partial",
+          "collection_status": "partial",
           "diagnostics": [
             "dropped 1 malformed role assignment record"
           ],
@@ -2256,6 +2281,7 @@
         {
           "name": "role_definitions",
           "state": "partial",
+          "collection_status": "partial",
           "diagnostics": [
             "role set incomplete because 1 malformed role assignment record was dropped"
           ],
@@ -2266,6 +2292,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -3347,6 +3374,7 @@
         {
           "name": "role_assignments",
           "state": "partial",
+          "collection_status": "partial",
           "diagnostics": [
             "dropped 1 malformed role assignment record"
           ],
@@ -3357,6 +3385,7 @@
         {
           "name": "role_definitions",
           "state": "partial",
+          "collection_status": "partial",
           "diagnostics": [
             "role set incomplete because 1 malformed role assignment record was dropped"
           ],
@@ -3367,6 +3396,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -3573,6 +3603,7 @@
         {
           "name": "role_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -3581,6 +3612,7 @@
         {
           "name": "role_definitions",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -3589,6 +3621,7 @@
         {
           "name": "deny_assignments",
           "state": "complete",
+          "collection_status": "empty",
           "diagnostics": [],
           "provenance": [
             "azure.denyAssignments.list"
@@ -3994,15 +4027,54 @@
           "privilege_level": "unknown"
         }
       ],
-      "role_assignments": [],
-      "role_definitions": [],
+      "role_assignments": [
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/providers/Microsoft.Authorization/roleAssignments/ra-1",
+          "name": "ra-1",
+          "principal_id": "mi-principal-1",
+          "principal_type": "serviceprincipal",
+          "role_definition_id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/providers/Microsoft.Authorization/roleDefinitions/contrib",
+          "role_name": "Contributor",
+          "scope": "/subscriptions/00000000-0000-0000-0000-00000000aaaa",
+          "condition": null,
+          "condition_version": null,
+          "delegated_managed_identity_resource_id": null,
+          "account_id": "00000000-0000-0000-0000-00000000aaaa"
+        }
+      ],
+      "role_definitions": [
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/providers/Microsoft.Authorization/roleDefinitions/contrib",
+          "role_name": "Contributor",
+          "role_type": "BuiltInRole",
+          "assignable_scopes": [
+            "/"
+          ],
+          "permissions": [
+            {
+              "actions": [
+                "*"
+              ],
+              "not_actions": [
+                "Microsoft.Authorization/*/Write"
+              ],
+              "data_actions": [],
+              "not_data_actions": [],
+              "condition": null,
+              "condition_version": null
+            }
+          ],
+          "completeness": "complete"
+        }
+      ],
       "deny_assignments": [],
       "authorization_sources": [
         {
           "name": "role_assignments",
-          "state": "unavailable",
+          "state": "partial",
+          "collection_status": "throttled",
           "diagnostics": [
-            "_Throttled"
+            "throttled"
           ],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -4010,9 +4082,10 @@
         },
         {
           "name": "role_definitions",
-          "state": "unavailable",
+          "state": "partial",
+          "collection_status": "throttled",
           "diagnostics": [
-            "role assignment feed is unavailable"
+            "role set incomplete because assignment read was throttled"
           ],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -4021,8 +4094,9 @@
         {
           "name": "deny_assignments",
           "state": "unavailable",
+          "collection_status": "throttled",
           "diagnostics": [
-            "_Throttled"
+            "throttled"
           ],
           "provenance": [
             "azure.denyAssignments.list"
@@ -4039,7 +4113,7 @@
             "name": "deny_assignments",
             "state": "unavailable",
             "diagnostics": [
-              "_Throttled"
+              "throttled"
             ],
             "provenance": [
               "azure.denyAssignments.list"
@@ -4047,9 +4121,9 @@
           },
           {
             "name": "role_assignments",
-            "state": "unavailable",
+            "state": "partial",
             "diagnostics": [
-              "_Throttled"
+              "throttled"
             ],
             "provenance": [
               "azure.roleAssignments.listForSubscription"
@@ -4057,9 +4131,9 @@
           },
           {
             "name": "role_definitions",
-            "state": "unavailable",
+            "state": "partial",
             "diagnostics": [
-              "role assignment feed is unavailable"
+              "role set incomplete because assignment read was throttled"
             ],
             "provenance": [
               "azure.roleDefinitions.getById"
@@ -4071,8 +4145,41 @@
           "role_definitions",
           "deny_assignments"
         ],
-        "bindings": [],
-        "role_definitions": [],
+        "bindings": [
+          {
+            "binding_id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/providers/Microsoft.Authorization/roleAssignments/ra-1",
+            "effect": "allow",
+            "principal_id": "mi-principal-1",
+            "principal_type": "serviceprincipal",
+            "scope": "/subscriptions/00000000-0000-0000-0000-00000000aaaa",
+            "role_id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/providers/Microsoft.Authorization/roleDefinitions/contrib",
+            "permissions": [],
+            "excluded_permissions": [],
+            "data_permissions": [],
+            "excluded_data_permissions": [],
+            "excluded_principals": [],
+            "plane": "any",
+            "condition": null,
+            "applies_to_children": true,
+            "source": "azure.roleAssignments.listForSubscription"
+          }
+        ],
+        "role_definitions": [
+          {
+            "role_id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/providers/Microsoft.Authorization/roleDefinitions/contrib",
+            "permissions": [
+              "*"
+            ],
+            "excluded_permissions": [
+              "Microsoft.Authorization/*/Write"
+            ],
+            "data_permissions": [],
+            "excluded_data_permissions": [],
+            "completeness": "complete",
+            "source": "azure.roleDefinitions.getById",
+            "diagnostics": []
+          }
+        ],
         "memberships": [],
         "resource_ancestry": [],
         "diagnostics": []
@@ -4450,8 +4557,8 @@
         "Could not list Azure App Services: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure network security groups: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure managed identities: (TooManyRequests) Rate limit exceeded, retry after 30s",
-        "Could not list Azure role assignments: (TooManyRequests) Rate limit exceeded, retry after 30s",
-        "Could not list Azure deny assignments: (TooManyRequests) Rate limit exceeded, retry after 30s",
+        "azure:role_assignments:throttled: Provider rate limit reached; retry later. Assessment incomplete.",
+        "azure:deny_assignments:throttled: Provider rate limit reached; retry later. Assessment incomplete.",
         "Could not list Azure Key Vaults: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure Container Registries: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure Cosmos DB accounts: (TooManyRequests) Rate limit exceeded, retry after 30s",
@@ -4902,6 +5009,7 @@
         {
           "name": "role_assignments",
           "state": "sdk_missing",
+          "collection_status": "sdk_missing",
           "diagnostics": [
             "azure-mgmt-authorization not installed"
           ],
@@ -4910,6 +5018,7 @@
         {
           "name": "role_definitions",
           "state": "sdk_missing",
+          "collection_status": "sdk_missing",
           "diagnostics": [
             "azure-mgmt-authorization not installed"
           ],
@@ -4918,6 +5027,7 @@
         {
           "name": "deny_assignments",
           "state": "sdk_missing",
+          "collection_status": "sdk_missing",
           "diagnostics": [
             "azure-mgmt-authorization not installed"
           ],
@@ -5249,8 +5359,9 @@
         {
           "name": "role_assignments",
           "state": "unavailable",
+          "collection_status": "throttled",
           "diagnostics": [
-            "_Throttled"
+            "throttled"
           ],
           "provenance": [
             "azure.roleAssignments.listForSubscription"
@@ -5259,8 +5370,9 @@
         {
           "name": "role_definitions",
           "state": "unavailable",
+          "collection_status": "throttled",
           "diagnostics": [
-            "role assignment feed is unavailable"
+            "role set incomplete because assignment read was throttled"
           ],
           "provenance": [
             "azure.roleDefinitions.getById"
@@ -5269,8 +5381,9 @@
         {
           "name": "deny_assignments",
           "state": "unavailable",
+          "collection_status": "throttled",
           "diagnostics": [
-            "_Throttled"
+            "throttled"
           ],
           "provenance": [
             "azure.denyAssignments.list"
@@ -5287,7 +5400,7 @@
             "name": "deny_assignments",
             "state": "unavailable",
             "diagnostics": [
-              "_Throttled"
+              "throttled"
             ],
             "provenance": [
               "azure.denyAssignments.list"
@@ -5297,7 +5410,7 @@
             "name": "role_assignments",
             "state": "unavailable",
             "diagnostics": [
-              "_Throttled"
+              "throttled"
             ],
             "provenance": [
               "azure.roleAssignments.listForSubscription"
@@ -5307,7 +5420,7 @@
             "name": "role_definitions",
             "state": "unavailable",
             "diagnostics": [
-              "role assignment feed is unavailable"
+              "role set incomplete because assignment read was throttled"
             ],
             "provenance": [
               "azure.roleDefinitions.getById"
@@ -5359,8 +5472,8 @@
         "Could not list Azure App Services: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure network security groups: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure managed identities: (TooManyRequests) Rate limit exceeded, retry after 30s",
-        "Could not list Azure role assignments: (TooManyRequests) Rate limit exceeded, retry after 30s",
-        "Could not list Azure deny assignments: (TooManyRequests) Rate limit exceeded, retry after 30s",
+        "azure:role_assignments:throttled: Provider rate limit reached; retry later. Assessment incomplete.",
+        "azure:deny_assignments:throttled: Provider rate limit reached; retry later. Assessment incomplete.",
         "Could not list Azure Key Vaults: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure Container Registries: (TooManyRequests) Rate limit exceeded, retry after 30s",
         "Could not list Azure Cosmos DB accounts: (TooManyRequests) Rate limit exceeded, retry after 30s",
