@@ -117,6 +117,7 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
   const lineageType = lineageNodeTypeForEntity(node.entityType);
   const Icon = node.identity ? assetKindIcon(node.identity.kind) : entityIcon(lineageType ?? undefined);
   const tone = node.displayOnly ? "exposure" : assetTone(lineageType, node.identity?.kind);
+  const counted = Boolean((node.findingDisclosure ?? node.aggregate)?.issue_count);
   const caption = node.displayOnly ? "" : ROLE_CAPTION[node.role];
   return (
     <div data-testid={`attack-path-node-${node.id}`} data-role={node.role} title={`${node.label} · ${node.typeLabel}`}
@@ -127,8 +128,8 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
         style={{ background: "color-mix(in srgb, currentColor 8%, var(--surface))" }}>
         {node.displayOnly ? <span className="absolute -inset-2"><GraphInternetGlobe /></span>
           : <Icon className="h-7 w-7" style={{ strokeWidth: 1.8 }} aria-hidden="true" />}
-        {node.identity?.source && <span className={`absolute z-10 flex ${vertical ? (node.aggregate?.issue_count ? "-right-10 -top-3" : "-right-7 -top-3") : "bottom-[calc(100%+5px)] left-1/2 -translate-x-1/2"}`}>
-          <GraphSourceTag identity={node.identity} compact={vertical || !!node.markers.length || !!node.aggregate?.issue_count} />
+        {node.identity?.source && <span className={`absolute z-10 flex ${vertical ? (counted ? "-right-12 -top-3" : "-right-7 -top-3") : "bottom-[calc(100%+5px)] left-1/2 -translate-x-1/2"}`}>
+          <GraphSourceTag identity={node.identity} compact={vertical || !!node.markers.length || counted} />
         </span>}
         {data.exposedEntry && <Radio aria-hidden="true" className={`absolute h-5 w-5 text-orange-700 dark:text-orange-300 ${vertical || node.identity?.source ? "-left-5 -top-2" : "-top-6 left-1/2 -translate-x-1/2"}`} />}
         <Markers markers={node.markers} />

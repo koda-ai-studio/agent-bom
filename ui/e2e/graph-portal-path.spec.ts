@@ -78,6 +78,11 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Re
   await expect(badges).toHaveCount(2);
   await expect(canvas.locator('[data-agent-source="aws"]')).toHaveAttribute("data-provider-basis", "inherited");
   await expect(canvas.locator('[data-agent-source="copilot"]')).toHaveAttribute("data-provider-basis", "declared");
+  if (width === 1440) {
+    const vendor = canvas.getByText("VS Code Copilot", {exact: true});
+    await expect(vendor).toBeVisible();
+    expect(await vendor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
   await expect.poll(() => badges.evaluateAll(marks => marks.every(mark => (mark.querySelector("img")?.naturalWidth ?? 0) > 0))).toBe(true);
   expect(await badges.evaluateAll(marks => marks.every(mark => {
     const box = mark.getBoundingClientRect();
