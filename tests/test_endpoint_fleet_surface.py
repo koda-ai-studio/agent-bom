@@ -170,3 +170,41 @@ def test_sqlite_endpoint_registry_is_tenant_scoped_filterable_and_paged(tmp_path
     assert [endpoint.endpoint_id for endpoint in page] == ["device-b"]
     assert store.get_endpoint("device-a", tenant_id="tenant-b").platform["system"] == "Linux"
     assert store.get_endpoint("device-a", tenant_id="tenant-a").platform["system"] == "Darwin"
+
+
+def test_fleet_drill_matches_stored_traversal_for_only_the_bound_agent(tmp_path: Path, monkeypatch) -> None:
+    from agent_bom import config
+    from agent_bom.api.graph_store import SQLiteGraphStore
+    from agent_bom.graph.rollup import drill_down, rollup_view
+
+    monkeypatch.setattr(config, "GRAPH_ROLLUP_DRILLDOWN_SUBTREE_BUDGET", 1)
+    store = SQLiteGraphStore(db_path=tmp_path / "fleet.db")
+    root = "endpoint:device-a"
+    for tenant, name in (("tenant-a", "assistant"), ("tenant-b", "reviewer")):
+        graph = build_unified_graph_from_report(
+            {
+                "source_id": "device-a",
+                "endpoint_inventory": _endpoint_inventory(),
+                "agents": [
+                    {"name": name, "source_id": scope, "mcp_servers": [{"name": "tools", "command": "uvx"}]}
+                    for scope in ("device-a", "device-b", "")
+                ],
+            },
+            tenant_id=tenant,
+        )
+        graph.scan_id = "same-scan"
+        store.save_graph(graph)
+    for tenant, name in (("tenant-a", "assistant"), ("tenant-b", "reviewer")):
+        scope = {"tenant_id": tenant, "scan_id": "same-scan"}
+        full = store.load_graph(**scope)
+        selected, depth, truncated = store.traverse_subgraph(**scope, roots=[root], max_depth=1)
+        agent = f"agent:device-a:{name}"
+        assert not truncated and depth == {root: 0, agent: 1}
+        assert set(selected.nodes) == {root, agent}
+        assert len(selected.edges) == 1 and selected.edges[0].evidence["execution_proven"] is False
+        drill = drill_down(full, root)
+        assert [child["id"] for child in drill["children"]] == [agent]
+        assert store.stored_drill_down(**scope, node_id=root) == drill
+        overview = rollup_view(full)
+        assert root in {entry["id"] for entry in overview["top_level"]}
+        assert store.stored_top_level(**scope) == overview

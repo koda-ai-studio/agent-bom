@@ -99,3 +99,12 @@ describe("resolveScopeAncestry", () => {
     expect(await resolveScopeAncestry(cyclic as never, "a", "scan")).toEqual([{ id: "b", label: "B" }]);
   });
 });
+
+it("stops a deep link at conflicting account parents instead of taking the first result", async () => {
+  const read = vi.fn(async (id: string) => ({
+    node: { id, label: id },
+    edges_in: id === "prod" ? ["a", "b"].map(source => ({ source, target: id, relationship: "contains" })) : [],
+  }));
+  expect(await resolveScopeAncestry(read as never, "prod", "scan")).toEqual([]);
+  expect(read).toHaveBeenCalledTimes(1);
+});

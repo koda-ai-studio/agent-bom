@@ -18,8 +18,13 @@ function prefersReducedMotion(reduce: boolean) {
   }));
 }
 
-function renderGraph() {
+function renderGraph(gap?: "inferred" | "missing") {
   const fixture = branchingFixture();
+  for (const edge of fixture.graph.edges) {
+    if (gap === "inferred" && edge.relationship === "can_access") continue;
+    if (gap === "missing" && edge.relationship === "depends_on") continue;
+    edge.evidence = { tier: "static_scan", source: "test" };
+  }
   return render(<AttackPathGraph graph={fixture.graph} attackPath={fixture.selected} narrow={false}
     onOpenFindings={vi.fn()} onNodeSelect={vi.fn()} onEdgeSelect={vi.fn()} />);
 }
@@ -46,6 +51,13 @@ describe("selected path trace", () => {
     for (const trace of traces) expect(trace).toHaveClass("attack-path-trace");
     const delays = traces.map(trace => parseFloat(trace.style.animationDelay));
     expect(delays).toEqual([...delays].sort((a, b) => a - b));
+  });
+
+  it.each(["inferred", "missing"] as const)("keeps the path static across %s evidence", gap => {
+    prefersReducedMotion(false);
+    const { container } = renderGraph(gap);
+    expect(container.querySelectorAll("[data-path-trace]")).toHaveLength(0);
+    expect(container.querySelector(gap === "inferred" ? '[data-line-style="dashed"]' : '[data-line-style="dotted"]')).toBeTruthy();
   });
 
   it("draws no motion at all when the reader prefers reduced motion", () => {

@@ -26,6 +26,9 @@ class Reader(Protocol):
     def rows(self, sql: str, params: Sequence[Any]) -> list[Any]:
         """Rows of one SQL read in the reader's tenant and scan."""
 
+    def current_scope(self, parent_id: str) -> bool:
+        """Whether this scope uses compatible roll-up semantics."""
+
     def head(self, parent_id: str) -> Any:
         """The stored scope row for ``parent_id``, or ``None``."""
 
@@ -112,7 +115,7 @@ def read_node_aggregates(reader: Reader, fetch_nodes: FetchNodes, *, node_ids: l
         node_ids,
     )
     parent = sibling_parent(node_ids, rows)
-    if parent is None:
+    if parent is None or not reader.current_scope(parent):
         return None
     if reader.suppression_touches(suppressed, lambda: reader.members(reader.entries(parent, node_ids))):
         return None

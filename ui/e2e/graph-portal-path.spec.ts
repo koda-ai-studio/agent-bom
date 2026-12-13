@@ -19,6 +19,21 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Fi
   await expect(canvas.getByText("Not a hop", {exact: true})).toHaveCount(0);
   await expect(page.getByText(/Internet exposure source: recorded internet_exposed flag on/)).toBeVisible();
   await expect(canvas.locator('[data-recorded-boundary]')).toHaveCount(0);
+  await expect(canvas.locator('[data-role="entry"]')).toContainText("copilot-portal:2.4.0");
+  await expect(canvas.locator('[data-role="target"]')).toContainText("CVE-2025-29927");
+  if (width === 1440) {
+    // A branch between adjacent columns must never loop back around the entry.
+    const branch = canvas.locator('.react-flow__edge-path');
+    await expect(branch).toHaveCount(4);
+    const backtracks = await branch.evaluateAll(lines => lines.some(line => {
+      const path = line as SVGPathElement;
+      const length = path.getTotalLength();
+      const from = path.getPointAtLength(0).x, to = path.getPointAtLength(length).x;
+      const bounds = path.getBBox();
+      return bounds.x < Math.min(from, to) - 1 || bounds.x + bounds.width > Math.max(from, to) + 1;
+    }));
+    expect(backtracks).toBe(false);
+  }
   await expect(page.locator('[data-scope-breadcrumb]')).toHaveText("AWS prod account › prod-ai-control-plane › eks-ai-runtime");
   await expect(page.getByText("2/2 relationships have source evidence", {exact: true})).toBeVisible();
   await expect(page.getByText("Full-path assessment: not recorded")).toBeVisible();
@@ -27,5 +42,27 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Fi
   await expect(canvas.locator('marker[markerUnits="userSpaceOnUse"]')).toHaveCount(4);
   await expect(canvas.getByText("CVE-2025-29927", {exact: true})).toHaveCount(1);
   await page.screenshot({path: info.outputPath(`portal-cve-${theme}-${width}.png`), fullPage: false});
+  expect(errors).toEqual([]);
+});
+
+for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Recorded scope stays readable through the cluster in ${theme} at ${width}px`, async ({page}, info) => {
+  await page.setViewportSize({width, height: 1000});
+  await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
+  const {graph, errors} = await installAgentScopeFixture(page);
+  const provider = graph.nodes.find((item: {id: string}) => item.id === "provider:aws-prod");
+  provider.label = "AWS";
+  graph.nodes.push({...provider, id: "org:example", entity_type: "org", label: "Example Engineering"},
+    {...provider, id: "account:example", entity_type: "account", label: "Production Services"});
+  const link = graph.edges.find((edge: {source: string; target: string}) => edge.source === provider.id && edge.target === "env:prod-ai");
+  link.source = "account:example";
+  graph.edges.push({...link, id: "provider-org", source: provider.id, target: "org:example"},
+    {...link, id: "org-account", source: "org:example", target: "account:example"});
+  const route = graph.attack_paths.find((path: {source: string}) => path.source === "container:copilot-portal");
+  await page.goto(`/security-graph?scan=${graph.scan_id}&selected_path=${encodeURIComponent(attackPathKey(route))}`);
+  const crumb = page.locator("[data-scope-breadcrumb]");
+  await expect(crumb).toHaveText("AWS › Example Engineering › Production Services › prod-ai-control-plane › eks-ai-runtime");
+  await expect(page.getByTestId("attack-path-graph-canvas")).toBeVisible();
+  await page.screenshot({path: info.outputPath(`hierarchy-${theme}-${width}.png`)});
+  expect(await crumb.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

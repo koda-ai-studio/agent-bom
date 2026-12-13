@@ -422,8 +422,8 @@ export function buildAttackPathGraphModel(
     while (nodes.has(id)) id += ":context";
     const sourceId = pathNodeIds[0]!;
     const source = entityNodes.find(node => node.id === sourceId);
-    if (source?.role === "entry") { source.role = "path"; source.markers = source.markers.filter(marker => marker.kind !== "internet"); }
-    entityNodes.unshift({ id, kind: "entity", displayOnly: true, role: "entry", label: "Internet",
+    if (source) source.markers = source.markers.filter(marker => marker.kind !== "internet");
+    entityNodes.unshift({ id, kind: "entity", displayOnly: true, role: "path", label: "Internet",
       typeLabel: "Exposure context", entityType: "external_boundary", semanticLayer: "user", findings: [], markers: [] });
     edges.unshift({ id: `${id}:${sourceId}`, source: id, target: sourceId, relationship: "exposed_to",
       relationshipLabel: "Internet exposure · recorded internet_exposed flag", evidence: "recorded", onPath: true, displayOnly: true, bidirectional: false });

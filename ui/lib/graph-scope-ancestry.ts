@@ -22,7 +22,9 @@ export async function resolveScopeAncestry(read: NodeReader, nodeId: string, sca
       break;
     }
     if (depth > 0) chain[0] = { id: current, label: detail.node?.label || current };
-    const parent = detail.edges_in?.find(edge => String(edge.relationship) === "contains")?.source;
+    const parents = new Set(detail.edges_in?.filter(edge => edge.relationship === "contains" && edge.target === current).map(edge => edge.source));
+    if (parents.size !== 1) break;
+    const [parent] = parents;
     if (!parent || seen.has(parent)) break;
     seen.add(parent);
     chain.unshift({ id: parent, label: parent });

@@ -251,7 +251,7 @@ class _Materializer:
         for entry_id, below in entries:
             own: Counter[str] = Counter()
             rank = None if ranks is None else ranks[entry_id]
-            child = self._entry(entry_id, below, own, rank, None if containers is None else entry_id in containers)
+            child = self._entry(entry_id, below, own, rank, True if containers is not None and entry_id in containers else None)
             positions = [self._occurrence(key) for key in sorted(own)]
             rows.append(replace(child, occurrences=pack(sorted(positions))))
             occurred.update(positions)
