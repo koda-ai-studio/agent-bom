@@ -75,8 +75,30 @@ def _now() -> str:
 
 
 def _identity_family(estate: Estate, marker: str) -> list[Owned]:
+    from agent_bom.api.behaviour_profile_store import InMemoryBehaviourProfileStore, set_behaviour_profile_store
+    from agent_bom.runtime.behaviour_profile.models import Observation
+
     identity = _post(estate, "/v1/identities", {"agent_id": f"{marker}-agent", "owner": marker})["identity"]
     identity_id = identity["identity_id"]
+    profiles = InMemoryBehaviourProfileStore()
+    set_behaviour_profile_store(profiles)
+    profiles.record(
+        Observation(
+            tenant_id=OWNER,
+            identity_id=identity_id,
+            issuer="agent-bom",
+            upstream_id=marker,
+            upstream_name=marker,
+            tool="read_file",
+            destination="https://example.invalid",
+            observed_at=_now(),
+            profile_id="binding",
+            profile_revision=1,
+        )
+    )
+    profile = estate.get(OWNER, f"/v1/identities/{identity_id}/behaviour-profile")
+    assert profile.status_code == 200
+    assert profile.json()["observations"][0]["upstream_name"] == marker
     grant = _post(estate, f"/v1/identities/{identity_id}/jit-grants", {"tool_name": "read_file", "ttl_seconds": 600, "reason": marker})
     grant_id = (grant.get("grant") or grant)["grant_id"]
     cap = _post(estate, "/v1/conditional-access-policies", {"name": marker})["policy"]
@@ -97,6 +119,7 @@ def _identity_family(estate: Estate, marker: str) -> list[Owned]:
             [
                 Probe("GET", "/v1/identities/{identity_id}"),
                 Probe("GET", "/v1/identities/{identity_id}/jit-grants"),
+                Probe("GET", "/v1/identities/{identity_id}/behaviour-profile"),
                 Probe(
                     "POST", "/v1/identities/{identity_id}/delegations", {"delegatee": "probe-agent", "scopes": ["read"], "ttl_seconds": 600}
                 ),

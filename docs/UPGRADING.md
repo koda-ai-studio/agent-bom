@@ -3,6 +3,16 @@
 These instructions target 0.115.4 once its artifacts are published.
 The source version alone does not establish package or image availability.
 
+## Behaviour profiles in source after 0.115.9
+
+Apply Postgres migrations through `20261212_01` before starting the API or gateway
+from a source revision containing persisted behaviour profiles. This migration
+is not part of the published 0.115.9 package. It adds the tenant- and issuer-scoped
+`runtime_behaviour_profiles` table with forced tenant RLS; SQLite creates the
+same profile table on first use. Gateway and API must share the configured
+storage. Rolling back application code retains these historical observations;
+the migration downgrade does not delete them.
+
 ## Preserve configuration and evidence
 
 Record the running package version and image digests. Back up the configured

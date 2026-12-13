@@ -48,12 +48,14 @@ from agent_bom.api.identity_request_values import _ttl_seconds as _ttl_seconds
 from agent_bom.api.read_models import IdentitiesResponse, documented
 from agent_bom.api.read_models import admin as m
 from agent_bom.api.request_contract import PageLimit1000, reject_unknown_fields, require_scalar_str
+from agent_bom.api.routes.behaviour_profiles import router as behaviour_profiles_router
 from agent_bom.api.tenancy import require_request_tenant_id
 from agent_bom.api.webhook_store import emit_governance_event
 from agent_bom.rbac import require_authenticated_permission
 from agent_bom.security import sanitize_error
 
 router = APIRouter(tags=["identity"])
+router.include_router(behaviour_profiles_router)
 
 
 def _dep(permission: str) -> Any:

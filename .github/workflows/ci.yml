@@ -2072,6 +2072,7 @@ jobs:
             tests/test_graph_cluster_map_stored_paths.py
             tests/test_graph_stored_path_readers.py
             tests/test_postgres_alembic_ledger.py
+            tests/test_behaviour_profile_postgres.py
             tests/test_postgres_graph_snapshot_paths.py
             tests/test_postgres_graph_drill_scopes.py
             tests/test_postgres_fix_first_index.py
@@ -2404,7 +2405,9 @@ jobs:
         # Drift gate for generated control-plane clients. Regenerate locally
         # with `python scripts/export_openapi.py` whenever API routes or
         # models change.
-        run: uv run python scripts/export_openapi.py --check
+        run: |
+          uv run python scripts/export_openapi.py --check
+          uv run python scripts/check_api_schema_source.py
 
       - name: Verify synthetic enterprise demo surfaces
         if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'

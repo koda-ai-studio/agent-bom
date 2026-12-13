@@ -5,7 +5,7 @@
 
 Storage tables in this domain. Back to the [storage ERD](../storage-erd.md).
 
-18 tables.
+19 tables.
 
 Tables from other domains drawn for their relations: `policy_results`.
 
@@ -55,6 +55,11 @@ erDiagram
   proxy_replay_log {
     text row_id PK
     text tenant_id
+  }
+  runtime_behaviour_profiles {
+    text tenant_id PK
+    text identity_id PK
+    text issuer PK
   }
   runtime_events {
     string event_id PK
@@ -144,6 +149,7 @@ Same column name in several tables here, but no table owns it, so no join is dra
 | `policy_audit_log` | Postgres, SQLite, Snowflake | 14 |  | persistent |
 | `posture_scores` | ClickHouse | 10 | yes | persistent |
 | `proxy_replay_log` | Postgres, SQLite | 5 |  | persistent |
+| `runtime_behaviour_profiles` | Postgres | 4 |  | persistent |
 | `runtime_events` | ClickHouse | 16 | yes | persistent |
 | `runtime_observation_revisions` | Postgres | 5 |  | persistent |
 | `runtime_observations` | Postgres, SQLite | 5 |  | persistent |

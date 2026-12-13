@@ -179,6 +179,8 @@ class RelayContext:
     blueprint_revision: int = 0
     profile_policy_ids: tuple[str, ...] = ()
     profile_identity_id: str = ""
+    profile_issuer: str = ""
+    profile_credential_references: tuple[str, ...] = ()
     rate_limit_headers: dict[str, str] = field(default_factory=dict)
     resolved_policy_source: str = "gateway"
 

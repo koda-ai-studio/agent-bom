@@ -22,6 +22,7 @@ from agent_bom.api.gateway_policy import (
     _evaluate_control_plane_bundle,
     _open_drift_violates_tool,
 )
+from agent_bom.api.gateway_relay_behaviour import record_behaviour
 from agent_bom.api.gateway_relay_context import (
     RelayContext,
     RelayRuntime,
@@ -471,6 +472,7 @@ async def evaluate_tool_call(runtime: RelayRuntime, ctx: RelayContext) -> JSONRe
     decision = ToolDecision(tool_name=tool_name, arguments=arguments, allowed=allowed, reason=reason)
     for layer in TOOL_POLICY_LAYERS:
         await layer(runtime, ctx, decision)
+    await record_behaviour(runtime, ctx, decision)
     if not decision.allowed:
         return await _deny_tool_call(runtime, ctx, decision)
     ctx.resolved_policy_source = decision.policy_source

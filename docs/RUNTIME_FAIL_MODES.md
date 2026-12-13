@@ -1335,3 +1335,13 @@ or store unavailability remains an error, not a zero-finding response. The UI
 preserves a visible error and asks for retry; it does not label failed reads clean.
 Full scope totals remain available when path groups disclose descendant issues
 separately. This endpoint never mutates findings, suppressions or access policy.
+
+### Managed behaviour profile persistence
+
+With canonical runtime profile enforcement enabled, a tools/call policy decision
+is persisted before forwarding. If persistence fails, `enforce` mode blocks the
+call; `warn` mode continues and emits `gateway.behaviour_profile_unavailable`.
+The authenticated profile read returns 503 on storage failure rather than an
+empty profile. An unobserved profile, missing credential attribution, and a
+truncated profile remain distinct statuses. Behaviour alerts are evidence only;
+they never widen permissions or apply a shared blueprint-level quarantine.

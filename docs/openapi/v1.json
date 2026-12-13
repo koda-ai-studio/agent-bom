@@ -4523,6 +4523,377 @@
         "title": "BackpressurePostureResponse",
         "type": "object"
       },
+      "BehaviourAlert": {
+        "additionalProperties": true,
+        "properties": {
+          "credential_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Reference"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "profile_revision": {
+            "title": "Profile Revision",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "novel_upstream",
+              "credential_outside_binding"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "upstream_id": {
+            "title": "Upstream Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "upstream_id",
+          "profile_id",
+          "profile_revision"
+        ],
+        "title": "BehaviourAlert",
+        "type": "object"
+      },
+      "BehaviourGraph": {
+        "additionalProperties": true,
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/BehaviourGraphEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/BehaviourGraphNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "page_only": {
+            "title": "Page Only",
+            "type": "boolean"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges",
+          "truncated",
+          "page_only"
+        ],
+        "title": "BehaviourGraph",
+        "type": "object"
+      },
+      "BehaviourGraphEdge": {
+        "additionalProperties": true,
+        "properties": {
+          "decision": {
+            "enum": [
+              "allow",
+              "deny",
+              "quarantine"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "evidence_type": {
+            "const": "observed",
+            "title": "Evidence Type",
+            "type": "string"
+          },
+          "execution_status": {
+            "const": "not_verified",
+            "title": "Execution Status",
+            "type": "string"
+          },
+          "first_seen": {
+            "title": "First Seen",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen": {
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "observation_id": {
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_kind": {
+            "const": "gateway_policy_decision",
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "type": {
+            "const": "observed_request",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "type",
+          "evidence_type",
+          "source_kind",
+          "tool",
+          "decision",
+          "execution_status",
+          "first_seen",
+          "last_seen",
+          "observation_id"
+        ],
+        "title": "BehaviourGraphEdge",
+        "type": "object"
+      },
+      "BehaviourGraphNode": {
+        "additionalProperties": true,
+        "properties": {
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "managed_identity",
+              "upstream"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label"
+        ],
+        "title": "BehaviourGraphNode",
+        "type": "object"
+      },
+      "BehaviourObservation": {
+        "additionalProperties": true,
+        "properties": {
+          "credential_reference": {
+            "title": "Credential Reference",
+            "type": "string"
+          },
+          "credential_required": {
+            "title": "Credential Required",
+            "type": "boolean"
+          },
+          "decision": {
+            "enum": [
+              "allow",
+              "deny",
+              "quarantine"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "first_seen": {
+            "title": "First Seen",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen": {
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "profile_revision": {
+            "title": "Profile Revision",
+            "type": "integer"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "upstream_id": {
+            "title": "Upstream Id",
+            "type": "string"
+          },
+          "upstream_name": {
+            "title": "Upstream Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "upstream_id",
+          "upstream_name",
+          "tool",
+          "destination",
+          "profile_id",
+          "profile_revision",
+          "credential_reference",
+          "credential_required",
+          "decision",
+          "first_seen",
+          "last_seen"
+        ],
+        "title": "BehaviourObservation",
+        "type": "object"
+      },
+      "BehaviourPagination": {
+        "additionalProperties": true,
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "total",
+          "has_more"
+        ],
+        "title": "BehaviourPagination",
+        "type": "object"
+      },
+      "BehaviourProfileResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/BehaviourAlert"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "durable": {
+            "title": "Durable",
+            "type": "boolean"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/BehaviourGraph"
+          },
+          "identity_id": {
+            "title": "Identity Id",
+            "type": "string"
+          },
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/BehaviourObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/BehaviourPagination"
+          },
+          "schema_version": {
+            "const": "runtime.behaviour.profile.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unobserved",
+              "observed",
+              "incomplete"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "tenant_id",
+          "identity_id",
+          "issuer",
+          "status",
+          "truncated",
+          "durable",
+          "pagination",
+          "graph"
+        ],
+        "title": "BehaviourProfileResponse",
+        "type": "object"
+      },
       "BriefLinks": {
         "additionalProperties": true,
         "properties": {
@@ -81186,6 +81557,142 @@
         },
         "summary": "Get Agent Identity",
         "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/v1/identities/{identity_id}/behaviour-profile": {
+      "get": {
+        "operationId": "get_behaviour_profile_v1_identities__identity_id__behaviour_profile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identity_id",
+            "required": true,
+            "schema": {
+              "title": "Identity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "issuer",
+            "required": false,
+            "schema": {
+              "default": "agent-bom",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Issuer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 512,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Agent-Bom-Role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Agent-Bom-Role"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Agent-Bom-Tenant-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Agent-Bom-Tenant-Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Agent-Bom-Proxy-Secret",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Agent-Bom-Proxy-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviourProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED, 403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429 RATE_LIMITED"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE)"
+          }
+        },
+        "summary": "Get Behaviour Profile",
+        "tags": [
+          "identity",
           "identity"
         ]
       }

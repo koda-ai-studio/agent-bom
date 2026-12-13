@@ -924,6 +924,7 @@ _STORE_SINGLETON_MODULES = (
     "agent_bom.api.agent_identity_store",
     "agent_bom.api.connection_store",
     "agent_bom.api.drift_incident_store",
+    "agent_bom.api.behaviour_profile_store",
     "agent_bom.api.cost_store",
     "agent_bom.api.webhook_store",
     "agent_bom.api.dataset_version_store",
