@@ -180,3 +180,29 @@ def test_exposure_path_refs_are_graph_node_ids() -> None:
     assert set(path["nodeIds"]) <= set(graph.nodes)
     assert {ref.split(":", 1)[0] for ref in path["nodeIds"]} == {"agent", "server", "pkg", "vuln", "tool", "cred"}
     assert exposure_path_chain(path) == "prod-agent → prod-mcp → lodash@4.17.20 → CVE-2024-0001 → deploy"
+
+
+def test_shared_server_query_preserves_credential_owners_per_tenant(tmp_path) -> None:
+    from agent_bom.api.graph_query import GraphQueryRequest, query_payload
+    from agent_bom.api.graph_store import SQLiteGraphStore
+
+    store = SQLiteGraphStore(tmp_path / "graph.sqlite")
+    names = ["owner", "peer", "third"]
+    owners = {"alpha": ["owner", "third"], "beta": ["peer"]}
+    for tenant, configured in owners.items():
+        agents = [_agent(name, [_server(name, url=REMOTE_URL, creds=["DOCS_TOKEN"] if name in configured else [])]) for name in names]
+        graph = build_unified_graph_from_report({"agents": agents})
+        graph.scan_id = "shared"
+        graph.tenant_id = tenant
+        store.save_graph(graph)
+
+    request = GraphQueryRequest(roots=[agent_graph_id("peer")], direction="both", traversable_only=False)
+    for tenant, configured in owners.items():
+        scoped, depths, truncated = store.traverse_subgraph(tenant_id=tenant, scan_id="shared", roots=request.roots, direction="both")
+        payload = query_payload(request, scoped, depths, truncated, False, [], {}, None, None)
+        assert not payload["truncated"]
+        assert len(_servers(scoped)) == 1
+        (slot,) = [edge for edge in payload["edges"] if edge["relationship"] == "exposes_cred"]
+        assert sorted(slot["evidence"]["configured_by"]) == sorted(agent_graph_id(name) for name in configured)
+        assert slot["source"] == _servers(scoped)[0].id
+        assert scoped.nodes[slot["target"]].entity_type == EntityType.CREDENTIAL
