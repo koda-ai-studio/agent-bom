@@ -41,6 +41,8 @@ FIRST_PARTY_VENDORS = {
     "OpenAI",
 }
 ICON_SET_VENDORS = {
+    "Apache Airflow",
+    "GitLab",
     "npm",
     "Go",
     "Rust",

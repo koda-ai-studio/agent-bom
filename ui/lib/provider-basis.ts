@@ -1,4 +1,4 @@
-import { entitySource, type AgentSource } from "@/lib/agent-source";
+import { entitySource, workflowIdentity, type AgentSource } from "@/lib/agent-source";
 
 export interface ProviderMarkBasis {
   inherited: boolean;
@@ -12,7 +12,7 @@ function text(value: unknown): string {
 /** How a provider mark was established, from the graph's recorded basis only. */
 export function providerMarkBasis(source: AgentSource, attributes: Record<string, unknown> | undefined): ProviderMarkBasis {
   const declared = `Source: ${source.label}`;
-  if (!text(attributes?.cloud_provider_basis).startsWith("inherited:")) return { inherited: false, title: declared };
+  if (workflowIdentity(attributes)?.[0] === source.id || !text(attributes?.cloud_provider_basis).startsWith("inherited:")) return { inherited: false, title: declared };
   const origin = attributes?.cloud_provider_source;
   const record = origin && typeof origin === "object" ? origin as Record<string, unknown> : {};
   const label = text(record.label);

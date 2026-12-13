@@ -20,7 +20,9 @@ it.each([
   ["container", {container_kind: "image"}, "image", "Image", undefined],
   ["application", {}, "application", "Application", undefined],
   ["ci_job", {source: "github-actions"}, "ci_job", "Workflow", "github"],
-  ["ci_job", {subtype: "gitlab_job"}, "ci_job", "GitLab job", undefined],
+  ["ci_job", {subtype: "gitlab_job"}, "ci_job", "GitLab job", "gitlab"],
+  ["ci_job", {subtype: "airflow_dag", cloud_provider: "aws"}, "ci_job", "Airflow DAG", "apacheairflow"],
+  ["ci_job", {subtype: "airflow_task"}, "ci_job", "Airflow task", "apacheairflow"],
   ["model", {vendor: "openai"}, "model", "Model", "openai"],
   ["org", {}, "org", "Org", undefined],
   ["account", {cloud_provider: "gcp"}, "account", "Account", "gcp"],
@@ -37,4 +39,11 @@ it("withholds vendor claims on conflicting metadata and ignores vendor-looking n
   expect(result.identity?.source).toBeNull();
   expect(result.typeLabel).not.toContain("AWS");
   expect(project("application", {}).identity?.source).toBeNull();
+});
+
+it("withholds conflicting platform claims and ignores workflow metadata on other assets", () => {
+  const conflict = project("ci_job", {source: "github-actions", subtype: "gitlab_job"});
+  expect(conflict.identity?.source).toBeNull();
+  expect(conflict.typeLabel).toBe("CI job");
+  expect(project("application", {subtype: "airflow_task"}).identity?.source).toBeNull();
 });
