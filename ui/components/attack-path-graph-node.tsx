@@ -124,7 +124,7 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
         className={`pointer-events-auto relative mt-1.5 flex h-14 w-14 shrink-0 items-center justify-center rounded-full ${pathTone[tone]} ${node.displayOnly ? "" : "border-2 border-current"}`}
         style={{ background: "color-mix(in srgb, currentColor 8%, var(--surface))" }}>
         {node.displayOnly ? <span className="absolute -inset-2"><GraphInternetGlobe /></span>
-          : <Icon className="h-7 w-7" strokeWidth={1.8} aria-hidden="true" />}
+          : <Icon className="h-7 w-7" style={{ strokeWidth: 1.8 }} aria-hidden="true" />}
         {data.exposedEntry && <Radio aria-hidden="true" className={`absolute h-5 w-5 text-orange-700 dark:text-orange-300 ${vertical ? "-left-5 -top-2" : "-top-6 left-1/2 -translate-x-1/2"}`} />}
         <Markers markers={node.markers} />
         {node.isKev && <span className="absolute -bottom-2 rounded border border-red-500 bg-surface px-1 text-xs text-red-700 dark:text-red-300">KEV</span>}
