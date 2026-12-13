@@ -145,11 +145,15 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
     return reading?.data?.inverseRecordedRelationship ? {...record, source: reading.source, target: reading.target, relationship: String(reading.data.relationship)} : record;
   });
   const scope = response && !neighbors && pathAvailable ? scopeBreadcrumb(response, flow.nodes.map(node => node.id)) : null;
+  // A depth-limited walk can finish within budget while omitting reachable nodes.
+  const coverage = response?.completeness;
+  const partial = (response && "truncated" in response && response.truncated)
+    || coverage?.complete === false || coverage?.truncated || coverage?.edges_truncated;
   const assetCount = flow.nodes.filter(node => !node.data.displayOnly).length;
   const connectionList = narrow || flow.nodes.length > 14 || ((neighbors || !pathAvailable) && (graph.nodes.length > 7 || graph.edges.length > 7 || flow.nodes.some(node => node.position.y > 400)));
   return <>
     <div role="toolbar" aria-label="Agent connections view" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-outline px-4 py-2">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{(response && ("truncated" in response ? response.truncated : response.completeness?.truncated)) ? " · partial neighborhood" : ""}.</p></div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{partial ? " · partial neighborhood" : ""}.</p></div>
       {!neighbors && pathAvailable && <div role="tablist" aria-label="Entry route" className="flex rounded-lg border border-outline p-0.5 text-xs">
         <button role="tab" aria-selected={selectedEntry === "exposure"} onClick={() => setEntry("exposure")} className={`rounded-md px-3 py-1.5 ${selectedEntry === "exposure" ? "bg-surface-elevated text-foreground" : "text-ink-secondary"}`}>{exposureCount ? `Internet (${exposureCount})` : "Capabilities"}</button>
         {graph.edges.some(edge => edge.target === rootId && edge.relationship === "can_access") && <button role="tab" aria-selected={selectedEntry === "identity"} onClick={() => setEntry("identity")} className={`rounded-md px-3 py-1.5 ${selectedEntry === "identity" ? "bg-surface-elevated text-foreground" : "text-ink-secondary"}`}>Identity ({identityCount})</button>}

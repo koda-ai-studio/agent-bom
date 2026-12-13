@@ -17,7 +17,14 @@ export function agentIdentityReach(graph: UnifiedGraphData, root: string): [stri
 }
 
 /** A bounded original-edge neighborhood; only suppress a shared-server shortcut when both uses edges are present. */
-export function scopeEvidenceGraph(graph: UnifiedGraphData, root: string, includeImpact = false): UnifiedGraphData {
+export function scopeEvidenceGraph(input: UnifiedGraphData, root: string, includeImpact = false): UnifiedGraphData {
+  // Match credential_edge_admits before selecting impact nodes or reconnecting
+  // visible endpoints. A shared server alone cannot transfer a peer's grant.
+  const graph = { ...input, edges: input.edges.filter(edge => {
+    if (edge.relationship !== "exposes_cred") return true;
+    const owners = edge.evidence?.configured_by;
+    return owners === undefined || (Array.isArray(owners) && (!owners.length || owners.includes(root)));
+  }) };
   const byId = new Map(graph.nodes.map(node => [node.id, node]));
   const incident = graph.edges.filter(edge => edge.source === root || edge.target === root);
   const neighbors = incident.map(edge => edge.source === root ? edge.target : edge.source)
