@@ -19,13 +19,27 @@ function scopeIndex(graph: Graph) {
     if (!source || !target) continue;
     const membership = edge.relationship === "part_of" && SCOPES.has(target.entity_type);
     const localUse = edge.relationship === "uses" && source.entity_type === "agent" && target.attributes.transport === "stdio";
+    const owned = edge.relationship === "owns" && ["org", "organization", "account"].includes(source.entity_type);
+    const stored = edge.relationship === "stores" && source.entity_type === "cloud_resource" && target.entity_type === "data_store";
+    const image = ["runs", "depends_on"].includes(edge.relationship)
+      && source.entity_type === "container" && target.entity_type === "container";
     const component = edge.relationship === "depends_on" && target.entity_type === "package";
     const capability = ["provides_tool", "exposes_cred"].includes(edge.relationship) && source.entity_type === "server";
-    if (!["hosts", "hosted_on", "contains"].includes(edge.relationship) && !membership && !localUse && !component && !capability) continue;
+    if (!["hosts", "hosted_on", "contains"].includes(edge.relationship)
+      && !owned && !stored && !image && !membership && !localUse && !component && !capability) continue;
     const [parent, child] = membership || edge.relationship === "hosted_on" ? [edge.target, edge.source] : [edge.source, edge.target];
     if (!children.has(parent)) children.set(parent, new Set());
     if (!parents.has(child)) parents.set(child, new Set());
     children.get(parent)!.add(child); parents.get(child)!.add(parent);
+  }
+  // Match drop_fallback_provider_parents without removing evidence from the graph.
+  for (const [child, owners] of parents) {
+    if (owners.size < 2 || ![...owners].some(id => nodes.get(id)!.entity_type !== "provider")) continue;
+    for (const owner of owners) {
+      if (nodes.get(owner)!.entity_type !== "provider") continue;
+      owners.delete(owner);
+      children.get(owner)!.delete(child);
+    }
   }
   return { nodes, children, parents };
 }
@@ -115,7 +129,7 @@ export function scopeBreadcrumb(graph: Graph, ids: string[]): string | null {
     }
     ready.clear();
     if (!scopes.size) {
-      if (pending.size) return "Conflicting scope hierarchy";
+      if ([...pending.keys()].some(id => SCOPES.has(nodes.get(id)!.entity_type))) return "Conflicting scope hierarchy";
       break;
     }
     if (scopes.size > 1) {

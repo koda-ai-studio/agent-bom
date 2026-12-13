@@ -91,3 +91,21 @@ it("does not manufacture a breadcrumb from cyclic scope evidence", () => {
     ["account contains environment", "environment contains account", "environment hosts agent"]);
   expect(scopeBreadcrumb(graph, ["agent"])).toBe("Conflicting scope hierarchy");
 });
+
+it("uses provider hosting only as a fallback for accounts with no organization", () => {
+  const graph = scenario({ provider: "AWS", org: "Studio", account: "Apps", "account:b": "Lab",
+    cloud_resource: "Storage", data_store: "Invoices", role: "Reader", identity: "User", model: "LLM" },
+    ["provider hosts account", "org contains account", "provider hosts account:b", "account owns cloud_resource",
+      "cloud_resource stores data_store", "account owns role", "account contains identity", "identity owns model"]);
+  expect(scopeBreadcrumb(graph, ["account"])).toBe("Studio");
+  expect(scopeBreadcrumb(graph, ["data_store", "role"])).toBe("Studio › Apps");
+  expect(scopeBreadcrumb(graph, ["account:b"])).toBe("AWS");
+  expect(scopeBreadcrumb(graph, ["model"])).toBeNull();
+});
+
+it("keeps the workload scope through an image and a dependency cycle", () => {
+  const graph = scenario({ namespace: "prod", container: "App", "container:i": "Image", package: "A", "package:b": "B" },
+    ["namespace hosts container", "container runs container:i", "container:i depends_on package",
+      "package depends_on package:b", "package:b depends_on package"]);
+  expect(scopeBreadcrumb(graph, ["package:b"])).toBe("prod");
+});
