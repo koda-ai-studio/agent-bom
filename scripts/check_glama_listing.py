@@ -195,7 +195,7 @@ def _api_inventory_result(
     return actual_tool_count, failures, exact_tool_set, exact_input_schemas
 
 
-def _extract_schema_evidence(page: str, listing_url: str) -> tuple[list[dict[str, object]], str]:
+def _extract_public_route(page: str, listing_url: str, route_name: str = "schema") -> dict:
     """Read bounded reference-table JSON from Glama's public schema route.
 
     This decodes data only. Scripts are never evaluated, and unrelated route
@@ -252,24 +252,65 @@ def _extract_schema_evidence(page: str, listing_url: str) -> tuple[list[dict[str
         root = decode(0)
         if not isinstance(root, dict):
             raise ValueError("schema state root must be an object")
-        route = root["loaderData"]["routes/_public/mcp/servers/~namespace/~slug/_pages/schema/_route"]
+        route = root["loaderData"][f"routes/_public/mcp/servers/~namespace/~slug/_pages/{route_name}/_route"]
         server = route["mcpServer"]
         parts = urllib.parse.urlsplit(listing_url).path.strip("/").split("/")
         if len(parts) != 4 or parts[:2] != ["mcp", "servers"]:
             raise ValueError("invalid listing path")
         if (server["namespace"]["slug"], server["slug"]) != tuple(parts[-2:]):
             raise ValueError("schema state belongs to another server")
-        tools = route["schema"]["tools"]
-        if (
-            not isinstance(tools, list)
-            or not tools
-            or any(not isinstance(tool, dict) or not isinstance(tool.get("inputSchema"), dict) for tool in tools)
-        ):
-            raise ValueError("schema state has incomplete tool contracts")
-        description = server.get("descriptionMarkdown", "")
-        return tools, description if isinstance(description, str) else ""
+        return route
     except (KeyError, IndexError, TypeError, RecursionError, ValueError) as exc:
         raise ValueError("Glama public schema state is unavailable or malformed") from exc
+
+
+def _extract_schema_evidence(page: str, listing_url: str) -> tuple[list[dict[str, object]], str]:
+    route = _extract_public_route(page, listing_url)
+    schema = route.get("schema")
+    tools = schema.get("tools") if isinstance(schema, dict) else None
+    if (
+        not isinstance(tools, list)
+        or not tools
+        or any(not isinstance(tool, dict) or not isinstance(tool.get("inputSchema"), dict) for tool in tools)
+    ):
+        raise ValueError("schema state has incomplete tool contracts")
+    description = route["mcpServer"].get("descriptionMarkdown", "")
+    return tools, description if isinstance(description, str) else ""
+
+
+def _read_tool_page_evidence(page: str, listing_url: str, timeout: float) -> tuple[list[dict[str, object]], str]:
+    """Read complete schemas from the current indexed tool-page layout.
+
+    Names alone never prove a contract. Requests stay on the configured listing
+    origin/path, require the same server identity and tool name, and share a
+    bounded time budget. Provider script text is decoded as data, never run.
+    """
+    route = _extract_public_route(page, listing_url)
+    summaries = route.get("tools")
+    if not isinstance(summaries, list) or not 1 <= len(summaries) <= 64:
+        raise ValueError("invalid public tool summary count")
+    names = [tool.get("name") if isinstance(tool, dict) else None for tool in summaries]
+    if any(not isinstance(name, str) or name in {".", ".."} or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name) for name in names) or len(
+        set(names)
+    ) != len(names):
+        raise ValueError("invalid or duplicate public tool name")
+    tools = []
+    deadline = time.monotonic() + min(timeout, 30)
+    for name in names:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("public tool schema time budget exceeded")
+        try:
+            detail = _fetch(f"{listing_url.rstrip('/')}/tools/{name}", remaining)
+        except (urllib.error.URLError, TimeoutError) as exc:
+            raise ValueError("public tool schema unavailable") from exc
+        tool_route = _extract_public_route(detail, listing_url, "tools/~toolName")
+        tool = tool_route.get("mcpServerTool")
+        if not isinstance(tool, dict) or tool.get("name") != name or not isinstance(tool.get("inputSchema"), dict):
+            raise ValueError("public tool schema is missing or mismatched")
+        tools.append(tool)
+    description = route["mcpServer"].get("descriptionMarkdown", "")
+    return tools, description if isinstance(description, str) else ""
 
 
 def _extract_schema_tool_contract(page: str, listing_url: str) -> list[dict[str, object]]:
@@ -650,6 +691,18 @@ def main(argv: list[str] | None = None) -> int:
                 if isinstance(exc, urllib.error.HTTPError):
                     directory_api["http_status"] = exc.code
 
+            indexed_evidence = None
+            if schema_page:
+                try:
+                    indexed_evidence = _extract_schema_evidence(schema_page, args.url)
+                except ValueError:
+                    if api_result is None or api_result[0] == 0:
+                        try:
+                            indexed_evidence = _read_tool_page_evidence(schema_page, args.url, args.timeout)
+                        except ValueError:
+                            # Invalid tool pages cannot replace missing Directory API evidence.
+                            indexed_evidence = None
+
             public_schema_result = False
             if api_result is not None and api_result[0] == 0 and expected_tool_contract is not None and schema_page:
                 # Glama's directory API can return an empty inventory for a build
@@ -657,7 +710,7 @@ def main(argv: list[str] | None = None) -> int:
                 # the embedded schema state proves the exact release-bound contract.
                 try:
                     indexed_result = _api_inventory_result(
-                        _extract_schema_tool_contract(schema_page, args.url),
+                        indexed_evidence[0] if indexed_evidence is not None else None,
                         tool_count=tool_count,
                         expected_tool_names=expected_tool_names,
                         expected_tool_contract=expected_tool_contract,
@@ -673,7 +726,7 @@ def main(argv: list[str] | None = None) -> int:
                     failures.extend(f"Glama public Schema page: {failure}" for failure in indexed_result[1])
             if api_result is None and schema_page:
                 try:
-                    indexed_tools = _extract_schema_tool_contract(schema_page, args.url)
+                    indexed_tools = indexed_evidence[0] if indexed_evidence is not None else None
                     api_result = _api_inventory_result(
                         indexed_tools,
                         tool_count=tool_count,
@@ -717,9 +770,9 @@ def main(argv: list[str] | None = None) -> int:
             # package releases; full-catalog prose also differs from the selected
             # runtime profile. Accept the bound server profile's release claim
             # only alongside its independently matching complete tool contract.
-            if expected_tool_contract is not None and schema_page:
+            if expected_tool_contract is not None and indexed_evidence is not None:
                 try:
-                    indexed_tools, description = _extract_schema_evidence(schema_page, args.url)
+                    indexed_tools, description = indexed_evidence
                     _, indexed_failures, _, indexed_exact = _api_inventory_result(
                         indexed_tools,
                         tool_count=tool_count,
