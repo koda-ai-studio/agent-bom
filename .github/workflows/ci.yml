@@ -879,6 +879,9 @@ jobs:
           cd ui
           npm run verify:toolchain
 
+      - name: Verify browser shard recovery
+        run: node --test scripts/ui-shard-watchdog.test.cjs
+
       - name: Verify development server startup
         run: |
           cd ui
@@ -1146,7 +1149,7 @@ jobs:
           LOCATIONS=()
           while IFS= read -r location; do LOCATIONS+=("$location"); done < "$RUNNER_TEMP/e2e-shard.txt"
           test "${#LOCATIONS[@]}" -gt 0
-          npm run test:e2e -- --fully-parallel "${LOCATIONS[@]}"
+          node ../scripts/ui-shard-watchdog.cjs "${LOCATIONS[@]}"
 
       - name: Retain UI failure diagnostics
         if: ${{ failure() || cancelled() }}
