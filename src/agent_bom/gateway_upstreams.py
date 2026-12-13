@@ -17,6 +17,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -105,6 +106,10 @@ class UpstreamConfig:
         use and cached until ~60 s before expiry.
     headers:
         Additional static headers to inject on every upstream request.
+    credential_reference:
+        Operator-declared canonical connection ID for behaviour evidence; never a secret.
+    account_id:
+        Provider/account scope for the upstream resource identity.
     private_network_approved:
         Internal provenance bit. Operator-authored YAML sets it; control-plane
         discovery cannot. It selects the private-capable pinned transport while
@@ -129,8 +134,16 @@ class UpstreamConfig:
     oauth_scopes: tuple[str, ...] = ()
     headers: dict[str, str] = field(default_factory=dict)
     private_network_approved: bool = field(default=False, repr=False, compare=False)
+    credential_reference: str = ""
+    account_id: str = ""
 
     def __post_init__(self) -> None:
+        if not isinstance(self.credential_reference, str) or (
+            self.credential_reference and not re.fullmatch(r"connection:[A-Za-z0-9_.-]{1,128}", self.credential_reference)
+        ):
+            raise UpstreamConfigError("credential_reference must be a connection identifier, never a credential value")
+        if not isinstance(self.account_id, str) or len(self.account_id) > 256 or any(ord(char) < 32 for char in self.account_id):
+            raise UpstreamConfigError("account_id must be a bounded account identifier")
         for label, candidate in (
             ("url", self.url),
             ("oauth_token_url", self.oauth_token_url),
@@ -514,6 +527,8 @@ def _parse_upstream(
         tenant_id=tenant_id,
         auth=auth,
         token_env=raw.get("token_env"),
+        credential_reference=raw.get("credential_reference", ""),
+        account_id=raw.get("account_id", ""),
         oauth_token_url=raw.get("oauth_token_url"),
         oauth_issuer=raw.get("oauth_issuer"),
         oauth_resource=raw.get("oauth_resource"),

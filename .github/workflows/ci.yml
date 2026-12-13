@@ -2072,6 +2072,7 @@ jobs:
             tests/test_graph_cluster_map_stored_paths.py
             tests/test_graph_stored_path_readers.py
             tests/test_postgres_alembic_ledger.py
+            tests/test_behaviour_profile_postgres.py
             tests/test_postgres_graph_snapshot_paths.py
             tests/test_postgres_graph_drill_scopes.py
             tests/test_postgres_fix_first_index.py

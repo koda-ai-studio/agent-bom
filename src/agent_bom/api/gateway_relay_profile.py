@@ -48,6 +48,8 @@ def _resolve_assignment(runtime: RelayRuntime, ctx: RelayContext) -> str:
     if not resolution.resolved or resolution.profile is None:
         return str(resolution.code.value)
     profile = resolution.profile
+    ctx.profile_issuer = profile.issuer
+    ctx.profile_credential_references = profile.credential_references
     ctx.profile_id = profile.client_profile_id
     ctx.profile_revision = profile.revision
     ctx.blueprint_id = profile.blueprint_id
