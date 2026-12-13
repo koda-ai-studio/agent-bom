@@ -4,6 +4,8 @@ import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { Layers, Radio } from "lucide-react";
 import { Fragment, type CSSProperties } from "react";
 
+import { GraphSourceTag } from "@/components/graph-source-tag";
+import { assetKindIcon } from "@/lib/asset-icon-registry";
 import { entityIcon } from "@/lib/entity-icons";
 import { lineageNodeTypeForEntity } from "@/lib/graph-entity-mapping";
 import { assetTone, pathTone } from "@/lib/attack-path-palette";
@@ -113,8 +115,8 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
   const { node, vertical } = data;
   if (node.kind === "group") return <GroupNode data={data} />;
   const lineageType = lineageNodeTypeForEntity(node.entityType);
-  const Icon = entityIcon(lineageType ?? undefined);
-  const tone = node.displayOnly ? "exposure" : assetTone(lineageType);
+  const Icon = node.identity ? assetKindIcon(node.identity.kind) : entityIcon(lineageType ?? undefined);
+  const tone = node.displayOnly ? "exposure" : assetTone(lineageType, node.identity?.kind);
   const caption = node.displayOnly ? "" : ROLE_CAPTION[node.role];
   return (
     <div data-testid={`attack-path-node-${node.id}`} data-role={node.role} title={`${node.label} · ${node.typeLabel}`}
@@ -125,7 +127,10 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
         style={{ background: "color-mix(in srgb, currentColor 8%, var(--surface))" }}>
         {node.displayOnly ? <span className="absolute -inset-2"><GraphInternetGlobe /></span>
           : <Icon className="h-7 w-7" style={{ strokeWidth: 1.8 }} aria-hidden="true" />}
-        {data.exposedEntry && <Radio aria-hidden="true" className={`absolute h-5 w-5 text-orange-700 dark:text-orange-300 ${vertical ? "-left-5 -top-2" : "-top-6 left-1/2 -translate-x-1/2"}`} />}
+        {node.identity?.source && <span className={`absolute z-10 flex ${vertical ? (node.aggregate?.issue_count ? "-right-10 -top-3" : "-right-7 -top-3") : "bottom-[calc(100%+5px)] left-1/2 -translate-x-1/2"}`}>
+          <GraphSourceTag identity={node.identity} compact={vertical || !!node.markers.length || !!node.aggregate?.issue_count} />
+        </span>}
+        {data.exposedEntry && <Radio aria-hidden="true" className={`absolute h-5 w-5 text-orange-700 dark:text-orange-300 ${vertical || node.identity?.source ? "-left-5 -top-2" : "-top-6 left-1/2 -translate-x-1/2"}`} />}
         <Markers markers={node.markers} />
         {node.isKev && <span className="absolute -bottom-2 rounded border border-red-500 bg-surface px-1 text-xs text-red-700 dark:text-red-300">KEV</span>}
         <FindingBadge node={node} onOpen={data.onOpenFindings} />

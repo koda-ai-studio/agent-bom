@@ -8,7 +8,9 @@ import { ApiError } from "@/lib/api-errors";
 import type { GraphIncidentPage } from "@/lib/api-types";
 import { graphEdgeEvidence } from "@/lib/graph-edge-evidence";
 import { lineageNodeTypeForEntity } from "@/lib/graph-entity-mapping";
-import { entityIcon } from "@/lib/entity-icons";
+import { assetKindIcon } from "@/lib/asset-icon-registry";
+import { graphAssetIdentity } from "@/lib/graph-asset-identity";
+import { GraphSourceTag } from "@/components/graph-source-tag";
 import { assetTone, pathTone } from "@/lib/attack-path-palette";
 import { admitsAgentConnection } from "@/lib/graph-scope-evidence";
 import { incidentNodeMatches } from "@/lib/graph-incident-scope";
@@ -100,17 +102,19 @@ function Rows({scanId, rootId, generation, direction, cursor, previous, next, re
         const id = outgoing ? edge.target : edge.source;
         const node = nodes.get(id);
         const kind = lineageNodeTypeForEntity(node?.entity_type ?? "");
-        const Icon = entityIcon(kind ?? undefined);
+        const identity = node && graphAssetIdentity(node);
+        const Icon = assetKindIcon(identity?.kind ?? "unknown");
         const arrow = edge.direction === "bidirectional" ? "Both directions" : edge.direction !== "directed" ? "Direction unknown" : outgoing ? "Outgoing" : "Incoming";
         const Arrow = arrow === "Both directions" ? ArrowLeftRight : arrow === "Direction unknown" ? Minus : outgoing ? ArrowRight : ArrowLeft;
         return <li key={edge.id} className="flex items-center gap-3 py-2">
           <Arrow aria-label={arrow} role="img" className="h-4 w-4 shrink-0 text-ink-secondary" />
-          <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${pathTone[assetTone(kind)]}`} />
+          <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${pathTone[assetTone(kind, identity?.kind)]}`} />
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <button type="button" className="text-left font-medium underline-offset-4 hover:underline" title={id}
               onClick={() => onInspect(id, node?.label || id)}>{node?.label || id}</button>
-            <p className="text-xs text-ink-secondary">{node?.entity_type.replaceAll("_", " ") ?? "Unknown asset"} · {edge.relationship.replaceAll("_", " ")} · {graphEdgeEvidence(edge.evidence ?? {}).label}</p>
+            <p className="text-xs text-ink-secondary">{identity?.label ?? "Unknown asset"} · {edge.relationship.replaceAll("_", " ")} · {graphEdgeEvidence(edge.evidence ?? {}).label}</p>
           </div>
+          {identity?.source && <span className="ml-auto shrink-0"><GraphSourceTag identity={identity} compact /></span>}
         </li>;
       })}
     </ul>

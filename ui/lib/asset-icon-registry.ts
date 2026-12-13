@@ -300,6 +300,7 @@ export function assetKindLabel(input: AssetKindInput): string {
   if (input.attributes?.resource_type === "internet_boundary") return "Internet boundary";
   const subtype = input.attributes?.subtype;
   if (input.entityType === "ci_job" || input.nodeType === "ciJob") {
+    if (input.attributes?.source === "github-actions") return "Workflow";
     if (subtype === "gitlab_job") return "GitLab job";
     if (subtype === "airflow_dag") return "Airflow DAG";
     if (subtype === "airflow_task") return "Airflow task";

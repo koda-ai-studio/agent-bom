@@ -42,6 +42,13 @@ export function recordedServiceLabel(input: AssetKindInput, kind: AssetKind, nat
     .filter((value): value is string => typeof value === "string" && Boolean(value.trim()))
     .map(value => value.trim().toLowerCase());
   if (!vendors.length || new Set(vendors).size !== 1 || !Object.hasOwn(SERVICES, vendors[0]!)) return undefined;
+  if (vendors[0] === "aws" && kind === "network" && nativeTypes.some(value => /^(?:load_balancer|elb_load_balancer|alb|elb|lb)$/.test(value))) {
+    const family = attributes.lb_type;
+    if (family === "application" || (nativeTypes.includes("alb") && !family)) return "AWS ALB";
+    if (family === "network") return "AWS NLB";
+    if (family === "gateway") return "AWS GWLB";
+    return "AWS ELB";
+  }
   const labels = new Set(SERVICES[vendors[0]!]?.filter(([expectedKind, pattern]) =>
     expectedKind === kind && nativeTypes.some(value => pattern.test(value))).map(([, , label]) => label));
   return labels.size === 1 ? [...labels][0] : undefined;

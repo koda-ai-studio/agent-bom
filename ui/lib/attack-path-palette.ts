@@ -1,3 +1,4 @@
+import type { AssetKind } from "@/lib/asset-icon-registry";
 import type { LineageNodeType } from "@/lib/entity-icons";
 
 // A ring and its symbol share one family colour. Severity stays on the finding badge.
@@ -13,7 +14,14 @@ export const pathTone = {
   context: "text-slate-600 dark:text-slate-300",
 };
 
-export function assetTone(kind?: LineageNodeType | null): keyof typeof pathTone {
+export function assetTone(kind?: LineageNodeType | null, subtype?: AssetKind): keyof typeof pathTone {
+  switch (subtype) {
+    case "bucket": case "database": case "warehouse": case "table": case "data_share": case "stage": return "data";
+    case "network": case "api_gateway": case "endpoint": case "firewall": return "exposure";
+    case "ai_service": case "ml_workspace": case "model": case "agent": return "agent";
+    case "job": case "ci_job": case "repository": case "image": case "registry": return "package";
+    case "workload": case "application": case "function": case "cluster": return "workload";
+  }
   switch (kind) {
     case "container": case "cluster": case "cloudResource": return "workload";
     case "package": case "sourceFile": case "codeModule": case "ciJob": return "package";

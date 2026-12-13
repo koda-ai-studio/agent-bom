@@ -97,7 +97,10 @@ def project_aws_services(
 def _backend_attributes(collection: str, item: dict[str, Any]) -> dict[str, Any]:
     if collection != "elb_load_balancers":
         return {}
+    # The recorded ELB family is independent of exposure and target reachability.
+    family = item.get("lb_type")
     return {
+        **({"lb_type": family} if family in ("application", "network", "gateway") else {}),
         "backend_targets": list(item.get("backend_targets", []) or []),
         "backend_collection_complete": item.get("backend_collection_complete"),
     }
