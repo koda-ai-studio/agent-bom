@@ -1,4 +1,4 @@
-import type { UnifiedGraphData } from "@/lib/graph-schema";
+import type { UnifiedEdge, UnifiedGraphData } from "@/lib/graph-schema";
 import { internetExposure } from "@/lib/graph-internet-context";
 
 const SERVERS = new Set(["server", "mcp_server"]);
@@ -16,15 +16,16 @@ export function agentIdentityReach(graph: UnifiedGraphData, root: string): [stri
     .sort((a, b) => Number(jewel(b[1])) - Number(jewel(a[1])) || a[1].localeCompare(b[1])).slice(0, 3);
 }
 
+/** Shared servers cannot transfer another agent's configured credential grant. */
+export function admitsAgentConnection(edge: UnifiedEdge, root: string) {
+  if (edge.relationship !== "exposes_cred") return true;
+  const owners = edge.evidence?.configured_by;
+  return owners === undefined || (Array.isArray(owners) && (!owners.length || owners.includes(root)));
+}
+
 /** A bounded original-edge neighborhood; only suppress a shared-server shortcut when both uses edges are present. */
 export function scopeEvidenceGraph(input: UnifiedGraphData, root: string, includeImpact = false): UnifiedGraphData {
-  // Match credential_edge_admits before selecting impact nodes or reconnecting
-  // visible endpoints. A shared server alone cannot transfer a peer's grant.
-  const graph = { ...input, edges: input.edges.filter(edge => {
-    if (edge.relationship !== "exposes_cred") return true;
-    const owners = edge.evidence?.configured_by;
-    return owners === undefined || (Array.isArray(owners) && (!owners.length || owners.includes(root)));
-  }) };
+  const graph = { ...input, edges: input.edges.filter(edge => admitsAgentConnection(edge, root)) };
   const byId = new Map(graph.nodes.map(node => [node.id, node]));
   const incident = graph.edges.filter(edge => edge.source === root || edge.target === root);
   const neighbors = incident.map(edge => edge.source === root ? edge.target : edge.source)

@@ -1,6 +1,6 @@
 "use client";
 
-import { EDGE_STROKE } from "@/lib/graph-edge-family";
+import { EDGE_STROKE, edgeFamily, edgeFamilyColor } from "@/lib/graph-edge-family";
 import { BaseEdge, EdgeLabelRenderer, Position, useStore, type Edge, type EdgeProps } from "@xyflow/react";
 
 import { PATH_NODE, type AttackPathDirection } from "@/lib/attack-path-graph-layout";
@@ -22,8 +22,8 @@ export const LINE_STYLE: Record<EdgeEvidenceStyle, { name: "solid" | "dashed" | 
   unrecorded: { name: "dotted", dash: "1.5 5" },
 };
 
-/** The selected path reads first: thick accent. Connected paths recede: thin and muted. */
-export const PATH_STROKE = { selected: { color: "var(--graph-edge-exposure)", width: EDGE_STROKE.path }, connected: { color: "var(--graph-edge-structure)", width: EDGE_STROKE.rest } } as const;
+/** The selected path reads first: heavier stroke. Connected paths recede: thin and muted. */
+export const PATH_STROKE = { selected: { color: "var(--graph-edge-access)", width: EDGE_STROKE.inspect }, connected: { color: "var(--graph-edge-structure)", width: 1.7 } } as const;
 
 export function edgeStroke(onPath: boolean): string {
   return (onPath ? PATH_STROKE.selected : PATH_STROKE.connected).color;
@@ -36,12 +36,18 @@ export function sideArcPath(source: { x: number; y: number }, target: { x: numbe
   return `M${source.x},${source.y} C${source.x + reach},${source.y} ${target.x + reach},${target.y} ${target.x},${target.y}`;
 }
 
-// Adjacent columns have a clear gap between captions. Turn inside that gap
-// with two tangent curves so a branch cannot loop behind its source.
+// Widen the bend where there is room. Keep narrow turns clear of the source caption.
 function adjacentBranch({ sourceX: x, sourceY: y, targetX: endX, targetY: endY }: EdgeProps) {
   const mid = { x: (x + endX) / 2, y: (y + endY) / 2 };
-  const path = `M${x},${y} C${mid.x},${y} ${mid.x},${y} ${mid.x},${mid.y} C${mid.x},${endY} ${mid.x},${endY} ${endX},${endY}`;
-  return { path, mid };
+  const reach = Math.max(70, (endX - x) * 0.58);
+  return { path: `M${x},${y} C${x + reach},${y} ${endX - reach},${endY} ${endX},${endY}`, mid };
+}
+
+export function pathInk(edge: PathGraphEdge) {
+  if (edge.displayOnly) return { family: "exposure", color: edgeFamilyColor("exposure"), width: 1.7 };
+  const family = edge.relationship === "can_access" ? "risk" : edgeFamily(edge.relationship);
+  const stroke = edge.onPath ? PATH_STROKE.selected : PATH_STROKE.connected;
+  return { ...stroke, family, color: family === "structure" ? stroke.color : edgeFamilyColor(family) };
 }
 
 export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
@@ -51,7 +57,7 @@ export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
   if (!data) return null;
   const { edge, active, markerPrefix, direction, trace } = data;
   const style = LINE_STYLE[edge.evidence];
-  const stroke = edge.onPath ? PATH_STROKE.selected : PATH_STROKE.connected;
+  const stroke = pathInk(edge);
   const kind = edge.onPath ? "path" : "branch";
   // A two-way relationship has no direction to show: dots at both ends instead of arrowheads.
   const ends = edge.bidirectional
@@ -62,7 +68,7 @@ export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
   // A phone column draws one smooth curve between the two handles; routing around obstacles there looped past the column.
   const sideArc = direction === "LR" && props.sourcePosition === Position.Right && props.targetPosition === Position.Right && Math.abs(props.sourceX - props.targetX) < 1;
   const span = props.targetX - props.sourceX;
-  const adjacent = !edge.onPath && span > 40 && span < PATH_NODE.width && Math.abs(props.targetY - props.sourceY) > 40;
+  const adjacent = !edge.onPath && span > 40 && span < PATH_NODE.width + 48 && Math.abs(props.targetY - props.sourceY) > 40;
   const curve = direction === "TB" ? compactEdgeCurve(props)
     : adjacent ? adjacentBranch(props)
     : sideArc ? { path: sideArcPath({ x: props.sourceX, y: props.sourceY }, { x: props.targetX, y: props.targetY }),
@@ -70,23 +76,24 @@ export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
   const [path, labelX, labelY] = curve ? [curve.path, curve.mid.x, curve.mid.y] : relationshipPath(props, nodes.filter(node => !node.hidden).map(node => ({ id: node.id, ...node.position,
     width: node.measured?.width ?? node.width ?? 152, height: node.measured?.height ?? node.height ?? 136 })), lane);
   const label = { x: labelX, y: labelY };
-  // On a row a selected-path hop names its relationship on the line at all times (lines that turn into branch
-  // rows leave below it). A phone column has no room beside the line, so there every link names itself on hover or focus.
+  // Short horizontal paths have space to show the recorded verb above each straight hop.
+  const showVerb = direction === "LR" && edge.onPath && !edge.displayOnly && span >= 150
+    && Math.abs(props.targetY - props.sourceY) < 2 && edge.relationshipLabel.length <= 18;
   const transform = direction === "TB"
     ? `translate(10px, -50%) translate(${label.x}px, ${label.y}px)`
     // An inspected link's tooltip clears the 56px glyphs it joins, however short the link between them is.
     : `translate(-50%, -100%) translate(${label.x}px, ${label.y - (active ? 34 : 4)}px)`;
   return <>
-    <BaseEdge id={id} path={path} interactionWidth={18} data-line-style={style.name} data-two-way={edge.bidirectional || undefined} {...ends}
+    <BaseEdge id={id} path={path} interactionWidth={18} data-path-family={stroke.family} data-context-only={edge.displayOnly || undefined} data-line-style={style.name} data-two-way={edge.bidirectional || undefined} {...ends}
       style={{
-        stroke: edge.relationship === "can_access" ? "var(--graph-edge-risk)" : stroke.color,
+        stroke: stroke.color,
         strokeWidth: stroke.width + (active ? 0.75 : 0),
         strokeDasharray: style.dash,
         strokeLinecap: style.name === "dotted" ? "round" : undefined,
       }} />
     {trace && !edge.displayOnly && <path key={trace.key} data-path-trace={trace.index} d={path} pathLength={1} aria-hidden="true"
-      className="attack-path-trace" style={{ animationDuration: `${trace.duration}ms`, animationDelay: `${trace.delay}ms` }} />}
-    {(active || edge.relationship === "can_access") && <EdgeName active={active} transform={transform}
+      className="attack-path-trace" style={{ stroke: stroke.color, filter: "brightness(1.35)", animationDuration: `${trace.duration}ms`, animationDelay: `${trace.delay}ms` }} />}
+    {(active || showVerb || edge.relationship === "can_access") && <EdgeName active={active} transform={transform}
       text={`${edge.relationshipLabel}${active && edge.bidirectional ? " · two-way" : ""}`}
       room={direction === "TB" || active ? 0 : Math.abs(props.targetX - props.sourceX) - 12} />}
   </>;

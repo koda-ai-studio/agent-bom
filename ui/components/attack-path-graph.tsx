@@ -107,9 +107,9 @@ function useFlowElements(model: AttackPathGraphModel, narrow: boolean, activeEdg
       id: node.id, type: "attackPathNode", position: layout.positions.get(node.id)!,
       width: layout.nodeWidth, height: layout.nodeHeight, handles,
       ariaLabel: `${node.label}, ${node.typeLabel}${node.aggregate ? `, ${node.aggregate.issue_count} findings` : ""}`,
-      data: { node, vertical, ...handlers },
+      data: { node, vertical, exposedEntry: model.edges.some(edge => edge.displayOnly && edge.target === node.id), ...handlers },
     };
-  }), [handlers, layout, model.nodes]);
+  }), [handlers, layout, model.nodes, model.edges]);
   const labels = useMemo(() => new Map(model.nodes.map(node => [node.id, node.label])), [model.nodes]);
   const traces = useMemo(() => traceKey ? traceByEdge(model, traceKey) : null, [model, traceKey]);
   const edges = useMemo<AttackPathFlowEdge[]>(() => model.edges.map(edge => ({

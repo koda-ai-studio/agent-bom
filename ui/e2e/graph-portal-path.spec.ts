@@ -21,7 +21,13 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Fi
   await expect(canvas.locator('[data-recorded-boundary]')).toHaveCount(0);
   await expect(canvas.locator('[data-role="entry"]')).toContainText("copilot-portal:2.4.0");
   await expect(canvas.locator('[data-role="target"]')).toContainText("CVE-2025-29927");
+  await expect(canvas.locator("[data-internet-globe]")).toBeVisible();
+  const inks = await canvas.locator("[data-node-glyph]:not([data-tone=exposure])").evaluateAll(nodes =>
+    nodes.map(node => ({icon: getComputedStyle(node).color, rim: getComputedStyle(node).borderTopColor})));
+  expect(new Set(inks.map(ink => ink.icon)).size).toBe(4);
+  expect(inks.every(ink => ink.icon === ink.rim)).toBe(true);
   if (width === 1440) {
+    await expect(canvas.locator("[data-path-hop-label]")).toHaveCount(2);
     // A branch between adjacent columns must never loop back around the entry.
     const branch = canvas.locator('.react-flow__edge-path');
     await expect(branch).toHaveCount(4);

@@ -1,12 +1,13 @@
 "use client";
 
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { Layers, Globe } from "lucide-react";
+import { Layers, Package, Radio } from "lucide-react";
 import { Fragment, type CSSProperties } from "react";
 
 import { entityIcon } from "@/lib/entity-icons";
 import { lineageNodeTypeForEntity } from "@/lib/graph-entity-mapping";
-import { NODE_COLOR_MAP } from "@/lib/graph-utils";
+import { assetTone, pathTone } from "@/lib/attack-path-palette";
+import { GraphInternetGlobe } from "@/components/graph-internet-globe";
 import { FINDING_ENTITY_TYPES, type PathGraphNode } from "@/lib/attack-path-graph-model";
 import { MARKER_META, type NodeContextMarker } from "@/lib/attack-path-graph-markers";
 import { PATH_NODE } from "@/lib/attack-path-graph-layout";
@@ -17,6 +18,7 @@ import { issueSeverity } from "@/lib/graph-issue-severity";
 export type AttackPathNodeData = {
   node: PathGraphNode;
   vertical: boolean;
+  exposedEntry?: boolean;
   onOpenFindings: (nodeId: string, findingIds: string[]) => void;
   onExpandGroup: (groupId: string) => void;
 };
@@ -111,17 +113,19 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
   const { node, vertical } = data;
   if (node.kind === "group") return <GroupNode data={data} />;
   const lineageType = lineageNodeTypeForEntity(node.entityType);
-  const Icon = node.displayOnly ? Globe : entityIcon(lineageType ?? undefined);
-  const tint = lineageType ? NODE_COLOR_MAP[lineageType] : undefined;
-  const spine = node.role !== "branch";
+  const Icon = lineageType === "package" ? Package : entityIcon(lineageType ?? undefined);
+  const tone = node.displayOnly ? "exposure" : assetTone(lineageType);
   const caption = node.displayOnly ? "" : ROLE_CAPTION[node.role];
   return (
     <div data-testid={`attack-path-node-${node.id}`} data-role={node.role} title={`${node.label} · ${node.typeLabel}`}
       style={BOX} className="pointer-events-none flex flex-col items-center text-center">
       <Handles vertical={vertical} />
-      <div data-node-glyph className={`pointer-events-auto relative flex mt-1.5 h-14 w-14 items-center justify-center rounded-full bg-surface-elevated text-foreground ${spine ? "border-[2.5px] border-[color:var(--accent)]" : "border border-outline"}`}
-        style={tint ? { backgroundImage: `linear-gradient(color-mix(in srgb, ${tint} ${spine ? 24 : 12}%, transparent), color-mix(in srgb, ${tint} ${spine ? 24 : 12}%, transparent))` } : undefined}>
-        <Icon className="h-7 w-7" aria-hidden="true" />
+      <div data-node-glyph data-tone={tone}
+        className={`pointer-events-auto relative mt-1.5 flex h-14 w-14 shrink-0 items-center justify-center rounded-full ${pathTone[tone]} ${node.displayOnly ? "" : "border-2 border-current"}`}
+        style={{ background: "color-mix(in srgb, currentColor 8%, var(--surface))" }}>
+        {node.displayOnly ? <span className="absolute -inset-2"><GraphInternetGlobe /></span>
+          : <Icon className="h-7 w-7" strokeWidth={1.8} aria-hidden="true" />}
+        {data.exposedEntry && <Radio aria-hidden="true" className={`absolute h-5 w-5 text-orange-700 dark:text-orange-300 ${vertical ? "-left-5 -top-2" : "-top-6 left-1/2 -translate-x-1/2"}`} />}
         <Markers markers={node.markers} />
         {node.isKev && <span className="absolute -bottom-2 rounded border border-red-500 bg-surface px-1 text-xs text-red-700 dark:text-red-300">KEV</span>}
         <FindingBadge node={node} onOpen={data.onOpenFindings} />
@@ -130,9 +134,9 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
       {node.evidenceSources?.length ? <span className="flex flex-wrap justify-center gap-1 text-xs text-ink-secondary">{node.evidenceSources.map(source => <span key={source} className="rounded border border-outline px-1">{source}</span>)}</span> : null}
       {/* Below the glyph no line ever runs, so the whole name block takes clicks. */}
       <div data-node-label className="pointer-events-auto w-full flex-1 pt-2">
-      <NodeName label={node.label} className={`${NAME} ${spine ? "text-foreground" : "text-ink-secondary"}`} />
-      <span data-node-label className={`${SUBTITLE} ${spine ? "text-ink-secondary" : "text-ink-tertiary"}`}>
-        {node.typeLabel}{caption ? <span className="font-medium text-foreground"> · {caption}</span> : null}
+      <NodeName label={node.label} className={`${NAME} text-foreground ${node.displayOnly ? "mt-1 text-[17px]" : ""}`} />
+      <span data-node-label className={`${SUBTITLE} text-ink-secondary`}>
+        {node.typeLabel}{caption ? <span className={`font-semibold ${pathTone[tone]}`}> · {caption}</span> : null}
       </span>
       </div>
     </div>
