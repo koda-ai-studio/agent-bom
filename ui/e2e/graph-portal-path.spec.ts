@@ -29,3 +29,25 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Fi
   await page.screenshot({path: info.outputPath(`portal-cve-${theme}-${width}.png`), fullPage: false});
   expect(errors).toEqual([]);
 });
+
+for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Recorded scope stays readable through the cluster in ${theme} at ${width}px`, async ({page}, info) => {
+  await page.setViewportSize({width, height: 1000});
+  await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
+  const {graph, errors} = await installAgentScopeFixture(page);
+  const provider = graph.nodes.find((item: {id: string}) => item.id === "provider:aws-prod");
+  provider.label = "AWS";
+  graph.nodes.push({...provider, id: "org:example", entity_type: "org", label: "Example Engineering"},
+    {...provider, id: "account:example", entity_type: "account", label: "Production Services"});
+  const link = graph.edges.find((edge: {source: string; target: string}) => edge.source === provider.id && edge.target === "env:prod-ai");
+  link.source = "account:example";
+  graph.edges.push({...link, id: "provider-org", source: provider.id, target: "org:example"},
+    {...link, id: "org-account", source: "org:example", target: "account:example"});
+  const route = graph.attack_paths.find((path: {source: string}) => path.source === "container:copilot-portal");
+  await page.goto(`/security-graph?scan=${graph.scan_id}&selected_path=${encodeURIComponent(attackPathKey(route))}`);
+  const crumb = page.locator("[data-scope-breadcrumb]");
+  await expect(crumb).toHaveText("AWS › Example Engineering › Production Services › prod-ai-control-plane › eks-ai-runtime");
+  await expect(page.getByTestId("attack-path-graph-canvas")).toBeVisible();
+  await page.screenshot({path: info.outputPath(`hierarchy-${theme}-${width}.png`)});
+  expect(await crumb.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});

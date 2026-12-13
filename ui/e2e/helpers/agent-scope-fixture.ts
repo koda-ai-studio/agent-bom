@@ -8,7 +8,7 @@ const graphFixture = JSON.parse(execFileSync(process.execPath, ["--input-type=mo
 
 
 export async function installAgentScopeFixture(page: Page) {
-    const graph = graphFixture.graph;
+    const graph = structuredClone(graphFixture.graph);
     const queries: { roots: string[] }[] = [];
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await page.route("**/v1/**", route => {

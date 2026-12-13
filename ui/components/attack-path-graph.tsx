@@ -85,6 +85,13 @@ function edgeFromTarget(target: EventTarget | null): string | null {
 function traceByEdge(model: AttackPathGraphModel, key: string): Map<string, EdgeTrace> {
   const order = new Map(model.pathNodeIds.map((id, index) => [id, index]));
   const hops = model.edges.filter(edge => edge.onPath && !edge.displayOnly).sort((a, b) => (order.get(a.source) ?? 0) - (order.get(b.source) ?? 0));
+  // A continuous stroke would cover the dashes/dots that disclose gaps in the evidence.
+  const displaySources = new Set(model.edges.filter(edge => edge.onPath && edge.displayOnly).map(edge => edge.source));
+  const steps = model.pathNodeIds.filter(id => !displaySources.has(id));
+  if (hops.length !== steps.length - 1 || hops.some((edge, index) =>
+    edge.source !== steps[index] || edge.target !== steps[index + 1]
+    || (edge.evidence !== "receipt" && edge.evidence !== "recorded")
+  )) return new Map();
   const timing = pathTraceTiming(hops.length);
   return new Map(hops.map((edge, index) => [edge.id, { ...timing[index]!, index, key }]));
 }

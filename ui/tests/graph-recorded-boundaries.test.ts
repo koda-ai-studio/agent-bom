@@ -30,3 +30,64 @@ it("names the outermost recorded scope as one breadcrumb and none for unscoped e
   expect(scopeBreadcrumb(graph, ["display:internet", "container:copilot-portal", "agent:developer-copilot", "server:github"])).toBe("AWS prod account › prod-ai-control-plane › eks-ai-runtime");
   expect(scopeBreadcrumb(graph, ["display:internet", "server:github"])).toBeNull();
 });
+
+function scenario(nodes: Record<string, string>, links: string[]) {
+  const graph = buildGraph() as unknown as UnifiedGraphData;
+  return {
+    nodes: Object.entries(nodes).map(([id, label]) => ({
+      ...graph.nodes[0]!, id, label, entity_type: id.split(":")[0]!, attributes: {},
+    })),
+    edges: links.map((link, i) => {
+      const [source, relationship, target] = link.split(" ");
+      return { ...graph.edges[0]!, id: String(i), source: source!, target: target!, relationship: relationship! };
+    }),
+  };
+}
+
+it("follows normalized cloud lineage through nested organizations, accounts and environments", () => {
+  const graph = scenario({
+    provider: "Cloud", org: "Studio", "org:unit": "Engineering", account: "Core", environment: "prod",
+    cluster: "East", container: "API", agent: "Assistant",
+  }, [
+    "provider hosts org", "provider hosts account", "org contains org:unit", "account part_of org:unit",
+    "account contains environment", "environment hosts cluster", "container hosted_on cluster", "container hosts agent",
+  ]);
+  expect(scopeBreadcrumb(graph, ["agent"])).toBe("Cloud › Studio › Engineering › Core › prod › East");
+  graph.edges.reverse();
+  graph.nodes.reverse();
+  expect(scopeBreadcrumb(graph, ["container", "agent"])).toBe("Cloud › Studio › Engineering › Core › prod › East");
+});
+
+it("counts sibling accounts once by ID even with identical labels or a shared dependency", () => {
+  const graph = scenario({
+    org: "Studio", "account:a": "Apps", "account:b": "Apps", container: "Web", server: "Build", package: "lib",
+  }, ["org contains account:a", "org contains account:b", "account:a hosts container", "account:b hosts server",
+      "container depends_on package", "server depends_on package"]);
+  expect(scopeBreadcrumb(graph, ["container", "server"])).toBe("Studio › 2 accounts");
+  expect(scopeBreadcrumb(graph, ["package"])).toBe("Studio › 2 accounts");
+  expect(scopeBreadcrumb(graph, ["container"])).toBe("Studio › Apps");
+});
+
+it("reports separate providers and environments without guessing an exclusive owner", () => {
+  const graph = scenario({
+    "provider:a": "A", "provider:b": "B", "environment:a": "prod", "environment:b": "stage",
+    data_store: "Archive", model: "Model", ci_job: "CI",
+  }, ["provider:a contains environment:a", "provider:a contains environment:b", "environment:a hosts data_store",
+      "environment:b hosts model", "provider:b hosts ci_job", "ci_job can_access data_store"]);
+  expect(scopeBreadcrumb(graph, ["model", "data_store"])).toBe("A › 2 environments");
+  expect(scopeBreadcrumb(graph, ["ci_job", "data_store"])).toBe("2 providers");
+  expect(scopeBreadcrumb(graph, ["data_store"])).toBe("A › prod");
+});
+
+it("includes endpoint fleet membership and ignores unrecorded intermediate nodes", () => {
+  const graph = scenario({ fleet: "Laptops", agent: "Local", org: "Studio", role: "Reader" },
+    ["fleet hosts agent", "org contains missing", "missing hosts role"]);
+  expect(scopeBreadcrumb(graph, ["agent"])).toBe("Laptops");
+  expect(scopeBreadcrumb(graph, ["role"])).toBeNull();
+});
+
+it("does not manufacture a breadcrumb from cyclic scope evidence", () => {
+  const graph = scenario({ account: "Core", environment: "prod", agent: "Assistant" },
+    ["account contains environment", "environment contains account", "environment hosts agent"]);
+  expect(scopeBreadcrumb(graph, ["agent"])).toBe("Conflicting scope hierarchy");
+});
