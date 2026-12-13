@@ -12,11 +12,15 @@ vi.mock("@/lib/graph-node-aggregates", () => ({ useGraphNodeAggregates: vi.fn() 
 vi.mock("@/hooks/use-narrow-viewport", () => ({ useNarrowViewport: () => false }));
 vi.mock("@/lib/static-demo", () => ({ isStaticDemo: () => false }));
 
-async function view() {
+async function view(loss?: "depth_limit" | "edge_limit" | "traversal_budget") {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const graph = buildGraph() as unknown as Awaited<ReturnType<typeof api.queryGraph>>;
   const rootId = "agent:developer-copilot";
-  vi.mocked(api.queryGraph).mockResolvedValue(graph);
+  vi.mocked(api.queryGraph).mockResolvedValue(loss ? {
+    ...graph, truncated: loss === "traversal_budget",
+    completeness: { status: loss === "edge_limit" ? "complete" : "truncated", complete: loss === "edge_limit",
+      sampled: false, returned: graph.nodes.length, truncated: loss !== "edge_limit", edges_truncated: loss === "edge_limit", reason: loss },
+  } : graph);
   vi.mocked(useGraphNodeAggregates).mockReturnValue(new Map());
   render(<GraphAgentConnections scanId={graph.scan_id} rootId={rootId} aggregate={fixture.node_aggregates[rootId].aggregate}
     scopeTotals="9 contained nodes · 3 direct children · 2 open issues" onInspect={vi.fn()} onFindings={vi.fn()} onUnavailable={vi.fn()} />);
@@ -25,6 +29,7 @@ async function view() {
 
 it("keeps counts, entry route and view controls in one toolbar row above the canvas", async () => {
   const { toolbar } = await view();
+  expect(toolbar).not.toHaveTextContent("partial neighborhood");
   expect(toolbar).toHaveTextContent(/Showing \d+ assets · \d+ recorded connections/);
   expect(within(toolbar).getByRole("tablist", { name: "Entry route" })).toBeInTheDocument();
   expect(within(toolbar).getByRole("radio", { name: "Graph" })).toBeChecked();
@@ -68,4 +73,9 @@ it("says so when the scope records no exposure or tool context, instead of an em
     onInspect={vi.fn()} onFindings={vi.fn()} onUnavailable={vi.fn()} />);
   fireEvent.click(within(await screen.findByRole("toolbar", { name: "Agent connections view" })).getByRole("button", { name: "Details" }));
   expect(screen.getByRole("complementary", { name: "Connection details" })).toHaveTextContent("No shared MCP server, Internet exposure or tool control recorded for this scope.");
+});
+
+it.each(["depth_limit", "edge_limit", "traversal_budget"] as const)("marks a neighborhood partial on %s", async loss => {
+  const { toolbar } = await view(loss);
+  expect(toolbar).toHaveTextContent("partial neighborhood");
 });
