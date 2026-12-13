@@ -53,10 +53,12 @@ preflight:  ## Run the drift gates that CI's "Version Alignment" job runs — do
 	@echo "→ architecture boundaries and complexity ratchet"; python scripts/check_architecture.py
 	@echo "→ line ceiling (files/functions)";      python scripts/check_line_ceiling.py
 	@echo "→ OpenAPI artifacts (docs/openapi/)";   python scripts/export_openapi.py --check
+	@echo "→ UI API schema source receipt";       python scripts/check_api_schema_source.py
 	@echo "→ v1 schemas (docs/schemas/v1/)";        python scripts/generate_v1_schemas.py --check
 	@echo "→ per-agent BOM schema";                python scripts/generate_agent_bom_schema.py --check
 	@echo "→ ATLAS dashboard labels";              python scripts/generate_atlas_labels.py --check
-	@echo "→ Postgres migration contracts";         python -m pytest tests/test_postgres_migrations.py tests/test_postgres_schema_authority.py -q
+	@echo "→ Postgres migration contracts";         python -m pytest tests/test_postgres_migrations.py tests/test_postgres_schema_authority.py tests/test_upgrade_migration_guide.py -q
+	@echo "→ tenant-owned route contracts";        python -m pytest tests/api/test_http_tenant_isolation_by_id.py -q
 	@echo "→ agent capability manifest";             python scripts/generate_agent_capability_manifest.py --check
 	@echo "→ documented surface counts";            python scripts/check-counts.py
 	@echo "→ product surface contract";             python scripts/check_product_surface_contract.py
@@ -89,6 +91,7 @@ ci-smoke:  ## Fast pre-push tier: CI's lint, version-check and changed-domain sm
 
 preflight-fix:  ## Regenerate every drift artifact so you never push stale OpenAPI/schemas/patterns; then review + commit
 	python scripts/export_openapi.py
+	cd ui && npm run codegen:api-schema
 	python scripts/generate_v1_schemas.py
 	python scripts/generate_agent_bom_schema.py
 	python scripts/generate_atlas_labels.py

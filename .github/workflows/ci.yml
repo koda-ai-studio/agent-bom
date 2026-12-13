@@ -2405,7 +2405,9 @@ jobs:
         # Drift gate for generated control-plane clients. Regenerate locally
         # with `python scripts/export_openapi.py` whenever API routes or
         # models change.
-        run: uv run python scripts/export_openapi.py --check
+        run: |
+          uv run python scripts/export_openapi.py --check
+          uv run python scripts/check_api_schema_source.py
 
       - name: Verify synthetic enterprise demo surfaces
         if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
