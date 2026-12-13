@@ -1572,7 +1572,11 @@ def test_release_ui_context_aggregates_every_playwright_shard() -> None:
     assert f"node scripts/e2e-shard-plan.mjs --check {UI_E2E_SHARDS}" in run
     assert f"node scripts/e2e-shard-plan.mjs --shard ${{{{ matrix.shard }}}}/{UI_E2E_SHARDS}" in run
     assert 'test "${#LOCATIONS[@]}" -gt 0' in run
-    assert run.strip().endswith('npm run test:e2e -- --fully-parallel "${LOCATIONS[@]}"')
+    assert run.strip().endswith('node ../scripts/ui-shard-watchdog.cjs "${LOCATIONS[@]}"')
+    assert any(step.get("run") == "node --test scripts/ui-shard-watchdog.test.cjs" for step in jobs["ui"]["steps"])
+    supervisor = (ROOT / "scripts/ui-shard-watchdog.cjs").read_text()
+    assert '"npm", "run", "test:e2e", "--", "--fully-parallel"' in supervisor
+    assert "...locations" in supervisor
     assert "--shard=" not in run
     names = [step.get("name") for step in shard["steps"]]
     assert names.index("UI production build") < names.index("UI E2E")
