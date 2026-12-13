@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { Layers, Package, Radio } from "lucide-react";
+import { Layers, Radio } from "lucide-react";
 import { Fragment, type CSSProperties } from "react";
 
 import { entityIcon } from "@/lib/entity-icons";
@@ -113,7 +113,7 @@ export function AttackPathGraphNode({ data }: NodeProps<AttackPathFlowNode>) {
   const { node, vertical } = data;
   if (node.kind === "group") return <GroupNode data={data} />;
   const lineageType = lineageNodeTypeForEntity(node.entityType);
-  const Icon = lineageType === "package" ? Package : entityIcon(lineageType ?? undefined);
+  const Icon = entityIcon(lineageType ?? undefined);
   const tone = node.displayOnly ? "exposure" : assetTone(lineageType);
   const caption = node.displayOnly ? "" : ROLE_CAPTION[node.role];
   return (

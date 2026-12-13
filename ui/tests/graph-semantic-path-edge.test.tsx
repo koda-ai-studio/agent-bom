@@ -9,7 +9,7 @@ beforeAll(() => {
   vi.stubGlobal("DOMMatrixReadOnly", class { m22 = 1; });
 });
 
-it("draws selected-path edges with the cubic grammar, amber selected steps, neutral context and red privilege", () => {
+it("draws selected-path edges with the cubic grammar, distinct relationship colours and a heavier selected path", () => {
   const { graph, selected } = branchingFixture();
   const { container } = render(<AttackPathGraph graph={graph} attackPath={selected} narrow={false}
     onNodeSelect={() => undefined} onEdgeSelect={() => undefined} onOpenFindings={() => undefined} />);
@@ -21,6 +21,13 @@ it("draws selected-path edges with the cubic grammar, amber selected steps, neut
     expect(edge.getAttribute("d")).not.toMatch(/[LQ]/);
     const id = edge.closest("[data-id]")!.getAttribute("data-id");
     const record = graph.edges.find(e => e.id === id);
-    if (record) expect(edge).toHaveStyle({ stroke: record.relationship === "can_access" ? "var(--graph-edge-risk)" : model.edges.find(item => item.id === id)?.onPath ? "var(--graph-edge-exposure)" : "var(--graph-edge-structure)" });
+    expect(record).toBeDefined();
+    const selectedStep = model.edges.find(item => item.id === id)?.onPath;
+    const family: Record<string, string> = {
+      acted_as: "access", assumes: "access", can_access: "risk", vulnerable_to: "risk", accessed: "data",
+      uses: selectedStep ? "access" : "structure", depends_on: selectedStep ? "access" : "structure",
+    };
+    expect(edge).toHaveStyle({ stroke: `var(--graph-edge-${family[record!.relationship]})` });
+    expect((edge as SVGPathElement).style.strokeWidth).toBe(selectedStep ? "2.8" : "1.7");
   }
 });
