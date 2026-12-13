@@ -37,7 +37,7 @@ export function GraphCountHint({ children, text }: { children: ReactElement<{ "a
     onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}>
     {cloneElement(children, { "aria-describedby": [children.props["aria-describedby"], open ? id : undefined].filter(Boolean).join(" ") || undefined })}
     {open && createPortal(<span ref={hint} id={id} role="tooltip"
-      className="pointer-events-none fixed z-[100] w-64 max-w-[calc(100vw-1rem)] rounded-lg border border-outline-strong bg-surface-elevated px-3 py-2 text-xs font-normal leading-relaxed text-foreground shadow-lg"
+      className="pointer-events-none fixed z-[100] w-64 max-w-[calc(100vw-1rem)] rounded-lg border border-outline-strong bg-surface-elevated px-3 py-2 text-xs font-normal [overflow-wrap:anywhere] leading-relaxed text-foreground shadow-lg"
       style={at}>{text}</span>, document.body)}
   </span>;
 }

@@ -58,7 +58,8 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Re
   const provider = graph.nodes.find((item: {id: string}) => item.id === "provider:aws-prod");
   provider.label = "AWS";
   const workload = graph.nodes.find((item: {id: string}) => item.id === "container:copilot-portal");
-  Object.assign(workload.attributes, {cloud_provider: "aws", cloud_provider_basis: "inherited:cluster",
+  workload.dimensions = {...workload.dimensions, environment: "prod"};
+  Object.assign(workload.attributes, {account_id: "123456789012", cloud_service: "EKS", cloud_provider: "aws", cloud_provider_basis: "inherited:cluster",
     cloud_provider_source: {entity_type: "cluster", label: "eks-ai-runtime"}});
   const agent = graph.nodes.find((item: {id: string}) => item.id === "agent:developer-copilot");
   agent.attributes.agent_type = "vscode-copilot";
@@ -78,18 +79,29 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Re
   await expect(badges).toHaveCount(2);
   await expect(canvas.locator('[data-agent-source="aws"]')).toHaveAttribute("data-provider-basis", "inherited");
   await expect(canvas.locator('[data-agent-source="copilot"]')).toHaveAttribute("data-provider-basis", "declared");
-  if (width === 1440) {
-    const vendor = canvas.getByText("VS Code Copilot", {exact: true});
-    await expect(vendor).toBeVisible();
-    expect(await vendor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  }
+  await expect(canvas.getByText("VS Code Copilot", {exact: true})).toHaveCount(0);
+  const aws = canvas.locator('[data-agent-source="aws"]');
+  await expect(aws).toHaveAccessibleName(/AWS.*inherited.*eks-ai-runtime/);
   await expect.poll(() => badges.evaluateAll(marks => marks.every(mark => (mark.querySelector("img")?.naturalWidth ?? 0) > 0))).toBe(true);
   expect(await badges.evaluateAll(marks => marks.every(mark => {
     const box = mark.getBoundingClientRect();
     const glyph = mark.closest("[data-node-glyph]")!.getBoundingClientRect();
-    return box.bottom <= glyph.top || box.left >= glyph.left + glyph.width * 0.75;
+    return box.left >= glyph.left + glyph.width * 0.75 && box.top < glyph.top && box.bottom > glyph.top;
   }))).toBe(true);
   await page.screenshot({path: info.outputPath(`hierarchy-${theme}-${width}.png`)});
+  const tip = page.getByRole("tooltip");
+  await aws.hover();
+  await expect(tip).toContainText("AWS");
+  await expect(tip).toContainText("Service: EKS");
+  await expect(tip).toContainText("Account: 123456789012");
+  await expect(tip).toContainText("Environment: prod");
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  await canvas.locator('[data-agent-source="copilot"]').focus();
+  await expect(tip).toContainText("VS Code Copilot");
+  await expect(tip).not.toContainText("123456789012");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
   expect(await crumb.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
