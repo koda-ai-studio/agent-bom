@@ -19,6 +19,21 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Fi
   await expect(canvas.getByText("Not a hop", {exact: true})).toHaveCount(0);
   await expect(page.getByText(/Internet exposure source: recorded internet_exposed flag on/)).toBeVisible();
   await expect(canvas.locator('[data-recorded-boundary]')).toHaveCount(0);
+  await expect(canvas.locator('[data-role="entry"]')).toContainText("copilot-portal:2.4.0");
+  await expect(canvas.locator('[data-role="target"]')).toContainText("CVE-2025-29927");
+  if (width === 1440) {
+    // A branch between adjacent columns must never loop back around the entry.
+    const branch = canvas.locator('.react-flow__edge-path');
+    await expect(branch).toHaveCount(4);
+    const backtracks = await branch.evaluateAll(lines => lines.some(line => {
+      const path = line as SVGPathElement;
+      const length = path.getTotalLength();
+      const from = path.getPointAtLength(0).x, to = path.getPointAtLength(length).x;
+      const bounds = path.getBBox();
+      return bounds.x < Math.min(from, to) - 1 || bounds.x + bounds.width > Math.max(from, to) + 1;
+    }));
+    expect(backtracks).toBe(false);
+  }
   await expect(page.locator('[data-scope-breadcrumb]')).toHaveText("AWS prod account › prod-ai-control-plane › eks-ai-runtime");
   await expect(page.getByText("2/2 relationships have source evidence", {exact: true})).toBeVisible();
   await expect(page.getByText("Full-path assessment: not recorded")).toBeVisible();

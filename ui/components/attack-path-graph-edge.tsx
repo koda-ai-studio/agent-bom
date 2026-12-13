@@ -3,7 +3,7 @@
 import { EDGE_STROKE } from "@/lib/graph-edge-family";
 import { BaseEdge, EdgeLabelRenderer, Position, useStore, type Edge, type EdgeProps } from "@xyflow/react";
 
-import type { AttackPathDirection } from "@/lib/attack-path-graph-layout";
+import { PATH_NODE, type AttackPathDirection } from "@/lib/attack-path-graph-layout";
 import { compactEdgeCurve } from "@/components/graph-compact-edge";
 import type { EdgeEvidenceStyle, PathGraphEdge } from "@/lib/attack-path-graph-model";
 import { relationshipLaneFor } from "@/lib/relationship-lanes";
@@ -36,6 +36,14 @@ export function sideArcPath(source: { x: number; y: number }, target: { x: numbe
   return `M${source.x},${source.y} C${source.x + reach},${source.y} ${target.x + reach},${target.y} ${target.x},${target.y}`;
 }
 
+// Adjacent columns have a clear gap between captions. Turn inside that gap
+// with two tangent curves so a branch cannot loop behind its source.
+function adjacentBranch({ sourceX: x, sourceY: y, targetX: endX, targetY: endY }: EdgeProps) {
+  const mid = { x: (x + endX) / 2, y: (y + endY) / 2 };
+  const path = `M${x},${y} C${mid.x},${y} ${mid.x},${y} ${mid.x},${mid.y} C${mid.x},${endY} ${mid.x},${endY} ${endX},${endY}`;
+  return { path, mid };
+}
+
 export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
   const { id, data } = props;
   const edges = useStore(state => state.edges);
@@ -53,8 +61,10 @@ export function AttackPathGraphEdge(props: EdgeProps<AttackPathFlowEdge>) {
     nodeId => nodes.find(node => node.id === nodeId)?.position.x);
   // A phone column draws one smooth curve between the two handles; routing around obstacles there looped past the column.
   const sideArc = direction === "LR" && props.sourcePosition === Position.Right && props.targetPosition === Position.Right && Math.abs(props.sourceX - props.targetX) < 1;
-  // Use the same obstacle-aware curves for fan-in and fan-out as for the selected route.
+  const span = props.targetX - props.sourceX;
+  const adjacent = !edge.onPath && span > 40 && span < PATH_NODE.width && Math.abs(props.targetY - props.sourceY) > 40;
   const curve = direction === "TB" ? compactEdgeCurve(props)
+    : adjacent ? adjacentBranch(props)
     : sideArc ? { path: sideArcPath({ x: props.sourceX, y: props.sourceY }, { x: props.targetX, y: props.targetY }),
       mid: { x: props.sourceX + 0.75 * Math.max(80, Math.abs(props.targetY - props.sourceY) * 0.35), y: (props.sourceY + props.targetY) / 2 } } : null;
   const [path, labelX, labelY] = curve ? [curve.path, curve.mid.x, curve.mid.y] : relationshipPath(props, nodes.filter(node => !node.hidden).map(node => ({ id: node.id, ...node.position,
