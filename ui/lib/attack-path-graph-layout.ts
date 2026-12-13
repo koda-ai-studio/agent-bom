@@ -217,6 +217,8 @@ export function layoutAttackPathGraph(model: AttackPathGraphModel, _requestedDir
     lanes.set(id, lane); reserved.add(`${columns.get(id)}:${lane}`);
   }
   const occupiedColumns = [...new Set(columns.values())].sort((a, b) => a - b);
+  // Give labels and turning branches breathing room on short, sparse paths.
+  if (!hopColumns && !branches && occupiedColumns.length <= 4 && model.nodes.length <= 8) spacing.rank = 76;
   const minLane = Math.min(0, ...lanes.values());
   const maxLane = Math.max(0, ...lanes.values());
   const row = direction === "LR";

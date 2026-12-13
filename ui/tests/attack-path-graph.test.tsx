@@ -146,3 +146,14 @@ describe("AttackPathGraph", () => {
     expect(onNodeSelect).toHaveBeenCalledWith("pkg:next");
   });
 });
+
+it("distinguishes exposure context from recorded hops and uses asset-specific glyphs", () => {
+  const fixture = branchingFixture();
+  fixture.graph.nodes.find(node => node.id === fixture.selected.source)!.attributes = { internet_exposed: true };
+  const {container} = renderGraph(fixture);
+  expect(container.querySelector("[data-internet-globe]")).toBeInTheDocument();
+  expect(container.querySelector('[data-path-family="exposure"]')).toHaveAttribute("data-context-only", "true");
+  for (const [id, tone] of [["agent:copilot", "agent"], ["pkg:next", "package"], ["cve:next", "finding"], ["role:admin", "identity"]]) {
+    expect(screen.getByTestId("attack-path-node-" + id).querySelector("[data-node-glyph]")).toHaveAttribute("data-tone", tone);
+  }
+});

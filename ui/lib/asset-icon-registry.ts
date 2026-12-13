@@ -1,3 +1,4 @@
+import { workflowIdentity } from "@/lib/agent-source";
 import type { ComponentType, CSSProperties } from "react";
 import { McpGlyph } from "@/components/graph-mcp-glyph";
 import { BucketGlyph, InternetBoundaryGlyph, VirtualMachineGlyph } from "@/components/graph-resource-glyphs";
@@ -300,9 +301,7 @@ export function assetKindLabel(input: AssetKindInput): string {
   if (input.attributes?.resource_type === "internet_boundary") return "Internet boundary";
   const subtype = input.attributes?.subtype;
   if (input.entityType === "ci_job" || input.nodeType === "ciJob") {
-    if (subtype === "gitlab_job") return "GitLab job";
-    if (subtype === "airflow_dag") return "Airflow DAG";
-    if (subtype === "airflow_task") return "Airflow task";
+    return workflowIdentity(input.attributes)?.[1] ?? ASSET_KINDS.ci_job.label;
   }
   if ((input.entityType === "code_module" || input.nodeType === "codeModule") && subtype === "agent_implementation") return "Agent declaration";
   if ((input.entityType === "code_module" || input.nodeType === "codeModule") && typeof subtype === "string" && /^dbt_(model|source|seed|exposure)$/.test(subtype)) return subtype.replace("_", " ");

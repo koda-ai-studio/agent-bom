@@ -7,7 +7,7 @@ import type { AttackPath, UnifiedEdge, UnifiedGraphData, UnifiedNode } from "@/l
 import { GRAPH_NODE_KIND_META } from "@/lib/graph-schema.generated";
 import { relationshipEdgeLabelText } from "@/lib/graph-utils";
 import { nodeContextMarkers, type NodeContextMarker } from "@/lib/attack-path-graph-markers";
-import { assetKindLabel } from "@/lib/asset-icon-registry";
+import { graphAssetIdentity, type GraphAssetIdentity } from "@/lib/graph-asset-identity";
 import { formatInventoryAgentLabel } from "@/lib/agent-topology-graph";
 import { hopKey, receiptedHops } from "@/lib/hop-receipt-coverage";
 
@@ -34,6 +34,7 @@ export type PathGraphNode = {
   label: string;
   typeLabel: string;
   entityType: string;
+  identity?: GraphAssetIdentity;
   dimensions?: UnifiedNode["dimensions"] | undefined;
   semanticLayer?: string | null | undefined;
   aggregate?: GraphNodeAggregate["aggregate"] | undefined;
@@ -71,12 +72,6 @@ export type AttackPathGraphModel = {
 
 export function typeLabel(entityType: string): string {
   return (GRAPH_NODE_KIND_META as Record<string, { label?: string }>)[entityType]?.label ?? entityType.replaceAll("_", " ");
-}
-
-/** The product's asset label, refined by a recorded subtype (a stage, a pod, an endpoint). */
-function assetTypeLabel(node: UnifiedNode): string {
-  const provider = node.dimensions?.cloud_provider ?? (typeof node.attributes?.cloud_provider === "string" ? node.attributes.cloud_provider : undefined);
-  return assetKindLabel({ entityType: node.entity_type, attributes: node.attributes ?? {}, provider }) || typeLabel(node.entity_type);
 }
 
 function pluralType(entityType: string, count: number): string {
@@ -362,8 +357,9 @@ export function buildAttackPathGraphModel(
   const entityNodes: PathGraphNode[] = [...draft.nodes].filter(id => !hidden.has(id)).map(id => {
     const node = nodes.get(id)!;
     const index = pathNodeIds.indexOf(id);
+    const identity = graphAssetIdentity(node);
     return {
-      id, kind: "entity", label: node.entity_type === "agent" ? formatInventoryAgentLabel(node.label || id) : node.label || id, entityType: node.entity_type, dimensions: node.dimensions, semanticLayer: recordSemanticLayer(node), typeLabel: assetTypeLabel(node),
+      id, kind: "entity", label: node.entity_type === "agent" ? formatInventoryAgentLabel(node.label || id) : node.label || id, entityType: node.entity_type, dimensions: node.dimensions, semanticLayer: recordSemanticLayer(node), identity, typeLabel: identity.label || typeLabel(node.entity_type),
       role: index < 0 ? "branch" : index === 0 && lastIndex > 0 ? "entry" : index === lastIndex ? "target" : "path",
       branchAfter: branchAfter.get(id), semanticOwner: contextOwners.get(id), imageSubrow: contextOwners.has(id) && images.owners.has(id), evidenceSources: images.sources.get(id),
       aggregate: options.nodeAggregates?.get(id)?.aggregate,

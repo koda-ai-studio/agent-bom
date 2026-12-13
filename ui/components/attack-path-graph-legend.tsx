@@ -2,7 +2,7 @@
 
 import { Bug } from "lucide-react";
 
-import { LINE_STYLE, PATH_STROKE } from "@/components/attack-path-graph-edge";
+import { LINE_STYLE, PATH_STROKE, pathInk } from "@/components/attack-path-graph-edge";
 import type { AttackPathGraphModel, EdgeEvidenceStyle } from "@/lib/attack-path-graph-model";
 import { MARKER_KINDS, MARKER_META } from "@/lib/attack-path-graph-markers";
 
@@ -27,6 +27,8 @@ function LineSwatch({ dash, stroke, width = 2, round, dots }: { dash?: string | 
 /** Explains only the line styles, colours and markers this graph actually draws. */
 export function AttackPathGraphLegend({ model, caption }: { model: AttackPathGraphModel; caption?: string | null | undefined }) {
   const evidence = [...new Set(model.edges.map(edge => edge.evidence === "receipt" ? "recorded" : edge.evidence))];
+  const selected = model.edges.find(edge => edge.onPath && !edge.displayOnly);
+  const related = model.edges.find(edge => !edge.onPath);
   const branches = model.nodes.some(node => node.role === "branch");
   const markers = MARKERS.filter(marker => model.nodes.some(node => node.markers.some(item => item.kind === marker.kind)));
   const findings = model.nodes.some(node => node.findings.length > 0);
@@ -37,13 +39,13 @@ export function AttackPathGraphLegend({ model, caption }: { model: AttackPathGra
     <div className="space-y-1.5 border-t border-outline bg-surface px-3 py-2 text-xs text-ink-secondary">
     {caption ? <p data-path-caption>{caption}</p> : null}
     <ul aria-label="Graph legend" title="Hover or focus a line for its relationship" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-      <li className={item}><LineSwatch stroke={PATH_STROKE.selected.color} width={PATH_STROKE.selected.width} />Selected path</li>
-      {branches && <li className={item}><LineSwatch stroke={PATH_STROKE.connected.color} width={PATH_STROKE.connected.width} />Related asset</li>}
+      <li className={item}><LineSwatch stroke={selected ? pathInk(selected).color : PATH_STROKE.selected.color} width={PATH_STROKE.selected.width} />Selected path</li>
+      {branches && <li className={item}><LineSwatch stroke={related ? pathInk(related).color : PATH_STROKE.connected.color} width={PATH_STROKE.connected.width} />Related asset</li>}
       {privilege && <li className={item}><LineSwatch stroke="var(--graph-edge-risk)" />Privileged access</li>}
       {evidence.map(kind => (
         <li key={kind} className={item}><LineSwatch stroke="var(--text-secondary)" dash={LINE_STYLE[kind].dash} round={kind === "unrecorded"} />{EVIDENCE_LABELS[kind]}</li>
       ))}
-      {model.edges.some(edge => edge.displayOnly) && <li className={item}>Internet: recorded exposure flag</li>}
+      {model.edges.some(edge => edge.displayOnly) && <li className={item}><LineSwatch stroke="var(--graph-edge-exposure)" width={1.7} />Internet: recorded exposure flag</li>}
       {twoWay && <li className={item}><LineSwatch stroke="var(--text-secondary)" width={1.5} dots />Two-way relationship</li>}
       {findings && <li className={item}><Bug className="h-3.5 w-3.5 text-foreground" aria-hidden="true" />Findings on asset · worst severity</li>}
       {markers.map(({ kind, label, Icon }) => (

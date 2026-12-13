@@ -21,7 +21,13 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Fi
   await expect(canvas.locator('[data-recorded-boundary]')).toHaveCount(0);
   await expect(canvas.locator('[data-role="entry"]')).toContainText("copilot-portal:2.4.0");
   await expect(canvas.locator('[data-role="target"]')).toContainText("CVE-2025-29927");
+  await expect(canvas.locator("[data-internet-globe]")).toBeVisible();
+  const inks = await canvas.locator("[data-node-glyph]:not([data-tone=exposure])").evaluateAll(nodes =>
+    nodes.map(node => ({icon: getComputedStyle(node).color, rim: getComputedStyle(node).borderTopColor})));
+  expect(new Set(inks.map(ink => ink.icon)).size).toBe(4);
+  expect(inks.every(ink => ink.icon === ink.rim)).toBe(true);
   if (width === 1440) {
+    await expect(canvas.locator("[data-path-hop-label]")).toHaveCount(2);
     // A branch between adjacent columns must never loop back around the entry.
     const branch = canvas.locator('.react-flow__edge-path');
     await expect(branch).toHaveCount(4);
@@ -51,6 +57,11 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Re
   const {graph, errors} = await installAgentScopeFixture(page);
   const provider = graph.nodes.find((item: {id: string}) => item.id === "provider:aws-prod");
   provider.label = "AWS";
+  const workload = graph.nodes.find((item: {id: string}) => item.id === "container:copilot-portal");
+  Object.assign(workload.attributes, {cloud_provider: "aws", cloud_provider_basis: "inherited:cluster",
+    cloud_provider_source: {entity_type: "cluster", label: "eks-ai-runtime"}});
+  const agent = graph.nodes.find((item: {id: string}) => item.id === "agent:developer-copilot");
+  agent.attributes.agent_type = "vscode-copilot";
   graph.nodes.push({...provider, id: "org:example", entity_type: "org", label: "Example Engineering"},
     {...provider, id: "account:example", entity_type: "account", label: "Production Services"});
   const link = graph.edges.find((edge: {source: string; target: string}) => edge.source === provider.id && edge.target === "env:prod-ai");
@@ -62,6 +73,22 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) test(`Re
   const crumb = page.locator("[data-scope-breadcrumb]");
   await expect(crumb).toHaveText("AWS › Example Engineering › Production Services › prod-ai-control-plane › eks-ai-runtime");
   await expect(page.getByTestId("attack-path-graph-canvas")).toBeVisible();
+  const canvas = page.getByTestId("attack-path-graph-canvas");
+  const badges = canvas.locator("[data-graph-source-badge]");
+  await expect(badges).toHaveCount(2);
+  await expect(canvas.locator('[data-agent-source="aws"]')).toHaveAttribute("data-provider-basis", "inherited");
+  await expect(canvas.locator('[data-agent-source="copilot"]')).toHaveAttribute("data-provider-basis", "declared");
+  if (width === 1440) {
+    const vendor = canvas.getByText("VS Code Copilot", {exact: true});
+    await expect(vendor).toBeVisible();
+    expect(await vendor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await expect.poll(() => badges.evaluateAll(marks => marks.every(mark => (mark.querySelector("img")?.naturalWidth ?? 0) > 0))).toBe(true);
+  expect(await badges.evaluateAll(marks => marks.every(mark => {
+    const box = mark.getBoundingClientRect();
+    const glyph = mark.closest("[data-node-glyph]")!.getBoundingClientRect();
+    return box.bottom <= glyph.top || box.left >= glyph.left + glyph.width * 0.75;
+  }))).toBe(true);
   await page.screenshot({path: info.outputPath(`hierarchy-${theme}-${width}.png`)});
   expect(await crumb.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);

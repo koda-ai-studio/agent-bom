@@ -23,6 +23,7 @@ import { graphEdgeEvidence } from "@/lib/graph-edge-evidence";
 import { scopeBreadcrumb } from "@/lib/graph-recorded-boundaries";
 import { GraphScopeBreadcrumb } from "@/components/graph-recorded-boundaries";
 import { GraphAgentDetailsPanel } from "@/components/graph-agent-details-panel";
+import { GraphDirectConnections } from "@/components/graph-direct-connections";
 import { GraphAgentRelationshipTable } from "@/components/graph-agent-relationship-table";
 import { agentPathGraph } from "@/lib/graph-agent-path";
 import { fittedCanvasHeight, useRoomBelow } from "@/hooks/use-room-below";
@@ -40,6 +41,7 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [entry, setEntry] = useState<"exposure" | "identity">("exposure");
+  const [direct, setDirect] = useState(false);
   const [neighbors, setNeighbors] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -149,11 +151,18 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const coverage = response?.completeness;
   const partial = (response && "truncated" in response && response.truncated)
     || coverage?.complete === false || coverage?.truncated || coverage?.edges_truncated;
+  const revision = response?.snapshot_generation ?? generation;
+  const shown = new Set(visibleEdges.map(edge => edge.id));
+  const omitted = response?.edges.some(edge => (edge.source === rootId || edge.target === rootId) && !shown.has(edge.id));
+  const browse = !isStaticDemo() && revision && (partial || omitted);
+  if (browse && direct) return <GraphDirectConnections rootId={rootId} scanId={scanId} generation={revision}
+    label={labels.get(rootId) ?? rootId} onInspect={onInspect} onClose={() => setDirect(false)} />;
   const assetCount = flow.nodes.filter(node => !node.data.displayOnly).length;
   const connectionList = narrow || flow.nodes.length > 14 || ((neighbors || !pathAvailable) && (graph.nodes.length > 7 || graph.edges.length > 7 || flow.nodes.some(node => node.position.y > 400)));
   return <>
     <div role="toolbar" aria-label="Agent connections view" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-outline px-4 py-2">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{partial ? " · partial neighborhood" : ""}.</p></div>
+      {browse && <button type="button" className="graph-page-action text-xs" onClick={() => setDirect(true)}>Browse direct connections</button>}
       {!neighbors && pathAvailable && <div role="tablist" aria-label="Entry route" className="flex rounded-lg border border-outline p-0.5 text-xs">
         <button role="tab" aria-selected={selectedEntry === "exposure"} onClick={() => setEntry("exposure")} className={`rounded-md px-3 py-1.5 ${selectedEntry === "exposure" ? "bg-surface-elevated text-foreground" : "text-ink-secondary"}`}>{exposureCount ? `Internet (${exposureCount})` : "Capabilities"}</button>
         {graph.edges.some(edge => edge.target === rootId && edge.relationship === "can_access") && <button role="tab" aria-selected={selectedEntry === "identity"} onClick={() => setEntry("identity")} className={`rounded-md px-3 py-1.5 ${selectedEntry === "identity" ? "bg-surface-elevated text-foreground" : "text-ink-secondary"}`}>Identity ({identityCount})</button>}

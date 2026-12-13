@@ -64,3 +64,18 @@ describe("recorded agent source identity", () => {
     }
   });
 });
+
+it("keeps workflow marks separate in the same connection list", async () => {
+  const { GraphConnectionsList } = await import("@/components/graph-connections-list");
+  const nodes = ["gitlab_job", "airflow_task"].map(id => ({
+    id, position: { x: 0, y: 0 }, data: { nodeType: "ciJob" as const, label: id,
+      attributes: { subtype: id, cloud_provider: "aws", cloud_provider_basis: "inherited:cluster" } },
+  }));
+  render(<GraphConnectionsList rootId="gitlab_job" nodes={nodes} edges={[]} memberNodes={new Map()} onSelect={() => {}} />);
+  expect(screen.getByText("GitLab job")).toBeVisible();
+  expect(screen.getByText("Airflow task")).toBeVisible();
+  for (const [name, slug] of [["GitLab", "gitlab"], ["Apache Airflow", "apacheairflow"]]) {
+    const image = screen.getByRole("img", { name: `Source: ${name}` }).querySelector("img");
+    expect(image?.getAttribute("src")).toContain(`/logos/${slug}.svg`);
+  }
+});

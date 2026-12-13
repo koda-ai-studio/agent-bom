@@ -157,6 +157,28 @@
       "terms": "Unmodified Simple Icons vector used for nominative technical documentation; GitHub trademarks remain GitHub property."
     },
     {
+      "path": "docs/images/vendor/simple-icons/apacheairflow.svg",
+      "vendor": "Apache Airflow",
+      "source_page": "https://simpleicons.org/?q=apacheairflow",
+      "source_repo": "https://github.com/simple-icons/simple-icons",
+      "source_commit": "34c22501f9ac9f22b12f825677ccbab1fb22e14b",
+      "source_path": "icons/apacheairflow.svg",
+      "sha256": "6c3d96863141cf36871ea51fad9a26690f1ae2168c980abd132c80a11a9f0d2c",
+      "license": "CC0-1.0",
+      "terms": "Unmodified Simple Icons vector identifying Apache Airflow. Trademarks belong to their respective owners."
+    },
+    {
+      "path": "docs/images/vendor/simple-icons/gitlab.svg",
+      "vendor": "GitLab",
+      "source_page": "https://simpleicons.org/?q=gitlab",
+      "source_repo": "https://github.com/simple-icons/simple-icons",
+      "source_commit": "34c22501f9ac9f22b12f825677ccbab1fb22e14b",
+      "source_path": "icons/gitlab.svg",
+      "sha256": "c7c39058bd1b6f9f40334383bd5136bb8c5ba5e6a24200f2d1f18365e2526e28",
+      "license": "CC0-1.0",
+      "terms": "Unmodified Simple Icons vector identifying GitLab. Trademarks belong to their respective owners."
+    },
+    {
       "path": "docs/images/vendor/simple-icons/windsurf.svg",
       "vendor": "Windsurf",
       "source_page": "https://simpleicons.org/?q=windsurf",

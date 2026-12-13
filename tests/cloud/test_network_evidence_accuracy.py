@@ -509,3 +509,12 @@ def test_protection_association_is_not_an_attack_path_hop():
     inventory["web_acls"] = [{"id": "waf-1", "protected_targets": [inventory["elb_load_balancers"][0]["arn"]]}]
     graph = _build(inventory)
     assert all(not e.traversable for e in graph.edges if e.relationship == RelationshipType.PROTECTS)
+
+
+@pytest.mark.parametrize("kind", ["application", "network", "gateway", "unknown", None, ["bad"]])
+def test_balancer_family_preserves_only_recorded_types(kind):
+    inventory = _inventory()
+    inventory["elb_load_balancers"][0]["lb_type"] = kind
+    lb = _resource(_build(inventory), "load_balancer")
+    assert lb.attributes.get("lb_type") == (kind if kind in ("application", "network", "gateway") else None)
+    assert lb.attributes["internet_exposed"] is True

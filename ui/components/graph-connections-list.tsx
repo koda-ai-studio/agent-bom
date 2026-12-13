@@ -4,16 +4,26 @@ import type { Edge, Node } from "@xyflow/react";
 
 import type { LineageNodeData } from "@/components/lineage-nodes";
 import { RelationshipIcon } from "@/components/relationship-edge";
-import { entityIcon } from "@/lib/entity-icons";
+import { assetIcon, assetKindLabel } from "@/lib/asset-icon-registry";
+import { entitySource } from "@/lib/agent-source";
+import { GraphProviderMark } from "@/components/graph-provider-mark";
 import { accessEvidenceQualifier } from "@/lib/graph-access-evidence";
-import { LINEAGE_NODE_GRAPH_KIND, relationshipLegendItem } from "@/lib/graph-utils";
-import { GRAPH_NODE_KIND_META } from "@/lib/graph-schema.generated";
+import { relationshipLegendItem } from "@/lib/graph-utils";
 
-type Row = { id: string; label: string; kind: string; severity: string | undefined; nodeType: string };
+type Row = Node<LineageNodeData>;
 
-function kindLabel(data: LineageNodeData): string {
-  const kind = LINEAGE_NODE_GRAPH_KIND[data.nodeType];
-  return (kind && GRAPH_NODE_KIND_META[kind]?.label) || data.entityType || data.nodeType;
+function Asset({ data }: { data: LineageNodeData }) {
+  const input = { ...data, provider: data.dimensions?.cloud_provider };
+  const Icon = assetIcon(input);
+  const source = entitySource(data);
+  return <>
+    <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-sm font-medium text-foreground">{data.label}</span>
+      <span className="block text-xs text-muted-foreground">{assetKindLabel(input)}</span>
+    </span>
+    {source && <GraphProviderMark source={source} attributes={data.attributes} className="graph-provider-mark-inline h-5 w-5 text-[20px]" />}
+  </>;
 }
 
 /**
@@ -47,26 +57,21 @@ export function GraphConnectionsList({ rootId, nodes, edges, memberNodes, onSele
     const group = groups.get(key) ?? { outgoing, rows: [], qualifiers: new Set<string>() };
     group.qualifiers.add(accessEvidenceQualifier(relationship, edge.data as Record<string, unknown> | undefined) ?? "");
     if (!group.rows.some(row => row.id === other.id)) {
-      group.rows.push({ id: other.id, label: other.data.label, kind: kindLabel(other.data), severity: other.data.severity, nodeType: other.data.nodeType });
+      group.rows.push(other);
     }
     groups.set(key, group);
   }
   const linked = new Set([rootId, ...[...groups.values()].flatMap(group => group.rows.map(row => row.id))]);
   for (const node of [...byId.values()].filter(node => shown.has(node.id))) {
-    if (!linked.has(node.id)) others.push({ id: node.id, label: node.data.label, kind: kindLabel(node.data), severity: node.data.severity, nodeType: node.data.nodeType });
+    if (!linked.has(node.id)) others.push(node);
   }
-  const RootIcon = entityIcon(root?.data.nodeType);
   const rowButton = (row: Row) => {
-    const Icon = entityIcon(row.nodeType);
-    const severity = row.severity && !["none", "unknown", ""].includes(row.severity.toLowerCase()) ? row.severity : null;
+    const value = row.data.severity;
+    const severity = value && !["none", "unknown"].includes(value.toLowerCase()) ? value : null;
     return <li key={row.id}>
       <button type="button" onClick={() => onSelect(row.id)}
         className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-surface-elevated focus-visible:outline focus-visible:outline-2">
-        <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-foreground">{row.label}</span>
-          <span className="block text-xs text-muted-foreground">{row.kind}</span>
-        </span>
+        <Asset data={row.data} />
         {severity && <span className="rounded border border-outline px-1.5 py-0.5 text-[11px] uppercase text-muted-foreground">{severity}</span>}
       </button>
     </li>;
@@ -74,11 +79,7 @@ export function GraphConnectionsList({ rootId, nodes, edges, memberNodes, onSele
 
   return <section aria-label="Connections" data-testid="graph-connections-list" className="space-y-3 rounded-lg border border-outline bg-surface p-3">
     {root && <button type="button" onClick={() => onSelect(root.id)} className="flex min-h-11 w-full items-center gap-3 text-left">
-      <RootIcon aria-hidden="true" className="h-5 w-5 shrink-0 text-foreground" />
-      <span className="min-w-0">
-        <span className="block truncate text-base font-semibold text-foreground">{root.data.label}</span>
-        <span className="block text-xs text-muted-foreground">{kindLabel(root.data)}</span>
-      </span>
+      <Asset data={root.data} />
     </button>}
     {[...groups.entries()].map(([key, group]) => {
       const relationship = key.slice(key.indexOf(":") + 1);

@@ -37,6 +37,8 @@ const BRANDS: Record<string, AgentSource> = {
   aws: { id: "aws", label: "AWS", src: `${ASSET_BASE}/logos/aws.svg`, monogram: "AWS", accent: "#bd790f", mono: true },
   azure: { id: "azure", label: "Azure", src: `${ASSET_BASE}/logos/azure.svg`, monogram: "Az", accent: "#168bd1" },
   gcp: { id: "gcp", label: "Google Cloud", src: `${ASSET_BASE}/logos/gcp.svg`, monogram: "GC", accent: "#4285c4" },
+  gitlab: { id: "gitlab", label: "GitLab", src: `${ASSET_BASE}/logos/gitlab.svg`, monogram: "GL", accent: "#70809c", mono: true },
+  apacheairflow: { id: "apacheairflow", label: "Apache Airflow", src: `${ASSET_BASE}/logos/apacheairflow.svg`, monogram: "AF", accent: "#70809c", mono: true },
   github: { id: "github", label: "GitHub", src: `${ASSET_BASE}/logos/github.svg`, monogram: "GH", accent: "#70809c", mono: true },
 };
 
@@ -101,9 +103,21 @@ export function agentSource(data: SourceInput): AgentSource | null {
   return sources.length && new Set(sources.map(source => source.id)).size === 1 ? sources[0]! : null;
 }
 
+/** A workflow platform and its hosting cloud can be different vendors. */
+export function workflowIdentity(attributes?: Record<string, unknown>): [string, string] | undefined {
+  const kind = attributes?.subtype;
+  const github = attributes?.source === "github-actions";
+  if (kind === "gitlab_job") return github ? undefined : ["gitlab", "GitLab job"];
+  if (kind === "airflow_task" || kind === "airflow_dag") {
+    return github ? undefined : ["apacheairflow", kind === "airflow_task" ? "Airflow task" : "Airflow DAG"];
+  }
+  return github ? ["github", "Workflow"] : undefined;
+}
+
 /** Hosting/provider marks require explicit metadata and never come from names. */
 export function entitySource(data: SourceInput & { dimensions?: { cloud_provider?: string | null | undefined } | undefined }): AgentSource | null {
   if (data.nodeType === "agent") return agentSource(data);
+  if (data.nodeType === "ciJob") return lookup(workflowIdentity(data.attributes)?.[0]);
   if (["vulnerability", "misconfiguration", "package", "sourceFile", "configFile", "directory", "credential"].includes(data.nodeType ?? "")) return null;
   const declared = [data.dimensions?.cloud_provider, data.attributes?.cloud_provider, data.attributes?.provider, data.attributes?.vendor]
     .filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
