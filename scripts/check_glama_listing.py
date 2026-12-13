@@ -700,7 +700,8 @@ def main(argv: list[str] | None = None) -> int:
                         try:
                             indexed_evidence = _read_tool_page_evidence(schema_page, args.url, args.timeout)
                         except ValueError:
-                            pass
+                            # Invalid tool pages cannot replace missing Directory API evidence.
+                            indexed_evidence = None
 
             public_schema_result = False
             if api_result is not None and api_result[0] == 0 and expected_tool_contract is not None and schema_page:
