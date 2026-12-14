@@ -459,7 +459,7 @@ def test_release_required_jobs_track_ui_lanes_and_aggregation():
     assert not set(_full_correctness_names()) & required
 
 
-@pytest.mark.parametrize("failed_workflow", ["ci.yml", "runtime-acceptance.yml", ""])
+@pytest.mark.parametrize("failed_workflow", ["ci.yml", "runtime-acceptance.yml", "highlights", ""])
 def test_preflight_requires_remote_proof_before_safe_to_tag(tmp_path, failed_workflow):
     import os
     import shutil
@@ -478,6 +478,7 @@ def test_preflight_requires_remote_proof_before_safe_to_tag(tmp_path, failed_wor
         "python": """#!/bin/sh
 printf '%s\n' "$*" >> "$PROOF_CALLS"
 case "$*" in
+  *render_release_highlights.py*) if [ "$FAILED_WORKFLOW" = highlights ]; then exit 1; fi ;;
   *check_release_main_ci.py*--workflow*"$FAILED_WORKFLOW"*)
     if [ -n "$FAILED_WORKFLOW" ]; then exit 1; fi ;;
 esac
@@ -491,6 +492,7 @@ exit 0
     env = {**os.environ, "PATH": f"{bins}:{os.environ['PATH']}", "PROOF_CALLS": str(log), "FAILED_WORKFLOW": failed_workflow}
     result = subprocess.run(["bash", str(scripts / "preflight_release.sh"), "0.114.0"], env=env, capture_output=True, text=True)
     calls = log.read_text(encoding="utf-8")
+    assert "scripts/render_release_highlights.py --tag 0.114.0" in calls
     for workflow in ("ci.yml", "runtime-acceptance.yml"):
         assert f"--repo example/repository --sha {SHA} --workflow {workflow}" in calls
     assert (result.returncode == 0) is (not failed_workflow), result.stdout + result.stderr

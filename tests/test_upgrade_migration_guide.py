@@ -18,3 +18,11 @@ def test_upgrade_guide_names_the_current_migration_head():
     guide = (POSTGRES_DIR.parents[2] / "docs" / "UPGRADING.md").read_text()
     head_revision = next(iter(heads))
     assert f"Apply Postgres migrations through `{head_revision}`" in guide
+
+
+def test_upgrade_target_tracks_package_and_preserves_history():
+    from agent_bom import __version__
+
+    guide = (POSTGRES_DIR.parents[2] / "docs" / "UPGRADING.md").read_text()
+    assert guide.splitlines()[0] == f"# Upgrade to {__version__}"
+    assert "## Changes in 0.115.4" in guide

@@ -71,21 +71,10 @@ jobs:
           print(f"Version aligned: {pkg}")
           PY
 
-      - name: Verify CHANGELOG contains release entry
-        run: |
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-
-          tag = "${{ steps.meta.outputs.version }}"
-          changelog = Path("CHANGELOG.md")
-          if not changelog.is_file():
-              raise SystemExit("CHANGELOG.md not found")
-          text = changelog.read_text(encoding="utf-8")
-          if not re.search(rf"^## \[{re.escape(tag)}\](?:\s|$)", text, re.M):
-              raise SystemExit(f"CHANGELOG.md is missing release entry: ## [{tag}]")
-          print(f"CHANGELOG entry present: {tag}")
-          PY
+      - name: Verify release highlights before publishing
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 scripts/render_release_highlights.py --tag "$TAG"
 
       # Pull requests add changelog.d/ fragments and leave the metrics
       # snapshot alone; the release-preparation commit assembles the one and

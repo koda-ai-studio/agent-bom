@@ -1,6 +1,6 @@
 {
-  "generated_on": "2026-12-06",
-  "version": "0.115.9",
+  "generated_on": "2026-12-13",
+  "version": "0.116.0",
   "metrics": [
     {
       "name": "MCP default tools",
@@ -34,7 +34,7 @@
     },
     {
       "name": "API route modules",
-      "value": 105,
+      "value": 106,
       "source": "src/agent_bom/api/routes",
       "notes": "Counts Python files in the routes package, including __init__.py."
     },
@@ -46,7 +46,7 @@
     },
     {
       "name": "Python modules",
-      "value": 2467,
+      "value": 2481,
       "source": "src/agent_bom",
       "notes": "Counts all Python files recursively."
     },
