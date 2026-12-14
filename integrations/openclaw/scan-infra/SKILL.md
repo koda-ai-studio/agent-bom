@@ -20,7 +20,7 @@ metadata:
   install:
     pipx: agent-bom
     pip: agent-bom
-    docker: ghcr.io/koda-ai-studio/agent-bom:0.115.9
+    docker: ghcr.io/koda-ai-studio/agent-bom:0.116.0
   openclaw:
     requires:
       bins: []
