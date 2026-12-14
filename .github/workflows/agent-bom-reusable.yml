@@ -67,7 +67,7 @@ jobs:
           persist-credentials: false
       - id: agent-bom
         # agent-bom: ignore[GHA-002] published template: callers pin this workflow, and it tracks the matching v0 action
-        uses: koda-ai-studio/agent-bom@407daff6949ef330dcf522f5ffcabe68e8018a79 # v0.115.9
+        uses: koda-ai-studio/agent-bom@c4af587d449c87b2f4bfa42d45b0e8b3c8f7e3a9 # v0.116.0
         with:
           scan-type: ${{ inputs.scan-type }}
           scan-ref: ${{ inputs.scan-ref }}
