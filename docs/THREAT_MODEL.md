@@ -49,6 +49,25 @@ store can defeat that local evidence boundary.
 | Gateway and posture audit outboxes | Durable per-tenant, per-destination queues (`gateway_audit_outbox` on Postgres, `posture_webhook_outbox` on SQLite) persist sanitized events before delivery. Rows are tenant-bound with RLS, admission is capped by bytes and row count, and delivery claims hold a database-clock lease; an acknowledgement deletes only rows that still carry the claimant's unexpired lease token (fenced), so a stale worker cannot drop work it no longer owns. Delivery is at least once. | The outbox is a second copy of audit evidence inside the database boundary: a database administrator can read, delete or replay it, and the receiving ledger must deduplicate event IDs. Lease expiry depends on the database clock, not the worker's. |
 | Database and export destinations | Tenant-aware stores, configured encryption, redaction and authenticated delivery. | Database administrators and downstream retention/access policies remain part of the customer's trust boundary. |
 
+## Managed-agent behaviour profiles
+
+A gateway `observed_request` edge records a policy decision, including a denial.
+It cannot establish execution or downstream access. Reconcile it with independent
+upstream logs before attributing an action to an identity.
+
+| Threat | Control and residual risk |
+|---|---|
+| Spoofing | The gateway requires a resolved profile, identity and issuer before recording a tool call. Traffic outside the gateway leaves no observation here. |
+| Tampering | The store validates the profile schema and scope before folding observations. A database administrator can still replace or delete records. |
+| Repudiation | Retries update first and last seen times. The profile cannot establish the number or order of individual calls. |
+| Information disclosure | The gateway omits arguments, headers, query strings and credential values. Treat recorded origins, tool names and credential references as sensitive metadata. |
+| Denial of service | Each profile retains up to 512 observation records and 512 alerts. Check truncation and pagination separately. A storage failure produces an audit event and blocks the request in enforce mode. Warn mode leaves the policy decision unchanged. |
+| Elevation of privilege | The read route requires authenticated read permission and resolves the identity in the request tenant. Tenant, identity and issuer scope the profile. An alert grants no access. |
+
+See [managed identity bindings](AGENT_IDENTITY_BINDINGS.md) and the regression
+tests in `tests/api/test_behaviour_profiles.py`, `tests/test_behaviour_profiles.py`
+and `tests/api/test_behaviour_profile_gateway.py`.
+
 ## Collection scope and finding evidence
 
 Ollama collection binds inventory to the selected endpoint. Failure of an
