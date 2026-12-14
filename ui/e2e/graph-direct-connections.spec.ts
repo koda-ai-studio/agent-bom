@@ -30,7 +30,26 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
         completeness: {complete: !more, sampled: false, missing_endpoint_count: 0}}});
     });
     await page.goto(`/graph?scan=${graph.scan_id}&rollup=1`);
-    await page.getByRole("button", {name: "Browse direct connections"}).click();
+    const browse = page.getByRole("button", {name: "Browse direct connections"});
+    await expect(browse).toBeVisible();
+    const toolbar = page.getByRole("toolbar", {name: "Agent connections view"});
+    const summary = toolbar.getByText(/^Showing .* assets/);
+    await expect(summary).toBeVisible();
+    await page.screenshot({path: info.outputPath(`overview-${theme}-${width}.png`)});
+    const bounds = await summary.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const buttons = [...el.closest('[role="toolbar"]')!.querySelectorAll("button")].map(button => button.getBoundingClientRect());
+      return {
+        width: rect.width,
+        covered: [...range.getClientRects()].some(line => buttons.some(b =>
+          line.top < b.bottom && line.bottom > b.top && line.left < b.right && line.right > b.left)),
+      };
+    });
+    expect(bounds.covered).toBe(false);
+    expect(bounds.width).toBeGreaterThanOrEqual(220);
+    await browse.click();
     const panel = page.getByRole("region", {name: "Direct connections"});
     await expect(panel.getByRole("listitem")).toHaveCount(24);
     await page.screenshot({path: info.outputPath(`browse-${theme}-${width}.png`)});

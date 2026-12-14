@@ -1,9 +1,9 @@
-# Upgrade to 0.115.4
+# Upgrade to 0.116.0
 
-These instructions target 0.115.4 once its artifacts are published.
+Use these instructions once the target release is published.
 The source version alone does not establish package or image availability.
 
-## Behaviour profiles in source after 0.115.9
+## Behaviour profiles introduced in 0.116.0
 
 Apply Postgres migrations through `20261212_01` before starting the API or gateway
 from a source revision containing persisted behaviour profiles. This migration
@@ -36,8 +36,8 @@ agent-bom --version
 ```
 
 These commands select the latest published package. Confirm the reported
-version is 0.115.4 or a later release whose upgrade notes you have reviewed;
-if it remains 0.114.0 or older, this upgrade has not been applied.
+version matches the target at the top of this guide. If it differs, check
+the release artifacts and upgrade notes before restarting services.
 
 For a uv-managed CLI installation, use `uv tool upgrade agent-bom` after
 publication and verify the resulting version. Preserve any additional cloud

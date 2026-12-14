@@ -307,7 +307,9 @@ Release context.
 def test_release_workflow_prepends_curated_highlights_to_generated_notes() -> None:
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 
-    assert "scripts/render_release_highlights.py" in workflow
+    guard = workflow.split("  version-guard:", 1)[1].split("\n  full-correctness:", 1)[0]
+    assert 'scripts/render_release_highlights.py --tag "$TAG"' in guard
+    assert 'HIGHLIGHTS=$(python scripts/render_release_highlights.py --tag "$TAG")' in workflow
     assert '--generate-notes --notes "$HIGHLIGHTS"' in workflow
 
 

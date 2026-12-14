@@ -30,6 +30,8 @@ VERSION_LOCATIONS: list[tuple[str, re.Pattern, str]] = [
     # Core
     ("pyproject.toml", re.compile(r'^(version\s*=\s*")[^"]+(")', re.M), r"\g<1>{v}\g<2>"),
     ("src/agent_bom/__init__.py", re.compile(r'(__version__\s*=\s*")[^"]+(")', re.M), r"\g<1>{v}\g<2>"),
+    # Only the target heading moves. Historical migration notes stay versioned.
+    ("docs/UPGRADING.md", re.compile(r"^(# Upgrade to )\d+\.\d+\.\d+$", re.M), r"\g<1>{v}"),
     # Dockerfiles
     ("deploy/docker/Dockerfile.runtime", re.compile(r"^(ARG VERSION=)\S+", re.M), r"\g<1>{v}"),
     ("deploy/docker/Dockerfile.sse", re.compile(r"^(ARG VERSION=)\S+", re.M), r"\g<1>{v}"),

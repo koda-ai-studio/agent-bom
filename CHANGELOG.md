@@ -9,6 +9,61 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-13
+
+### Highlights
+
+- Follow an investigation from entry to finding with clearer asset icons, vendor badges and evidence for each relationship. Browse direct connections beyond the initial overview.
+- Review managed-agent gateway activity across restarts and investigate new upstream services or credential bindings.
+- Open a project scan directly in the local dashboard. Incomplete scans keep missing findings unverified.
+
+### Upgrade notes
+
+- Apply Postgres migrations through `20261212_01` before starting the API or gateway. SQLite creates the profile table on first use. See [the upgrade guide](docs/UPGRADING.md).
+- CLI diff now returns a nonzero status for an unverified comparison. Review automation that previously treated missing findings as resolved.
+
+### Added
+- Persist tenant- and issuer-scoped managed-agent gateway request profiles with SQLite/Postgres storage, authenticated paginated reads, observed-request graph edges, and novel-upstream and credential-binding alerts.
+- Project quickstart accepts `--run --open` for the default local tenant, opening the verified scan's graph after retaining its activation receipt. Partial scans keep exit status 1; non-default tenants use the authenticated manual handoff.
+
+### Changed
+- Split attack-flow node assembly into focused helpers while preserving node and edge order, layout, metadata, filters and summary counts.
+- Investigation paths show one corner badge for each recorded vendor. Hover or focus the badge to see its source and available service, account and environment details.
+- Investigation paths distinguish Internet exposure, workloads, packages, identities, data and findings with matching icons and outlines. Short desktop paths show recorded relationship names above the links.
+- Agent overviews with omitted connections can browse direct relationships by direction in pages of 24 on supported snapshots. Each page stays on the selected snapshot generation.
+- Paths and direct connections use the recorded asset subtype and provider marks. AWS load balancers retain their recorded family without inferring network reachability.
+- The README graph is now the reference evidence lab drawn by the agent path view: Internet, public service, container, agent, its service account and the customer records it is granted, with the MCP server and the image CVE branching off. The lab records the agent as `hosted_on` its container, the canonical hosting relationship.
+
+### Fixed
+- On narrow graph views, the agent connection count and partial-results warning wrap above the controls.
+- `report rescan` now identifies its output as a baseline-version advisory recheck, not installed-state remediation verification. Failed or skipped lookups retain unverified advisories and exit 2; newly reported advisories also fail the gate.
+- Keep agent connections visible when refreshing findings or reselecting the current graph scope.
+- Separate shared hosting from agent-to-agent connections in small neighborhoods and label the recorded relationships.
+- Azure authorization inventory distinguishes successful empty reads from denied and throttled requests. A failed later page retains earlier records and leaves the assessment incomplete.
+- Preflight now detects stale generated UI API types, upgrade migration instructions, and missing tenant-isolation route probes before push.
+- Distinguish denied, throttled, unavailable and successful empty Databricks inventory reads while retaining earlier pages; unexpected programming failures are no longer swallowed by discovery.
+- Verify Glama's current per-tool input schemas when its schema index contains summaries only, while preserving exact release-contract checks and separate Directory API availability status.
+- Agent connections now exclude credential references and downstream grants attributed solely to another agent on a shared MCP server.
+- Agent connections now disclose partial results when a depth limit or an edge limit leaves the neighborhood incomplete.
+- Graph paths now show recorded organization and fleet ancestry, summarize parallel accounts and environments, and wrap long scope labels on phones. Deep links stop at ambiguous parents.
+- Path animation stays off when a hop is inferred, lacks evidence or runs against the selected direction. Static evidence styles remain visible.
+- Recorded endpoint agents now appear in fleet drill-downs. Saved and on-demand rollups agree on childless scopes.
+- Selected paths keep the first recorded asset labeled as the entry when Internet exposure is shown. Branch curves route around nearby nodes.
+- Graph exports now mark servers with vulnerable package versions at risk and count each affected package node once per server.
+- Standalone HTML graphs use vertical ranks on phones and separate package versions and risk counts into readable lines.
+- Clear cached connection encryption keys between tests even when their environment settings were already restored, preventing order-dependent nightly failures.
+- Published first-run verification controls the server interpreter directly during restart and retains restarted-server logs for diagnosis.
+- Sample quickstart now points to project-scoped dashboard activation, retaining the real project's report and graph outside its source tree.
+- Findings CLI and runtime evidence ingestion resolve the current API client when called, preventing lazy imports from retaining a temporary client replacement across tests.
+- Attack paths that step from a compute host to the workload it hosts now resolve that hop to the workload's recorded `hosted_on` edge, so their hop receipts are complete instead of `incomplete_hop_evidence`.
+- The agent path view enters through an internet-facing endpoint in front of the agent's host, ends at the data the agent's own identity can open, places each branch one column past its deepest parent, and draws one finding occurrence once.
+- `rollup=summary` opens the scope summary at any estate size; `rollup=1` is unchanged.
+- Report comparisons and repeat-scan summaries keep absent findings unverified when collection is incomplete, target identity differs or is missing, or scan order cannot be established. CLI diff returns a nonzero status for an unverified comparison.
+
+### CI
+- Validate release highlights during preflight and before publishing packages.
+- Detect browser shards that stop reporting test progress and retry the complete shard once if the run recorded no failures.
+
 ## [0.115.9] - 2026-12-06
 
 ### Fixed
@@ -5514,7 +5569,8 @@ Two new product surfaces (inter-agent firewall + per-run discovery envelope) plu
 
 ---
 
-[Unreleased]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.9...HEAD
+[Unreleased]: https://github.com/koda-ai-studio/agent-bom/compare/v0.116.0...HEAD
+[0.116.0]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.9...v0.116.0
 [0.115.9]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.8...v0.115.9
 [0.115.8]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.7...v0.115.8
 [0.115.7]: https://github.com/koda-ai-studio/agent-bom/compare/v0.115.6...v0.115.7
