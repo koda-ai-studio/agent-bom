@@ -744,18 +744,19 @@ for (const width of [1440, 390]) {
       await settledViewportZoom(page);
       await packageNode.press("Enter");
       await expect(page.getByRole("heading", { name: "pillow@9.0.0", exact: true })).toBeVisible();
-      await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 811 });
+      // The heading also exists in the initial desktop shell before matchMedia
+      // mounts the phone dialog. Verify both layouts across the resize.
+      const detailPanel = page.getByTestId("graph-entity-drawer");
+      const layout = (size: number) => size === 390 ? detailPanel.getByRole("dialog")
+        : detailPanel.getByRole("separator", { name: "Resize drawer" });
+      await expect(layout(width)).toBeVisible();
+      const resized = width === 390 ? 1440 : 390;
+      await page.setViewportSize({ width: resized, height: 811 });
+      await expect(layout(resized)).toBeVisible();
       await expect(page.getByRole("heading", { name: "pillow@9.0.0", exact: true })).toBeVisible();
       expect(new URL(page.url()).searchParams.get("scan")).toBe(scanId);
-      const detailPanel = page.getByTestId("graph-entity-drawer");
-      // The heading survives the breakpoint change. Wait for the replacement
-      // drawer before clicking so the old Close button cannot unmount mid-click.
-      if (width === 1440) {
-        await expect(detailPanel.getByRole("dialog")).toBeVisible();
-        if (theme === "light") await expect(page.locator("#demo-estate-watermark")).toBeVisible();
-      } else {
-        await expect(detailPanel.getByRole("separator", { name: "Resize drawer" })).toBeVisible();
-      }
+      if (width === 1440 && theme === "light") await expect(page.locator("#demo-estate-watermark")).toBeVisible();
+      await settledViewportZoom(page);
       await detailPanel.getByRole("button", { name: "Close", exact: true }).click();
       await expect(detailPanel).not.toBeVisible();
       await page.goto("/findings");
