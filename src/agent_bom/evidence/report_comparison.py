@@ -6,11 +6,44 @@ import hashlib
 import json
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from agent_bom.models import AIBOMReport
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
+
+
+def scan_target_scope_id(report: AIBOMReport) -> str | None:
+    """Bind ordinary reports to the entire target set before path redaction.
+
+    Repository scans have their own identity. Never infer an empty or mixed
+    scan's scope from a subset of targets, findings, or a client name alone.
+    """
+    if report.project_inventory_data or not report.agents:
+        return None
+    if set(report.scan_sources) - {"agent_discovery", "image", "filesystem", "sbom", "mcp", "endpoint_inventory"}:
+        return None
+    targets = []
+    for agent in report.agents:
+        location = (agent.config_path or "").strip()
+        if not any(str(part or "").strip() for part in (agent.source_id, agent.device_fingerprint, agent.identity_config_path)):
+            if location.startswith("<") or location.lower() in {"", "-", "unknown", "[redacted]", "mcp-scan-package"}:
+                return None
+            # Relative inputs with the same name in different directories are
+            # distinct. Keep registry image references independent of cwd.
+            if location.startswith("oci-tar://"):
+                location = "oci-tar://" + str(Path(location.removeprefix("oci-tar://")).absolute())
+            elif "://" not in location:
+                location = str(Path(location).absolute())
+        else:
+            location = ""
+        targets.append((agent.stable_id, agent.source or "", location))
+    payload = json.dumps(["scan-targets-v1", sorted(targets), sorted(report.scan_sources)], separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def report_scope_id(report: Mapping[str, Any]) -> str | None:
