@@ -35,6 +35,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - The README graph is now the reference evidence lab drawn by the agent path view: Internet, public service, container, agent, its service account and the customer records it is granted, with the MCP server and the image CVE branching off. The lab records the agent as `hosted_on` its container, the canonical hosting relationship.
 
 ### Fixed
+- On narrow graph views, the agent connection count and partial-results warning wrap above the controls.
 - `report rescan` now identifies its output as a baseline-version advisory recheck, not installed-state remediation verification. Failed or skipped lookups retain unverified advisories and exit 2; newly reported advisories also fail the gate.
 - Keep agent connections visible when refreshing findings or reselecting the current graph scope.
 - Separate shared hosting from agent-to-agent connections in small neighborhoods and label the recorded relationships.
