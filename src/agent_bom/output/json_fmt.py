@@ -10,6 +10,7 @@ from agent_bom.canonical_ids import CANONICAL_ID_SCHEMA_VERSION
 from agent_bom.compliance_utils import effective_blast_radius_tags, framework_qualified_blast_radius_tags
 from agent_bom.evidence.iac_identity import prepare_iac_occurrences
 from agent_bom.evidence.malicious_basis import package_basis_fields
+from agent_bom.evidence.report_comparison import scan_target_scope_id
 from agent_bom.exploitability import fused_triage_priority
 from agent_bom.finding import Finding, _forward_fixed_version
 from agent_bom.models import AIBOMReport, BlastRadius
@@ -643,6 +644,21 @@ _OPTIONAL_REPORT_SECTIONS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _add_comparison_context(report: AIBOMReport, result: dict[str, Any]) -> None:
+    if report.project_inventory_data:
+        result["project_inventory"] = report.project_inventory_data
+    elif scope_id := scan_target_scope_id(report):
+        result["comparison_scope_id"] = scope_id
+    if report.repo_trust_data:
+        result["repo_trust"] = report.repo_trust_data
+        # Expose trust beside the folder tree for the graph overlay and UI.
+        inventory = result.get("project_inventory")
+        if isinstance(inventory, dict) and "repo_trust" not in inventory:
+            inventory = dict(inventory)
+            inventory["repo_trust"] = report.repo_trust_data
+            result["project_inventory"] = inventory
+
+
 def to_json(report: AIBOMReport) -> dict:
     """Convert report to JSON-serializable dict."""
     ai_bom_entities = _build_ai_bom_entities_snapshot(report)
@@ -848,16 +864,7 @@ def to_json(report: AIBOMReport) -> dict:
         result["endpoint_inventory"] = report.endpoint_inventory_data
     if report.ai_inventory_data:
         result["ai_inventory"] = report.ai_inventory_data
-    if report.project_inventory_data:
-        result["project_inventory"] = report.project_inventory_data
-    if report.repo_trust_data:
-        result["repo_trust"] = report.repo_trust_data
-        # Expose trust beside the folder tree for the graph overlay and UI.
-        inventory = result.get("project_inventory")
-        if isinstance(inventory, dict) and "repo_trust" not in inventory:
-            inventory = dict(inventory)
-            inventory["repo_trust"] = report.repo_trust_data
-            result["project_inventory"] = inventory
+    _add_comparison_context(report, result)
     if report.introspection_data:
         result["introspection"] = report.introspection_data
     if report.health_check_data:

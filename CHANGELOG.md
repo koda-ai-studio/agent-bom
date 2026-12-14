@@ -12,15 +12,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [0.116.0] - 2026-12-13
 
 ### Highlights
-
 - Follow an investigation from entry to finding with clearer asset icons, vendor badges and evidence for each relationship. Browse direct connections beyond the initial overview.
 - Review managed-agent gateway activity across restarts and investigate new upstream services or credential bindings.
 - Open a project scan directly in the local dashboard. Incomplete scans keep missing findings unverified.
 
 ### Upgrade notes
-
 - Apply Postgres migrations through `20261212_01` before starting the API or gateway. SQLite creates the profile table on first use. See [the upgrade guide](docs/UPGRADING.md).
 - CLI diff now returns a nonzero status for an unverified comparison. Review automation that previously treated missing findings as resolved.
+- Save a fresh baseline for agent, MCP configuration and image scans. Older reports without a target identity keep missing findings unverified. Later complete scans of the same targets and sources can confirm resolution.
 
 ### Added
 - Persist tenant- and issuer-scoped managed-agent gateway request profiles with SQLite/Postgres storage, authenticated paginated reads, observed-request graph edges, and novel-upstream and credential-binding alerts.
@@ -59,6 +58,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - The agent path view enters through an internet-facing endpoint in front of the agent's host, ends at the data the agent's own identity can open, places each branch one column past its deepest parent, and draws one finding occurrence once.
 - `rollup=summary` opens the scope summary at any estate size; `rollup=1` is unchanged.
 - Report comparisons and repeat-scan summaries keep absent findings unverified when collection is incomplete, target identity differs or is missing, or scan order cannot be established. CLI diff returns a nonzero status for an unverified comparison.
+- JSON reports now include a comparison scope hash for identifiable non-project targets so report diff, SDK and baseline comparisons can recognize matching scans.
 
 ### CI
 - Validate release highlights during preflight and before publishing packages.
