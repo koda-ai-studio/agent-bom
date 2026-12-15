@@ -138,7 +138,16 @@ async def apply_runtime_profile(runtime: RelayRuntime, ctx: RelayContext) -> JSO
     # valid-but-out-of-scope assignment remains known and retains its profile
     # attribution for the final allow event.
     if ctx.profile_id and failure_code not in _OUT_OF_SCOPE_CODES:
-        ctx.profile_id = ""
-        ctx.profile_revision = 0
-        ctx.profile_policy_ids = ()
+        _clear_profile_attribution(ctx)
     return None
+
+
+def _clear_profile_attribution(ctx: RelayContext) -> None:
+    """Drop every field ``_resolve_assignment`` sets, so none outlives the profile id."""
+    ctx.profile_id = ""
+    ctx.profile_revision = 0
+    ctx.profile_policy_ids = ()
+    ctx.profile_issuer = ""
+    ctx.profile_credential_references = ()
+    ctx.blueprint_id = ""
+    ctx.blueprint_revision = 0

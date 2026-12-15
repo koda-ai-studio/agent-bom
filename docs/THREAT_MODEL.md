@@ -59,7 +59,7 @@ upstream logs before attributing an action to an identity.
 |---|---|
 | Spoofing | The gateway requires a resolved profile, identity and issuer before recording a tool call. Traffic outside the gateway leaves no observation here. |
 | Tampering | The store validates the profile schema and scope before folding observations. A database administrator can still replace or delete records. |
-| Repudiation | Retries update first and last seen times. The profile cannot establish the number or order of individual calls. |
+| Repudiation | Retries update first and last seen times. A repeat of a known observation is written only when last seen moves by 60 seconds or more, so the stored last seen can trail the newest call by up to a minute. The profile cannot establish the number or order of individual calls. |
 | Information disclosure | The gateway omits arguments, headers, query strings and credential values. Treat recorded origins, tool names and credential references as sensitive metadata. |
 | Denial of service | Each profile retains up to 512 observation records and 512 alerts. Check truncation and pagination separately. A storage failure produces an audit event and blocks the request in enforce mode. Warn mode leaves the policy decision unchanged. |
 | Elevation of privilege | The read route requires authenticated read permission and resolves the identity in the request tenant. Tenant, identity and issuer scope the profile. An alert grants no access. |
