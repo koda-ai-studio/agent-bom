@@ -97,7 +97,16 @@ def _headline(item: dict[str, Any]) -> str:
     if item.get("is_malicious"):
         verb = "Confirm or remove" if item.get("suspected") else "Remove"
         return f"{verb} {item['package']} ({item.get('reason') or 'known malicious package'}; {advisories})"
-    return f"Upgrade {item['package']} {item['current']} → {item['fix']} (clears {advisories}, {item['priority']})"
+    reason = f": {item['priority_reason']}" if item.get("priority_reason") else ""
+    worst = _worst_severity(item)
+    return f"Upgrade {item['package']} {item['current']} → {item['fix']} (clears {advisories}{worst}; {item['priority']}{reason})"
+
+
+def _worst_severity(item: dict[str, Any]) -> str:
+    # The plan is sanitized to plain values, so the Severity enum arrives as "Severity.HIGH".
+    raw = getattr(item.get("max_severity"), "value", item.get("max_severity"))
+    label = str(raw or "").rsplit(".", 1)[-1].upper()
+    return f", worst {label}" if label and label not in {"NONE", "UNKNOWN"} else ""
 
 
 def top_fix_lines(report: AIBOMReport, *, limit: int = TOP_FIX_LIMIT) -> list[str]:

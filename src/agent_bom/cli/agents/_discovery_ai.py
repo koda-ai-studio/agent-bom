@@ -85,7 +85,7 @@ def _print_actionable_table(run: DiscoveryRun, ai_report: Any, actionable: list[
 
 def _print_all_safe(run: DiscoveryRun, ai_report: Any) -> None:
     if not ai_report.files_scanned:
-        run.con.print("  [yellow]No source files were analysed for AI components[/yellow] [dim](nothing matched the scanned paths)[/dim]")
+        run.con.print("  [dim]  No source files were analysed for AI components (nothing matched the scanned paths)[/dim]")
         return
     sdks = sorted(ai_report.unique_sdks)
     models = sorted(ai_report.unique_models)
