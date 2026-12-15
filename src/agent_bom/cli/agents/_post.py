@@ -18,6 +18,7 @@ from agent_bom.finding import FindingType
 from agent_bom.logging_config import json_logging_active
 from agent_bom.output import to_json
 from agent_bom.output.report_packing import pack_report
+from agent_bom.security import sanitize_text
 
 
 def run_integrations(
@@ -412,13 +413,24 @@ def _gate_reason_candidates(ctx: ScanContext, threshold: int) -> Iterator[tuple[
                 yield sev, f"IaC {sev} misconfiguration ({f.get('rule_id', '?')} in {f.get('file_path', '?')})"
 
     # CVEs are handled above through blast_radii so VEX and delta filtering keep their semantics.
-    for finding in _gate_findings(report) if report else []:
+    # Riskiest first, so a severity tie names the finding the top-risks block leads with.
+    findings = sorted(_gate_findings(report) if report else [], key=lambda f: -(getattr(f, "risk_score", None) or 0.0))
+    for finding in findings:
         sev = str(finding.severity or "low").lower()
         if _fail_gate_meets(sev, threshold):
             if getattr(finding, "is_malicious", False):
                 yield sev, _malicious_finding_reason(finding)
             else:
-                yield sev, f"found {sev} finding ({finding.finding_type.value})"
+                yield sev, f"found {sev} finding ({_finding_kind(finding)})"
+
+
+def _finding_kind(finding: Any) -> str:
+    """The detector's own category (``plaintext secret``) over a broad type bucket like PROMPT_SECURITY."""
+    evidence = getattr(finding, "evidence", None)
+    category = evidence.get("category") if isinstance(evidence, dict) else None
+    if isinstance(category, str) and category.strip():
+        return sanitize_text(category.strip().replace("_", " "), max_len=80)
+    return str(finding.finding_type.value)
 
 
 def severity_gate_reason(ctx: ScanContext, fail_on_severity: Any) -> str | None:
