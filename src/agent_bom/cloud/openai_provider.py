@@ -74,6 +74,18 @@ def discover(
     return agents, warnings
 
 
+def _openai_error_types(openai_mod: Any) -> tuple[type[BaseException], ...]:
+    """Return real exception classes exposed by the installed or mocked openai module."""
+    candidates = (
+        getattr(openai_mod, "OpenAIError", None),
+        getattr(openai_mod, "APIError", None),
+        getattr(openai_mod, "APIConnectionError", None),
+        getattr(openai_mod, "APITimeoutError", None),
+        getattr(openai_mod, "APIStatusError", None),
+    )
+    return tuple(cls for cls in candidates if isinstance(cls, type) and issubclass(cls, BaseException))
+
+
 def _read_failure(exc: Exception) -> str:
     """Classify provider failures without including credential-bearing diagnostics."""
     code = getattr(exc, "status_code", None)
@@ -144,7 +156,7 @@ def _discover_fine_tunes(
         else:
             warnings.append("openai:fine-tuning:incomplete: Pagination safety limit reached; assessment incomplete.")
 
-    except Exception as exc:
+    except (*_openai_error_types(openai), OSError) as exc:
         warnings.append(_read_failure(exc))
 
     return agents, warnings

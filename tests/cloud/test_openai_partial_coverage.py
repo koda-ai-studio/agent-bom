@@ -31,13 +31,29 @@ def test_retired_assistants_endpoint_is_not_called():
 
 @pytest.mark.parametrize("status", [403, 429, 503])
 def test_failed_later_page_retains_inventory_and_classifies(status):
-    error = RuntimeError("fixture-sensitive-provider-message")
+    class FakeAPIError(Exception):
+        pass
+
+    error = FakeAPIError("fixture-sensitive-provider-message")
     error.status_code = status
-    agents, warnings, _ = scan([SimpleNamespace(data=[job()], has_more=True), error])
+    sdk = MagicMock()
+    sdk.APIError = FakeAPIError
+    client = sdk.OpenAI.return_value
+    client.fine_tuning.jobs.list.side_effect = [SimpleNamespace(data=[job()], has_more=True), error]
+    with patch.dict(sys.modules, {"openai": sdk}):
+        agents, warnings = discover(api_key="fixture-credential")
     assert len(agents) == 1
     assert not any("fixture-sensitive-provider-message" in warning for warning in warnings)
     expected = {403: "denied", 429: "throttled", 503: "unavailable"}[status]
     assert any(expected in warning.lower() for warning in warnings)
+
+
+def test_unexpected_programming_error_propagates():
+    sdk = MagicMock()
+    sdk.OpenAI.return_value.fine_tuning.jobs.list.side_effect = KeyError("unexpected_shape")
+    with patch.dict(sys.modules, {"openai": sdk}):
+        with pytest.raises(KeyError, match="unexpected_shape"):
+            discover(api_key="fixture-credential")
 
 
 @pytest.mark.parametrize("data", [None, {}, "invalid"])
