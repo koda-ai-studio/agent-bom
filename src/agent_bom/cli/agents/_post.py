@@ -10,15 +10,14 @@ from rich.text import Text
 
 from agent_bom.cli._common import SEVERITY_ORDER
 from agent_bom.cli.agents._context import ScanContext
+from agent_bom.cli.agents._gate_reasons import finding_kind, malicious_finding_reason, malicious_package_reason
 from agent_bom.cli.agents._stderr import log_record, stderr_notice
 from agent_bom.evidence.cloud_posture import cloud_posture
-from agent_bom.evidence.malicious_basis import malicious_label
 from agent_bom.evidence.scan_run import NOTHING_TO_SCAN, ScanOutcome, effective_scan_run
 from agent_bom.finding import FindingType
 from agent_bom.logging_config import json_logging_active
 from agent_bom.output import to_json
 from agent_bom.output.report_packing import pack_report
-from agent_bom.security import sanitize_text
 
 
 def run_integrations(
@@ -376,17 +375,6 @@ def _exit_reason(ctx: ScanContext, quiet: bool, message: str) -> None:
         _print_exit_line(ctx.con, message, style="red")
 
 
-def _malicious_finding_reason(finding: Any) -> str:
-    asset_kind = "package" if finding.asset.asset_type == "package" else finding.asset.asset_type.replace("_", " ")
-    reason = finding.malicious_reason or f"known malicious {asset_kind}"
-    return f"{malicious_label(finding.malicious_reason)} {asset_kind} {finding.asset.name} ({reason})"
-
-
-def _malicious_package_reason(pkg: Any) -> str:
-    reason = getattr(pkg, "malicious_reason", None) or "known malicious package"
-    return f"{malicious_label(getattr(pkg, 'malicious_reason', None))} package {pkg.name} ({reason})"
-
-
 def _gate_blast_radii(ctx: ScanContext) -> list:
     """Unsuppressed, non-VEX blast radii; only new ones in delta mode."""
     from agent_bom.vex import is_vex_suppressed as _is_vex_suppressed
@@ -419,18 +407,9 @@ def _gate_reason_candidates(ctx: ScanContext, threshold: int) -> Iterator[tuple[
         sev = str(finding.severity or "low").lower()
         if _fail_gate_meets(sev, threshold):
             if getattr(finding, "is_malicious", False):
-                yield sev, _malicious_finding_reason(finding)
+                yield sev, malicious_finding_reason(finding)
             else:
-                yield sev, f"found {sev} finding ({_finding_kind(finding)})"
-
-
-def _finding_kind(finding: Any) -> str:
-    """The detector's own category (``plaintext secret``) over a broad type bucket like PROMPT_SECURITY."""
-    evidence = getattr(finding, "evidence", None)
-    category = evidence.get("category") if isinstance(evidence, dict) else None
-    if isinstance(category, str) and category.strip():
-        return sanitize_text(category.strip().replace("_", " "), max_len=80)
-    return str(finding.finding_type.value)
+                yield sev, f"found {sev} finding ({finding_kind(finding)})"
 
 
 def severity_gate_reason(ctx: ScanContext, fail_on_severity: Any) -> str | None:
@@ -517,13 +496,13 @@ def compute_exit_code(
     if exit_code == 0:
         for br in _active_blast_radii:
             if getattr(br.package, "is_malicious", False):
-                _exit_reason(ctx, quiet, _malicious_package_reason(br.package))
+                _exit_reason(ctx, quiet, malicious_package_reason(br.package))
                 exit_code = 1
                 break
         if exit_code == 0 and report:
             for finding in report.to_findings():
                 if getattr(finding, "is_malicious", False):
-                    _exit_reason(ctx, quiet, _malicious_finding_reason(finding))
+                    _exit_reason(ctx, quiet, malicious_finding_reason(finding))
                     exit_code = 1
                     break
             if exit_code == 0:
@@ -531,7 +510,7 @@ def compute_exit_code(
                     for server in agent.mcp_servers:
                         for pkg in server.packages:
                             if getattr(pkg, "is_malicious", False):
-                                _exit_reason(ctx, quiet, _malicious_package_reason(pkg))
+                                _exit_reason(ctx, quiet, malicious_package_reason(pkg))
                                 exit_code = 1
                                 break
                         if exit_code:
