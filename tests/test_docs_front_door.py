@@ -77,7 +77,7 @@ def test_readme_first_screen_states_audience_and_visible_quick_start() -> None:
     commands = re.findall(r"```bash\n(.*?)```", visible, re.S)
     assert len(commands) == 2, "the uncollapsed quick start offers exactly two paths: CLI report and dashboard"
     assert commands[0].strip() == "uvx agent-bom scan -f html -o agent-bom-report.html"
-    assert commands[1].strip().splitlines()[-1] == "agent-bom quickstart --run --open"
+    assert commands[1].strip().splitlines()[-1].endswith("agent-bom quickstart --run --open")
     for kept in (
         "uvx agent-bom scan .",
         "uvx agent-bom scan --demo --offline",

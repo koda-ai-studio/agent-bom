@@ -8,11 +8,28 @@ from typing import Protocol
 
 from agent_bom.api.storage.behaviour_profile_schema import BEHAVIOUR_PROFILE_DDL
 from agent_bom.api.storage.sql import PostgresBackend, SqlBackend, SQLiteBackend, require_tenant_id
-from agent_bom.runtime.behaviour_profile.models import Observation, bounded, empty_profile, fold, validate_scope
+from agent_bom.runtime.behaviour_profile.models import (
+    LAST_SEEN_WRITE_WINDOW,
+    Observation,
+    bounded,
+    empty_profile,
+    fold,
+    needs_write,
+    validate_scope,
+)
 from agent_bom.storage.base import BackendKind
 from agent_bom.storage.factory import resolve_backend
 
 _SELECT = "SELECT data FROM runtime_behaviour_profiles WHERE tenant_id = ? AND identity_id = ? AND issuer = ?"
+__all__ = [
+    "LAST_SEEN_WRITE_WINDOW",
+    "BehaviourProfileStore",
+    "InMemoryBehaviourProfileStore",
+    "SqlBehaviourProfileStore",
+    "get_behaviour_profile_store",
+    "set_behaviour_profile_store",
+]
+
 _SELECT_LOCKED = "SELECT data FROM runtime_behaviour_profiles WHERE tenant_id = ? AND identity_id = ? AND issuer = ? FOR UPDATE"
 
 
@@ -46,6 +63,15 @@ class SqlBehaviourProfileStore:
     def record(self, observation: Observation) -> tuple[dict, list[dict]]:
         scope = observation.scope
         require_tenant_id(scope[0])
+        # Observations are only ever added, so a fold that changes nothing
+        # material against a snapshot is already durable: skip the row lock.
+        with self.backend.transaction(read_only=True) as tx:
+            row = tx.execute(_SELECT, scope).fetchone()
+        if row is not None:
+            stored = validate_scope(json.loads(row[0]), scope)
+            profile, alerts = fold(stored, observation)
+            if not needs_write(stored, profile):
+                return profile, alerts
         with self.backend.transaction() as tx:
             # The insert takes SQLite's writer lock before reading; Postgres
             # additionally locks the existing row to serialize concurrent folds.
@@ -57,11 +83,13 @@ class SqlBehaviourProfileStore:
             row = tx.execute(_SELECT_LOCKED if self.backend.dialect == "postgres" else _SELECT, scope).fetchone()
             if row is None:
                 raise ValueError("Behaviour profile is unavailable in the current tenant context")
-            profile, alerts = fold(json.loads(row[0]), observation)
-            tx.execute(
-                "UPDATE runtime_behaviour_profiles SET data = ? WHERE tenant_id = ? AND identity_id = ? AND issuer = ?",
-                (json.dumps(profile, sort_keys=True), *scope),
-            )
+            stored = json.loads(row[0])
+            profile, alerts = fold(stored, observation)
+            if needs_write(stored, profile):
+                tx.execute(
+                    "UPDATE runtime_behaviour_profiles SET data = ? WHERE tenant_id = ? AND identity_id = ? AND issuer = ?",
+                    (json.dumps(profile, sort_keys=True), *scope),
+                )
         return profile, alerts
 
 
@@ -79,8 +107,10 @@ class InMemoryBehaviourProfileStore:
 
     def record(self, observation: Observation) -> tuple[dict, list[dict]]:
         with self.lock:
-            profile, alerts = fold(self.rows.get(observation.scope, empty_profile(*observation.scope)), observation)
-            self.rows[observation.scope] = profile
+            stored = self.rows.get(observation.scope)
+            profile, alerts = fold(stored or empty_profile(*observation.scope), observation)
+            if stored is None or needs_write(stored, profile):
+                self.rows[observation.scope] = profile
             return json.loads(json.dumps(profile)), alerts
 
 

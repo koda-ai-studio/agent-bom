@@ -140,7 +140,7 @@ def test_pure_instruction_skill_is_audited_and_trips_cli_gate(tmp_path) -> None:
     )
 
     assert result.exit_code == 1
-    assert "found high finding (SKILL_RISK)" in result.output
+    assert "found high finding (prompt coercion)" in result.output
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert "skill" in payload["scan_sources"]
     assert payload["skill_audit"]["passed"] is False

@@ -24,12 +24,6 @@ that reach. Self-hosted, read-only and agentless; local scans need no account.
 - **Evidence on every edge.** Each link keeps its source. Gaps show as partial, never clean; credentials appear by name, never value.
 - **Free to run.** Apache-2.0 CLI, GitHub Action and MCP server; Docker Compose or Helm for your team.
 
-<p align="center"><b>One public service, one agent, one identity grant: a path to customer records.</b></p>
-
-<p align="center"><a href="docs/images/agent-exposure-path-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/agent-exposure-path-light-live.png"><img src="docs/images/agent-exposure-path-dark-live.png" alt="Reference lab exposure path: from the Internet, the public reference-evidence-api Kubernetes service fronts a container whose image carries CVE-2023-4863; the reference workload agent runs on it and authenticates as its service account, which is granted access to modeled customer records; the agent also uses the document-review MCP server, which provides render_untrusted_image" width="1100"></picture></a></p>
-
-*Reference lab: recorded configuration, an SBOM advisory match and modeled permissions, not an exploit.* [What the graph shows](docs/GALLERY.md#what-the-readme-graph-shows)
-
 <p align="center"><a href="#quick-start"><b>Quick start</b></a> · <a href="site-docs/getting-started/start-by-role.md"><b>Start by role</b></a> · <a href="https://koda-ai-studio.github.io/agent-bom/demo/"><b>Try in browser</b></a> · <a href="#from-laptop-to-team-to-org">Laptop → team → org</a> · <a href="docs/HOW_IT_WORKS.md">How it works</a> · <a href="docs/GALLERY.md">Product tour</a> · <a href="https://koda-ai-studio.github.io/agent-bom/mcp-servers/">MCP server risk catalog</a> · <a href="https://koda-ai-studio.github.io/agent-bom/">Docs</a></p>
 
 ## Quick start
@@ -45,14 +39,22 @@ others), the MCP servers each one runs, and the packages, tools and credential
 variables behind them, then ranks findings by that reach.
 Open `agent-bom-report.html` for inventory, findings and fix guidance; run it
 again later to see what changed.
+Exit code `1` is a scan verdict, not a scanner error: a security gate tripped or
+coverage was incomplete, and the output says which
+([exit codes](site-docs/reference/exit-codes.md)).
 
 **Open the dashboard.** Scan a bundled sample, start the local server and open
 its graph in one step (Ctrl+C stops the server):
 
 ```bash
-pip install 'agent-bom[ui]==0.116.0'
-agent-bom quickstart --run --open
+uvx --from 'agent-bom[ui]==0.116.0' agent-bom quickstart --run --open
 ```
+
+<p align="center"><b>One public service, one agent, one identity grant: a path to customer records.</b></p>
+
+<p align="center"><a href="docs/images/agent-exposure-path-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/agent-exposure-path-light-live.png"><img src="docs/images/agent-exposure-path-dark-live.png" alt="Reference lab exposure path: from the Internet, the public reference-evidence-api Kubernetes service fronts a container whose image carries CVE-2023-4863; the reference workload agent runs on it and authenticates as its service account, which is granted access to modeled customer records; the agent also uses the document-review MCP server, which provides render_untrusted_image" width="1100"></picture></a></p>
+
+*Reference lab: recorded configuration, an SBOM advisory match and modeled permissions, not an exploit.* [What the graph shows](docs/GALLERY.md#what-the-readme-graph-shows)
 
 <p align="center"><img src="docs/images/demo-latest.gif" alt="Recorded agent-bom CLI showing sample findings and remediation guidance; no fix executed" width="920" /></p>
 

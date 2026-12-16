@@ -10,9 +10,9 @@ from rich.text import Text
 
 from agent_bom.cli._common import SEVERITY_ORDER
 from agent_bom.cli.agents._context import ScanContext
+from agent_bom.cli.agents._gate_reasons import finding_kind, malicious_finding_reason, malicious_package_reason
 from agent_bom.cli.agents._stderr import log_record, stderr_notice
 from agent_bom.evidence.cloud_posture import cloud_posture
-from agent_bom.evidence.malicious_basis import malicious_label
 from agent_bom.evidence.scan_run import NOTHING_TO_SCAN, ScanOutcome, effective_scan_run
 from agent_bom.finding import FindingType
 from agent_bom.logging_config import json_logging_active
@@ -375,17 +375,6 @@ def _exit_reason(ctx: ScanContext, quiet: bool, message: str) -> None:
         _print_exit_line(ctx.con, message, style="red")
 
 
-def _malicious_finding_reason(finding: Any) -> str:
-    asset_kind = "package" if finding.asset.asset_type == "package" else finding.asset.asset_type.replace("_", " ")
-    reason = finding.malicious_reason or f"known malicious {asset_kind}"
-    return f"{malicious_label(finding.malicious_reason)} {asset_kind} {finding.asset.name} ({reason})"
-
-
-def _malicious_package_reason(pkg: Any) -> str:
-    reason = getattr(pkg, "malicious_reason", None) or "known malicious package"
-    return f"{malicious_label(getattr(pkg, 'malicious_reason', None))} package {pkg.name} ({reason})"
-
-
 def _gate_blast_radii(ctx: ScanContext) -> list:
     """Unsuppressed, non-VEX blast radii; only new ones in delta mode."""
     from agent_bom.vex import is_vex_suppressed as _is_vex_suppressed
@@ -412,13 +401,15 @@ def _gate_reason_candidates(ctx: ScanContext, threshold: int) -> Iterator[tuple[
                 yield sev, f"IaC {sev} misconfiguration ({f.get('rule_id', '?')} in {f.get('file_path', '?')})"
 
     # CVEs are handled above through blast_radii so VEX and delta filtering keep their semantics.
-    for finding in _gate_findings(report) if report else []:
+    # Riskiest first, so a severity tie names the finding the top-risks block leads with.
+    findings = sorted(_gate_findings(report) if report else [], key=lambda f: -(getattr(f, "risk_score", None) or 0.0))
+    for finding in findings:
         sev = str(finding.severity or "low").lower()
         if _fail_gate_meets(sev, threshold):
             if getattr(finding, "is_malicious", False):
-                yield sev, _malicious_finding_reason(finding)
+                yield sev, malicious_finding_reason(finding)
             else:
-                yield sev, f"found {sev} finding ({finding.finding_type.value})"
+                yield sev, f"found {sev} finding ({finding_kind(finding)})"
 
 
 def severity_gate_reason(ctx: ScanContext, fail_on_severity: Any) -> str | None:
@@ -505,13 +496,13 @@ def compute_exit_code(
     if exit_code == 0:
         for br in _active_blast_radii:
             if getattr(br.package, "is_malicious", False):
-                _exit_reason(ctx, quiet, _malicious_package_reason(br.package))
+                _exit_reason(ctx, quiet, malicious_package_reason(br.package))
                 exit_code = 1
                 break
         if exit_code == 0 and report:
             for finding in report.to_findings():
                 if getattr(finding, "is_malicious", False):
-                    _exit_reason(ctx, quiet, _malicious_finding_reason(finding))
+                    _exit_reason(ctx, quiet, malicious_finding_reason(finding))
                     exit_code = 1
                     break
             if exit_code == 0:
@@ -519,7 +510,7 @@ def compute_exit_code(
                     for server in agent.mcp_servers:
                         for pkg in server.packages:
                             if getattr(pkg, "is_malicious", False):
-                                _exit_reason(ctx, quiet, _malicious_package_reason(pkg))
+                                _exit_reason(ctx, quiet, malicious_package_reason(pkg))
                                 exit_code = 1
                                 break
                         if exit_code:

@@ -56,3 +56,29 @@ def test_real_postgres_profiles_isolate_tenants_and_preserve_concurrent_updates(
             finally:
                 reset_current_tenant(token)
         pool.close()
+
+
+def test_real_postgres_repeat_inside_window_skips_row_lock_and_update():
+    from datetime import timedelta
+
+    from tests.test_behaviour_profile_writes import T0, _RecordingBackend
+
+    tenant = "behaviour-" + uuid4().hex
+    pool = _new_application_pool(min_size=1, max_size=2)
+    backend = _RecordingBackend(PostgresBackend(pool))
+    store = SqlBehaviourProfileStore(backend)
+    token = set_current_tenant(tenant)
+    try:
+        store.record(observation(tenant_id=tenant, observed_at=T0.isoformat()))
+        backend.reset()
+        store.record(observation(tenant_id=tenant, observed_at=(T0 + timedelta(seconds=1)).isoformat()))
+        assert backend.updates() == 0
+        assert backend.write_transactions == 0
+        store.record(observation(tenant_id=tenant, tool="write", observed_at=(T0 + timedelta(seconds=2)).isoformat()))
+        assert backend.updates() == 1
+        assert [item["tool"] for item in store.get(tenant, "managed-1", "account-a")["observations"]] == ["read", "write"]
+    finally:
+        with backend.transaction() as tx:
+            tx.execute("DELETE FROM runtime_behaviour_profiles WHERE tenant_id = ?", (tenant,))
+        reset_current_tenant(token)
+        pool.close()
