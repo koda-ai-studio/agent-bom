@@ -1345,3 +1345,8 @@ The authenticated profile read returns 503 on storage failure rather than an
 empty profile. An unobserved profile, missing credential attribution, and a
 truncated profile remain distinct statuses. Behaviour alerts are evidence only;
 they never widen permissions or apply a shared blueprint-level quarantine.
+A repeat of an observation the profile already holds is read without a row lock
+and is not rewritten unless its last seen time moves by 60 seconds or more; new
+observations, new alerts and earlier first seen times are always written before
+forwarding. A storage failure on that read is handled like any other
+persistence failure above.

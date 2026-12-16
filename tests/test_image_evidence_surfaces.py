@@ -72,9 +72,9 @@ def test_json_report_carries_signature_digest_and_redacted_secret_findings(regis
     key = _sign(registry, tmp_path)
     result, report = _scan(tmp_path, "--image-cosign-key", key)
 
-    # Hardcoded secrets in an image are CREDENTIAL_EXPOSURE findings: they trip the default high gate.
+    # Hardcoded secrets in an image trip the default high gate; the exit line names the detector's category.
     assert result.exit_code == 1
-    assert "CREDENTIAL_EXPOSURE" in result.output
+    assert "found critical finding (credential)" in result.output
     image = _image_agent(report)["metadata"]["image"]
     assert image["source"] == "registry"
     assert image["digest"] == registry.image.manifest_digest

@@ -254,7 +254,7 @@ def test_readme_storefront_is_concise_ordered_and_actionable() -> None:
     assert "Exit `1` is expected" in quick_start
     assert "does not prove" in readme or "do not prove" in readme
     published = (ROOT / "PUBLISHED_VERSION").read_text(encoding="utf-8").strip()
-    assert f"pip install 'agent-bom[ui]=={published}'\nagent-bom quickstart --run --open" in quick_start
+    assert f"uvx --from 'agent-bom[ui]=={published}' agent-bom quickstart --run --open" in quick_start
     assert "skips package-CVE lookup" in quick_start
     assert "zero CVEs is not a clean verdict" in quick_start
     assert "## Open the sample graph" not in readme

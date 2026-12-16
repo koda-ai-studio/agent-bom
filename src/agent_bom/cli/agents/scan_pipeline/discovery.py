@@ -203,7 +203,7 @@ def _expand_project_targets(opts: ScanOptions, st: ScanState) -> None:
             opts.ai_inventory_paths = auto_targets.ai_inventory_paths
             opts.iac_paths = auto_targets.iac_paths
             if not opts.quiet:
-                st.con.print(f"[dim]Auto-detected project scan surfaces: {', '.join(auto_targets.auto_enabled)}[/dim]")
+                st.con.print(f"[dim]Project scan surfaces enabled by files in the tree: {', '.join(auto_targets.auto_enabled)}[/dim]")
 
 
 def _discover_local(opts: ScanOptions, st: ScanState) -> None:

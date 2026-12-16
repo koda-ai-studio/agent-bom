@@ -6,10 +6,15 @@ import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 SCHEMA_VERSION = "runtime.behaviour.profile.v1"
 MAX_OBSERVATIONS = 512
+# A repeat of a known observation only moves last_seen. Persisting that on every
+# gateway call rewrites the whole profile under a row lock, so stored last_seen
+# may trail the newest call by up to this window. Drift alerts, new records and
+# earlier first_seen values are never deferred.
+LAST_SEEN_WRITE_WINDOW = timedelta(seconds=60)
 
 
 def bounded(value: str, *, required: bool = True) -> str:
@@ -146,6 +151,24 @@ def fold(profile: dict, observation: Observation) -> tuple[dict, list[dict]]:
     incomplete = result["truncated"] or any(item["credential_required"] and not item["credential_reference"] for item in records)
     result["status"] = "incomplete" if incomplete else "observed"
     return result, alerts
+
+
+def needs_write(stored: dict, folded: dict, *, last_seen_window: timedelta = LAST_SEEN_WRITE_WINDOW) -> bool:
+    """Whether ``folded`` differs from ``stored`` beyond a last_seen move inside the window."""
+    before, after = stored["observations"], folded["observations"]
+    if stored.keys() != folded.keys() or len(before) != len(after):
+        return True
+    if any(stored[key] != folded[key] for key in folded if key != "observations"):
+        return True
+    for old, new in zip(before, after):
+        if old == new:
+            continue
+        if old.keys() != new.keys() or any(old[key] != new[key] for key in new if key != "last_seen"):
+            return True
+        moved = datetime.fromisoformat(new["last_seen"]) - datetime.fromisoformat(old["last_seen"])
+        if moved >= last_seen_window:
+            return True
+    return False
 
 
 def validate_scope(profile: dict, scope: tuple[str, str, str]) -> dict:

@@ -172,3 +172,17 @@ def test_reach_only_scan_still_ends_with_risks_and_a_next_step() -> None:
     assert "Top risks (1 of 1 high or critical):" in out
     assert "Top fixes (" not in out
     assert "Next: open agent-bom-report.html" in out
+
+
+def test_top_fix_headline_shows_worst_severity_and_why_the_tier() -> None:
+    """A HIGH fix tiered P3 must not read as low priority: name the severity and the tier's reason."""
+    report = _report(
+        _finding(0, "requests", "high", "2.33.0"),
+        _finding(1, "requests", "medium", "2.33.0"),
+    )
+
+    headline = top_fix_lines(report)[1]
+
+    assert headline.startswith("1. Upgrade requests 1.0.0 → 2.33.0 (clears 2 advisories")
+    assert "worst HIGH" in headline
+    assert "P3: high severity; not known exploited, no credential reach" in headline
