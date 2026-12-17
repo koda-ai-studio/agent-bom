@@ -61,3 +61,19 @@ def test_every_shipped_dockerfile_is_covered() -> None:
         for path in ROOT.glob(pattern)
     }
     assert tracked == set(SHIPPED_DOCKERFILES)
+
+
+def test_sqlite_patch_floor_is_enforced_in_both_python_stages() -> None:
+    """An outdated architecture mirror must not yield a successful image."""
+    builder, runtime = re.split(r"(?m)^FROM\s+", (ROOT / "Dockerfile").read_text(encoding="utf-8"))[1:]
+    floor = "apk info -e 'sqlite-libs>=3.54.1-r1'"
+    for stage in (builder, runtime):
+        assert floor in stage
+        assert stage.index("apk upgrade --no-cache --available") < stage.rindex(floor)
+        assert "--allow-untrusted" not in stage
+    # The temporary ARM package is verified before installation and never becomes a repository.
+    assert 'test "$(apk --print-arch)" = aarch64' in builder
+    assert re.search(r"\b[0-9a-f]{64}  \$apk_file", builder)
+    assert builder.index("sha256sum -c -") < builder.index('apk verify "$apk_file"') < builder.index('apk add --no-cache "$apk_file"')
+    assert "from=builder,source=/sqlite-patch" in runtime
+    assert "/etc/apk/repositories" not in builder + runtime

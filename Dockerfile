@@ -23,6 +23,21 @@ RUN apk add --no-cache build-base~=0.5 ca-certificates~=20261020 git~=2.52 libff
     && apk upgrade --no-cache --available \
     && update-ca-certificates
 
+# Alpine 3.23 ships the SQLite fixes on x86_64 before aarch64. Prefer stable
+# on both; remove the signed single-package fallback when arm64 catches up.
+# Do not add an edge repository or let other dependencies resolve from it.
+RUN set -eu; \
+    mkdir /sqlite-patch; \
+    if ! apk info -e 'sqlite-libs>=3.54.1-r1'; then \
+        test "$(apk --print-arch)" = aarch64; \
+        apk_file=/sqlite-patch/sqlite-libs-3.55.0-r0.apk; \
+        wget -q -O "$apk_file" "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/${apk_file##*/}"; \
+        echo "47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1  $apk_file" | sha256sum -c -; \
+        apk verify "$apk_file"; \
+        apk add --no-cache "$apk_file"; \
+    fi; \
+    apk info -e 'sqlite-libs>=3.54.1-r1'
+
 COPY --from=ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff /uv /uvx /bin/
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY docs/registry/PYPI_README.md ./docs/registry/
@@ -94,6 +109,17 @@ COPY --from=builder /app/deploy/supabase/postgres /opt/agent-bom/deploy/supabase
 RUN apk add --no-cache ca-certificates~=20261020 git~=2.52 libffi~=3.5 libgcc~=15.2 libstdc++~=15.2 \
     && apk upgrade --no-cache --available \
     && update-ca-certificates
+
+# Use the builder's verified package only when the stable upgrade still falls
+# short. A read-only build mount keeps the APK out of the runtime layers.
+RUN --mount=type=bind,from=builder,source=/sqlite-patch,target=/sqlite-patch \
+    set -eu; \
+    if ! apk info -e 'sqlite-libs>=3.54.1-r1'; then \
+        apk add --no-network /sqlite-patch/sqlite-libs-3.55.0-r0.apk; \
+    fi; \
+    apk info -e 'sqlite-libs>=3.54.1-r1'; \
+    python -c "import sqlite3; print(sqlite3.sqlite_version); sqlite3.connect(':memory:').execute('CREATE VIRTUAL TABLE docs USING fts5(body)')"
+
 # The runtime never installs packages. Remove packaging tools and pip's vendored
 # dependency tree so scanner-visible build utilities cannot become runtime CVEs.
 RUN python -m pip uninstall --yes setuptools wheel pip \
