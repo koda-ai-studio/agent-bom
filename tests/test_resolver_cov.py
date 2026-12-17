@@ -524,6 +524,37 @@ class TestResolveAllVersions:
         assert mock_resolve.call_count == 1
 
     @pytest.mark.asyncio
+    async def test_mixed_outcomes_only_count_and_propagate_successes(self):
+        packages = [
+            Package(name="ok", version="unknown", ecosystem="npm"),
+            Package(name="ok", version="unknown", ecosystem="npm"),
+            Package(name="missing", version="unknown", ecosystem="npm"),
+            Package(name="broken", version="unknown", ecosystem="npm"),
+        ]
+
+        async def fake_resolve(pkg, client):
+            if pkg.name == "ok":
+                pkg.version = "1.2.3"
+                pkg.purl = "pkg:npm/ok@1.2.3"
+                return True
+            if pkg.name == "broken":
+                raise RuntimeError("registry unavailable")
+            return False
+
+        client_cm = AsyncMock()
+        client_cm.__aenter__.return_value = AsyncMock()
+        client_cm.__aexit__.return_value = None
+
+        with (
+            patch("agent_bom.resolver.create_client", return_value=client_cm),
+            patch("agent_bom.resolver.resolve_package_version", side_effect=fake_resolve),
+        ):
+            resolved = await resolve_all_versions(packages, quiet=True, global_timeout=0.5, enrich_license_metadata=False)
+
+        assert resolved == 2
+        assert [pkg.version for pkg in packages] == ["1.2.3", "1.2.3", "unknown", "unknown"]
+
+    @pytest.mark.asyncio
     async def test_timeout_preserves_completed_and_fallback_versions(self):
         packages = [
             Package(name="fast", version="unknown", ecosystem="npm", registry_version="1.0.0"),

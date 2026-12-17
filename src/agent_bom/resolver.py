@@ -644,6 +644,50 @@ async def enrich_supply_chain_metadata(
     return count
 
 
+def _collect_completed_resolutions(done, tasks, groups, *, quiet: bool) -> int:
+    """Apply finished lookups to their package groups; return resolved count."""
+    resolved_count = 0
+    for task in done:
+        pkg = tasks[task]
+        peers = groups[_resolution_key(pkg)]
+        result: bool | Exception
+        try:
+            result = task.result()
+        except Exception as exc:  # noqa: BLE001
+            result = exc
+        if result is True:
+            peer_resolved = 0
+            for peer in peers:
+                if peer is pkg:
+                    peer_resolved += 1
+                    continue
+                if _copy_resolution_fields(pkg, peer):
+                    peer_resolved += 1
+            resolved_count += peer_resolved
+            if pkg.version_source == "registry_fallback":
+                _bump_perf("version_resolved_fallback", peer_resolved)
+            else:
+                _bump_perf("version_resolved_live", peer_resolved)
+            if not quiet:
+                lic_tag = ""
+                if pkg.license:
+                    short_lic = (pkg.license or "").split("\n", 1)[0][:60]
+                    lic_tag = f" ({short_lic})"
+                icon = "[green]✓[/green]"
+                note = ""
+                if pkg.version_source == "registry_fallback":
+                    icon = "[yellow]↺[/yellow]"
+                    note = " [dim](bundled registry fallback)[/dim]"
+                peer_note = f" [dim](applied to {len(peers)} package entries)[/dim]" if len(peers) > 1 else ""
+                console.print(f"  {icon} Resolved {pkg.name} → {pkg.version}{lic_tag}{note}{peer_note}")
+        elif isinstance(result, Exception):
+            if not quiet:
+                console.print(f"  [yellow]⚠[/yellow] Failed to resolve {pkg.name}: {result}")
+        elif not quiet:
+            console.print(f"  [yellow]⚠[/yellow] Could not resolve {pkg.name} from live registries")
+    return resolved_count
+
+
 async def resolve_all_versions(
     packages: list[Package],
     *,
@@ -686,45 +730,7 @@ async def resolve_all_versions(
             tasks = {asyncio.create_task(_resolve_with_limit(pkg)): pkg for pkg in representatives}
             done, pending = await asyncio.wait(tasks.keys(), timeout=global_timeout)
 
-            for task in done:
-                pkg = tasks[task]
-                peers = groups[_resolution_key(pkg)]
-                result: bool | Exception
-                try:
-                    result = task.result()
-                except Exception as exc:  # noqa: BLE001
-                    result = exc
-                if result is True:
-                    peer_resolved = 0
-                    for peer in peers:
-                        if peer is pkg:
-                            peer_resolved += 1
-                            continue
-                        if _copy_resolution_fields(pkg, peer):
-                            peer_resolved += 1
-                    resolved_count += peer_resolved
-                    if pkg.version_source == "registry_fallback":
-                        _bump_perf("version_resolved_fallback", peer_resolved)
-                    else:
-                        _bump_perf("version_resolved_live", peer_resolved)
-                    if not quiet:
-                        lic_tag = ""
-                        if pkg.license:
-                            short_lic = (pkg.license or "").split("\n", 1)[0][:60]
-                            lic_tag = f" ({short_lic})"
-                        icon = "[green]✓[/green]"
-                        note = ""
-                        if pkg.version_source == "registry_fallback":
-                            icon = "[yellow]↺[/yellow]"
-                            note = " [dim](bundled registry fallback)[/dim]"
-                        peer_note = f" [dim](applied to {len(peers)} package entries)[/dim]" if len(peers) > 1 else ""
-                        console.print(f"  {icon} Resolved {pkg.name} → {pkg.version}{lic_tag}{note}{peer_note}")
-                elif isinstance(result, Exception):
-                    if not quiet:
-                        console.print(f"  [yellow]⚠[/yellow] Failed to resolve {pkg.name}: {result}")
-                elif not quiet:
-                    console.print(f"  [yellow]⚠[/yellow] Could not resolve {pkg.name} from live registries")
-
+            resolved_count += _collect_completed_resolutions(done, tasks, groups, quiet=quiet)
             for task in pending:
                 pkg = tasks[task]
                 peers = groups[_resolution_key(pkg)]
