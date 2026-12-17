@@ -443,6 +443,32 @@ class TestInteractionRisks:
         # No shared servers/creds, so no risks
         assert len(risks) == 0
 
+    def test_shared_membership_ordering_and_scores(self):
+        # Characterization: node-carried shared membership keeps pattern
+        # ordering (by descending score), agents, and scores stable.
+        graph = ContextGraph()
+        graph.add_node(
+            GraphNode(
+                id="server:common",
+                kind=NodeKind.SERVER,
+                label="common-srv",
+                metadata={"shared_agents": ["agent-b", "agent-a"], "shared_identity_key": "common"},
+            )
+        )
+        graph.add_node(
+            GraphNode(
+                id="credential:token",
+                kind=NodeKind.CREDENTIAL,
+                label="TOKEN",
+                metadata={"shared_agents": ["agent-a", "agent-b"]},
+            )
+        )
+        risks = compute_interaction_risks(graph)
+        assert [(r.pattern, r.agents, r.risk_score) for r in risks] == [
+            ("shared_credential", ["agent-a", "agent-b"], 8.0),
+            ("shared_server", ["agent-a", "agent-b"], 6.0),
+        ]
+
     def test_owasp_tag_assignment(self):
         graph = ContextGraph()
         graph.add_node(GraphNode(id="agent:agent-a", kind=NodeKind.AGENT, label="agent-a"))

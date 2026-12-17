@@ -2811,15 +2811,15 @@
     "context_graph.py": {
       "broad_except": 1,
       "deferred_imports": 4,
-      "file_lines": 903
+      "file_lines": 901
     },
     "context_graph.py::_build_lateral_path": {
       "complexity": 42,
       "function_lines": 118
     },
     "context_graph.py::compute_interaction_risks": {
-      "complexity": 32,
-      "function_lines": 152
+      "complexity": 19,
+      "function_lines": 106
     },
     "core/cvss.py": {
       "broad_except": 2,
