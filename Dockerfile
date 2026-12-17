@@ -32,7 +32,8 @@ RUN set -eu; \
         test "$(apk --print-arch)" = aarch64; \
         apk_file=/sqlite-patch/sqlite-libs-3.55.0-r0.apk; \
         wget -q -O "$apk_file" "https://dl-cdn.alpinelinux.org/alpine/edge/main/aarch64/${apk_file##*/}"; \
-        echo "47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1  $apk_file" | sha256sum -c -; \
+        echo "47956ca05a5c48405bfc65f12f7354ccc13e2eebc0410c350cc92ffc10fd1ba1  $apk_file" > /tmp/sqlite.sha256; \
+        sha256sum -c /tmp/sqlite.sha256; \
         apk verify "$apk_file"; \
         apk add --no-cache "$apk_file"; \
     fi; \
@@ -115,7 +116,7 @@ RUN apk add --no-cache ca-certificates~=20261020 git~=2.52 libffi~=3.5 libgcc~=1
 RUN --mount=type=bind,from=builder,source=/sqlite-patch,target=/sqlite-patch \
     set -eu; \
     if ! apk info -e 'sqlite-libs>=3.54.1-r1'; then \
-        apk add --no-network /sqlite-patch/sqlite-libs-3.55.0-r0.apk; \
+        apk add --no-cache --no-network /sqlite-patch/sqlite-libs-3.55.0-r0.apk; \
     fi; \
     apk info -e 'sqlite-libs>=3.54.1-r1'; \
     python -c "import sqlite3; print(sqlite3.sqlite_version); sqlite3.connect(':memory:').execute('CREATE VIRTUAL TABLE docs USING fts5(body)')"

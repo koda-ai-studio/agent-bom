@@ -74,6 +74,17 @@ def test_sqlite_patch_floor_is_enforced_in_both_python_stages() -> None:
     # The temporary ARM package is verified before installation and never becomes a repository.
     assert 'test "$(apk --print-arch)" = aarch64' in builder
     assert re.search(r"\b[0-9a-f]{64}  \$apk_file", builder)
-    assert builder.index("sha256sum -c -") < builder.index('apk verify "$apk_file"') < builder.index('apk add --no-cache "$apk_file"')
+    assert (
+        builder.index("sha256sum -c /tmp/sqlite.sha256")
+        < builder.index('apk verify "$apk_file"')
+        < builder.index('apk add --no-cache "$apk_file"')
+    )
     assert "from=builder,source=/sqlite-patch" in runtime
     assert "/etc/apk/repositories" not in builder + runtime
+
+
+def test_sqlite_patch_commands_pass_image_build_rules() -> None:
+    from agent_bom.iac.dockerfile import scan_dockerfile
+
+    violations = {finding.rule_id for finding in scan_dockerfile(ROOT / "Dockerfile")}
+    assert not violations.intersection({"DOCKER-005", "DOCKER-007"})
