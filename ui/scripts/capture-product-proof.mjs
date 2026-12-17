@@ -3438,15 +3438,18 @@ async function main() {
       await viewControls.click();
       // An exposed workload makes the automatic flow Exposure, which leaves tools and credentials out; this map is inventory.
       await contextPage.getByLabel("Investigation flow", { exact: true }).selectOption("inventory");
-      // The rooted query starts inside a small node budget; the reader widens it until the tools and credential load.
-      const repoWrite = contextPage.locator('[data-id="tool:repo-write"]');
-      const showMore = contextPage.getByRole("button", { name: "Show more connections", exact: true });
-      for (let widen = 0; widen < 4 && !(await repoWrite.isVisible()); widen++) {
-        const count = await contextPage.locator(".react-flow__node").count();
-        await showMore.click();
-        await expect.poll(() => contextPage.locator(".react-flow__node").count()).toBeGreaterThan(count);
-      }
-      await repoWrite.waitFor({ state: "visible" });
+      // The first expansion doubles the four-node budget to eight. A partial render can grow
+      // before the tool is visible, so a second click based on DOM counts would over-expand the map.
+      await Promise.all([
+        contextPage.waitForResponse((response) => {
+          if (!response.ok() || new URL(response.url()).pathname !== "/v1/graph/query") return false;
+          const request = response.request().postDataJSON();
+          return request.max_nodes === CONTEXT_MAP_NODES.length && request.max_depth === 2
+            && request.roots.includes("agent:developer-copilot");
+        }),
+        contextPage.getByRole("button", { name: "Show more connections", exact: true }).click(),
+      ]);
+      await contextPage.locator('[data-id="tool:repo-write"]').waitFor({ state: "visible" });
       const inspector = contextPage.getByTestId("graph-entity-drawer");
       if (await inspector.isVisible()) await inspector.getByRole("button", { name: "Close", exact: true }).click();
       await expect(contextPage.locator('.react-flow__node:not([data-id^="display:"])')).toHaveCount(CONTEXT_MAP_NODES.length);

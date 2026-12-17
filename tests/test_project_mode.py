@@ -193,9 +193,19 @@ class TestScanProjectDirectory:
         assert summary["directories"][0]["lockfile_files"] == ["package-lock.json"]
         assert summary["directories"][0]["advisory_evidence"] == "lockfile_backed"
 
-    def test_workspace_package_lock_fixture_keeps_nested_manifest_context(self):
+    def test_workspace_fixture_keeps_npm_inputs_out_of_repository_scans(self):
         fixture_root = FIXTURES / "npm-workspace-package-lock"
+        for name in ("package.json", "package-lock.json"):
+            assert not list(fixture_root.rglob(name))
+            assert (fixture_root / "apps" / "web" / f"{name}.fixture").is_file()
+
+    def test_workspace_package_lock_fixture_keeps_nested_manifest_context(self, tmp_path):
+        source = FIXTURES / "npm-workspace-package-lock"
+        fixture_root = tmp_path / source.name
         web_dir = fixture_root / "apps" / "web"
+        web_dir.mkdir(parents=True)
+        for name in ("package.json", "apps/web/package.json", "apps/web/package-lock.json"):
+            (fixture_root / name).write_bytes((source / f"{name}.fixture").read_bytes())
 
         result = scan_project_directory(fixture_root)
         assert web_dir in result
