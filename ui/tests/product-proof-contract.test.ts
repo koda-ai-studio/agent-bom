@@ -11,6 +11,14 @@ const graphPage = ["app/graph/graph-page-client.tsx", "hooks/use-graph-page-data
 const exposurePath = fs.readFileSync(path.join(process.cwd(), "components", "exposure-path-command-center.tsx"), "utf8");
 
 describe("product proof capture contract", () => {
+  it("waits for the eight-node inventory query before checking the context map", () => {
+    const block = source.slice(source.indexOf("const prepareContextNeighborhood"), source.indexOf("const prepareHorizontalNeighborhood"));
+    expect(block).toContain("contextPage.waitForResponse(");
+    expect(block).toContain("request.max_nodes === CONTEXT_MAP_NODES.length");
+    expect(block).not.toContain("repoWrite.isVisible()");
+    expect(block).toContain("toHaveCount(CONTEXT_MAP_NODES.length)");
+  });
+
   it("keeps generated capability assessment separate from the demo's overall risk", async () => {
     const { buildGraph } = await import("../scripts/product-proof-graph.mjs");
     const tool = buildGraph().nodes.find(node => node.id === "tool:exec")!;
