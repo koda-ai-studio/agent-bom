@@ -430,7 +430,7 @@ class TestOpenAIDiscover:
     def test_fine_tune_discovery_exception(self):
         mock_openai = MagicMock()
         mock_client = MagicMock()
-        mock_client.fine_tuning.jobs.list.side_effect = RuntimeError("API down")
+        mock_client.fine_tuning.jobs.list.side_effect = OSError("API down")
         mock_client.fine_tuning.jobs.list.return_value = MagicMock(data=[], has_more=False)
         mock_openai.OpenAI.return_value = mock_client
 
