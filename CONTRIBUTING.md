@@ -396,6 +396,12 @@ a final `Signed-off-by: Name <email>` trailer matching the author or committer.
 Open the run details for affected commit IDs. Incomplete results fail the check.
 Split PRs over 250 commits so the full list can be verified.
 
+The merge queue reports the same **Commit signatures and DCO** status on
+each merge group. It rechecks the original commits of every PR included up
+to that queue entry. GitHub generates the squash commit, so contributors
+do not need to sign that commit. If the group changes during the check,
+retry the current group. Missing queue membership cannot pass.
+
 Use `git commit -s -S` to supply both. Sign with the SSH key you already use for GitHub:
 
 ```bash

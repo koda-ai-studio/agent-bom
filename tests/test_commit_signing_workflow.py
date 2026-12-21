@@ -27,24 +27,34 @@ def _workflow():
     return yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
 
 
-def _run(commits, *, count=None, current=HEAD, outage=False):
+def _run(commits, *, count=None, current=HEAD, outage=False, queue=None, group_head="d" * 40):
     script = _workflow()["jobs"]["signing"]["steps"][0]["with"]["script"]
     event = {"number": 42, "head": {"sha": HEAD}, "base": {"sha": "b" * 40}, "commits": len(commits) if count is None else count}
-    fixture = json.dumps({"event": event, "commits": commits, "current": current, "outage": outage})
+    fixture = json.dumps(dict(event=event, commits=commits, current=current, outage=outage, queue=queue, group_head=group_head))
     harness = """
-const {event, commits, current, outage} = JSON.parse(require("fs").readFileSync(0, "utf8"));
-const context = {repo: {owner:"example",repo:"test"}, payload:{pull_request:event}, runId:5};
+const {event, commits, current, outage, queue, group_head} = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const group = {head_sha:group_head,base_ref:"refs/heads/main",base_sha:event.base.sha};
+const payload = queue ? {merge_group:group} : {pull_request:event};
+const context = {repo: {owner:"example",repo:"test"}, payload, runId:5, sha:group_head};
 const statuses = [], errors = [];
 const core = {setFailed: s => errors.push(s), error: s => errors.push(s)};
 const github = {
+  graphql: async (query, params) => {
+    if (outage || params.branch !== "main" || !query.includes("headCommit")) throw Error("private diagnostics");
+    return {repository:{mergeQueue:{entries:{nodes:queue}}}};
+  },
   rest: {
     repos: {createCommitStatus: async s => statuses.push(s)},
-    pulls: {listCommits: "list", get: async () => ({data:{...event,head:{sha:current}}})}
+    pulls: {listCommits: "list", get: async args => {
+      const number = args.pull_number;
+      const sha = queue ? current[number] : current;
+      return {data:{...event,number,commits:queue ? commits[number].length : event.commits,head:{sha}}};
+    }}
   },
   paginate: async (method, args) => {
     if (outage) throw Error("private diagnostics");
-    if (method !== "list" || args.pull_number !== 42 || args.per_page !== 100) throw Error();
-    return commits;
+    if (method !== "list" || (!queue && args.pull_number !== 42) || args.per_page !== 100) throw Error();
+    return queue ? commits[args.pull_number] : commits;
   }
 };
 (async () => {
@@ -60,14 +70,18 @@ const github = {
     assert "private diagnostics" not in result.stdout
     assert "author@example.org" not in result.stdout
     output = json.loads(result.stdout)
-    assert all(status["sha"] == HEAD for status in output["statuses"])
+    assert output["statuses"][0]["state"] == "pending"
+    for status in output["statuses"]:
+        assert status["sha"] == (group_head if queue is not None else HEAD)
+        assert status["context"] == "Commit signatures and DCO"
     return output["statuses"][-1]["state"], " ".join(output["errors"])
 
 
 def test_trusted_trigger_and_template():
     workflow = _workflow()
     assert set(workflow["on"]["pull_request_target"]["types"]) >= {"opened", "reopened", "synchronize", "ready_for_review"}
-    assert workflow["permissions"] == {"pull-requests": "read", "statuses": "write"}
+    assert workflow["on"]["merge_group"] == {"types": ["checks_requested"]}
+    assert workflow["permissions"] == {"pull-requests": "read", "statuses": "write", "contents": "read"}
     assert len(workflow["jobs"]["signing"]["steps"]) == 1
     assert "actions/checkout" not in WORKFLOW.read_text()
     template = Path(".github/PULL_REQUEST_TEMPLATE.md").read_text()
@@ -116,3 +130,48 @@ def test_reject_duplicate_commits_and_missing_verification():
     commit = _commit()
     del commit["commit"]["verification"]
     assert _run([commit])[0] == "failure"
+
+
+def _entry(position, source, generated, base="b" * 40):
+    return {
+        "position": position,
+        "headCommit": {"oid": generated},
+        "baseCommit": {"oid": base},
+        "pullRequest": {"number": 40 + position, "headRefOid": source, "baseRefOid": "b" * 40, "baseRefName": "main"},
+    }
+
+
+def _queue():
+    return [_entry(1, HEAD, "c" * 40), _entry(2, "e" * 40, "d" * 40, "c" * 40), {"position": 3, "headCommit": None}]
+
+
+def test_queue_checks_original_commits_up_to_group_head_only():
+    heads = {41: HEAD, 42: "e" * 40}
+    commits = {number: [_commit(sha)] for number, sha in heads.items()}
+    assert _run(commits, current=heads, queue=_queue()) == ("success", "")
+    for number in heads:
+        bad = {**commits, number: [_commit(heads[number], message="Missing DCO", verified=False)]}
+        state, errors = _run(bad, current=heads, queue=_queue())
+        assert state == "failure" and "Signed-off-by" in errors and "signature" in errors
+
+
+@pytest.mark.parametrize("problem", ["empty", "unknown", "gap", "changed", "outage", "wrong_base", "duplicate"])
+def test_queue_cannot_pass_without_exact_membership(problem):
+    heads = {41: HEAD, 42: "e" * 40}
+    commits = {number: [_commit(sha)] for number, sha in heads.items()}
+    queue = _queue()
+    if problem == "empty":
+        queue = []
+    elif problem == "unknown":
+        queue[1]["headCommit"] = None
+    elif problem == "gap":
+        queue.pop(0)
+    elif problem == "changed":
+        heads[42] = "f" * 40
+        commits[42] = [_commit(heads[42])]
+    elif problem == "wrong_base":
+        queue[1]["pullRequest"]["baseRefName"] = "other"
+    elif problem == "duplicate":
+        queue.append(queue[1])
+    state, _ = _run(commits, current=heads, queue=queue, outage=problem == "outage")
+    assert state == "error"
