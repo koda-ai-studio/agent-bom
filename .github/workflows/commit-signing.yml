@@ -1,16 +1,19 @@
 name: Commit signing
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
+  merge_group:
+    types: [checks_requested]
 
-# Run only the base workflow. Never check out PR code or evaluate PR text.
+# Never check out PR code or evaluate PR text. Read commit IDs from the live queue.
 permissions:
+  contents: read
   pull-requests: read
-  statuses: write
 
 jobs:
   signing:
+    name: Commit signatures and DCO
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -19,13 +22,7 @@ jobs:
         with:
           script: |
             const {execFileSync} = require("node:child_process");
-            const pr = context.payload.pull_request;
-            const request = {...context.repo, pull_number: pr.number};
-            const status = (state, description) => github.rest.repos.createCommitStatus({
-              ...context.repo, sha: pr.head.sha, state, description,
-              context: "Commit signatures and DCO",
-              target_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
-            });
+            const group = context.payload.merge_group;
 
             function signedOff(commit) {
               // Parse the final trailer block only. Commit text goes to stdin, never a shell.
@@ -39,20 +36,57 @@ jobs:
               });
             }
 
-            await status("pending", "Checking every commit for a verified signature and DCO sign-off");
-            try {
+            // A squash queue builds cumulative heads. Check the original PRs through
+            // this head, without demanding a contributor trailer on a generated squash.
+            async function sources() {
+              if (!group) return [context.payload.pull_request];
+              if (group.head_sha !== context.sha) throw Error();
+              const branch = group.base_ref.replace(/^refs\/heads\//, "");
+              const {repository} = await github.graphql(`
+                query($owner:String!, $repo:String!, $branch:String!) {
+                  repository(owner:$owner, name:$repo) {
+                    mergeQueue(branch:$branch) {
+                      entries(first:100) {
+                        nodes {
+                          position headCommit { oid } baseCommit { oid }
+                          pullRequest { number headRefOid baseRefOid baseRefName }
+                        }
+                      }
+                    }
+                  }
+                }`, {...context.repo, branch});
+              const entries = repository.mergeQueue.entries.nodes;
+              const matches = entries.filter(e => e.headCommit?.oid === group.head_sha);
+              if (matches.length !== 1) throw Error();
+              const prefix = entries.filter(e => e.position <= matches[0].position)
+                .sort((a, b) => a.position - b.position);
+              if (prefix.length !== matches[0].position ||
+                  !prefix.some(e => e.baseCommit?.oid === group.base_sha) ||
+                  new Set(prefix.map(e => e.pullRequest.number)).size !== prefix.length) throw Error();
+              return prefix.map((entry, index) => {
+                const pr = entry.pullRequest;
+                if (entry.position !== index + 1 || !entry.headCommit?.oid ||
+                    !entry.baseCommit?.oid || pr.baseRefName !== branch) throw Error();
+                return {number: pr.number, head: {sha: pr.headRefOid}, base: {sha: pr.baseRefOid}};
+              });
+            }
+
+            async function readCommits(pr) {
+              const request = {...context.repo, pull_number: pr.number};
               // The pull request commits endpoint returns at most 250 commits.
               const commits = await github.paginate(github.rest.pulls.listCommits, {...request, per_page: 100});
               const {data: current} = await github.rest.pulls.get(request);
               const ids = new Set(commits.map(item => item.sha));
               if (current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha ||
                   !ids.has(pr.head.sha) || ids.size !== commits.length ||
-                  current.commits !== commits.length || current.commits > 250) {
-                await status("error", "Incomplete or changed commit list. Refresh the PR or split PRs over 250 commits.");
-                core.setFailed("Could not verify the full PR at this revision. Refresh the PR or split PRs over 250 commits.");
-                return;
-              }
+                  current.commits !== commits.length || current.commits > 250) throw Error();
+              return commits;
+            }
 
+            try {
+              const commits = [];
+              for (const pr of await sources()) commits.push(...await readCommits(pr));
+              if (!commits.length) throw Error();
               let failures = 0;
               for (const {sha, commit} of commits) {
                 const missing = [];
@@ -64,12 +98,10 @@ jobs:
                 }
               }
               if (failures) {
-                await status("failure", `${failures} of ${commits.length} commits need attention. See run details.`);
                 core.setFailed("See CONTRIBUTING.md → Signing your commits. Use git commit -s -S and update your PR branch.");
               } else {
-                await status("success", `Verified signatures and matching DCO sign-offs on all ${commits.length} commits`);
+                core.info(`Verified signatures and matching DCO sign-offs on ${commits.length} commits.`);
               }
             } catch {
-              await status("error", "Could not verify commit metadata. Retry this check.");
-              core.setFailed("Commit verification failed. Retry this check.");
+              core.setFailed("Incomplete commit or queue data. Retry the latest revision or split PRs over 250 commits.");
             }
