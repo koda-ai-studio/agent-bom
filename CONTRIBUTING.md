@@ -391,6 +391,7 @@ All contributions must include a `Signed-off-by` line (`git commit -s`). By sign
 `git commit -s` adds the `Signed-off-by` line above. It is a statement, not a signature. Separately, `main` only accepts commits GitHub shows as **Verified**, and a squash merge cannot get around that, because GitHub checks the commits in the pull request.
 
 Before requesting review, check **Commit signatures and DCO** on the latest push.
+For fork PRs, GitHub may ask a maintainer to approve the workflow run first.
 It checks every PR commit, including merges, for a GitHub-verified signature and
 a final `Signed-off-by: Name <email>` trailer matching the author or committer.
 Open the run details for affected commit IDs. Incomplete results fail the check.

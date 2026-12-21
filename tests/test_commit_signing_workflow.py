@@ -1,4 +1,4 @@
-"""Run the trusted workflow script against synthetic GitHub API responses."""
+"""Run the read-only workflow script against synthetic GitHub API responses."""
 
 import json
 import subprocess
@@ -27,24 +27,25 @@ def _workflow():
     return yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
 
 
-def _run(commits, *, count=None, current=HEAD, outage=False, queue=None, group_head="d" * 40):
+def _run(commits, *, count=None, current=HEAD, outage=False, queue=None, group_head="d" * 40, runner_sha=None):
     script = _workflow()["jobs"]["signing"]["steps"][0]["with"]["script"]
     event = {"number": 42, "head": {"sha": HEAD}, "base": {"sha": "b" * 40}, "commits": len(commits) if count is None else count}
-    fixture = json.dumps(dict(event=event, commits=commits, current=current, outage=outage, queue=queue, group_head=group_head))
+    fixture = json.dumps(
+        dict(event=event, commits=commits, current=current, outage=outage, queue=queue, group_head=group_head, runner_sha=runner_sha)
+    )
     harness = """
-const {event, commits, current, outage, queue, group_head} = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const {event, commits, current, outage, queue, group_head, runner_sha} = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const group = {head_sha:group_head,base_ref:"refs/heads/main",base_sha:event.base.sha};
 const payload = queue ? {merge_group:group} : {pull_request:event};
-const context = {repo: {owner:"example",repo:"test"}, payload, runId:5, sha:group_head};
-const statuses = [], errors = [];
-const core = {setFailed: s => errors.push(s), error: s => errors.push(s)};
+const context = {repo: {owner:"example",repo:"test"}, payload, runId:5, sha:runner_sha || group_head};
+const failures = [], errors = [], info = [];
+const core = {setFailed: s => failures.push(s), error: s => errors.push(s), info: s => info.push(s)};
 const github = {
   graphql: async (query, params) => {
     if (outage || params.branch !== "main" || !query.includes("headCommit")) throw Error("private diagnostics");
     return {repository:{mergeQueue:{entries:{nodes:queue}}}};
   },
   rest: {
-    repos: {createCommitStatus: async s => statuses.push(s)},
     pulls: {listCommits: "list", get: async args => {
       const number = args.pull_number;
       const sha = queue ? current[number] : current;
@@ -60,7 +61,7 @@ const github = {
 (async () => {
 """
     result = subprocess.run(
-        ["node", "-e", harness + script + "\n})().then(() => console.log(JSON.stringify({statuses, errors})));"],
+        ["node", "-e", harness + script + "\n})().then(() => console.log(JSON.stringify({failures, errors, info})));"],
         input=fixture,
         capture_output=True,
         text=True,
@@ -70,18 +71,21 @@ const github = {
     assert "private diagnostics" not in result.stdout
     assert "author@example.org" not in result.stdout
     output = json.loads(result.stdout)
-    assert output["statuses"][0]["state"] == "pending"
-    for status in output["statuses"]:
-        assert status["sha"] == (group_head if queue is not None else HEAD)
-        assert status["context"] == "Commit signatures and DCO"
-    return output["statuses"][-1]["state"], " ".join(output["errors"])
+    if output["failures"]:
+        return ("failure" if output["errors"] else "error"), " ".join(output["errors"] + output["failures"])
+    assert not output["errors"]
+    assert any("Verified" in message for message in output["info"])
+    return "success", ""
 
 
 def test_trusted_trigger_and_template():
     workflow = _workflow()
-    assert set(workflow["on"]["pull_request_target"]["types"]) >= {"opened", "reopened", "synchronize", "ready_for_review"}
+    assert set(workflow["on"]) == {"pull_request", "merge_group"}
+    assert set(workflow["on"]["pull_request"]["types"]) >= {"opened", "reopened", "synchronize", "ready_for_review"}
     assert workflow["on"]["merge_group"] == {"types": ["checks_requested"]}
-    assert workflow["permissions"] == {"pull-requests": "read", "statuses": "write", "contents": "read"}
+    assert workflow["permissions"] == {"pull-requests": "read", "contents": "read"}
+    assert workflow["jobs"]["signing"]["name"] == "Commit signatures and DCO"
+    assert "if" not in workflow["jobs"]["signing"]
     assert len(workflow["jobs"]["signing"]["steps"]) == 1
     assert "actions/checkout" not in WORKFLOW.read_text()
     template = Path(".github/PULL_REQUEST_TEMPLATE.md").read_text()
@@ -175,3 +179,9 @@ def test_queue_cannot_pass_without_exact_membership(problem):
         queue.append(queue[1])
     state, _ = _run(commits, current=heads, queue=queue, outage=problem == "outage")
     assert state == "error"
+
+
+def test_queue_rejects_mismatched_runner_sha():
+    heads = {41: HEAD, 42: "e" * 40}
+    commits = {number: [_commit(sha)] for number, sha in heads.items()}
+    assert _run(commits, current=heads, queue=_queue(), runner_sha="f" * 40)[0] == "error"
