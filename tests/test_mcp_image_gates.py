@@ -103,7 +103,7 @@ def test_mcp_image_classifier_covers_dockerfiles_sources_and_the_smoke() -> None
         assert regex.search(path), path
     assert not regex.search("deploy/docker/Dockerfile.collector")
     outputs = _workflow("ci.yml")["jobs"]["changes"]["outputs"]
-    assert outputs["mcp_images"] == "${{ steps.classify.outputs.mcp_images }}"
+    assert outputs["mcp_images"] == "${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.mcp_images }}"
     assert 'echo "mcp_images=${mcp_images}"' in run
 
 
