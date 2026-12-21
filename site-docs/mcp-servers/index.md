@@ -18,9 +18,9 @@ uvx agent-bom registry search <server>
 - **Risk level** describes what a server's tools can do (write files, run commands, reach cloud or data services), not a vulnerability. Package CVEs are reported by a scan.
 - **Credential variables** are inferred from the server's documentation and configuration; confirm them against your own setup.
 - **Manually verified** entries were checked against the server's source by a maintainer.
-- The registry also holds **1412 servers** synced from public MCP registries without a risk review yet. They are searchable with `agent-bom registry search`.
+- The registry also holds **1442 servers** synced from public MCP registries without a risk review yet. They are searchable with `agent-bom registry search`.
 
-Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-studio/agent-bom/issues/new?template=inaccurate_finding.yml).
+Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-studio/agent-bom/issues/new?template=inaccurate_finding.yml).
 
 ## High risk (40)
 
@@ -191,7 +191,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Filesystem
 
-`@modelcontextprotocol/server-filesystem` (npm, 2.4.3)
+`@modelcontextprotocol/server-filesystem` (npm, 2.5.0)
 
 - **Why high:** write_file and create_directory grant full filesystem write access within configured paths.
 - **Category:** filesystem
@@ -257,7 +257,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### MongoDB
 
-`mongodb-mcp-server` (npm, 3.5.0)
+`mongodb-mcp-server` (npm, 3.6.0)
 
 - **Why high:** Executes arbitrary MongoDB queries via MONGODB_URI. Full data read/write/delete possible across all collections.
 - **Category:** database
@@ -290,7 +290,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### OpenClaw
 
-`openclaw` (npm, 2026.12.11)
+`openclaw` (npm, 2026.12.17)
 
 - **Why high:** Full system access including filesystem, browser, code execution, and multi-channel messaging via OPENAI_API_KEY and ANTHROPIC_API_KEY. Credential exposure enables complete agent takeover.
 - **Category:** ai-agent
@@ -323,7 +323,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Playwright
 
-`@playwright/mcp` (npm, 0.0.87)
+`@playwright/mcp` (npm, 0.0.88)
 
 - **Why high:** Controls a headless browser with script execution. Can steal cookies, automate phishing, exfiltrate DOM content.
 - **Category:** browser
@@ -422,7 +422,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Supabase
 
-`@supabase/mcp-server-supabase` (npm, 0.21.0)
+`@supabase/mcp-server-supabase` (npm, 0.22.0)
 
 - **Why high:** Executes raw SQL and manages Edge Functions via SUPABASE_SERVICE_ROLE_KEY. Key exposure enables full database and serverless function control.
 - **Category:** database
@@ -633,7 +633,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Fetch (Python)
 
-`mcp-server-fetch` (pypi, 2026.12.11)
+`mcp-server-fetch` (pypi, 2026.12.18)
 
 - **Why medium:** Can fetch arbitrary HTTP URLs, enabling SSRF and internal network probing. No credential storage but network access is unbounded.
 - **Category:** web
@@ -666,7 +666,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Git
 
-`mcp-server-git` (pypi, 2026.12.11)
+`mcp-server-git` (pypi, 2026.12.18)
 
 - **Why medium:** Read/write access to local Git repositories. Can commit and push code changes without credential exposure.
 - **Category:** developer-tools
@@ -743,7 +743,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Grafana
 
-`mcp-grafana` (pypi, 2.7.0)
+`mcp-grafana` (pypi, 2.10.0)
 
 - **Why medium:** Read/write access to Grafana dashboards and alerts via GRAFANA_API_KEY. Token exposure enables dashboard and alert rule manipulation.
 - **Category:** observability
@@ -798,7 +798,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Notion
 
-`@notionhq/notion-mcp-server` (npm, 2.6.2)
+`@notionhq/notion-mcp-server` (npm, 2.7.0)
 
 - **Why medium:** Read/write access to Notion pages and databases via NOTION_API_KEY. Token exposure enables workspace-wide content manipulation.
 - **Category:** productivity
@@ -886,7 +886,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Resend
 
-`resend-mcp` (npm, 2.37.1)
+`resend-mcp` (npm, 2.39.2)
 
 - **Why medium:** Sends emails from your Resend-verified domains via RESEND_API_KEY. Key exposure enables email spoofing from your domain.
 - **Category:** communication
@@ -1053,7 +1053,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Everything
 
-`@modelcontextprotocol/server-everything` (npm, 2.4.1)
+`@modelcontextprotocol/server-everything` (npm, 2.5.0)
 
 - **Why low:** Demo/testing server with no real-world side effects. No credential exposure or network access.
 - **Category:** testing
@@ -1064,7 +1064,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Exa
 
-`exa-mcp-server` (npm, 3.5.2)
+`exa-mcp-server` (npm, 3.7.0)
 
 - **Why low:** Read-only web search via EXA_API_KEY. No write capability.
 - **Category:** search
@@ -1130,7 +1130,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Memory
 
-`@modelcontextprotocol/server-memory` (npm, 2.2.3)
+`@modelcontextprotocol/server-memory` (npm, 2.2.4)
 
 - **Why low:** Local knowledge graph storage only. No credential exposure or network access.
 - **Category:** memory
@@ -1185,7 +1185,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Sequential Thinking
 
-`@modelcontextprotocol/server-sequential-thinking` (npm, 2.2.1)
+`@modelcontextprotocol/server-sequential-thinking` (npm, 2.2.2)
 
 - **Why low:** Local computation only. No credential exposure or network access.
 - **Category:** reasoning
@@ -1207,7 +1207,7 @@ Registry updated 2026-12-15. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Time
 
-`mcp-server-time` (pypi, 2026.12.5)
+`mcp-server-time` (pypi, 2026.12.18)
 
 - **Why low:** Local computation only. No credential exposure or network access.
 - **Category:** utilities
