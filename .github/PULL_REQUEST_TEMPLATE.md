@@ -4,6 +4,14 @@
 ## Related Issues
 <!-- Closes #XXX (auto-closes on merge) -->
 
+## Before requesting review
+
+- [ ] Every commit shows **Verified** in the PR's Commits tab (cryptographic signature, `-S`).
+- [ ] Every commit has a DCO `Signed-off-by` trailer matching its author or committer (`-s`).
+- [ ] **Commit signatures and DCO** passed for the latest push.
+
+Use `git commit -s -S` for both. See [Signing your commits](https://github.com/koda-ai-studio/agent-bom/blob/main/CONTRIBUTING.md#signing-your-commits) for setup and repair instructions.
+
 ## Test plan
 <!-- How was this tested? -->
 

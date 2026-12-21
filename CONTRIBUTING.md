@@ -390,7 +390,13 @@ All contributions must include a `Signed-off-by` line (`git commit -s`). By sign
 
 `git commit -s` adds the `Signed-off-by` line above. It is a statement, not a signature. Separately, `main` only accepts commits GitHub shows as **Verified**, and a squash merge cannot get around that, because GitHub checks the commits in the pull request.
 
-Sign with the SSH key you already use for GitHub:
+Before requesting review, check **Commit signatures and DCO** on the latest push.
+It checks every PR commit, including merges, for a GitHub-verified signature and
+a final `Signed-off-by: Name <email>` trailer matching the author or committer.
+Open the run details for affected commit IDs. Incomplete results fail the check.
+Split PRs over 250 commits so the full list can be verified.
+
+Use `git commit -s -S` to supply both. Sign with the SSH key you already use for GitHub:
 
 ```bash
 git config --global gpg.format ssh
@@ -400,7 +406,23 @@ git config --global commit.gpgsign true
 
 Then add that key on [GitHub](https://github.com/settings/keys) as a **Signing Key**. GPG and S/MIME also work; see [GitHub's guide](https://docs.github.com/en/authentication/managing-commit-signature-verification).
 
-Already pushed unsigned commits? Run `git rebase --exec 'git commit --amend --no-edit -S -s' origin/main`, then `git push --force-with-lease`. If this gets in your way, say so on your pull request and a maintainer will help.
+If the check reports a mismatched sign-off, confirm `git config user.name` and
+`git config user.email` identify you and that GitHub recognizes your email.
+On a clean PR branch with one commit, run `git commit --amend -s -S` and
+remove any stale trailer of your own in the editor. Preserve other contributors'
+trailers. Only sign off contributions you can certify under the DCO.
+
+To repair several commits of your own, fetch the project's main branch and
+replay them with both flags. This rewrites your PR branch and drops merge
+commits. Coordinate first if others are working on the branch.
+
+```bash
+git fetch https://github.com/koda-ai-studio/agent-bom.git main
+git rebase --force-rebase --no-rebase-merges --exec 'git commit --amend --no-edit -s -S' FETCH_HEAD
+```
+
+Review the result, rerun your tests, then use `git push --force-with-lease`
+on your PR branch. If the lease fails or you need help, ask on the PR.
 
 ---
 

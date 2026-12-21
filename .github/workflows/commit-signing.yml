@@ -1,0 +1,75 @@
+name: Commit signing
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+# Run only the base workflow. Never check out PR code or evaluate PR text.
+permissions:
+  pull-requests: read
+  statuses: write
+
+jobs:
+  signing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check every PR commit
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {execFileSync} = require("node:child_process");
+            const pr = context.payload.pull_request;
+            const request = {...context.repo, pull_number: pr.number};
+            const status = (state, description) => github.rest.repos.createCommitStatus({
+              ...context.repo, sha: pr.head.sha, state, description,
+              context: "Commit signatures and DCO",
+              target_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            });
+
+            function signedOff(commit) {
+              // Parse the final trailer block only. Commit text goes to stdin, never a shell.
+              const trailers = execFileSync("git", ["interpret-trailers", "--parse", "--no-divider"], {
+                input: commit.message, encoding: "utf8", timeout: 2000, stdio: ["pipe", "pipe", "pipe"]
+              });
+              return [commit.author, commit.committer].some(person => {
+                if (!person?.name?.trim() || !/^[^<>\s@]+@[^<>\s@]+$/.test(person.email)) return false;
+                const expected = `Signed-off-by: ${person.name} <${person.email}>`.toLowerCase();
+                return trailers.split("\n").some(line => line.toLowerCase() === expected);
+              });
+            }
+
+            await status("pending", "Checking every commit for a verified signature and DCO sign-off");
+            try {
+              // The pull request commits endpoint returns at most 250 commits.
+              const commits = await github.paginate(github.rest.pulls.listCommits, {...request, per_page: 100});
+              const {data: current} = await github.rest.pulls.get(request);
+              const ids = new Set(commits.map(item => item.sha));
+              if (current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha ||
+                  !ids.has(pr.head.sha) || ids.size !== commits.length ||
+                  current.commits !== commits.length || current.commits > 250) {
+                await status("error", "Incomplete or changed commit list. Refresh the PR or split PRs over 250 commits.");
+                core.setFailed("Could not verify the full PR at this revision. Refresh the PR or split PRs over 250 commits.");
+                return;
+              }
+
+              let failures = 0;
+              for (const {sha, commit} of commits) {
+                const missing = [];
+                if (commit.verification?.verified !== true) missing.push("verified signature (-S)");
+                if (!signedOff(commit)) missing.push("matching Signed-off-by trailer (-s)");
+                if (missing.length) {
+                  failures++;
+                  core.error(`${sha.slice(0, 12)} needs ${missing.join(" and ")}.`);
+                }
+              }
+              if (failures) {
+                await status("failure", `${failures} of ${commits.length} commits need attention. See run details.`);
+                core.setFailed("See CONTRIBUTING.md → Signing your commits. Use git commit -s -S and update your PR branch.");
+              } else {
+                await status("success", `Verified signatures and matching DCO sign-offs on all ${commits.length} commits`);
+              }
+            } catch {
+              await status("error", "Could not verify commit metadata. Retry this check.");
+              core.setFailed("Commit verification failed. Retry this check.");
+            }
