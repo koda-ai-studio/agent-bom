@@ -2237,13 +2237,13 @@ jobs:
       - name: Install build deps (Alpine)
         run: |
           for attempt in 1 2 3; do
-            if apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq; then
+            if apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq nodejs; then
               exit 0
             fi
             echo "apk add failed on attempt ${attempt}; retrying after transient package-index/network failure..."
             sleep $((attempt * 5))
           done
-          apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq
+          apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq nodejs
 
       - name: Install uv
         uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
