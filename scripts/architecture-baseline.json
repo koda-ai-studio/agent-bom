@@ -4850,7 +4850,7 @@
     },
     "resolver.py::resolve_all_versions": {
       "complexity": 34,
-      "function_lines": 152
+      "function_lines": 114
     },
     "resolvers/drift_detector.py": {
       "deferred_imports": 1
