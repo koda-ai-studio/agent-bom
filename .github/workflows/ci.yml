@@ -2285,6 +2285,8 @@ jobs:
               tests/api/test_api_auth_me.py \
               tests/test_quickstart.py \
               tests/test_deploy_teardown.py \
+              tests/test_commit_signing_workflow.py::test_signed_and_signed_off \
+              tests/test_release_storefront_contract.py::test_capture_input_digest_matches_the_javascript_mirror \
               tests/api/test_api_compliance_auth.py::test_posture_accepts_trusted_proxy_headers \
               tests/test_context_graph.py::TestAPIContextGraph::test_api_endpoint_returns_graph \
               tests/test_context_graph.py::TestAPIContextGraph::test_api_agent_filter
