@@ -124,8 +124,8 @@ def _pod_image_inventory(image: str) -> tuple[list[Package], dict | None]:
             from agent_bom.cloud.container_sbom import scan_container_image
 
             container_sbom = scan_container_image(image).to_dict()
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("Container SBOM scan skipped for %s: %s", image, sanitize_text(exc))
+        except COLLECTION_ERRORS as exc:
+            logger.debug("RunPod image assessment unavailable (%s)", sanitize_text(type(exc).__name__))
     return packages, container_sbom
 
 
@@ -162,6 +162,7 @@ def _pod_agent(pod: dict) -> Agent:
             "location": location,
             "image": image,
             "container_sbom": container_sbom,
+            "container_sbom_status": "assessed" if container_sbom and container_sbom.get("config_assessed") else "not_assessed",
             "cloud_origin": build_cloud_origin(
                 provider="runpod",
                 service="compute",
@@ -234,7 +235,11 @@ def discover(
         pods = inventory_list(data.get("myself"), "pods")
 
         for pod in pods:
-            agents.append(_pod_agent(pod))
+            agent = _pod_agent(pod)
+            agents.append(agent)
+        skipped = sum(1 for agent in agents if agent.metadata["image"] and agent.metadata["container_sbom_status"] == "not_assessed")
+        if skipped:
+            warnings.append(f"runpod:pods:unavailable: Container image SBOM not assessed for {skipped} pod(s). Assessment incomplete.")
 
     except COLLECTION_ERRORS as exc:
         warnings.append(collection_warning("runpod", "pods", exc))
