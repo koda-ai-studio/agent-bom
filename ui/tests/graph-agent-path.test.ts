@@ -174,6 +174,16 @@ it("routes a credential to the tool's outer port without crossing the tool capti
   graph.edges = graph.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target) && edge.relationship !== "invoked");
   graph.edges.push({ ...graph.edges[0]!, id: "via", source: "cred:aws", target: "tool:exec", relationship: "reaches_tool" });
   const flow = buildUnifiedFlowGraph(graph, { layers: createExpandedGraphFilters().layers, severity: null, agentName: null, vulnOnly: false, maxDepth: 32 });
+  for (const node of flow.nodes.filter(n => n.id === root || n.id === "server:filesystem")) {
+    node.data.findingAggregate = counts.node_aggregates["server:filesystem"].aggregate;
+    node.data.onExploreFindings = () => {};
+  }
+  // Read-only disclosure groups should not hide relationship verbs.
+  graph.nodes.push({ ...graph.nodes[0]!, id: "agent:source" });
+  const extra = { ...graph.edges[0]!, id: "entry", source: "agent:source", target: root, relationship: "platform_for" };
+  graph.edges.push(extra);
+  flow.nodes.push({ ...flow.nodes[0]!, id: extra.source });
+  flow.edges.push({ ...extra, data: { relationship: extra.relationship } });
   const result = agentPathGraph(graph, flow, root, () => {});
   const via = result.edges.find(edge => edge.id === "via");
   expect(via).toMatchObject({ source: "cred:aws", target: "tool:exec", targetHandle: "context", data: { outsideColumn: true } });

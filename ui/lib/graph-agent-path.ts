@@ -112,7 +112,8 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
   const pathPairs = new Set(primary.slice(1).map((id, index) => `${primary[index]}\0${id}`));
   // One amber route, to the data the path ends at; other capabilities branch in the structure colour.
   const exposure = primary[0] === INTERNET_ANCHOR_ID;
-  const small = nodes.length <= 7 && edges.length <= 6;
+  const small = !exposure && nodes.filter(node => !node.data.displayOnly).length <= 7
+    && edges.filter(edge => !edge.data?.displayOnly).length <= 6;
   return {
     nodes: nodes.map(node => ({ ...node, position: layout.positions.get(node.id)!, style: { ...node.style, width: 152, "--graph-node-card-width": "152px" },
       data: { ...node.data, scopePorts: true, scopeFindingLabel: false, pathPresentation: true,
