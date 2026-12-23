@@ -673,17 +673,13 @@ def _build_lateral_path(
 # ── Interaction risk detector ─────────────────────────────────────────────
 
 
-def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
-    """Identify risky cross-agent interaction patterns in the graph."""
-    risks: list[InteractionRisk] = []
-
-    # Collect cross-agent patterns from edges
+def _collect_shared_agents(graph: ContextGraph) -> tuple[dict[str, list[str]], dict[str, str], dict[str, list[str]]]:
+    """Collect agents sharing a server or credential, keyed by identity."""
     shared_servers: dict[str, list[str]] = defaultdict(list)
     shared_labels: dict[str, str] = {}
     shared_creds: dict[str, list[str]] = defaultdict(list)
 
-    # Large shared groups keep membership once on the shared resource node,
-    # rather than duplicating a full agent list on every linear edge.
+    # Large shared groups keep membership once on the shared resource node.
     for node in graph.nodes.values():
         members = node.metadata.get("shared_agents")
         if not isinstance(members, list):
@@ -694,7 +690,6 @@ def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
             shared_labels[identity_key] = node.label
         elif node.kind == NodeKind.CREDENTIAL:
             shared_creds[node.label].extend(str(name) for name in members)
-
     for edge in graph.edges:
         if edge.kind == EdgeKind.SHARES_SERVER:
             srv_name = edge.metadata.get("shared_identity_key", edge.metadata.get("server", ""))
@@ -719,8 +714,14 @@ def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
                 a1 = graph.nodes[edge.source].label if edge.source in graph.nodes else edge.source.removeprefix("agent:")
                 a2 = graph.nodes[edge.target].label if edge.target in graph.nodes else edge.target.removeprefix("agent:")
                 shared_creds[cred_name].extend([a1, a2])
+    return shared_servers, shared_labels, shared_creds
 
-    # ── Pattern: shared credential ────────────────────────────────────
+
+def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
+    """Identify risky cross-agent interaction patterns in the graph."""
+    risks: list[InteractionRisk] = []
+    shared_servers, shared_labels, shared_creds = _collect_shared_agents(graph)
+
     for cred_name, agent_names in shared_creds.items():
         unique = sorted(set(agent_names))
         if len(unique) >= 2:
@@ -738,7 +739,6 @@ def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
                 )
             )
 
-    # ── Pattern: shared server ────────────────────────────────────────
     for identity_key, agent_names in shared_servers.items():
         srv_name = shared_labels.get(identity_key, "remote server")
         unique = sorted(set(agent_names))
@@ -755,7 +755,6 @@ def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
                 )
             )
 
-    # ── Pattern: EXECUTE tool overlap ─────────────────────────────────
     execute_agents: dict[str, set[str]] = defaultdict(set)
     for node in graph.nodes.values():
         if node.kind == NodeKind.TOOL:
@@ -782,7 +781,6 @@ def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
                 )
             )
 
-    # ── Pattern: multi-hop vulnerability in shared server ─────────────
     for edge in graph.edges:
         if edge.kind == EdgeKind.VULNERABLE_TO:
             srv_id = edge.source
@@ -795,9 +793,9 @@ def compute_interaction_risks(graph: ContextGraph) -> list[InteractionRisk]:
             if sev not in ("critical", "high"):
                 continue
             srv_name = srv_node.label
-            identity_key = srv_node.metadata.get("shared_identity_key")
-            if identity_key in shared_servers:
-                unique = sorted(set(shared_servers[identity_key]))
+            vuln_identity_key = srv_node.metadata.get("shared_identity_key")
+            if isinstance(vuln_identity_key, str) and vuln_identity_key in shared_servers:
+                unique = sorted(set(shared_servers[vuln_identity_key]))
                 risks.append(
                     InteractionRisk(
                         pattern="multi_hop_vuln",
