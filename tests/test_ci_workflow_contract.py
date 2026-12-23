@@ -417,13 +417,7 @@ def test_pull_request_pytest_reports_slowest_tests() -> None:
     assert "--cov-report=" in coverage_line
 
 
-PR_EXCLUDED_POST_MERGE_JOBS = (
-    "graph-performance",
-    "output-scale-performance",
-    "sdk-import-smoke",
-    "action-dogfood",
-    "docker",
-)
+PR_EXCLUDED_POST_MERGE_JOBS = ("docker",)
 
 
 REQUIRED_CI_JOBS = ("security", "lint", "build", "test")
@@ -434,8 +428,8 @@ def _marker_filter(run: str) -> str:
     return run.split(' -m "', 1)[1].split('"', 1)[0]
 
 
-def test_pull_requests_run_affected_tests_while_nightly_keeps_the_matrix() -> None:
-    """PRs prove the affected selection; the queue proves the full shards; nightly, manual and release runs prove the matrix."""
+def test_pull_requests_run_full_shards_while_nightly_keeps_the_matrix() -> None:
+    """PRs and the queue prove the full shards; nightly, manual and release runs prove the matrix."""
     jobs = _ci()["jobs"]
     nightly_or_manual = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
     assert jobs["test-main"]["if"] == "${{ !cancelled() && " + nightly_or_manual + " }}"
@@ -443,11 +437,13 @@ def test_pull_requests_run_affected_tests_while_nightly_keeps_the_matrix() -> No
     assert "steps" not in jobs["test-main"]
     assert "test-coverage" not in jobs
     assert jobs["test-shard"]["if"] == (
-        "${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'push' && " + QUEUE_GUARD + ")) }}"
+        "${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && "
+        + QUEUE_GUARD
+        + ")) }}"
     )
     assert "test-queue-shard" not in jobs
     assert "needs.changes.outputs.postgres != 'false'" in jobs["postgres-integration"]["if"]
-    assert jobs["test-smoke"]["if"] == "${{ !cancelled() && github.event_name != 'merge_group' && github.event_name != 'push' }}"
+    assert jobs["test-smoke"]["if"] == "${{ !cancelled() && " + nightly_or_manual + " }}"
     assert "test-pr-shard" not in jobs
     for name in PR_EXCLUDED_POST_MERGE_JOBS:
         condition = jobs[name]["if"]
@@ -566,7 +562,7 @@ def test_main_push_aggregator_requires_the_full_suite() -> None:
     for lane in lanes:
         assert lane in core["needs"], lane
     run = next(step["run"] for step in core["steps"] if step.get("name") == "Require every applicable correctness lane")
-    assert 'if [ "$EVENT_NAME" != "pull_request" ]' in run
+    assert 'if [ "$EVENT_NAME" != "pull_request" ]' not in run
     for variable in ("MAIN_RESULT", "SHARD_RESULT", "GRAPH_RESULT", "OUTPUT_SCALE_RESULT", "SDK_SMOKE_RESULT", "POSTGRES_RESULT"):
         assert f'"${variable}"' in run
     assert core["steps"][0]["env"]["EVENT_NAME"] == "${{ github.event_name }}"
@@ -623,11 +619,11 @@ def test_pr_runs_cancel_superseded_runs_and_every_main_push_completes() -> None:
 
 
 # Lanes each event must prove; every other lane must be skipped or succeed.
-# PRs prove the affected selection; merge groups prove the sharded 3.13 suite;
+# PRs and merge groups prove the sharded 3.13 suite;
 # a main push the queue already proved needs nothing more; any other main push
 # proves what a merge group would; nightly and manual runs prove the matrix.
 _EVENT_PROOF = {
-    "pull_request": ("SMOKE_RESULT", "POSTGRES_RESULT"),
+    "pull_request": ("POSTGRES_RESULT", "SHARD_RESULT", "GRAPH_RESULT", "OUTPUT_SCALE_RESULT", "SDK_SMOKE_RESULT"),
     "merge_group": (
         "POSTGRES_RESULT",
         "SHARD_RESULT",
@@ -871,7 +867,7 @@ def test_output_scale_budgets_run_in_a_dedicated_uninstrumented_lane() -> None:
 
     assert setup["with"]["python-version"] == "3.11"
     assert scale_job["needs"] == "changes"
-    assert "github.event_name != 'pull_request'" in scale_job["if"]
+    assert _evaluate(scale_job["if"], "pull_request", {"queue_proven": ""})
     assert "tests/test_release_output_scale_contract.py" in run
     assert "-m output_performance" in run
     assert "--cov" not in run
@@ -993,13 +989,13 @@ def test_dependency_review_accepts_regex_declared_dual_license() -> None:
     assert "derived from CPython 2.6/3.1" in workflow
 
 
-def test_alpine_installs_jq_for_registry_selector_contracts() -> None:
-    """The full musl suite executes jq, including after bootstrap retries."""
+def test_alpine_installs_registry_and_commit_signing_tools() -> None:
+    """The full musl suite executes jq and Node.js, including after bootstrap retries."""
     steps = _ci()["jobs"]["test-alpine"]["steps"]
     install = next(step for step in steps if step.get("name") == "Install build deps (Alpine)")
     commands = [line for line in install["run"].splitlines() if "apk add --no-cache" in line]
     assert commands
-    assert all("jq" in command.replace(";", " ").split() for command in commands)
+    assert all({"jq", "nodejs"} <= set(command.replace(";", " ").split()) for command in commands)
 
 
 def test_pip_audit_reuses_only_proven_identical_dependency_inputs() -> None:
@@ -1231,11 +1227,8 @@ def test_changed_domain_smoke_shards_keep_every_selected_test_required() -> None
     assert 'require "Affected tests and contract smoke" "$SMOKE_RESULT"' in gate["run"]
 
 
-def test_affected_tests_are_required_unless_merge_group_shards_replace_them() -> None:
-    """A PR must prove the affected tests; a merge group proves the full shards instead."""
-    base = {"POSTGRES_REQUIRED": "false", "SHARD_RESULT": "skipped"}
-    for smoke in ("success", "skipped", "failure", "cancelled"):
-        assert _run_correctness_gate("pull_request", {**base, "SMOKE_RESULT": smoke}) == (smoke == "success"), smoke
+def test_pr_and_queue_require_identical_python_proof() -> None:
+    assert set(_EVENT_PROOF["pull_request"]) == set(_EVENT_PROOF["merge_group"])
     full = {
         "POSTGRES_REQUIRED": "false",
         "GRAPH_RESULT": "success",
@@ -1245,8 +1238,9 @@ def test_affected_tests_are_required_unless_merge_group_shards_replace_them() ->
     for smoke in ("success", "skipped", "failure", "cancelled"):
         for shard in ("success", "skipped", "failure", "cancelled"):
             expected = smoke in ("success", "skipped") and shard == "success"
-            outcome = _run_correctness_gate("merge_group", {**full, "SMOKE_RESULT": smoke, "SHARD_RESULT": shard})
-            assert outcome == expected, (smoke, shard)
+            for event in ("pull_request", "merge_group"):
+                outcome = _run_correctness_gate(event, {**full, "SMOKE_RESULT": smoke, "SHARD_RESULT": shard})
+                assert outcome == expected, (event, smoke, shard)
     for event in ("schedule", "workflow_dispatch"):
         proof = dict.fromkeys(_EVENT_PROOF[event], "success")
         assert not _run_correctness_gate(event, {**proof, "SMOKE_RESULT": "skipped"}), event
@@ -1283,7 +1277,7 @@ def test_smoke_and_full_shards_are_complementary_on_merge_gating_events() -> Non
                     runs_shard = eval(shard, {"__builtins__": {}}, context)
                     if event == "push" and proven == "true":
                         assert not runs_shard and not runs_smoke, (event, result, full)
-                    elif event in ("merge_group", "push"):
+                    elif event in ("pull_request", "merge_group", "push"):
                         assert runs_shard and not runs_smoke, (event, result, full, proven)
                     else:
                         assert runs_smoke and not runs_shard, (event, result, full)
@@ -1328,14 +1322,15 @@ def test_correctness_pytest_lanes_use_every_runner_core() -> None:
 
 
 def test_optional_correctness_lanes_require_success_when_selected() -> None:
+    proof = dict.fromkeys(_EVENT_PROOF["pull_request"], "success")
     for required in ("true", "false", ""):
         for result in ("success", "skipped", "failure", "cancelled"):
-            outcomes = {"SMOKE_RESULT": "success", "POSTGRES_REQUIRED": required, "POSTGRES_RESULT": result}
+            outcomes = {**proof, "POSTGRES_REQUIRED": required, "POSTGRES_RESULT": result}
             expected = result == "success" or (result == "skipped" and required == "false")
             assert _run_correctness_gate("pull_request", outcomes) == expected, (required, result)
     for result in ("success", "skipped", "failure", "cancelled"):
-        outcomes = {"SMOKE_RESULT": "success", "POSTGRES_REQUIRED": "false", "SHARD_RESULT": result}
-        assert _run_correctness_gate("pull_request", outcomes) == (result in ("success", "skipped")), result
+        outcomes = {**proof, "SMOKE_RESULT": "success", "SHARD_RESULT": result}
+        assert _run_correctness_gate("pull_request", outcomes) == (result == "success"), result
 
 
 def test_full_and_postgres_conditions_fail_closed_on_missing_flags() -> None:
@@ -1401,6 +1396,21 @@ def test_workflow_classifier_combines_writer_and_shared_input_routing(tmp_path) 
         values = dict(line.split("=", 1) for line in output.read_text().splitlines())
         for key, value in expected.items():
             assert values[key] == value, (paths, key, values)
+        jobs = _ci()["jobs"]
+        # Resolve job outputs, including the PR overrides, even for docs-only diffs.
+        for name, expression in jobs["changes"]["outputs"].items():
+            if name in {"affected_shards", "queue_proven"}:
+                continue
+            source = f"steps.classify.outputs.{name}"
+            assert source in expression
+            if "github.event_name" in expression:
+                forced = "false" if name == "docs_only" else "true"
+                assert expression == "${{ github.event_name == 'pull_request' && '" + forced + "' || " + source + " }}"
+                values[name] = forced
+        values["queue_proven"] = ""
+        for job in (*QUEUE_LANES, "api-image", "test-alpine", "ui-product-proof"):
+            assert _evaluate(jobs[job]["if"], "pull_request", values), (paths, job)
+        assert values["docs_only"] == "false"
 
 
 def test_merge_group_full_suite_runs_in_sixteen_balanced_shards() -> None:
@@ -1558,7 +1568,7 @@ def test_release_ui_context_aggregates_every_playwright_shard() -> None:
     assert gate["name"] == "UI E2E and container smoke"
     assert gate["name"] in REQUIRED_UI_JOBS
     assert {"changes", "ui-e2e-shard", "ui-e2e-smoke", "ui-container-smoke"} <= set(gate["needs"])
-    assert "pull_request" not in shard["if"].replace("github.event_name != 'pull_request'", "")
+    assert _evaluate(shard["if"], "pull_request", {"queue_proven": ""})
     # Shards are never path-gated; only a queue-proven push (merge group already ran them) skips them.
     assert "needs.changes" not in shard["if"].replace(QUEUE_GUARD, "")
     assert container["if"].startswith(gate["if"].rstrip())
@@ -1594,7 +1604,7 @@ def test_ui_e2e_gate_fails_on_any_failed_or_missing_required_lane() -> None:
     assert step["env"]["SHARD_RESULT"] == "${{ needs.ui-e2e-shard.result }}"
     assert step["env"]["SMOKE_RESULT"] == "${{ needs.ui-e2e-smoke.result }}"
     assert step["env"]["CONTAINER_RESULT"] == "${{ needs.ui-container-smoke.result }}"
-    assert step["env"]["SHARD_REQUIRED"] == "${{ github.event_name != 'pull_request' }}"
+    assert step["env"]["SHARD_REQUIRED"] == "true"
     outcomes = ("success", "skipped", "failure", "cancelled")
     others = {"SHARD_RESULT": "skipped", "SHARD_REQUIRED": "false", "SMOKE_RESULT": "skipped", "SMOKE_REQUIRED": "false"}
     others |= {"CONTAINER_RESULT": "skipped", "CONTAINER_REQUIRED": "false", "PROOF_RESULT": "success", "PROOF_REQUIRED": "true"}
