@@ -348,3 +348,32 @@ def test_refresh_gate_retains_evidence_even_when_the_verdict_fails(job: str, fmt
     assert receipt["uses"].startswith("actions/upload-artifact@")
     assert receipt["with"]["path"] == evidence
     assert receipt["with"]["name"] == f"{job}-scan-evidence"
+
+
+@pytest.mark.parametrize("job", ["refresh-latest", "refresh-collector-latest"])
+def test_refresh_only_updates_reviewed_snowflake_lock(job, tmp_path):
+    """Reject unexpected release inputs and resolver drift before Docker builds."""
+    import hashlib
+    import os
+    import subprocess
+
+    overlay, _ = _refresh_step(job, "Apply current runtime security overlay")
+    index, step = _refresh_step(job, "Refresh the released Snowflake connector")
+    pin, _ = _refresh_step(job, "Keep the rebuilt release version on the overlaid Dockerfile")
+    assert overlay < index < pin
+    assert step["if"] == "steps.release.outputs.tag == 'v0.116.0'"
+    assert "uv lock --upgrade-package 'snowflake-connector-python==4.8.1'" in step["run"]
+    lock = tmp_path / "uv.lock"
+    lock.write_text("unexpected input")
+    fake = tmp_path / "uv"
+    fake.write_text('#!/bin/sh\nprintf "%s" "$OUTPUT" > uv.lock\n')
+    fake.chmod(0o700)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "OUTPUT": "unexpected output"}
+    command = ["bash", "-c", step["run"]]
+    assert subprocess.run(command, cwd=tmp_path, env=env).returncode != 0
+    assert lock.read_text() == "unexpected input"
+    script = step["run"].replace(
+        "8de8bab9851cf869686553d195856412eee2da685a8218eb9fdb18b0d48476bb", hashlib.sha256(lock.read_bytes()).hexdigest()
+    )
+    assert subprocess.run(["bash", "-c", script], cwd=tmp_path, env=env).returncode != 0
+    assert lock.read_text() == "unexpected output"
