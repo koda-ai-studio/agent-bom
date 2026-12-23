@@ -1139,6 +1139,20 @@ describe("FindingsPage", () => {
 });
 
 describe("Findings lane navigation", () => {
+  it("explains an empty default lane and opens the other issues without losing scope", async () => {
+    navigationState.query = "";
+    apiMock.listFindingTriage.mockResolvedValue({ triage: [] });
+    apiMock.listFindings.mockResolvedValue({
+      findings: [], total: 0, facets: { lane: { vulnerabilities: 0, other: 3 } },
+    });
+    render(<FindingsPage />);
+    expect(await screen.findByText(/Vulnerabilities · 0 findings · Last 90 days/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 3 issues" }));
+    await waitFor(() => expect(apiMock.listFindings.mock.calls.at(-1)?.[0]).not.toHaveProperty("lane"));
+    expect(apiMock.listFindings.mock.calls.at(-1)?.[0]).toMatchObject({ offset: 0, windowDays: 90 });
+    expect(screen.queryByRole("button", { name: "Show all 3 issues" })).not.toBeInTheDocument();
+  });
+
   it("defaults to vulnerabilities and shows authoritative group counts", async () => {
     navigationState.query = "";
     apiMock.listFindingTriage.mockResolvedValue({ triage: [] });
@@ -1160,6 +1174,7 @@ describe("Findings lane navigation", () => {
     render(<FindingsPage />);
     expect(await screen.findByRole("tab", { name: "Cloud config ≥4" })).toBeVisible();
     expect(screen.getByText(/partial; lower bounds/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Show all 12 issues/ })).not.toBeInTheDocument();
     expect(screen.getByText("No findings match this lane and its filters.")).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: "All findings ≥12" }));
     await waitFor(() => expect(apiMock.listFindings.mock.calls.at(-1)?.[0]).not.toHaveProperty("lane"));
