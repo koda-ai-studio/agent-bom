@@ -406,13 +406,17 @@ def test_capture_input_digest_still_moves_for_a_public_asset_change(mirror: Path
     assert during != before
 
 
-def test_capture_input_digest_matches_the_javascript_mirror() -> None:
+@pytest.mark.parametrize("different_owner", [False, True])
+def test_capture_input_digest_matches_the_javascript_mirror(monkeypatch, different_owner) -> None:
     """scripts/check_release_consistency.py and ui/scripts/product-proof-provenance.mjs
     must compute byte-identical digests, since the recorded manifest value is
     produced by the JS side and verified by the Python side."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not available in this environment")
+    if different_owner:
+        # Simulate a host-owned checkout mounted in the Alpine CI container.
+        monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
     python_digest = check_release_consistency._compute_product_screenshot_inputs_digest()
     script = (
         "import('./ui/scripts/product-proof-provenance.mjs')"
