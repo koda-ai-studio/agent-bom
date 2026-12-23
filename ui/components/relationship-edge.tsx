@@ -86,6 +86,18 @@ export function qualifiedLabel(relationship: string, label: React.ReactNode, dat
   return <>{label.slice(0, -suffix.length)}<span className="sr-only">{suffix}</span></>;
 }
 
+// The 152px path cards have centred glyphs. Turn outside the caption,
+// then enter the other glyph from the same side of the column.
+function outsideColumnPath({ sourceX, sourceY, targetX, targetY }: EdgeProps): [string, number, number] {
+  const x = Math.max(sourceX, targetX) + 66;
+  const radius = Math.min(16, Math.abs(targetY - sourceY) / 2);
+  const dy = Math.sign(targetY - sourceY) * radius;
+  return [
+    `M${sourceX},${sourceY} H${x - radius} Q${x},${sourceY} ${x},${sourceY + dy} V${targetY - dy} Q${x},${targetY} ${x - radius},${targetY} H${targetX}`,
+    x, (sourceY + targetY) / 2,
+  ];
+}
+
 export function RelationshipEdge(props: EdgeProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -108,10 +120,10 @@ export function RelationshipEdge(props: EdgeProps) {
   const nodes = useStore(state => state.nodes);
   const edges = useStore(state => state.edges);
   const portLane = useMemo(() => {
-    if (!edges || nodes.length > ROUTED_NODE_LIMIT) return undefined;
+    if (props.data?.directOverview || !edges || nodes.length > ROUTED_NODE_LIMIT) return undefined;
     const placed = new Map(nodes.filter(node => !node.hidden).map(node => [node.id, node.position]));
     return relationshipLaneFor(props.id, edges, id => placed.get(id)?.y, id => placed.get(id)?.x);
-  }, [edges, nodes, props.id]);
+  }, [edges, nodes, props.id, props.data?.directOverview]);
   const packageFinding = relationship === "vulnerable_to"
     && nodes.some(node => node.id === props.source && node.data.nodeType === "package")
     && nodes.some(node => node.id === props.target
@@ -128,11 +140,11 @@ export function RelationshipEdge(props: EdgeProps) {
         : props.label ?? (inspectLabel && relationship ? relationshipEdgeLabelText(relationship, props.data) : null);
   const zoom = useStore(state => state.transform[2]);
   const labelRef = useRef<HTMLDivElement>(null);
-  const obstacles = useMemo(() => nodes.filter(node => !node.hidden).map(node => ({
+  const obstacles = useMemo(() => props.data?.directOverview ? [] : nodes.filter(node => !node.hidden).map(node => ({
     id: node.id, ...node.position,
     width: node.measured?.width ?? node.width ?? 240,
     height: node.measured?.height ?? node.height ?? 180,
-  })), [nodes]);
+  })), [nodes, props.data?.directOverview]);
   // Rise beside the upstream node before approaching a wide target caption.
   const earlyRise: [string, number, number] = [`M${props.sourceX},${props.sourceY} C${props.sourceX + 8},${props.sourceY} ${props.sourceX + 8},${props.targetY} ${props.targetX},${props.targetY}`,
     props.sourceX + 6 + (props.targetX - props.sourceX) / 8, (props.sourceY + props.targetY) / 2];
@@ -140,7 +152,7 @@ export function RelationshipEdge(props: EdgeProps) {
   const dx = props.targetX - props.sourceX;
   const lateDescent: [string, number, number] = [`M${props.sourceX},${props.sourceY} C${props.sourceX + dx / 2},${props.sourceY} ${props.sourceX + dx / 2},${props.targetY} ${props.targetX},${props.targetY}`,
     props.sourceX + dx / 2, (props.sourceY + props.targetY) / 2];
-  const [path, routeX, routeY] = props.data?.lateDescent ? lateDescent : props.data?.earlyRise ? earlyRise : props.data?.directOverview ? getBezierPath(props) : relationshipPath(props, obstacles, props.data?.phoneLayout ? undefined : portLane);
+  const [path, routeX, routeY] = props.data?.outsideColumn ? outsideColumnPath(props) : props.data?.lateDescent ? lateDescent : props.data?.earlyRise ? earlyRise : props.data?.directOverview ? getBezierPath(props) : relationshipPath(props, obstacles, props.data?.phoneLayout ? undefined : portLane);
   const anchor = props.data?.labelAnchor === "source" || props.data?.labelAnchor === "target" ? anchoredLabelPoint(props, props.data.labelAnchor) : null;
   const x = anchor?.x ?? routeX, y = anchor?.y ?? routeY;
   useLayoutEffect(() => { scheduleRelationshipLabelLayout(labelRef.current); }, [path, zoom, label, x, y, visibility, inspecting]);

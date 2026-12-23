@@ -141,9 +141,9 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const labels = new Map(graph.nodes.map(node => [node.id, node.label]));
   const findingNodes = flow.nodes.filter(node => !node.data.displayOnly && (node.data.findingAggregate?.issue_count ?? 0) > 0);
   const rootFinding = findingNodes.find(node => node.id === rootId);
-  const visibleIds = new Set(flow.edges.filter(edge => !edge.data?.displayOnly).map(edge => edge.id));
+  const visibleIds = new Map(flow.edges.filter(edge => !edge.data?.displayOnly).map(edge => [edge.id, edge]));
   const visibleEdges = (neighbors || !pathAvailable ? graph.edges : graph.edges.filter(edge => visibleIds.has(edge.id))).map(record => {
-    const reading = flow.edges.find(edge => edge.id === record.id);
+    const reading = visibleIds.get(record.id);
     return reading?.data?.inverseRecordedRelationship ? {...record, source: reading.source, target: reading.target, relationship: String(reading.data.relationship)} : record;
   });
   const scope = response && !neighbors && pathAvailable ? scopeBreadcrumb(response, flow.nodes.map(node => node.id)) : null;
@@ -160,6 +160,15 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const assetCount = flow.nodes.filter(node => !node.data.displayOnly).length;
   const connectionList = narrow || flow.nodes.length > 14 || ((neighbors || !pathAvailable) && (graph.nodes.length > 7 || graph.edges.length > 7 || flow.nodes.some(node => node.position.y > 400)));
   return <>
+    {graph.nodes.some(node => node.id === rootId && node.attributes?.source === "bundled-first-run-sample") &&
+      <section aria-label="Sample workspace" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-outline bg-surface px-4 py-2 text-xs">
+        <p className="text-ink-secondary"><strong className="text-foreground">Sample workspace</strong> · Quickstart shows configured access and skips package vulnerability checks.</p>
+        <details className="min-w-0">
+          <summary className="cursor-pointer font-medium underline underline-offset-4">Scan your project</summary>
+          <p className="mt-2">Stop the sample server. Run this from your repository root to query advisory services and save a private report and graph.</p>
+          <code className="mt-1 block select-all whitespace-normal break-words">agent-bom quickstart --project . --run --open</code>
+        </details>
+      </section>}
     <div role="toolbar" aria-label="Agent connections view" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-outline px-4 py-2">
       <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{partial ? " · partial neighborhood" : ""}.</p></div>
       {browse && <button type="button" className="graph-page-action text-xs" onClick={() => setDirect(true)}>Browse direct connections</button>}
