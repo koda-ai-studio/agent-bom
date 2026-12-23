@@ -353,6 +353,14 @@ def test_version_alignment_fails_fast_when_uv_lock_is_stale() -> None:
     assert lock_check_index < dependency_install_index
 
 
+def test_alpine_subset_checks_node_and_git_before_merge() -> None:
+    job = _ci()["jobs"]["test-alpine"]
+    step = next(step for step in job["steps"] if step.get("name") == "Run tests (musl)")
+    subset = step["run"].split("else", 1)[1]
+    assert "tests/test_commit_signing_workflow.py::test_signed_and_signed_off" in subset
+    assert "tests/test_release_storefront_contract.py::test_capture_input_digest_matches_the_javascript_mirror" in subset
+
+
 def test_alpine_full_suite_timeout_leaves_musl_headroom() -> None:
     """Every musl shard retains a finite 45-minute execution ceiling."""
     assert _ci()["jobs"]["test-alpine"]["timeout-minutes"] == 45

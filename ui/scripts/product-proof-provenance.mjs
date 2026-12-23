@@ -71,7 +71,8 @@ async function dependencyDigestEntries(repoRoot) {
 export async function computeCaptureInputsDigest(repoRoot) {
   const { stdout: trackedOutput } = await execFileAsync(
     "git",
-    ["ls-files", "-z", "--", ...PRODUCT_SCREENSHOT_INPUTS],
+    // Mirror the Python digest guard for host-owned container mounts.
+    ["-c", `safe.directory=${path.resolve(repoRoot)}`, "ls-files", "-z", "--", ...PRODUCT_SCREENSHOT_INPUTS],
     { cwd: repoRoot, encoding: "buffer" },
   );
   const digest = createHash("sha256");
