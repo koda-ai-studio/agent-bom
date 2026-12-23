@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from tests._demo_estate_fixtures import VIEWER
 
 _TENANT = "default"
-_REQUESTS_CVE = "CVE-2023-32681"
 
 
 def _get(client: TestClient, path: str, **params: object) -> dict:
