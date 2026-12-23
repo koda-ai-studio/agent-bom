@@ -64,7 +64,7 @@ def apply_node_budget(graph: "UnifiedGraph", budget: int | None) -> "UnifiedGrap
     graph.edges = []
     graph.adjacency = defaultdict(list)
     graph.reverse_adjacency = defaultdict(list)
-    graph._edge_keys = set()
+    graph._edge_keys = {}
     for edge in surviving:
         graph.add_edge(edge)
     graph.completeness = GraphCompleteness(
@@ -133,7 +133,9 @@ class UnifiedGraph:
     edges: list[UnifiedEdge] = field(default_factory=list)
     adjacency: dict[str, list[UnifiedEdge]] = field(default_factory=lambda: defaultdict(list))
     reverse_adjacency: dict[str, list[UnifiedEdge]] = field(default_factory=lambda: defaultdict(list))
-    _edge_keys: set[tuple[str, str, str]] = field(default_factory=set, repr=False)
+    # Only recorded directions are keys. Bidirectional entries also retain their
+    # traversal mirror so scalar updates reach both views without a neighbor scan.
+    _edge_keys: dict[tuple[str, str, str], UnifiedEdge | tuple[UnifiedEdge, UnifiedEdge]] = field(default_factory=dict, repr=False)
     contract_rejections: ContractRejections = field(default_factory=ContractRejections, repr=False)
 
     attack_paths: list[AttackPath] = field(default_factory=list)
@@ -193,41 +195,30 @@ class UnifiedGraph:
         stamp_edge(edge, self.observed_at or self.created_at)
         rel = edge.relationship.value if isinstance(edge.relationship, RelationshipType) else str(edge.relationship)
         key = (edge.source, edge.target, rel)
-        if key in self._edge_keys:
-            for stored in self.adjacency.get(edge.source, []):
-                if stored.target == edge.target and stored.relationship == edge.relationship:
-                    merge_edge_evidence(stored.evidence, edge.evidence)
-                    merge_edge_provenance(stored, edge)
-                    break
+        existing = self._edge_keys.get(key)
+        if existing is not None:
+            stored = existing[0] if isinstance(existing, tuple) else existing
+            merge_edge_evidence(stored.evidence, edge.evidence)
+            merge_edge_provenance(stored, edge)
+            if isinstance(existing, tuple):
+                # Evidence and provenance dictionaries are shared, scalars are not.
+                mirror = existing[1]
+                mirror.confidence = stored.confidence
+                mirror.first_seen, mirror.last_seen = stored.first_seen, stored.last_seen
             return
         if admit and not admit_edge(self.nodes, edge, self.contract_rejections):
             return
-        self._edge_keys.add(key)
         self.edges.append(edge)
         self.adjacency[edge.source].append(edge)
         self.reverse_adjacency[edge.target].append(edge)  # "what points at this node?" — always populated
         # Forward adjacency for bidirectional edges (traversal both ways)
         if edge.is_bidirectional:
-            reverse = UnifiedEdge(
-                source=edge.target,
-                target=edge.source,
-                relationship=edge.relationship,
-                direction=edge.direction,
-                weight=edge.weight,
-                traversable=edge.traversable,
-                first_seen=edge.first_seen,
-                last_seen=edge.last_seen,
-                valid_from=edge.valid_from,
-                valid_to=edge.valid_to,
-                source_scan_id=edge.source_scan_id,
-                source_run_id=edge.source_run_id,
-                evidence=edge.evidence,
-                confidence=edge.confidence,
-                provenance=edge.provenance,
-                activity_id=edge.activity_id,
-            )
+            reverse = edge.with_endpoints(edge.target, edge.source)
             self.adjacency[edge.target].append(reverse)
             self.reverse_adjacency[edge.source].append(reverse)
+            self._edge_keys[key] = (edge, reverse)
+        else:
+            self._edge_keys[key] = edge
 
     # ── Query ────────────────────────────────────────────────────────────
 
