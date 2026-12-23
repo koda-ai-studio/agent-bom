@@ -112,3 +112,38 @@ def test_demo_story_prewarm_waits_for_foreground_quiet_after_the_seed(monkeypatc
 
     asyncio.run(boot_seed._seed_then(prewarm))
     assert order == ["seed", "defer", "prewarm"]
+
+
+def test_long_demo_seed_cannot_consume_the_first_visitors_quiet_window(monkeypatch):
+    from agent_bom.demo_estate import boot_seed
+
+    now = 100.0
+    ready_at = 140.0
+    warmed_at = []
+
+    class SimulatedWait(threading.Condition):
+        def wait(self, timeout=None):
+            nonlocal now
+            assert timeout and timeout > 0
+            if now == ready_at:
+                # A visitor arrives two seconds after the demo becomes available.
+                now += 2
+                fg._enter()
+                now += 1
+                fg._leave()
+            else:
+                now += timeout
+
+    def seed():
+        nonlocal now
+        now = ready_at
+
+    async def prewarm():
+        warmed_at.append(now)
+
+    monkeypatch.setattr(fg, "_monotonic", lambda: now)
+    monkeypatch.setattr(fg, "_last_activity", now)
+    monkeypatch.setattr(fg, "_cond", SimulatedWait())
+    monkeypatch.setattr(boot_seed, "_run_boot_seed", seed)
+    asyncio.run(boot_seed._seed_then(prewarm))
+    assert warmed_at == [ready_at + 3 + fg.QUIET_SECONDS]

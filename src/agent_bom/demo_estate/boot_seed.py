@@ -155,7 +155,9 @@ async def _seed_then(after: Callable[[], Awaitable[None]] | None) -> None:
     if after is not None:
         from agent_bom.api import foreground_activity
 
-        await asyncio.to_thread(foreground_activity.defer_until_idle)
+        # Visitors could not use the estate while it was loading. Start their
+        # quiet window at readiness, without delaying publication of the seed.
+        await asyncio.to_thread(foreground_activity.defer_until_idle, fresh_window=True)
         await after()
 
 
