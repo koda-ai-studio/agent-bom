@@ -75,3 +75,70 @@ def test_drain_reports_nothing_busy_when_no_work_was_started():
     from scripts.run_push_ingest_benchmark import drain_background_work
 
     assert drain_background_work(timeout=5.0) == []
+
+
+def _simulate_push(monkeypatch, *, retry_job="one", health_status=200, retry_status=201):
+    import asyncio
+    from types import SimpleNamespace
+
+    import httpx
+
+    from agent_bom.api import stores
+    from scripts import run_push_ingest_benchmark as bench
+
+    clock = SimpleNamespace(now=0.0)
+    calls = []
+
+    def handle(request):
+        if request.method == "POST":
+            calls.append(request.url.path)
+            if len(calls) == 1:
+                clock.now = 0.05
+                return httpx.Response(202, json={"job_id": "one", "status_url": "/status"})
+            clock.now = 2.0
+            return httpx.Response(retry_status, json={"job_id": retry_job, "status": "stored"})
+        if request.url.path == "/status":
+            clock.now += 0.1
+            return httpx.Response(200, json={"job_id": "one", "status": "stored"})
+        return httpx.Response(health_status)
+
+    monkeypatch.setattr(bench, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(bench, "_body", lambda *args: b"{}")
+    monkeypatch.setattr(httpx, "ASGITransport", lambda **kwargs: httpx.MockTransport(handle))
+    monkeypatch.setattr(stores, "_get_store", lambda: SimpleNamespace(list_all=lambda **kwargs: ["one"]))
+    result = asyncio.run(bench.run(1, 1, "async", 1))
+    assert calls == ["/v1/results/push"] * 2
+    return result
+
+
+def test_ingest_latency_excludes_the_retry_delay(monkeypatch):
+    result = _simulate_push(monkeypatch)
+    assert result["time_to_response_seconds"] == 0.05
+    assert result["time_to_committed_seconds"] == 0.15
+
+
+def test_failed_reader_is_not_a_fast_probe(monkeypatch):
+    import httpx
+    import pytest
+
+    with pytest.raises(httpx.HTTPStatusError):
+        _simulate_push(monkeypatch, health_status=503)
+
+
+def test_rejected_or_unrelated_retry_fails_the_benchmark(monkeypatch):
+    import pytest
+
+    for job, status in (("two", 201), ("one", 503)):
+        with pytest.raises(RuntimeError, match="retry"):
+            _simulate_push(monkeypatch, retry_job=job, retry_status=status)
+
+
+def test_reader_quantiles_never_extrapolate_beyond_observations():
+    import pytest
+
+    from scripts.run_push_ingest_benchmark import _quantile
+
+    assert _quantile([0.01, 0.2], 99) == 0.2
+    assert _quantile([0.12], 50) == 0.12
+    with pytest.raises(ValueError, match="samples"):
+        _quantile([], 99)
