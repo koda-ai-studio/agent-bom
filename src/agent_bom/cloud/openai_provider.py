@@ -13,6 +13,8 @@ import logging
 import os
 from typing import Any
 
+import httpx
+
 from agent_bom.discovery_envelope import RedactionStatus, ScanMode, attach_envelope_to_agents
 from agent_bom.models import Agent, AgentType, MCPServer, MCPTool, Package, ServerSurface, TransportType
 
@@ -144,7 +146,7 @@ def _discover_fine_tunes(
         else:
             warnings.append("openai:fine-tuning:incomplete: Pagination safety limit reached; assessment incomplete.")
 
-    except Exception as exc:
+    except (openai.APIError, httpx.TransportError) as exc:
         warnings.append(_read_failure(exc))
 
     return agents, warnings

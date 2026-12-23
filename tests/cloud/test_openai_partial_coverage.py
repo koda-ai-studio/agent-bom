@@ -4,9 +4,14 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 
 from agent_bom.cloud.openai_provider import discover
+
+
+class ProviderError(Exception):
+    status_code: int
 
 
 def job(identifier="fixture-job"):
@@ -15,6 +20,7 @@ def job(identifier="fixture-job"):
 
 def scan(pages):
     sdk = MagicMock()
+    sdk.APIError = ProviderError
     client = sdk.OpenAI.return_value
     client.fine_tuning.jobs.list.side_effect = pages
     with patch.dict(sys.modules, {"openai": sdk}):
@@ -31,7 +37,7 @@ def test_retired_assistants_endpoint_is_not_called():
 
 @pytest.mark.parametrize("status", [403, 429, 503])
 def test_failed_later_page_retains_inventory_and_classifies(status):
-    error = RuntimeError("fixture-sensitive-provider-message")
+    error = ProviderError("fixture-sensitive-provider-message")
     error.status_code = status
     agents, warnings, _ = scan([SimpleNamespace(data=[job()], has_more=True), error])
     assert len(agents) == 1
@@ -69,3 +75,16 @@ def test_page_limit_is_reported():
     assert len(agents) == 100
     assert client.fine_tuning.jobs.list.call_count == 100
     assert any("safety limit" in warning for warning in warnings)
+
+
+def test_transport_failure_is_incomplete_without_provider_text():
+    agents, warnings, _ = scan([httpx.ReadTimeout("private-marker")])
+    assert not agents
+    assert any(w.startswith("openai:fine-tuning:unavailable:") for w in warnings)
+    assert "private-marker" not in str(warnings)
+
+
+@pytest.mark.parametrize("failure", [KeyError("shape"), RuntimeError("bug")])
+def test_programming_error_propagates(failure):
+    with pytest.raises(type(failure)):
+        scan([failure])

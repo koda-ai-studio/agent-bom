@@ -72,9 +72,11 @@ class ContainerImageSbom:
     sbom_attested: bool
     provenance_attested: bool
     findings: list[ContainerImageFinding] = field(default_factory=list)
+    config_assessed: bool = False
 
     def to_dict(self) -> dict:
         return {
+            "config_assessed": self.config_assessed,
             "image_ref": self.image_ref,
             "registry": self.registry,
             "org": self.org,
@@ -208,7 +210,7 @@ def scan_container_image(image_ref: str) -> ContainerImageSbom:
     arch_info = None
     sbom_attested = False
     provenance_attested = False
-    registry_queried = False
+    config_assessed = False
 
     # ── Unpinned tag ──────────────────────────────────────────────────────────
     if tag.lower() in _MUTABLE_TAGS:
@@ -226,14 +228,14 @@ def scan_container_image(image_ref: str) -> ContainerImageSbom:
         if token:
             manifest_data = _fetch_manifest(org, repo, tag, token)
             if manifest_data:
-                registry_queried = True
                 manifest = manifest_data["manifest"]
                 digest = manifest_data.get("digest")
 
                 config_digest = (manifest.get("config") or {}).get("digest")
                 if config_digest:
                     config = _fetch_config(org, repo, config_digest, token)
-                    if config:
+                    if isinstance(config, dict) and isinstance(config.get("config"), dict):
+                        config_assessed = True
                         os_info = config.get("os")
                         arch_info = config.get("architecture")
                         created_at = config.get("created")
@@ -267,7 +269,7 @@ def scan_container_image(image_ref: str) -> ContainerImageSbom:
         )
 
     # ── SBOM / provenance attestation (only when we got registry data) ────────
-    if registry_queried:
+    if config_assessed:
         if not sbom_attested:
             findings.append(
                 ContainerImageFinding(
@@ -285,8 +287,6 @@ def scan_container_image(image_ref: str) -> ContainerImageSbom:
                 )
             )
 
-    logger.debug("container_sbom: %s — %d finding(s)", image_ref, len(findings))
-
     return ContainerImageSbom(
         image_ref=image_ref,
         registry=registry,
@@ -301,4 +301,5 @@ def scan_container_image(image_ref: str) -> ContainerImageSbom:
         sbom_attested=sbom_attested,
         provenance_attested=provenance_attested,
         findings=findings,
+        config_assessed=config_assessed,
     )
