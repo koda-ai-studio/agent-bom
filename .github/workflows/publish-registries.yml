@@ -167,7 +167,9 @@ jobs:
         env:
           EXPECTED_VERSION: ${{ needs.release.outputs.version }}
         run: |
+          git show "${{ needs.release.outputs.release_sha }}:uv.lock" > "$RUNNER_TEMP/release.lock"
           python scripts/export_release_mcp_contract.py \
+            --release-lock "$RUNNER_TEMP/release.lock" \
             --expected "$EXPECTED_VERSION" \
             --expected-tool-names-file /tmp/glama-expected-tool-names.json \
             --out /tmp/glama-expected-tool-contract.json

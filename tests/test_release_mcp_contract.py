@@ -242,3 +242,35 @@ def test_extract_handles_published_and_current_mcp_schema_models(monkeypatch, ca
     monkeypatch.setattr(sys, "argv", ["extract", "0.108.4"])
     exec(script.EXTRACT, {})
     assert json.loads(capsys.readouterr().out) == [{"name": "scan", "inputSchema": schema}]
+
+
+def test_distribution_checks_use_the_release_lock():
+    for name in ("surface-freshness", "deployment-freshness", "publish-registries"):
+        text = (ROOT / f".github/workflows/{name}.yml").read_text()
+        ref = "needs.release" if name == "publish-registries" else "steps.expected"
+        assert 'git show "${{ ' + ref + '.outputs.release_sha }}:uv.lock" > "$RUNNER_TEMP/release.lock"' in text
+        assert '--release-lock "$RUNNER_TEMP/release.lock"' in text
+
+
+def test_release_schema_dependencies_are_pinned_from_tag(monkeypatch, tmp_path):
+    script = load_script()
+    calls, run = _fake_extract(_READ_ONLY_CONTRACT)
+    monkeypatch.setattr(script.subprocess, "run", run)
+    lock = tmp_path / "release.lock"
+    packages = {"agent-bom": "0.116.0", "mcp": "2.3.0", "mcp-types": "2.3.0", "pydantic": "2.13.5", "pydantic-core": "2.46.5"}
+    text = "".join(f'[[package]]\nname = "{k}"\nversion = "{v}"\n' for k, v in packages.items())
+    lock.write_text(text)
+    script.export_contracts("0.116.0", ["check", "remediate", "scan"], release_lock=lock)
+    command = next(c for c in calls if "pip" in c)
+    assert set(command[-5:]) == {f"{k}=={v}" for k, v in packages.items()}
+    calls.clear()
+    for invalid in (
+        text.replace("0.116.0", "0.117.0"),
+        text.replace("mcp-types", "other"),
+        text + text,
+        text.replace("2.3.0", "2.3.0; extra"),
+    ):
+        lock.write_text(invalid)
+        with pytest.raises(ValueError, match="release lock"):
+            script.export_contracts("0.116.0", ["check", "remediate", "scan"], release_lock=lock)
+        assert not calls
