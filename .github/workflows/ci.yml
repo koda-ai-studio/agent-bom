@@ -4,14 +4,8 @@ permissions:
   contents: read
 
 # Lanes (see docs/operations/CI_RUNBOOK.md "CI lanes"):
-#   pull_request   affected tests (changed-domain map + direct importers)
-#                  and contract smoke on the merge result, in duration-sized shards; never
-#                  the full suite. Path-gated Postgres, musl subset, one UI E2E
-#                  smoke and other validators.
-#   merge_group    the merge queue gating main: no path classifier, so every
-#                  path-gated lane runs, and the full 3.13 shards replace the
-#                  affected tests, plus the performance, Postgres, UI E2E and
-#                  dogfood lanes. Nothing lands on main unproven.
+#   pull_request   Run the queue suite on the PR merge result.
+#   merge_group    Repeat that suite on the actual group, including other PRs.
 #   push to main   the queue pushes the exact commit its merge-group run
 #                  proved, so a push only runs what that run cannot: Docker
 #                  (multi-arch) and, on dependency changes, the full musl
@@ -57,26 +51,28 @@ jobs:
       actions: read
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     outputs:
+      # PR path hints may add smoke checks, but must never remove a queue check.
+      # Keep push routing and full-musl selection independent.
       affected_shards: ${{ steps.affected-plan.outputs.shards }}
       action: ${{ steps.classify.outputs.action }}
       alpine: ${{ steps.classify.outputs.alpine }}
       alpine_full: ${{ steps.classify.outputs.alpine_full }}
-      alpine_pr: ${{ steps.classify.outputs.alpine_pr }}
-      native_image: ${{ steps.classify.outputs.native_image }}
-      mcp_images: ${{ steps.classify.outputs.mcp_images }}
-      api_image: ${{ steps.classify.outputs.api_image }}
-      compose: ${{ steps.classify.outputs.compose }}
-      docs: ${{ steps.classify.outputs.docs }}
-      docs_only: ${{ steps.classify.outputs.docs_only }}
+      alpine_pr: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.alpine_pr }}
+      native_image: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.native_image }}
+      mcp_images: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.mcp_images }}
+      api_image: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.api_image }}
+      compose: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.compose }}
+      docs: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.docs }}
+      docs_only: ${{ github.event_name == 'pull_request' && 'false' || steps.classify.outputs.docs_only }}
       full_python: ${{ steps.classify.outputs.full_python }}
-      ui_container: ${{ steps.classify.outputs.ui_container }}
-      endpoint: ${{ steps.classify.outputs.endpoint }}
-      graph_performance: ${{ steps.classify.outputs.graph_performance }}
-      helm: ${{ steps.classify.outputs.helm }}
-      html_report: ${{ steps.classify.outputs.html_report }}
-      postgres: ${{ steps.classify.outputs.postgres }}
-      python: ${{ steps.classify.outputs.python }}
-      ui: ${{ steps.classify.outputs.ui }}
+      ui_container: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.ui_container }}
+      endpoint: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.endpoint }}
+      graph_performance: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.graph_performance }}
+      helm: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.helm }}
+      html_report: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.html_report }}
+      postgres: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.postgres }}
+      python: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.python }}
+      ui: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.ui }}
       ui_e2e: ${{ steps.classify.outputs.ui_e2e }}
       queue_proven: ${{ steps.queue.outputs.queue_proven }}
     steps:
@@ -126,12 +122,7 @@ jobs:
           graph_performance=false
           helm=false
           postgres=false
-          # UI Validate boots a real Next.js standalone container and runs a
-          # Playwright e2e suite — slow, occasionally cold-runner flaky, and
-          # meaningful only when a PR actually changes UI code or its
-          # immediate API contracts. PRs that touch only deploy/, helm,
-          # docs, or compose used to block on a downstream UI/main
-          # regression they had nothing to do with. Opt in via path filter.
+          # Path hints for pushes and extra PR smoke coverage.
           ui=false
           if printf '%s\n' "$changed" | grep -E '^(action\.yml|\.github/actions/|tests/fixtures/test-(sbom(\.cdx)?|policy)\.json$)' > /dev/null; then
             action=true
@@ -150,8 +141,7 @@ jobs:
           if printf '%s\n' "$dependency_changed" | grep -E '^(pyproject\.toml|uv\.lock|Dockerfile|\.github/actions/setup-python/)' > /dev/null; then
             alpine_full=true
           fi
-          # PRs run the musl subset only for dependency/build inputs and this
-          # workflow; main pushes and nightly keep the broader routing above.
+          # Record dependency or workflow changes for path diagnostics.
           alpine_pr="$alpine_full"
           if printf '%s\n' "$changed" | grep -E '^\.github/workflows/ci\.yml$' > /dev/null; then
             alpine_pr=true
@@ -259,25 +249,25 @@ jobs:
             echo "ui_e2e=${ui_e2e}"
           } >> "$GITHUB_OUTPUT"
           {
-            echo "### PR path classification"
+            echo "### Path hints (PRs always run queue checks)"
             echo ""
-            echo "- GitHub Action dogfood required: \`${action}\`"
-            echo "- Alpine/musl compatibility required: \`${alpine}\`"
+            echo "- GitHub Action dogfood input: \`${action}\`"
+            echo "- Alpine/musl compatibility input: \`${alpine}\`"
             echo "- Alpine/musl full-suite required (post-merge): \`${alpine_full}\`"
-            echo "- Alpine/musl subset required on PR: \`${alpine_pr}\`"
-            echo "- Compose contract validation required: \`${compose}\`"
-            echo "- Docs strict build required: \`${docs}\`"
-            echo "- Documentation-only fast path: \`${docs_only}\`"
-            echo "- Shared/unmapped Python input (full suite runs post-merge): \`${full_python}\`"
-            echo "- UI container build required: \`${ui_container}\`"
-            echo "- Endpoint packaging required: \`${endpoint}\`"
-            echo "- Measured graph performance required: \`${graph_performance}\`"
-            echo "- Helm profile validation required: \`${helm}\`"
-            echo "- HTML report browser check required: \`${html_report}\`"
-            echo "- Real Postgres integration required: \`${postgres}\`"
-            echo "- Python test suite required: \`${python}\`"
-            echo "- UI Validate (lint + test + build) required: \`${ui}\`"
-            echo "- UI E2E smoke required on PR: \`${ui_e2e}\`"
+            echo "- Alpine/musl subset input: \`${alpine_pr}\`"
+            echo "- Compose contract validation input: \`${compose}\`"
+            echo "- Docs strict build input: \`${docs}\`"
+            echo "- Documentation-only input: \`${docs_only}\`"
+            echo "- Shared/unmapped Python input: \`${full_python}\`"
+            echo "- UI container build input: \`${ui_container}\`"
+            echo "- Endpoint packaging input: \`${endpoint}\`"
+            echo "- Measured graph performance input: \`${graph_performance}\`"
+            echo "- Helm profile validation input: \`${helm}\`"
+            echo "- HTML report browser check input: \`${html_report}\`"
+            echo "- Real Postgres integration input: \`${postgres}\`"
+            echo "- Python test suite input: \`${python}\`"
+            echo "- UI Validate (lint + test + build) input: \`${ui}\`"
+            echo "- UI E2E smoke input: \`${ui_e2e}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Plan affected-test shards
@@ -839,7 +829,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: changes
-    # PR fast lane for UI-affecting changes: lockfile/toolchain guards, lint,
+    # UI validation includes lockfile/toolchain guards, lint,
     # graph-schema drift. Unit tests run in parallel in ui-unit. `ui-export` builds the NEXT_EXPORT
     # bundle the release packages in parallel. The standalone container smoke,
     # bundle budget, and Playwright E2E run in parallel in `ui-e2e`. Main pushes run both jobs, so a green
@@ -1084,7 +1074,7 @@ jobs:
   # build: a 70 s parallel build is cheaper in wall-clock than a serial build
   # job plus artifact transfer). Eight shards keep the slowest near four minutes.
   # ui-e2e below keeps the required "UI E2E and container smoke" name.
-  # Post-merge only; PRs run ui-e2e-smoke.
+  # Run every browser shard on PR and queue merge results.
   ui-e2e-shard:
     name: UI E2E shard (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
@@ -1093,7 +1083,7 @@ jobs:
     if: >-
       !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-        (github.event_name != 'pull_request' && github.event_name != 'push')
+        github.event_name != 'push'
       )
     strategy:
       fail-fast: false
@@ -1164,7 +1154,7 @@ jobs:
           if-no-files-found: warn
 
   # One PR runner renders every packaged route, accessibility checks, and
-  # graph readability in both themes. The remaining browser suite runs after merge.
+  # graph readability in both themes. The full shards run alongside it.
   ui-e2e-smoke:
     name: UI E2E smoke
     runs-on: ubuntu-latest
@@ -1326,7 +1316,7 @@ jobs:
           }
 
   # Keeps the context that scripts/check_release_main_ci.py and Test (Python
-  # 3.13) require. Post-merge every shard must pass; on a PR the browser smoke
+  # 3.13) require. Every shard must pass. Additional PR browser smoke
   # must pass when selected. The container smoke must pass when selected.
   # A lane that is not required may only be skipped or pass.
   ui-e2e:
@@ -1347,7 +1337,7 @@ jobs:
       - name: Require every applicable E2E lane and container smoke
         env:
           SHARD_RESULT: ${{ needs.ui-e2e-shard.result }}
-          SHARD_REQUIRED: ${{ github.event_name != 'pull_request' }}
+          SHARD_REQUIRED: "true"
           SMOKE_RESULT: ${{ needs.ui-e2e-smoke.result }}
           SMOKE_REQUIRED: ${{ github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.ui_e2e != 'false') }}
           CONTAINER_RESULT: ${{ needs.ui-container-smoke.result }}
@@ -1466,12 +1456,7 @@ jobs:
           ./scripts/build-msi.ps1 -BundleDir $env:BUNDLE_DIR -OutputPath (Join-Path $env:RUNNER_TEMP "agent-bom-endpoint.msi") -Version $version -DryRun
 
   # 3. Python correctness
-  # PRs run the affected tests (changed-domain map plus direct importers of
-  # every changed module, scripts/pytest_ci_affected.py) and cross-surface
-  # contracts, never the full suite. Main pushes and nightly run the same lane
-  # plus the full four-version suite with coverage; a merge group, if one is
-  # ever enabled, runs the full suite sharded on 3.13. Every event runs the
-  # Postgres contract when selected.
+  # Nightly and manual runs also exercise the affected-test planner.
   # Size the affected selection by measured worker-seconds, up to twelve jobs.
   # Keep every selected module; missing classifier output uses all twelve.
   # The aggregator retains every applicable lane; Test (Python 3.13) is the
@@ -1490,8 +1475,8 @@ jobs:
     permissions:
       contents: read
     needs: changes
-    # Merge groups and main pushes run the full 3.13 shards instead.
-    if: ${{ !cancelled() && github.event_name != 'merge_group' && github.event_name != 'push' }}
+    # PRs, merge groups and unproven pushes run the full 3.13 shards.
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1562,7 +1547,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/full-correctness.yml
 
-  # Full correctness on 3.13 for a merge group (never a pull_request event),
+  # Full correctness on 3.13 for PRs and merge groups,
   # in parallel. scripts/pytest_ci_plan.py assigns every test module to
   # exactly one shard, so the shards together run the full suite. Sixteen
   # shards keep each one near three minutes, so the queue can merge in about
@@ -1578,7 +1563,7 @@ jobs:
     needs: changes
     # A main push the merge queue did not prove (an admin merge, a direct push)
     # proves the same full shards itself.
-    if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'push' && needs.changes.outputs.queue_proven != 'true')) }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && needs.changes.outputs.queue_proven != 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -1639,12 +1624,11 @@ jobs:
     # The measured contract asserts peak-heap ratios rather than wall-clock
     # latency. Keep enough headroom for SQLite + tracemalloc on CPU-constrained
     # hosted runners while retaining a finite bound for genuine hangs.
-    # Post-merge only (~4 min); perf-scale-evidence.yml repeats it nightly.
     timeout-minutes: 30
     permissions:
       contents: read
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1664,12 +1648,11 @@ jobs:
     # Wall-clock assertions need an isolated, uninstrumented process. Running
     # them inside the four-worker Python 3.11 coverage lane measures shared
     # runner contention instead of exporter latency (issue #4968).
-    # Post-merge only.
     timeout-minutes: 20
     permissions:
       contents: read
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1731,10 +1714,8 @@ jobs:
             echo "The merge-group run of this commit proved every correctness lane."
             exit 0
           fi
-          # PRs and nightly/manual runs prove the affected selection; merge
-          # groups and any other main push prove the full sharded suite.
           case "$EVENT_NAME" in
-            merge_group|push) require "Sharded full correctness suite" "$SHARD_RESULT" ;;
+            pull_request|merge_group|push) require "Sharded full correctness suite" "$SHARD_RESULT" ;;
             *) require "Affected tests and contract smoke" "$SMOKE_RESULT" ;;
           esac
           # Nightly and manual runs prove every interpreter and the coverage floor.
@@ -1744,13 +1725,9 @@ jobs:
           if [ "$POSTGRES_REQUIRED" != "false" ]; then
             require "Postgres integration suite" "$POSTGRES_RESULT"
           fi
-          # Every non-PR event additionally proves the performance and SDK
-          # lanes; skipped proof is a failure.
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            for result in "$GRAPH_RESULT" "$OUTPUT_SCALE_RESULT" "$SDK_SMOKE_RESULT"; do
-              require "Post-merge correctness lane" "$result"
-            done
-          fi
+          require "Graph performance" "$GRAPH_RESULT"
+          require "Output scale performance" "$OUTPUT_SCALE_RESULT"
+          require "SDK import smoke" "$SDK_SMOKE_RESULT"
           echo "All applicable Python correctness lanes passed."
 
   sdk-import-smoke:
@@ -1765,8 +1742,7 @@ jobs:
     # the normal Test job (which installs none of the cloud extras) — CI stays
     # green while a fresh install loses that discovery path at runtime. Install
     # the cloud extras here and actually execute every extra-gated import line.
-    # Post-merge only.
-    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1803,7 +1779,7 @@ jobs:
       matrix:
         partition: [0, 1, 2, 3]
     needs: changes
-    # Relevant PRs and every main/nightly/manual run prove live Postgres/RLS.
+    # PRs and merge groups prove live Postgres/RLS.
     if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.postgres != 'false') }}
     permissions:
       contents: read
@@ -2215,8 +2191,8 @@ jobs:
   # glibc-only assumptions in code, compiled extensions, or path handling.
   test-alpine:
     name: Test (Alpine/musl, shard ${{ matrix.shard }})
-    # PRs run the targeted musl subset for dependency/build inputs and this
-    # workflow. Main pushes run the full musl suite on dependency changes, and
+    # PRs and merge groups run the musl subset. Main pushes run the full
+    # musl suite on dependency changes, and
     # the subset on Python changes unless the merge group already ran it;
     # nightly always runs the full suite.
     if: >-
@@ -2261,13 +2237,13 @@ jobs:
       - name: Install build deps (Alpine)
         run: |
           for attempt in 1 2 3; do
-            if apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq; then
+            if apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq nodejs; then
               exit 0
             fi
             echo "apk add failed on attempt ${attempt}; retrying after transient package-index/network failure..."
             sleep $((attempt * 5))
           done
-          apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq
+          apk add --no-cache bash gcc g++ musl-dev libffi-dev openssl-dev git curl tar jq nodejs
 
       - name: Install uv
         uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
@@ -2842,11 +2818,10 @@ jobs:
           echo "Correctness, compatibility, and applicable release-image proof passed."
 
   # 6. Dogfood GitHub Action (test action.yml via uses: ./)
-  # Post-merge only; runs on action-affecting main pushes and nightly.
   action-dogfood:
     name: Dogfood GitHub Action
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && github.event_name != 'pull_request' && (
+      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
         github.event_name != 'push' ||
         needs.changes.result != 'success' ||
         needs.changes.outputs.action == 'true'
