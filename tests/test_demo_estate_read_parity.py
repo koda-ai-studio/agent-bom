@@ -12,13 +12,13 @@ import json
 from fastapi.testclient import TestClient
 
 from agent_bom.demo_estate.showcase_ids import showcase_agent_id
-from tests._demo_estate_reads import _REQUESTS_CVE, _TENANT, _get, _mcp_blast, _open_rest_rows
+from tests._demo_estate_reads import _TENANT, REQUESTS_CVE, _get, _mcp_blast, _open_requests_rows
 
 
 def test_mcp_blast_radius_holders_are_per_occurrence(shared_demo_estate_client: TestClient) -> None:
     client = shared_demo_estate_client
-    rest = {row["id"]: row for row in _open_rest_rows(client, _REQUESTS_CVE)}
-    mcp = _mcp_blast(_REQUESTS_CVE)
+    rest = {row["id"]: row for row in _open_requests_rows(client)}
+    mcp = _mcp_blast(REQUESTS_CVE)
     assert mcp["blast_radii"]
     for row in mcp["blast_radii"]:
         expected = rest[row["finding_id"]]

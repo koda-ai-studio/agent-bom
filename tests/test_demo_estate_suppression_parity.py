@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from tests._demo_estate_reads import _REQUESTS_CVE, _TENANT, _get, _mcp_blast, _open_rest_rows
+from tests._demo_estate_reads import _TENANT, REQUESTS_CVE, _get, _mcp_blast, _open_requests_rows
 
 _PYYAML = ("CVE-2020-14343", "pyyaml@5.3", "shell-runner-server")
 
@@ -136,20 +136,20 @@ def test_exception_reaches_every_surface_and_revoke_restores(demo_estate_client:
 
 def test_mcp_blast_radius_reports_only_open_occurrences(demo_estate_client: TestClient, exception_store) -> None:
     client = demo_estate_client
-    before = _mcp_blast(_REQUESTS_CVE)
-    open_before = _open_rest_rows(client, _REQUESTS_CVE)
+    before = _mcp_blast(REQUESTS_CVE)
+    open_before = _open_requests_rows(client)
     assert before["count"] == len(open_before) > 1
 
     package = str(open_before[0].get("package") or "")
-    exc = _approve(exception_store, _REQUESTS_CVE, package, "*")
+    exc = _approve(exception_store, REQUESTS_CVE, package, "*")
     suppressed = len([row for row in open_before if row.get("package") == package])
 
-    after = _mcp_blast(_REQUESTS_CVE)
-    open_after = _open_rest_rows(client, _REQUESTS_CVE)
+    after = _mcp_blast(REQUESTS_CVE)
+    open_after = _open_requests_rows(client)
     assert len(open_after) == len(open_before) - suppressed
     assert after["count"] == len(open_after)
     assert after["suppressed_count"] == suppressed
     assert {row["finding_id"] for row in after["blast_radii"]} == {row["id"] for row in open_after}
 
     _revoke(exception_store, exc)
-    assert _mcp_blast(_REQUESTS_CVE)["count"] == len(open_before)
+    assert _mcp_blast(REQUESTS_CVE)["count"] == len(open_before)

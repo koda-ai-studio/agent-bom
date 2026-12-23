@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from tests._demo_estate_fixtures import VIEWER
 
 _TENANT = "default"
-_REQUESTS_CVE = "CVE-2023-32681"
+REQUESTS_CVE = "CVE-2023-32681"
 
 
 def _get(client: TestClient, path: str, **params: object) -> dict:
@@ -41,6 +41,6 @@ def _mcp_blast(cve_id: str) -> dict:
     return json.loads(raw)
 
 
-def _open_rest_rows(client: TestClient, cve_id: str) -> list[dict]:
-    page = _get(client, "/v1/findings", limit=1000, q=cve_id)
-    return [row for row in page["findings"] if (row.get("cve_id") or row.get("vulnerability_id")) == cve_id]
+def _open_requests_rows(client: TestClient) -> list[dict]:
+    page = _get(client, "/v1/findings", limit=1000, q=REQUESTS_CVE)
+    return [row for row in page["findings"] if (row.get("cve_id") or row.get("vulnerability_id")) == REQUESTS_CVE]
