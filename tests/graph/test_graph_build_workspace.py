@@ -20,6 +20,8 @@ The real-Postgres backend (incl. a cross-process writer race) is exercised in
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tracemalloc
 from pathlib import Path
 
@@ -260,11 +262,47 @@ def _iter_peak(n: int, batch: int) -> int:
         return peak
 
 
-def test_workspace_working_set_is_bounded_by_batch_not_total() -> None:
+def _measure_workspace_peaks() -> tuple[int, int, int]:
+    # Only called in the child. Discard startup tracing (e.g. PYTHONTRACEMALLOC).
+    tracemalloc.stop()
     batch = 100
-    iter_small = _iter_peak(1000, batch)
-    iter_large = _iter_peak(4000, batch)
-    full_large = _materialize_peak(4000)
+    return _iter_peak(1000, batch), _iter_peak(4000, batch), _materialize_peak(4000)
+
+
+def _workspace_peaks() -> tuple[int, int, int]:
+    # tracemalloc is process-wide. Keep pytest workers, plugins and their
+    # background allocations out of all three measurements.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import runpy, sys; print(*runpy.run_path(sys.argv[1])['_measure_workspace_peaks']())",
+            str(Path(__file__).resolve()),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    small, large, full = map(int, result.stdout.split())
+    return small, large, full
+
+
+def test_workspace_probe_excludes_worker_allocations_and_preserves_tracing() -> None:
+    already_tracing = tracemalloc.is_tracing()
+    tracemalloc.start()
+    try:
+        unrelated = bytearray(8_000_000)
+        peaks = _workspace_peaks()
+        assert tracemalloc.is_tracing(), "Workspace probe stopped the worker's tracer"
+        assert all(0 < peak < len(unrelated) for peak in peaks), peaks
+    finally:
+        if not already_tracing:
+            tracemalloc.stop()
+
+
+def test_workspace_working_set_is_bounded_by_batch_not_total() -> None:
+    iter_small, iter_large, full_large = _workspace_peaks()
 
     # Streaming from the workspace never materialises the full node set: its peak
     # is a small fraction of holding all N nodes in memory (what the builder does

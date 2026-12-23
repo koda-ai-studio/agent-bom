@@ -1,4 +1,4 @@
-"""Pull requests prove the affected selection; the full suite runs in the merge queue and the matrix nightly."""
+"""PRs and merge groups run the same full shards. Nightly retains the interpreter matrix."""
 
 from __future__ import annotations
 
@@ -30,7 +30,6 @@ OUTPUTS = (
     "native_image",
     "queue_proven",
 )
-FULL_SUITE_JOBS = ("test-shard", "test-main")
 AFFECTED_STEP = "Run affected tests and contract smoke"
 
 
@@ -84,12 +83,13 @@ def _step(job: dict, name: str) -> dict:
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
-def test_pull_request_can_never_select_the_full_suite() -> None:
-    """No classifier outcome lets a PR start the full shards or the version matrix."""
+def test_pull_request_always_runs_queue_shards_but_not_the_nightly_matrix() -> None:
     jobs = _ci()["jobs"]
-    for name in FULL_SUITE_JOBS:
-        for context in _contexts("pull_request"):
-            assert not _runs(jobs[name], context), name
+    for context in _contexts("pull_request"):
+        for name in ("test-shard", "graph-performance", "output-scale-performance", "sdk-import-smoke"):
+            assert _runs(jobs[name], context), name
+        assert not _runs(jobs["test-main"], context)
+        assert not _runs(jobs["test-smoke"], context)
 
 
 def test_pull_request_never_runs_the_full_musl_suite() -> None:
@@ -101,21 +101,18 @@ def test_pull_request_never_runs_the_full_musl_suite() -> None:
             assert not eval(_python(expression), {"__builtins__": {}}, context), expression
 
 
-def test_pull_request_never_runs_every_browser_shard() -> None:
+def test_pull_request_runs_every_browser_shard() -> None:
     jobs = _ci()["jobs"]
     for context in _contexts("pull_request"):
-        assert not _runs(jobs["ui-e2e-shard"], context)
+        assert _runs(jobs["ui-e2e-shard"], context)
 
 
-def test_affected_tests_run_on_every_pull_request_input() -> None:
-    """Shared, unmapped or unclassified inputs still run the affected selection."""
+def test_affected_selection_stays_available_for_nightly_and_manual_checks() -> None:
     job = _ci()["jobs"]["test-smoke"]
-    for context in _contexts("pull_request"):
-        assert _runs(job, context)
     for event in ("schedule", "workflow_dispatch"):
         assert all(_runs(job, context) for context in _contexts(event)), event
     # Merge groups and main pushes prove the full shards (a queue-proven push reuses them).
-    for event in ("merge_group", "push"):
+    for event in ("pull_request", "merge_group", "push"):
         assert not any(_runs(job, context) for context in _contexts(event)), event
 
 
