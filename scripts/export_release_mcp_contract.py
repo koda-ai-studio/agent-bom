@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 EXTRACT = """
@@ -56,11 +57,30 @@ def _validated_contract(stdout: str) -> list[dict]:
     return contract
 
 
-def _export(expected: str, names: list[str], modes: tuple[str, ...]) -> dict[str, list[dict]]:
+def _schema_pins(lock: Path, expected: str) -> list[str]:
+    """Only extract numeric versions for known schema generators, never install lock URLs or extras."""
+    packages = tomllib.loads(lock.read_text(encoding="utf-8")).get("package")
+    if not isinstance(packages, list) or not all(isinstance(item, dict) for item in packages):
+        raise ValueError("Invalid release lock")
+    pins = []
+    for name in ("agent-bom", "mcp", "mcp-types", "pydantic", "pydantic-core"):
+        versions = [item.get("version") for item in packages if item.get("name") == name]
+        if len(versions) != 1 or not isinstance(versions[0], str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", versions[0]):
+            raise ValueError(f"Missing or ambiguous release lock entry for {name}")
+        if name == "agent-bom":
+            if versions[0] != expected:
+                raise ValueError("Version mismatch in release lock")
+        else:
+            pins.append(f"{name}=={versions[0]}")
+    return pins
+
+
+def _export(expected: str, names: list[str], modes: tuple[str, ...], release_lock: Path | None) -> dict[str, list[dict]]:
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", expected):
         raise ValueError("Expected release must be a stable version")
     if not names or any(not isinstance(name, str) or not name for name in names) or len(names) != len(set(names)):
         raise ValueError("Expected release tool names must be unique non-empty strings")
+    pins = _schema_pins(release_lock, expected) if release_lock is not None else []
     with tempfile.TemporaryDirectory(prefix="agent-bom-release-contract-") as directory:
         root = Path(directory)
         env = {"PATH": os.defpath, "HOME": str(root), "LANG": "C.UTF-8"}
@@ -84,6 +104,7 @@ def _export(expected: str, names: list[str], modes: tuple[str, ...]) -> dict[str
                 "--index-url",
                 "https://pypi.org/simple",
                 "--only-binary=:all:",
+                *pins,
                 f"agent-bom=={expected}",
             ],
             300,
@@ -99,18 +120,19 @@ def _export(expected: str, names: list[str], modes: tuple[str, ...]) -> dict[str
     return contracts
 
 
-def export_contract(expected: str, names: list[str]) -> list[dict]:
-    return _export(expected, names, ("default",))["default"]
+def export_contract(expected: str, names: list[str], *, release_lock: Path | None = None) -> list[dict]:
+    return _export(expected, names, ("default",), release_lock)["default"]
 
 
-def export_contracts(expected: str, names: list[str]) -> tuple[list[dict], list[dict]]:
+def export_contracts(expected: str, names: list[str], *, release_lock: Path | None = None) -> tuple[list[dict], list[dict]]:
     """Default-profile schemas and the read-only subset an OAuth deployment registers."""
-    contracts = _export(expected, names, ("default", "oauth"))
+    contracts = _export(expected, names, ("default", "oauth"), release_lock)
     return contracts["default"], contracts["oauth"]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release-lock", type=Path, required=True, help="uv.lock from the same release commit as the tool names.")
     parser.add_argument("--expected", required=True)
     parser.add_argument("--expected-tool-names-file", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -124,9 +146,9 @@ def main() -> int:
         if not isinstance(names, list):
             raise ValueError("Expected tool names must be a list")
         if args.read_only_out is None:
-            contract, read_only = export_contract(args.expected, names), None
+            contract, read_only = export_contract(args.expected, names, release_lock=args.release_lock), None
         else:
-            contract, read_only = export_contracts(args.expected, names)
+            contract, read_only = export_contracts(args.expected, names, release_lock=args.release_lock)
     except (OSError, ValueError, subprocess.SubprocessError):
         raise SystemExit("Could not export exact published release schemas; no hosted-origin fallback is permitted") from None
     args.out.write_text(json.dumps(contract, indent=2, sort_keys=True) + "\n")

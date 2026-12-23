@@ -98,7 +98,9 @@ jobs:
           python3 scripts/check_glama_listing.py \
             --write-tool-names /tmp/surface-expected-tool-names.json \
             --git-ref "${{ steps.expected.outputs.release_sha }}"
+          git show "${{ steps.expected.outputs.release_sha }}:uv.lock" > "$RUNNER_TEMP/release.lock"
           python3 scripts/export_release_mcp_contract.py \
+            --release-lock "$RUNNER_TEMP/release.lock" \
             --expected "${{ steps.expected.outputs.version }}" \
             --expected-tool-names-file /tmp/surface-expected-tool-names.json \
             --out /tmp/surface-expected-tool-contract.json
