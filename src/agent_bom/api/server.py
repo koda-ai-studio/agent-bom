@@ -64,7 +64,7 @@ from agent_bom.api.models import (  # noqa: F401 — legacy model imports
     VersionInfo,
 )
 from agent_bom.api.operator_keys import parse_env_api_keys, seed_operator_keys
-from agent_bom.api.route_warmup import start_route_warmup
+from agent_bom.api.route_warmup import start_route_warmup, wait_for_route_warmup
 from agent_bom.api.routes.enterprise_routes._session_helpers import _maybe_attach_dev_session_cookie as _maybe_attach_dev_session_cookie
 from agent_bom.api.scan_snapshot_store import expire_jobs_and_snapshots
 from agent_bom.api.storage.analytics import peek_analytics_store
@@ -211,7 +211,7 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     _preflight_postgres_tenant_isolation()
     _validate_configured_registries()
     initialize_storage()
-    start_route_warmup(app_instance)
+    route_worker = start_route_warmup(app_instance)
     _log_rate_limit_key_status()
 
     global _cleanup_task
@@ -293,9 +293,7 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
             _auto_correlation_task = asyncio.create_task(auto_correlation_loop(auto_correlation_job_store, _stores._get_graph_store()))
             _logger.info("Exact-batch graph correlation configured; durable-store eligibility check scheduled")
 
-    # ── Distributed scan dispatch ──
-    # Start a per-replica claim-loop so queued scans are stolen across the
-    # cluster. No-op on single-node / non-Postgres deployments.
+    # Each Postgres replica claims queued scans. Other stores run locally.
     _scan_worker = await _scan_queue_module.start_dispatch_worker(_get_store())
 
     _freeze_startup_heap()
@@ -311,6 +309,7 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     from agent_bom.api.report_queue import start_report_worker
 
     _report_worker = await start_report_worker()
+    await wait_for_route_warmup(route_worker)
     _graceful_shutdown.install_sigterm_drain()
     yield
 

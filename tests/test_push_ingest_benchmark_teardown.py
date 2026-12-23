@@ -142,3 +142,10 @@ def test_reader_quantiles_never_extrapolate_beyond_observations():
     assert _quantile([0.12], 50) == 0.12
     with pytest.raises(ValueError, match="samples"):
         _quantile([], 99)
+
+
+def test_first_probe_and_worst_case_are_retained_separately(monkeypatch):
+    result = _simulate_push(monkeypatch)
+    assert result["health_samples"] > 0
+    assert result["health_max_ms"] >= result["health_first_ms"] >= 0
+    assert result["health_max_ms"] >= result["health_p99_ms"]
