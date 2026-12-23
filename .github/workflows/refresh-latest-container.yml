@@ -107,6 +107,17 @@ jobs:
             grep -qx 'readme = "docs/registry/PYPI_README.md"' pyproject.toml
           fi
 
+      # Refresh the vulnerable connector only for the exact released lock.
+      # Verify the complete result before either platform enters the build.
+      - &snowflake-refresh
+        name: Refresh the released Snowflake connector
+        if: steps.release.outputs.tag == 'v0.116.0'
+        run: |
+          set -euo pipefail
+          echo '8de8bab9851cf869686553d195856412eee2da685a8218eb9fdb18b0d48476bb  uv.lock' | sha256sum -c -
+          uv lock --upgrade-package 'snowflake-connector-python==4.8.1'
+          echo '5b4454ea040aeb71c70318749a25fa1634361ff0508b25f02276294c753af1e4  uv.lock' | sha256sum -c -
+
       - name: Keep the rebuilt release version on the overlaid Dockerfile
         # main's Dockerfile carries the NEXT release in ARG VERSION once main is
         # prepped. The code being rebuilt is still the tag's, so the image label
@@ -620,6 +631,8 @@ jobs:
             sed -i -E 's#^readme = "PYPI_README.md"$#readme = "docs/registry/PYPI_README.md"#' pyproject.toml
             grep -qx 'readme = "docs/registry/PYPI_README.md"' pyproject.toml
           fi
+
+      - *snowflake-refresh
 
       - name: Keep the rebuilt release version on the overlaid Dockerfile
         env:
