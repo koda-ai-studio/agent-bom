@@ -34,6 +34,8 @@ _FIELDS = (
     "runtime_observed_state",
     "runtime_observed",
     "action",
+    "observer_account_id",
+    "observer_region",
     "success_count",
     "accepted_count",
     "unknown_count",

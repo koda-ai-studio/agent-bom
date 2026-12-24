@@ -77,6 +77,18 @@ def _ensure_principal(
     return node_id
 
 
+def _resource_scope(provider: str, resource: str, account: str, region: str) -> tuple[str, str]:
+    """Keep the observer separate from the owning scope in a native resource ARN."""
+    if provider != "aws" or not resource.startswith("arn:"):
+        return account, region
+    parts = resource.split(":", 5)
+    if len(parts) != 6 or not re.fullmatch("aws[a-z-]*", parts[1]) or not parts[2] or not parts[5]:
+        return "", ""
+    # Global resources such as buckets can omit either field.
+    owner = parts[4] if re.fullmatch("[0-9]{12}", parts[4]) else ""
+    return owner, parts[3]
+
+
 def _ensure_resource(
     graph: UnifiedGraph, rec: dict[str, Any], provider: str, account: str, data_sources: list[str], account_node_id: str
 ) -> str:
@@ -95,8 +107,9 @@ def _ensure_resource(
         "cloud_provider": provider,
         "is_sensitive_resource": bool(rec.get("is_sensitive_resource")),
     }
-    if account:
-        attrs["account_id"] = account
+    owner, region = _resource_scope(provider, resource, account, region)
+    if owner:
+        attrs["account_id"] = owner
     if region:
         attrs["region"] = region
     graph.add_node(
@@ -109,7 +122,7 @@ def _ensure_resource(
             dimensions=NodeDimensions(cloud_provider=provider, surface="cloud"),
         )
     )
-    if account_node_id:
+    if account_node_id and owner == account:
         _add_account_resource_hierarchy(graph, account_node_id, node_id, evidence={"source": SOURCE})
     return node_id
 
@@ -152,6 +165,8 @@ def add_cloud_audit_behavioral(graph: UnifiedGraph, payload: Any, data_source: s
                 "source": SOURCE,
                 "observed": True,
                 "action": action,
+                "observer_account_id": account,
+                "observer_region": _clean_graph_part(rec.get("region")),
                 "observed_at": _clean_graph_part(rec.get("last_seen")),
                 "observation_count": int(rec.get("count") or 0),
                 "failure_count": int(rec.get("failure_count") or 0),

@@ -110,3 +110,25 @@ def test_foreign_role_is_not_owned_by_the_observing_account():
     (edge,) = (e for e in graph.edges if e.relationship == RelationshipType.ACCESSED)
     assert graph.nodes[edge.source].attributes["account_id"] == OTHER
     assert not any(e.relationship == RelationshipType.OWNS and e.target == edge.source for e in graph.edges)
+
+
+@pytest.mark.parametrize(
+    "resource,owner",
+    [
+        (f"arn:aws:secretsmanager:us-west-2:{OTHER}:secret:orders", OTHER),
+        ("arn:aws:s3:::sample-bucket", None),
+        (f"arn:aws:secretsmanager:us-west-2:{ACCOUNT}:secret:orders", ACCOUNT),
+    ],
+)
+def test_observing_account_cannot_claim_foreign_or_unscoped_arn(resource, owner):
+    graph = _project([(ACCOUNT, aggregate_events([replace(READ, resource=resource)]))])
+    (edge,) = (e for e in graph.edges if e.relationship == RelationshipType.ACCESSED)
+    attrs = graph.nodes[edge.target].attributes
+    assert attrs.get("account_id") == owner
+    if owner:
+        assert attrs["region"] == "us-west-2"
+    assert edge.evidence["observer_account_id"] == ACCOUNT
+    assert edge.evidence["observer_region"] == READ.region
+    hierarchy = {e.relationship for e in graph.edges if e.target == edge.target}
+    ownership = {RelationshipType.OWNS, RelationshipType.CONTAINS}
+    assert hierarchy & ownership == (ownership if owner == ACCOUNT else set())
