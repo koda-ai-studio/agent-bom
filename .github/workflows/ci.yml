@@ -1951,12 +1951,6 @@ jobs:
           test -z "$(PGPASSWORD=psqlpass psql -h 127.0.0.1 -U agentbom_psql_owner -d agent_bom -Atc "SELECT current_setting('init.app_password', true)")"
           test "$(PGPASSWORD=psqlpass psql -h 127.0.0.1 -U agentbom_psql_owner -d agent_bom -Atc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")" = "f"
 
-      - name: Verify populated tenant job key upgrades
-        if: matrix.partition == 1
-        env:
-          AGENT_BOM_TEST_ADMIN_URL: postgresql://postgres:testpass@127.0.0.1:5432/postgres
-        run: uv run pytest tests/test_jobs_key_migration.py -q --tb=short
-
       - name: Postgres schema parity — both bootstrap paths must render one schema
         if: matrix.partition == 0
         # Matching `alembic_version` proves the two paths RAN the same revisions,
@@ -2003,6 +1997,13 @@ jobs:
         run: |
           ALEMBIC_DATABASE_URL='postgresql+psycopg://postgres:testpass@127.0.0.1:5432/agentbom_test' \
             uv run alembic -c deploy/supabase/postgres/alembic.ini upgrade head
+
+      # init.sql requires the cluster roles created by provisioning and migration.
+      - name: Verify populated tenant job key upgrades
+        if: matrix.partition == 1
+        env:
+          AGENT_BOM_TEST_ADMIN_URL: postgresql://postgres:testpass@127.0.0.1:5432/postgres
+        run: uv run pytest tests/test_jobs_key_migration.py -q --tb=short
 
       - name: Run real Postgres storage contract
         env:
