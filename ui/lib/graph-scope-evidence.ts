@@ -32,23 +32,30 @@ export function scopeEvidenceGraph(input: UnifiedGraphData, root: string, includ
     .filter(id => byId.has(id) && !FINDINGS.has(byId.get(id)!.entity_type));
   const chosen = new Set([root, ...[...new Set(neighbors)].sort((a, b) => Number(SERVERS.has(byId.get(b)!.entity_type)) - Number(SERVERS.has(byId.get(a)!.entity_type)) || a.localeCompare(b)).slice(0, 7)]);
   const servers = new Set([...chosen].filter(id => SERVERS.has(byId.get(id)?.entity_type ?? "")));
+  const users = new Map<string, Set<string>>();
+  const shellServers = new Set<string>();
   for (const edge of graph.edges) {
-    if (chosen.size >= 10) break;
-    if (edge.relationship === "uses" && servers.has(edge.target) && byId.get(edge.source)?.entity_type === "agent") chosen.add(edge.source);
+    if (includeImpact && edge.relationship === "provides_tool" && byId.get(edge.target)?.attributes.tool_class === "shell") {
+      shellServers.add(edge.source);
+    }
+    if (edge.relationship !== "uses" || !servers.has(edge.target) || byId.get(edge.source)?.entity_type !== "agent") continue;
+    const agents = users.get(edge.target) ?? new Set<string>();
+    agents.add(edge.source);
+    users.set(edge.target, agents);
+    if (chosen.size < 10) chosen.add(edge.source);
   }
   // Include one recorded assumption hop into an access-granting role.
   const assumption = graph.edges.find(edge => edge.relationship === "assumes" && chosen.has(edge.target)
     && byId.get(edge.target)?.entity_type === "role" && byId.has(edge.source));
   if (assumption && chosen.size < 10) chosen.add(assumption.source);
   if (includeImpact) {
-    const impactServer = [...servers].sort((a, b) => {
-      const shell = (id: string) => graph.edges.some(edge => edge.source === id && edge.relationship === "provides_tool" && byId.get(edge.target)?.attributes.tool_class === "shell");
-      return Number(shell(b)) - Number(shell(a)) || a.localeCompare(b);
-    })[0];
-    const impact = graph.edges.filter(edge => edge.source === impactServer && ["provides_tool", "exposes_cred"].includes(edge.relationship) && byId.has(edge.target)).map(edge => edge.target);
+    // An inbound link makes a server a neighbor, but does not establish agent use.
+    const impactServer = [...users].filter(([, agents]) => agents.has(root)).map(([id]) => id)
+      .sort((a, b) => Number(shellServers.has(b)) - Number(shellServers.has(a)) || a.localeCompare(b))[0];
+    const impact = new Set(graph.edges.filter(edge => edge.source === impactServer
+      && ["provides_tool", "exposes_cred"].includes(edge.relationship) && byId.has(edge.target)).map(edge => edge.target));
     for (const id of impact) chosen.add(id);
-    // What an exposed credential can open is the end of the story, so its recorded access is included.
-    for (const edge of graph.edges) if (edge.relationship === "can_access" && impact.includes(edge.source) && byId.get(edge.source)?.entity_type === "credential" && byId.has(edge.target)) chosen.add(edge.target);
+    for (const edge of graph.edges) if (edge.relationship === "can_access" && impact.has(edge.source) && byId.get(edge.source)?.entity_type === "credential" && byId.has(edge.target)) chosen.add(edge.target);
     // The internet-facing endpoint in front of the host the agent runs on, and the data its own identity can open.
     const hosts = graph.edges.filter(edge => edge.source === root && edge.relationship === "hosted_on").map(edge => edge.target);
     for (const edge of graph.edges) if (edge.relationship === "exposed_to" && hosts.includes(edge.target) && internetExposure(byId.get(edge.source)?.attributes) === true) chosen.add(edge.source);
@@ -56,8 +63,8 @@ export function scopeEvidenceGraph(input: UnifiedGraphData, root: string, includ
   }
   const edges = graph.edges.filter(edge => chosen.has(edge.source) && chosen.has(edge.target)).filter(edge => {
     if (edge.relationship !== "shares_server") return true;
-    return ![...servers].some(server => [edge.source, edge.target].every(agent =>
-      graph.edges.some(link => link.source === agent && link.target === server && link.relationship === "uses")));
+    for (const agents of users.values()) if (agents.has(edge.source) && agents.has(edge.target)) return false;
+    return true;
   });
   return { ...graph, nodes: graph.nodes.filter(node => chosen.has(node.id)), edges };
 }

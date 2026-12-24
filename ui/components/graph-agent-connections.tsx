@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Background, ReactFlow, ReactFlowProvider, type Node, type Edge } from "@xyflow/react";
 import { api, type GraphQueryResponse, type UnifiedGraphResponse } from "@/lib/api";
 import type { GraphRollupAggregate } from "@/lib/api-types";
@@ -25,6 +25,8 @@ import { GraphScopeBreadcrumb } from "@/components/graph-recorded-boundaries";
 import { GraphAgentDetailsPanel } from "@/components/graph-agent-details-panel";
 import { GraphDirectConnections } from "@/components/graph-direct-connections";
 import { GraphAgentRelationshipTable } from "@/components/graph-agent-relationship-table";
+import { GraphCredentialTrace } from "@/components/graph-credential-trace";
+import { credentialTrace } from "@/lib/graph-credential-trace";
 import { agentPathGraph } from "@/lib/graph-agent-path";
 import { fittedCanvasHeight, useRoomBelow } from "@/hooks/use-room-below";
 
@@ -41,6 +43,11 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [entry, setEntry] = useState<"exposure" | "identity">("exposure");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [investigating, setInvestigating] = useState(false);
+  const trace = useMemo(() => response && response.scan_id === scanId
+    && (!generation || response.snapshot_generation === generation)
+    ? credentialTrace(response, rootId) : null, [response, scanId, rootId, generation]);
   const [direct, setDirect] = useState(false);
   const [neighbors, setNeighbors] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -155,6 +162,8 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   const shown = new Set(visibleEdges.map(edge => edge.id));
   const omitted = response?.edges.some(edge => (edge.source === rootId || edge.target === rootId) && !shown.has(edge.id));
   const browse = !isStaticDemo() && revision && (partial || omitted);
+  if (trace && investigating) return <GraphCredentialTrace trace={trace} partial={Boolean(partial)}
+    scope={scope ?? scopeBreadcrumb(response!, [rootId])} onClose={() => { setInvestigating(false); requestAnimationFrame(() => trigger.current?.focus()); }} />;
   if (browse && direct) return <GraphDirectConnections rootId={rootId} scanId={scanId} generation={revision}
     label={labels.get(rootId) ?? rootId} onInspect={onInspect} onClose={() => setDirect(false)} />;
   const assetCount = flow.nodes.filter(node => !node.data.displayOnly).length;
@@ -169,6 +178,13 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
           <code className="mt-1 block select-all whitespace-normal break-words">agent-bom quickstart --project . --run --open</code>
         </details>
       </section>}
+    {trace && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline bg-surface px-4 py-2 text-sm">
+      <button ref={trigger} type="button" onClick={() => setInvestigating(true)}
+        className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2">
+        Trace credential exposure
+      </button>
+      <span className="text-xs text-ink-secondary">{trace.paths.length} of {trace.total} references traced · Static configuration</span>
+    </div>}
     <div role="toolbar" aria-label="Agent connections view" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-outline px-4 py-2">
       <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{partial ? " · partial neighborhood" : ""}.</p></div>
       {browse && <button type="button" className="graph-page-action text-xs" onClick={() => setDirect(true)}>Browse direct connections</button>}
