@@ -1387,7 +1387,9 @@ def test_workflow_classifier_combines_writer_and_shared_input_routing(tmp_path) 
     script = next(step["run"] for step in _ci()["jobs"]["changes"]["steps"] if step.get("id") == "classify")
     script = script.replace("${{ github.event_name }}", "pull_request")
     script = re.sub(r"\$\{\{.*?\}\}", "fixture-sha", script)
-    script = 'git() { printf "%s\\n" "$TEST_CHANGED_PATHS"; }\n' + script
+    script = (
+        'git() { if [ "$2" = --no-renames ]; then printf "%s\\0" "$TEST_CHANGED_PATHS"; else printf "%s\\n" "$TEST_CHANGED_PATHS"; fi; }\n'
+    ) + script
     for paths, expected in (
         ("README.md", {"full_python": "false", "postgres": "false", "ui": "false"}),
         ("ui/app/page.tsx", {"full_python": "false", "postgres": "false", "ui": "true", "ui_container": "false"}),
@@ -1423,7 +1425,9 @@ def test_workflow_classifier_combines_writer_and_shared_input_routing(tmp_path) 
                 values[name] = forced
         values["queue_proven"] = ""
         for job in (*QUEUE_LANES, "api-image", "test-alpine", "ui-product-proof"):
-            assert _evaluate(jobs[job]["if"], "pull_request", values), (paths, job)
+            required = {"security", "lint", "build", "ui", "ui-e2e", "version-check"}
+            assert _evaluate(jobs[job]["if"], "pull_request", values) == (paths != "README.md" or job in required), (paths, job)
+        assert _evaluate(jobs["test-smoke"]["if"], "pull_request", values) == (paths == "README.md")
         assert values["docs_only"] == "false"
 
 
@@ -1525,6 +1529,7 @@ git() {
             **os.environ,
             "GITHUB_OUTPUT": str(output),
             "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "GITHUB_EVENT_NAME": "pull_request",  # Simulate the outer PR runner hosting this push fixture.
             "GITHUB_SHA": "b" * 40,
             "GITHUB_REPOSITORY": "fixture/repo",
             "GREEN_SHA": "a" * 40,

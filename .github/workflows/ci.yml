@@ -4,7 +4,7 @@ permissions:
   contents: read
 
 # Lanes (see docs/operations/CI_RUNBOOK.md "CI lanes"):
-#   pull_request   Run the queue suite on the PR merge result.
+#   pull_request   Test the PR merge result. Only confirmed Markdown diffs use smoke.
 #   merge_group    Repeat that suite on the actual group, including other PRs.
 #   push to main   the queue pushes the exact commit its merge-group run
 #                  proved, so a push only runs what that run cannot: Docker
@@ -90,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           prose_only=false
-          if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
             # Compare the actual merge tree, including both sides of moves.
             prose_only=$(git diff --no-renames --name-only -z "${{ github.event.pull_request.base.sha }}" "$GITHUB_SHA" | python3 scripts/ci_prose_only.py)
           fi
