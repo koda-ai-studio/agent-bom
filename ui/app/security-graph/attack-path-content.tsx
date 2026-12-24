@@ -9,6 +9,7 @@ import { InvestigationNotices } from "@/components/investigation-notices";
 import { InvestigationScanEvidence } from "@/components/investigation-scan-evidence";
 import { InvestigationLoadError } from "@/components/investigation-load-error";
 import { InvestigationFilteredEmpty } from "@/components/investigation-filtered-empty";
+import { RankedCredentialTrace } from "@/components/ranked-credential-trace";
 import { PathReachSummary } from "@/components/path-reach-summary";
 import { PathExploitStory } from "@/components/path-exploit-story";
 import { usePathExploitStory } from "@/hooks/use-path-exploit-story";
@@ -883,7 +884,7 @@ export default function AttackPathInvestigationContent() {
                 detailsSlot={selectedAttackPath ? <AttackPathTechniqueChain path={selectedAttackPath} /> : null}
                 graphSlot={
                   selectedAttackPath ? (
-                    <div className="space-y-2">
+                    <RankedCredentialTrace graph={graphData} path={selectedAttackPath} scanId={selectedScanId}>
                       {selectedPathGraph.message ? (
                         <div role="status" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
                           {selectedPathGraph.message}
@@ -909,7 +910,7 @@ export default function AttackPathInvestigationContent() {
                         />
                       ) : null}
                       {pathStory.state.status === "absent" ? <PathReachSummary path={selectedAttackPath} scanId={selectedScanId} /> : <PathExploitStory story={pathStory} />}
-                    </div>
+                    </RankedCredentialTrace>
                   ) : null
                 }
               />

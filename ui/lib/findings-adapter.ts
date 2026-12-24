@@ -50,6 +50,10 @@ export function collectUnifiedFindings(findings: UnifiedFinding[]): LaneFinding[
     const evidence = finding.evidence ?? {};
     const packageName = finding.package_name?.trim() || finding.package?.trim() || recordString(evidence, "package_name") || assetName;
     const currentVersion = finding.package_version ?? recordString(evidence, "package_version");
+    const agentName = finding.asset?.asset_type === "agent" && finding.node_id?.startsWith("agent:")
+      ? finding.asset.name?.trim() : undefined;
+    const credentialAssessment = finding.source === "GRAPH_ANALYSIS" && finding.finding_type === "COMBINATION"
+      && evidence.rule_id === "AGENT_REACHES_PRIVILEGED";
     const serverAsset = finding.asset?.asset_type === "server" || finding.asset?.asset_type === "mcp_server" || finding.entity_type === "server";
     const references = uniqueStrings([
       ...(finding.references ?? []),
@@ -71,7 +75,9 @@ export function collectUnifiedFindings(findings: UnifiedFinding[]): LaneFinding[
       asset_type: finding.asset?.asset_type ?? undefined,
       severity: normalizedSeverity(finding.effective_severity ?? finding.severity),
       summary: raw.attack_vector_summary ?? finding.title ?? finding.description,
-      description: finding.description ?? finding.title,
+      description: finding.description || (credentialAssessment
+        ? "Graph analysis linked this agent to a credential reference. Verify the server binding and permissions separately from runtime use."
+        : finding.title),
       references,
       advisory_sources: advisorySources,
       cwe_ids: uniqueStrings(finding.cwe_ids ?? []),
@@ -99,7 +105,7 @@ export function collectUnifiedFindings(findings: UnifiedFinding[]): LaneFinding[
       match_confidence_tier:
         finding.match_confidence_tier ?? recordString(evidence, "match_confidence_tier"),
       packages: [packageName],
-      agents: finding.affected_agents ?? [],
+      agents: finding.affected_agents?.length ? finding.affected_agents : agentName ? [agentName] : [],
       sources: sourceLabel.length > 0 ? sourceLabel : ["finding"],
       detection_source: finding.source || undefined,
       repository_relative_path: recordString(evidence, "repository_relative_path"),

@@ -189,3 +189,31 @@ it("routes a credential to the tool's outer port without crossing the tool capti
   expect(via).toMatchObject({ source: "cred:aws", target: "tool:exec", targetHandle: "context", data: { outsideColumn: true } });
   expect(result.edges.find(edge => edge.data?.relationship === "uses")?.data?.labelVisibility).toBe("show");
 });
+
+it("does not expand a server's credentials through an incoming link to the agent", () => {
+  const graph = buildGraph() as unknown as UnifiedGraphData;
+  const root = "agent:developer-copilot", server = "server:filesystem";
+  graph.edges = graph.edges.filter(e => e.source === server);
+  graph.edges.push({ ...graph.edges[0]!, source: server, target: root, id: "incoming", relationship: "can_access" });
+  const view = scopeEvidenceGraph(graph, root, true);
+  expect(view.edges.map(e => e.id)).toEqual(["incoming"]);
+});
+
+it("checks shared-server shortcuts without scanning every link for each pair", () => {
+  const graph = buildGraph() as unknown as UnifiedGraphData;
+  const root = "agent:developer-copilot", peer = "agent:sre-runbook";
+  const shortcut = graph.edges.find(e => e.relationship === "shares_server")!;
+  const usage = graph.edges.find(e => e.source === root && e.relationship === "uses")!;
+  const ids = Array.from({ length: 6 }, (_, i) => "server:" + i);
+  graph.nodes = [...graph.nodes.filter(n => [root, peer].includes(n.id)),
+    ...ids.map(id => ({ ...graph.nodes[0]!, id, entity_type: "server" }))];
+  const edges = [
+    ...ids.map(target => ({ ...usage, target, id: "use:" + target })),
+    ...Array.from({ length: 100 }, (_, i) => ({ ...shortcut, id: "pair:" + i })),
+  ];
+  let reads = 0;
+  graph.edges = edges.map(edge => ({ ...edge, get source() { reads++; return edge.source; } }));
+  const view = scopeEvidenceGraph(graph, root);
+  expect(view.edges).toHaveLength(edges.length);
+  expect(reads).toBeLessThan(edges.length * 20);
+});
