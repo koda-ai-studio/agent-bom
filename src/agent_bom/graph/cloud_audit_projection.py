@@ -1,10 +1,9 @@
 """Cloud audit-trail aggregates projected as observed principal → resource edges.
 
 The reader (:mod:`agent_bom.cloud.audit_trail`) has already collapsed raw events
-into ``(principal, resource, action)`` aggregates with ``count`` and
-``last_seen``; no raw log line reaches this module. Each aggregate draws an
-``INVOKED`` (a management/write action taken) or ``ACCESSED`` (a resource
-reached) edge from its principal to its resource.
+into scoped action aggregates. The edge records activity, including failed
+attempts. Only the outcome counts distinguish provider-confirmed successes
+from failures, accepted requests and operations with no known outcome.
 
 A principal is typed from the identity the provider recorded: an AWS assumed
 role session is the role it assumed, an IAM user ARN is a user, a Google
@@ -18,6 +17,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from urllib.parse import quote
 
 from agent_bom.graph.cloud_context import _add_account_resource_hierarchy, _add_identity_node, _prepare_cloud_payload
 from agent_bom.graph.container import UnifiedGraph
@@ -51,12 +51,15 @@ def principal_identity(provider: str, name: str, principal_arn: str = "", princi
 
 
 def _ensure_principal(
-    graph: UnifiedGraph, rec: dict[str, Any], provider: str, data_sources: list[str], account_node_id: str, seen: set[str]
+    graph: UnifiedGraph, rec: dict[str, Any], provider: str, account: str, data_sources: list[str], account_node_id: str, seen: set[str]
 ) -> str:
     name = _clean_graph_part(rec.get("principal"))
     entity_type, identity, arn = principal_identity(
         provider, name, _clean_graph_part(rec.get("principal_arn")), _clean_graph_part(rec.get("principal_type"))
     )
+    # Bare AWS names are account-local. Never join a name to a native ARN.
+    if provider == "aws" and not arn and account:
+        identity = f"audit:{quote(account, safe='')}:{quote(identity, safe='')}"
     node_id = identity_node_id(entity_type, provider, identity)
     if node_id in seen:
         return node_id
@@ -64,19 +67,37 @@ def _ensure_principal(
     attrs: dict[str, Any] = {"user_name": name, "cloud_provider": provider, "source": SOURCE}
     if arn:
         attrs.update(arn=arn, account_id=arn.split(":")[4])
+    elif provider == "aws" and account:
+        attrs["account_id"] = account
     if entity_type == EntityType.SERVICE_ACCOUNT:
         attrs["service_account_email"] = name
     _add_identity_node(graph, entity_type, identity, provider, data_sources, label=f"principal: {name}", **attrs)
-    if account_node_id:
+    if account_node_id and (not arn or attrs["account_id"] == account):
         _add_rel_edge(graph, account_node_id, node_id, RelationshipType.OWNS, {"source": SOURCE})
     return node_id
+
+
+def _resource_scope(provider: str, resource: str, account: str, region: str) -> tuple[str, str]:
+    """Keep the observer separate from the owning scope in a native resource ARN."""
+    if provider != "aws" or not resource.startswith("arn:"):
+        return account, region
+    parts = resource.split(":", 5)
+    if len(parts) != 6 or not re.fullmatch("aws[a-z-]*", parts[1]) or not parts[2] or not parts[5]:
+        return "", ""
+    # Global resources such as buckets can omit either field.
+    owner = parts[4] if re.fullmatch("[0-9]{12}", parts[4]) else ""
+    return owner, parts[3]
 
 
 def _ensure_resource(
     graph: UnifiedGraph, rec: dict[str, Any], provider: str, account: str, data_sources: list[str], account_node_id: str
 ) -> str:
     resource = _clean_graph_part(rec.get("resource"))
-    node_id = f"cloud_resource:{provider}:audit:resource:{resource}"
+    region = _clean_graph_part(rec.get("region"))
+    # Scope observations before canonicalization. Strong native keys can still
+    # join inventory later, but identical short names cannot overwrite a peer.
+    scope = f"{quote(account, safe='')}:{quote(region, safe='')}"
+    node_id = f"cloud_resource:{provider}:audit:resource:{scope}:{resource}"
     if node_id in graph.nodes:
         return node_id
     attrs: dict[str, Any] = {
@@ -86,9 +107,9 @@ def _ensure_resource(
         "cloud_provider": provider,
         "is_sensitive_resource": bool(rec.get("is_sensitive_resource")),
     }
-    if account:
-        attrs["account_id"] = account
-    region = _clean_graph_part(rec.get("region"))
+    owner, region = _resource_scope(provider, resource, account, region)
+    if owner:
+        attrs["account_id"] = owner
     if region:
         attrs["region"] = region
     graph.add_node(
@@ -101,7 +122,7 @@ def _ensure_resource(
             dimensions=NodeDimensions(cloud_provider=provider, surface="cloud"),
         )
     )
-    if account_node_id:
+    if account_node_id and owner == account:
         _add_account_resource_hierarchy(graph, account_node_id, node_id, evidence={"source": SOURCE})
     return node_id
 
@@ -137,16 +158,23 @@ def add_cloud_audit_behavioral(graph: UnifiedGraph, payload: Any, data_source: s
         resource_id = _ensure_resource(graph, rec, provider, account, data_sources, account_node_id)
         _add_rel_edge(
             graph,
-            _ensure_principal(graph, rec, provider, data_sources, account_node_id, seen),
+            _ensure_principal(graph, rec, provider, account, data_sources, account_node_id, seen),
             resource_id,
             relationship,
             {
                 "source": SOURCE,
                 "observed": True,
                 "action": action,
+                "observer_account_id": account,
+                "observer_region": _clean_graph_part(rec.get("region")),
                 "observed_at": _clean_graph_part(rec.get("last_seen")),
                 "observation_count": int(rec.get("count") or 0),
                 "failure_count": int(rec.get("failure_count") or 0),
+                **{
+                    key: rec[key]
+                    for key in ("success_count", "accepted_count", "unknown_count", "last_success", "last_failure")
+                    if key in rec
+                },
                 "is_sensitive_resource": bool(rec.get("is_sensitive_resource")),
             },
             observed_at=_clean_graph_part(rec.get("last_seen")),

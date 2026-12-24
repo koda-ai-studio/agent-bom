@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from agent_bom.cloud.audit_trail_aws import aws_error_types, aws_event_fields
+from agent_bom.cloud.audit_trail_findings import derive_behavioral_findings
 from agent_bom.security import sanitize_error
 
 logger = logging.getLogger(__name__)
@@ -384,7 +385,13 @@ def _normalize_azure_event(raw: Any) -> AuditEvent | None:
     resource = _clean(_azure_attr(raw, "resource_id"))
     status_obj = _azure_attr(raw, "status")
     status_val = _clean(_azure_attr(status_obj, "value") if status_obj is not None else "")
-    outcome = "failure" if status_val.lower() in {"failed", "failure"} else "success"
+    outcome = {
+        "succeeded": "success",
+        "success": "success",
+        "failed": "failure",
+        "failure": "failure",
+        "accepted": "accepted",
+    }.get(status_val.casefold(), "unknown")
     if not caller or not action or not resource:
         return None
     return AuditEvent(
@@ -493,40 +500,47 @@ class _Aggregate:
     count: int = 0
     last_seen: str = ""
     failures: int = 0
+    successes: int = 0
+    accepted: int = 0
+    last_success: str = ""
+    last_failure: str = ""
     sensitive: bool = False
     identity: dict[str, str] | None = None
 
 
 def aggregate_events(events: Iterable[AuditEvent]) -> list[dict[str, Any]]:
-    """Collapse events into sorted ``(principal, resource, action)`` records with count and latest time."""
-    buckets: dict[tuple[str, str, str], _Aggregate] = {}
+    """Group by caller identity, resource scope and action within a provider account."""
+    buckets: dict[tuple[str, ...], _Aggregate] = {}
     for evt in events:
         principal = _clean(evt.principal)
         action = _clean(evt.action)
         resource = _clean(evt.resource)
         if not principal or not action or not resource:
             continue
-        rel = classify_action(action)
-        key = (principal, resource, action)
+        arn, kind, region = _clean(evt.principal_arn), _clean(evt.principal_type), _clean(evt.region)
+        key = (principal, resource, action, arn, kind, region)
         agg = buckets.get(key)
         if agg is None:
             agg = _Aggregate(
                 principal=principal,
                 action=action,
                 resource=resource,
-                relationship=rel,
+                relationship=classify_action(action),
                 sensitive=_is_sensitive_resource(resource),
-                identity={
-                    k: v
-                    for k, v in (("principal_arn", evt.principal_arn), ("principal_type", evt.principal_type), ("region", evt.region))
-                    if v
-                },
+                identity={k: v for k, v in (("principal_arn", arn), ("principal_type", kind), ("region", region)) if v},
             )
             buckets[key] = agg
         agg.count += 1
-        if _clean(evt.outcome).lower() == "failure":
-            agg.failures += 1
         ts = _iso(evt.time)
+        outcome = _clean(evt.outcome).casefold()
+        if outcome == "success":
+            agg.successes += 1
+            agg.last_success = max(agg.last_success, ts)
+        elif outcome == "failure":
+            agg.failures += 1
+            agg.last_failure = max(agg.last_failure, ts)
+        elif outcome == "accepted":
+            agg.accepted += 1
         if ts and ts > agg.last_seen:
             agg.last_seen = ts
 
@@ -539,55 +553,17 @@ def aggregate_events(events: Iterable[AuditEvent]) -> list[dict[str, Any]]:
             "count": agg.count,
             "last_seen": agg.last_seen,
             "failure_count": agg.failures,
+            "success_count": agg.successes,
+            "accepted_count": agg.accepted,
+            "unknown_count": agg.count - agg.successes - agg.failures - agg.accepted,
+            "last_success": agg.last_success,
+            "last_failure": agg.last_failure,
             "is_sensitive_resource": agg.sensitive,
             **(agg.identity or {}),
         }
-        for agg in buckets.values()
+        for _, agg in sorted(buckets.items())
     ]
-    records.sort(key=lambda r: (r["principal"], r["resource"], r["action"]))
     return records
-
-
-def derive_behavioral_findings(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Derive a few behavioral findings from aggregated edges (security signal).
-
-    No raw logs are referenced — only the aggregate descriptors. Findings:
-
-    * **sensitive-resource access** — a principal reached a secret/IAM/KMS-class
-      resource.
-    * **repeated authorization failure** — a principal accumulated denied
-      attempts against a resource (probing signal).
-    """
-    findings: list[dict[str, Any]] = []
-    for rec in records:
-        if rec.get("is_sensitive_resource"):
-            findings.append(
-                {
-                    "kind": "sensitive_resource_access",
-                    "severity": "medium",
-                    "principal": rec["principal"],
-                    "resource": rec["resource"],
-                    "action": rec["action"],
-                    "observed_count": rec["count"],
-                    "last_seen": rec["last_seen"],
-                    "message": (f"{rec['principal']} {rec['action']} sensitive resource {rec['resource']} ({rec['count']}x)"),
-                }
-            )
-        if rec.get("failure_count", 0) >= 3:
-            findings.append(
-                {
-                    "kind": "repeated_access_failure",
-                    "severity": "low",
-                    "principal": rec["principal"],
-                    "resource": rec["resource"],
-                    "action": rec["action"],
-                    "failure_count": rec["failure_count"],
-                    "last_seen": rec["last_seen"],
-                    "message": (f"{rec['principal']} had {rec['failure_count']} denied {rec['action']} attempts on {rec['resource']}"),
-                }
-            )
-    findings.sort(key=lambda f: (f["kind"], f["principal"], f["resource"], f["action"]))
-    return findings
 
 
 def collect_audit_trail(

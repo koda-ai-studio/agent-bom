@@ -74,9 +74,11 @@ def aws_event_identity(raw: dict[str, Any]) -> dict[str, str]:
         detail = json.loads(document)
     except (ValueError, TypeError):
         return {}
-    identity = detail.get("userIdentity") if isinstance(detail, dict) else None
-    if not isinstance(identity, dict):
+    if not isinstance(detail, dict):
         return {}
+    identity = detail.get("userIdentity")
+    if not isinstance(identity, dict):
+        identity = {}
     fields = {
         "principal_arn": _clean(identity.get("arn")),
         "principal_type": _clean(identity.get("type")),

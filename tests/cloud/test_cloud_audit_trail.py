@@ -157,6 +157,11 @@ class TestAggregation:
                 "count",
                 "last_seen",
                 "failure_count",
+                "success_count",
+                "accepted_count",
+                "unknown_count",
+                "last_success",
+                "last_failure",
                 "is_sensitive_resource",
             }
 
@@ -518,8 +523,8 @@ class TestBuilderBehavioralEdges:
             ]
         )
         node_ids = set(graph.nodes)
-        assert any("user:aws:alice" in n for n in node_ids)
-        assert any("cloud_resource:aws:audit:resource:bucket/data" in n for n in node_ids)
+        assert any("user:aws:audit:123456789012:alice" in n for n in node_ids)
+        assert any("cloud_resource:aws:audit:resource:123456789012::bucket/data" in n for n in node_ids)
 
     def test_deterministic_same_payload_same_graph(self):
         edges = [

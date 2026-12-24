@@ -54,7 +54,7 @@ Id formats:
 - `cloud_resource:snowflake:task:{fqn}`
 - `cloud_resource:snowflake:warehouse:{name}`
 - `cloud_resource:{cloud}:{service}:bucket:{bucket}`
-- `cloud_resource:{provider}:audit:resource:{resource}`
+- `cloud_resource:{provider}:audit:resource:{scope}:{resource}`
 - `cloud_resource:{provider}:database:{db_account}:{db_location}:{db_key}`
 - `cloud_resource:{provider}:{bucket_service}:bucket:{name}`
 - `cloud_resource:{provider}:{kind}:{normalized}`
