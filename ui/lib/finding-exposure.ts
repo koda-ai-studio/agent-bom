@@ -45,6 +45,8 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 
 /** The graph reachability verdict for one occurrence, with what it rests on. */
 export function reachabilityVerdict(vuln: {
+  detection_source?: string | undefined;
+  finding_node_id?: string | undefined;
   graph_reachable?: boolean | null | undefined;
   graph_min_hop_distance?: number | null | undefined;
   graph_reachable_from_agents?: string[] | undefined;
@@ -67,5 +69,12 @@ export function reachabilityVerdict(vuln: {
       tone: "none",
     };
   }
-  return { label: "Reachability not assessed", basis: "No graph evidence was recorded for this occurrence.", tone: "unknown" };
+  if (vuln.detection_source === "GRAPH_ANALYSIS" && vuln.finding_node_id) {
+    return {
+      label: "Graph-derived finding",
+      basis: "Inbound reachability to this asset was not assessed. Graph relationships alone do not establish runtime use.",
+      tone: "unknown",
+    };
+  }
+  return { label: "Reachability not assessed", basis: "No inbound reachability verdict was recorded for this occurrence.", tone: "unknown" };
 }

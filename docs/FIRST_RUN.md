@@ -258,6 +258,15 @@ evidence directories are never overwritten. The directory contains:
 - `activation.json`: the exact scan ID, tenant, verified graph counts, report
   SHA-256, database locations and scan-specific Findings/Investigation links.
 
+Open **Investigation** from the receipt. On a ranked agent → MCP server →
+credential → finding path, choose **Trace credential exposure** to check
+the selected binding. Switch references to see which server needs each key.
+**Inspect recorded relationships** shows the scan and finding IDs.
+Follow **Open finding → Remediation**, then rescan the same project into
+a new directory and compare the references. A removed reference does not
+establish token revocation. If the binding cannot be verified, review the
+recorded hops and coverage before changing access.
+
 An activation receipt is written only after the exact graph and scan report
 are read back from both configured databases. A partial scan with exit status
 1 can activate retained evidence: the receipt records `scan_outcome: partial`,

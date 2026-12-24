@@ -70,3 +70,23 @@ describe("finding exposure summary", () => {
     expect(screen.getByText(/No agent or MCP server is recorded/)).toBeVisible();
   });
 });
+
+it("keeps the graph-derived agent and separates the assessment from inbound reachability", async () => {
+  const { collectUnifiedFindings } = await import("@/lib/findings-adapter");
+  const row = {
+    id: "exposure", finding_class: "misconfiguration", finding_type: "COMBINATION", source: "GRAPH_ANALYSIS", severity: "high",
+    title: "Agent reaches credential", node_id: "agent:a", finding_node_id: "misconfig:graph_analysis:exposure",
+    asset: { name: "Project editor", asset_type: "agent" }, entity_type: "agent",
+    evidence: { rule_id: "AGENT_REACHES_PRIVILEGED" }, affected_agents: [],
+  };
+  const [finding, unrelated] = collectUnifiedFindings([row, { ...row, asset: { asset_type: "agent" }, package_name: "unrelated" }] as Parameters<typeof collectUnifiedFindings>[0]);
+  render(<FindingExposureSummary vuln={finding!} />);
+  expect(screen.getByRole("link", { name: "Project editor" })).toBeVisible();
+  expect(screen.getByText("Graph-derived finding")).toBeVisible();
+  expect(screen.getByText(/Inbound reachability/)).toBeVisible();
+  expect(screen.queryByText(/No graph evidence|No agent or MCP/)).toBeNull();
+  expect(finding!.description).toMatch(/runtime use/i);
+  expect(finding!.graph_reachable).toBeNull();
+  expect(unrelated!.agents).toEqual([]);
+  expect(reachabilityVerdict({ ...finding!, graph_reachable: true }).tone).toBe("reachable");
+});
