@@ -67,3 +67,37 @@ def test_warm_up_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     app = _app()
     app.router.routes.append(Broken())  # type: ignore[arg-type]
     assert route_warmup.warm_route_tables(app) is False
+
+
+def test_lifespan_waits_for_route_compilation_before_accepting_first_request(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from agent_bom.api import server
+
+    calls = []
+
+    class Compiling:
+        def join(self, timeout):
+            calls.append(timeout)
+
+        def is_alive(self):
+            return not calls
+
+    monkeypatch.setenv("AGENT_BOM_DB", str(tmp_path / "warm.db"))
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(server, "start_route_warmup", lambda app: Compiling())
+    with TestClient(server.app) as client:
+        assert calls and 0 < calls[0] <= 5
+        assert client.get("/health").status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_slow_route_preparation_has_a_bounded_fallback(caplog):
+    from unittest.mock import Mock
+
+    worker = Mock()
+    worker.is_alive.return_value = True
+    await route_warmup.wait_for_route_warmup(worker)
+    worker.join.assert_called_once_with(5.0)
+    assert "still running" in caplog.text
+    await route_warmup.wait_for_route_warmup(None)

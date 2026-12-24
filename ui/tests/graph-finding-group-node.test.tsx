@@ -20,6 +20,7 @@ describe("GraphFindingGroupNode", () => {
 
   it("uses the singular for one finding", () => {
     view(data(vi.fn(), 1));
+    expect(screen.getByText("· 1 finding")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand 1 finding for pod: prod/web" })).toBeTruthy();
   });
 

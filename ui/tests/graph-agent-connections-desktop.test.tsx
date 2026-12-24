@@ -12,10 +12,14 @@ vi.mock("@/lib/graph-node-aggregates", () => ({ useGraphNodeAggregates: vi.fn() 
 vi.mock("@/hooks/use-narrow-viewport", () => ({ useNarrowViewport: () => false }));
 vi.mock("@/lib/static-demo", () => ({ isStaticDemo: () => false }));
 
-async function view(loss?: "depth_limit" | "edge_limit" | "traversal_budget") {
+async function view(loss?: "depth_limit" | "edge_limit" | "traversal_budget", sample = false) {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const graph = buildGraph() as unknown as Awaited<ReturnType<typeof api.queryGraph>>;
   const rootId = "agent:developer-copilot";
+  if (sample) {
+    const root = graph.nodes.find(node => node.id === rootId)!;
+    root.attributes = { ...root.attributes, source: "bundled-first-run-sample" };
+  }
   vi.mocked(api.queryGraph).mockResolvedValue(loss ? {
     ...graph, truncated: loss === "traversal_budget",
     completeness: { status: loss === "edge_limit" ? "complete" : "truncated", complete: loss === "edge_limit",
@@ -78,4 +82,18 @@ it("says so when the scope records no exposure or tool context, instead of an em
 it.each(["depth_limit", "edge_limit", "traversal_budget"] as const)("marks a neighborhood partial on %s", async loss => {
   const { toolbar } = await view(loss);
   expect(toolbar).toHaveTextContent("partial neighborhood");
+});
+
+it("identifies the sample's coverage boundary and provides a local project command", async () => {
+  await view(undefined, true);
+  const banner = screen.getByRole("region", { name: "Sample workspace" });
+  expect(banner).toHaveTextContent("skips package vulnerability checks");
+  fireEvent.click(within(banner).getByText("Scan your project"));
+  expect(banner).toHaveTextContent("agent-bom quickstart --project . --run --open");
+  expect(banner).toHaveTextContent("advisory services");
+});
+
+it("leaves customer scopes free of sample instructions", async () => {
+  await view();
+  expect(screen.queryByRole("region", { name: "Sample workspace" })).not.toBeInTheDocument();
 });

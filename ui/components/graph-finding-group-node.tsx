@@ -11,6 +11,7 @@ const GLYPH = `calc(var(--graph-node-glyph-size, 56px) * ${COMPACT_GLYPH_SCALE})
 /** A display group opens canonical finding nodes; it is never fetched as an asset. */
 export function GraphFindingGroupNode({ data }: { data: LineageNodeData }) {
   const count = data.readingFindings?.count ?? 0;
+  const noun = count === 1 ? "finding" : "findings";
   const severity = data.readingFindings?.severity;
   return <div className="relative flex flex-col items-center text-center" style={{ width: "var(--graph-node-card-width, 240px)" }} data-graph-entity="finding-group">
     {/* Handles sit beside the button: an interactive element may not contain another. */}
@@ -23,8 +24,8 @@ export function GraphFindingGroupNode({ data }: { data: LineageNodeData }) {
         <Handle type="target" id="phone-right" position={Position.Right} className={HANDLE} />
         <Handle type="target" id="phone-down" position={Position.Bottom} className={HANDLE} />
       </>}
-      <GraphCountHint text={`${data.description}: ${count} linked findings${severity ? ` · highest severity: ${severity}` : " · severity not rated"}. Click to expand.`}><button type="button" onClick={event => { event.stopPropagation(); data.readingFindings?.toggle(); }}
-        aria-label={`Expand ${count} finding${count === 1 ? "" : "s"} for ${data.description ?? "component"}`}
+      <GraphCountHint text={`${data.description}: ${count} linked ${noun}${severity ? ` · highest severity: ${severity}` : " · severity not rated"}. Click to expand.`}><button type="button" onClick={event => { event.stopPropagation(); data.readingFindings?.toggle(); }}
+        aria-label={`Expand ${count} ${noun} for ${data.description ?? "component"}`}
         style={{ width: GLYPH, height: GLYPH, ...(severity ? { borderColor: `var(--severity-ring-${severity})`, color: `var(--severity-ring-${severity})` } : {}) }}
         className="nodrag nopan graph-entity-glyph relative flex items-center justify-center rounded-full border-2 border-[var(--graph-edge-risk)] bg-surface text-[var(--graph-edge-risk)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
         <Binoculars style={{ width: `calc(var(--graph-node-icon-size, 28px) * ${COMPACT_GLYPH_SCALE})`, height: `calc(var(--graph-node-icon-size, 28px) * ${COMPACT_GLYPH_SCALE})` }} aria-hidden="true" />
@@ -34,7 +35,7 @@ export function GraphFindingGroupNode({ data }: { data: LineageNodeData }) {
     {data.pathPresentation && data.label
       ? <span title={data.label} style={{ fontSize: "var(--graph-node-label-size, 14px)", maxWidth: "var(--graph-node-card-width, 240px)" }} className="mt-[0.4em] line-clamp-2 font-normal leading-tight text-foreground">{data.label}</span>
       : <span style={{ fontSize: "var(--graph-node-label-size, 14px)" }} className="mt-[0.4em] whitespace-nowrap font-semibold leading-tight text-foreground">{`Findings (${count})`}</span>}
-    <span style={{ fontSize: "var(--graph-node-meta-size, 12px)" }} className={`${data.pathPresentation ? "mx-auto block w-max max-w-[8.5rem] text-center" : "whitespace-nowrap"} leading-tight text-ink-secondary`}>{data.pathPresentation ? `${(data.readingFindings?.severity ?? "unrated").replace(/^./, c => c.toUpperCase())} severity` : "Click to explore"}<span className="sr-only"> · {count} findings</span></span>
+    <span style={{ fontSize: "var(--graph-node-meta-size, 12px)" }} className={`${data.pathPresentation ? "mx-auto block w-max max-w-[8.5rem] text-center" : "whitespace-nowrap"} leading-tight text-ink-secondary`}>{data.pathPresentation ? `${(data.readingFindings?.severity ?? "unrated").replace(/^./, c => c.toUpperCase())} severity` : "Click to explore"}<span className="sr-only"> · {count} {noun}</span></span>
     </div>
     {/* A link from a card below arrives under the caption, never through it. */}
     <Handle type="target" id="from-below" position={Position.Bottom} className={HANDLE} />

@@ -228,7 +228,19 @@ def test_readme_storefront_is_concise_ordered_and_actionable() -> None:
     assert "## What it covers" in readme
     assert "every agent" not in hero
     assert "For AppSec, platform and AI teams who run Claude Code, Cursor, Codex or any MCP" in hero
-    assert "agent → MCP server → tool →\npackage → credential" in hero, "the reach chain leads the pitch"
+    assert "agent → MCP server → tool" in hero
+    assert "tool → package → credential" not in " ".join(hero.split())
+    assert "packages and credential references" in hero
+    visible = readme.split("## Quick start", 1)[1].split("<details>", 1)[0]
+    for marker in (
+        "browser-helper",
+        "fetch_page_title",
+        "BROWSER_SESSION_TOKEN",
+        "configured",
+        "quickstart --project .",
+        "activation.json",
+    ):
+        assert marker in visible
     assert "local scans need no account" in " ".join(hero.split()).lower()
     assert "https://koda-ai-studio.github.io/agent-bom/demo/" in hero.split("<!-- mcp-name:", 1)[0], "the hero opens the browser demo"
     assert "Try in browser" in hero

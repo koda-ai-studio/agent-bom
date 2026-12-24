@@ -97,7 +97,8 @@ def rekey_in_memory(graph: Any, mapping: Mapping[str, str]) -> int:
                 index[node_id] = kept
             else:
                 index.pop(node_id, None)
-    graph._edge_keys.difference_update(touched)
+    for key in touched:
+        graph._edge_keys.pop(key, None)
     for old, new in sorted(moves.items()):
         node = graph.nodes.pop(old)
         node.id = new

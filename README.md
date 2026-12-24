@@ -16,12 +16,13 @@
 <p align="center"><b>AI supply-chain BOM: <a href="#what-it-covers">supported</a> agents, MCP servers and AI packages, and what each one can reach.</b></p>
 
 For AppSec, platform and AI teams who run Claude Code, Cursor, Codex or any MCP
-client. agent-bom maps **agent → MCP server → tool →
-package → credential**, shows what each link can reach, and ranks findings by
-that reach. Self-hosted, read-only and agentless; local scans need no account.
+client. Follow **agent → MCP server → tool** and see which
+packages and credential references appear on the same server. Use those
+connections to decide which findings to investigate first.
+Local scans need no account. Teams can self-host the dashboard.
 
 - **Ranked by reach.** OSV, GitHub advisories and NVD, with KEV and EPSS, weighted by what the affected agent can reach.
-- **Evidence on every edge.** Each link keeps its source. Gaps show as partial, never clean; credentials appear by name, never value.
+- **Check the evidence.** Distinguish configured access from recorded activity. Review coverage gaps before treating a scan as clean. Credential references show names only.
 - **Free to run.** Apache-2.0 CLI, GitHub Action and MCP server; Docker Compose or Helm for your team.
 
 <p align="center"><a href="#quick-start"><b>Quick start</b></a> · <a href="site-docs/getting-started/start-by-role.md"><b>Start by role</b></a> · <a href="https://koda-ai-studio.github.io/agent-bom/demo/"><b>Try in browser</b></a> · <a href="#from-laptop-to-team-to-org">Laptop → team → org</a> · <a href="docs/HOW_IT_WORKS.md">How it works</a> · <a href="docs/GALLERY.md">Product tour</a> · <a href="https://koda-ai-studio.github.io/agent-bom/mcp-servers/">MCP server risk catalog</a> · <a href="https://koda-ai-studio.github.io/agent-bom/">Docs</a></p>
@@ -50,7 +51,17 @@ its graph in one step (Ctrl+C stops the server):
 uvx --from 'agent-bom[ui]==0.116.0' agent-bom quickstart --run --open
 ```
 
-<p align="center"><b>One public service, one agent, one identity grant: a path to customer records.</b></p>
+In **Explore connections**, follow **Cursor First-Run Workspace** to
+`browser-helper`. It provides `fetch_page_title` and references
+`BROWSER_SESSION_TOKEN`. This shows configured access. It does not prove the
+tool ran or used a credential.
+
+**Try your own project.** Stop the sample server. From your repository root,
+replace `quickstart --run --open` above with `quickstart --project . --run --open`.
+This reads project files, queries advisory services and saves a private report,
+graph and `activation.json`. [Review coverage and compare a rescan](docs/FIRST_RUN.md#activate-your-own-project-in-the-dashboard).
+
+**Separate reference lab** · How could a public service reach customer records?
 
 <p align="center"><a href="docs/images/agent-exposure-path-dark-live.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/agent-exposure-path-light-live.png"><img src="docs/images/agent-exposure-path-dark-live.png" alt="Reference lab exposure path: from the Internet, the public reference-evidence-api Kubernetes service fronts a container whose image carries CVE-2023-4863; the reference workload agent runs on it and authenticates as its service account, which is granted access to modeled customer records; the agent also uses the document-review MCP server, which provides render_untrusted_image" width="1100"></picture></a></p>
 

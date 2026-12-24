@@ -15,7 +15,6 @@ import argparse
 import asyncio
 import json
 import os
-import statistics
 import sys
 import tempfile
 import time
@@ -42,24 +41,35 @@ def _body(agents: int, seed: int) -> bytes:
 
 
 def _quantile(values: list[float], pct: int) -> float:
-    if len(values) < 2:
-        return values[0] if values else 0.0
-    return statistics.quantiles(values, n=100)[pct - 1]
+    """Nearest-rank latency, including the observed maximum for small p99 samples."""
+    if not values:
+        raise ValueError("no latency samples")
+    return sorted(values)[(len(values) * pct - 1) // 100]
 
 
 async def _probe(client, path: str, out: list[float], stop: asyncio.Event) -> None:  # noqa: ANN001
     while not stop.is_set():
         began = time.monotonic()
-        await client.get(path)
+        response = await client.get(path)
+        response.raise_for_status()
         out.append(time.monotonic() - began)
         await asyncio.sleep(0.05)
 
 
-async def run(agents: int, seed: int, mode: str, readers: int) -> dict:
+async def run(agents: int, seed: int, mode: str, readers: int, *, prepare_routes: bool = False) -> dict:
     import httpx
 
     from agent_bom.api.server import app
 
+    # ASGITransport skips application startup. Keep the cold default and
+    # optionally exercise the same bounded route preparation as the server.
+    preparation = 0.0
+    if prepare_routes:
+        from agent_bom.api import route_warmup
+
+        started = time.monotonic()
+        await route_warmup.wait_for_route_warmup(route_warmup.start_route_warmup(app))
+        preparation = time.monotonic() - started
     body = _body(agents, seed)
     headers = {"Content-Type": "application/json"}
     if mode == "async":
@@ -70,21 +80,47 @@ async def run(agents: int, seed: int, mode: str, readers: int) -> dict:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://bench", timeout=3600) as client:
         probes = [asyncio.create_task(_probe(client, "/health", health, stop))]
         probes += [asyncio.create_task(_probe(client, "/v1/jobs", jobs, stop)) for _ in range(max(0, readers - 1))]
-        began = time.monotonic()
-        first = asyncio.create_task(client.post("/v1/results/push", content=body, headers=headers))
-        await asyncio.sleep(1.0)
-        retry_began = time.monotonic()
-        retry = await client.post("/v1/results/push", content=body, headers=headers)
-        retry_seconds = time.monotonic() - retry_began
-        response = await first
-        response_seconds = time.monotonic() - began
-        receipt = response.json()
-        if response.status_code == 202:
-            while (receipt := (await client.get(receipt["status_url"])).json()).get("status") not in {"stored", "failed"}:
-                await asyncio.sleep(0.25)
-        committed_seconds = time.monotonic() - began
-        stop.set()
-        await asyncio.gather(*probes)
+
+        async def delayed_retry():
+            await asyncio.sleep(1.0)
+            started = time.monotonic()
+            retry = await client.post("/v1/results/push", content=body, headers=headers)
+            return retry, time.monotonic() - started
+
+        # The retry simulates a client timeout. It must not set a one-second
+        # floor on either admission or the first observed commit.
+        retry_task = asyncio.create_task(delayed_retry())
+        try:
+            began = time.monotonic()
+            response = await client.post("/v1/results/push", content=body, headers=headers)
+            response_seconds = time.monotonic() - began
+            response.raise_for_status()
+            receipt = response.json()
+            job_id = receipt.get("job_id")
+            if response.status_code == 202:
+                status_url = receipt["status_url"]
+                async with asyncio.timeout(600):
+                    while True:
+                        status = await client.get(status_url)
+                        status.raise_for_status()
+                        receipt = status.json()
+                        if receipt.get("status") in {"stored", "failed"}:
+                            break
+                        await asyncio.sleep(0.25)
+            committed_seconds = time.monotonic() - began
+            retry, retry_seconds = await retry_task
+            if retry.status_code not in {201, 202} or not job_id or retry.json().get("job_id") != job_id:
+                raise RuntimeError("push retry did not confirm the original job")
+        finally:
+            stop.set()
+            if not retry_task.done():
+                retry_task.cancel()
+            await asyncio.gather(retry_task, return_exceptions=True)
+            await asyncio.gather(*probes)
+    if not health:
+        raise ValueError("no health reader samples")
+    if readers > 1 and not jobs:
+        raise ValueError("no job reader samples")
     from agent_bom.api import stores
 
     return {
@@ -98,6 +134,12 @@ async def run(agents: int, seed: int, mode: str, readers: int) -> dict:
         "time_to_committed_seconds": round(committed_seconds, 2),
         "ingest_status": receipt.get("status"),
         "jobs_stored": len(stores._get_store().list_all(all_tenants=True)),
+        "route_preparation_requested": prepare_routes,
+        "route_preparation_ms": round(preparation * 1000, 1),
+        "health_samples": len(health),
+        "health_first_ms": round(health[0] * 1000, 1),
+        "health_max_ms": round(max(health) * 1000, 1),
+        "jobs_read_samples": len(jobs),
         "health_p50_ms": round(_quantile(health, 50) * 1000, 1),
         "health_p99_ms": round(_quantile(health, 99) * 1000, 1),
         "jobs_read_p99_ms": round(_quantile(jobs, 99) * 1000, 1) if jobs else None,
@@ -172,6 +214,7 @@ def drain_background_work(timeout: float) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--prepare-routes", action="store_true", help="Include the server route warm-up and report its time separately.")
     parser.add_argument("--agents", type=int, default=50)
     parser.add_argument("--seed", type=int, default=2145)
     parser.add_argument("--mode", choices=("async", "sync"), default="async")
@@ -182,7 +225,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="push-bench-") as workdir:
         _configure_environment(workdir)
         try:
-            result = asyncio.run(run(args.agents, args.seed, args.mode, args.readers))
+            result = asyncio.run(run(args.agents, args.seed, args.mode, args.readers, prepare_routes=args.prepare_routes))
         finally:
             busy = drain_background_work(args.drain_seconds)
         if busy:

@@ -30,7 +30,7 @@ import {
 ISSUE_TYPE_FILTERS,
 type IssueTypeFilter,
 } from "@/lib/finding-issue-type";
-import { initialFindingLane,type FindingLane } from "@/lib/finding-lanes";
+import { FINDING_LANES,initialFindingLane,type FindingLane } from "@/lib/finding-lanes";
 import { collectUnifiedFindings } from "@/lib/findings-adapter";
 import {
 formatFindingsTotal,
@@ -641,6 +641,7 @@ function FindingsPage() {
   const vexEligibleCount = triageRows.filter((row) => row.vex_eligible).length;
 
 
+  const laneLabel = FINDING_LANES.find((item) => item.key === lane)!.label;
   const findingsTotalLabel = findingsTotal == null
     ? "Total unavailable"
     : formatFindingsTotal(findingsTotal, findingsTotalApproximate);
@@ -727,7 +728,7 @@ function FindingsPage() {
         lane="command"
         title="Findings"
         scopeChip={false}
-        subtitle={`${findingsTotalLabel}${findingsTotal == null ? "" : (lane === "cloud" ? (findingsTotal === 1 ? " control group" : " control groups") : (findingsTotal === 1 ? " finding" : " findings"))} · ${paramScan ? `Scan ${paramScan.slice(0, 8)} · ` : ""}${findingsWindowLabel}`}
+        subtitle={`${laneLabel} · ${findingsTotalLabel}${findingsTotal == null ? "" : (lane === "cloud" ? (findingsTotal === 1 ? " control group" : " control groups") : (findingsTotal === 1 ? " finding" : " findings"))} · ${paramScan ? `Scan ${paramScan.slice(0, 8)} · ` : ""}${findingsWindowLabel}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {vulns.length > 0 ? (
@@ -753,7 +754,7 @@ function FindingsPage() {
 
       <AIAdviceStatusLine />
       <FindingsGraphFreshnessNote freshness={graphFreshness} />
-      <FindingLaneTabs lane={lane} counts={detailLoading ? undefined : findingFacets?.lane} approximate={laneCountsApproximate} onChange={(next) => { setSelectedId(null); setLane(next); setIssueTypeFilter("all"); setPage(1); setPageCursors([""]); setSortKey(next === "all" ? "effective_reach" : "severity"); }} />
+      <FindingLaneTabs lane={lane} counts={detailLoading || error ? undefined : findingFacets?.lane} approximate={laneCountsApproximate} onChange={(next) => { setSelectedId(null); setLane(next); setIssueTypeFilter("all"); setPage(1); setPageCursors([""]); setSortKey(next === "all" ? "effective_reach" : "severity"); }} />
 
       {triageError && (
         <div className="rounded-lg border border-amber-500/30 dark:border-amber-900/60 bg-amber-500/10 dark:bg-amber-950/20 px-3 py-2 text-sm text-amber-700 dark:text-amber-200">

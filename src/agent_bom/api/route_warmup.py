@@ -7,12 +7,13 @@ path no route serves walks every router once, through the public Starlette
 ``BaseRoute.matches`` interface, so the table is built before traffic.
 
 Best-effort: one daemon thread, never raises, opt out with
-``AGENT_BOM_ROUTE_WARMUP=0``. A request that arrives mid-warm-up waits on
-FastAPI's own build lock rather than building twice.
+``AGENT_BOM_ROUTE_WARMUP=0``. Startup gives the worker up to five
+seconds to finish. Slower builds fall back to FastAPI’s lazy route matching.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 from typing import Any
@@ -68,4 +69,12 @@ def start_route_warmup(app: Any) -> threading.Thread | None:
     return thread
 
 
-__all__ = ["start_route_warmup", "warm_route_tables"]
+async def wait_for_route_warmup(worker: threading.Thread | None) -> None:
+    """Overlap preparation with startup and bound the remaining wait before serving."""
+    if worker is not None and worker.is_alive():
+        await asyncio.to_thread(worker.join, 5.0)
+        if worker.is_alive():
+            logger.warning("Route preparation is still running after the startup wait")
+
+
+__all__ = ["start_route_warmup", "wait_for_route_warmup", "warm_route_tables"]

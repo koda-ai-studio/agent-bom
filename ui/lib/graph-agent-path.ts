@@ -18,6 +18,7 @@ const SERVER = new Set(["server", "mcp_server"]);
 export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string, inspect: (id: string, label: string) => void, entry: "exposure" | "identity" = "exposure", selectIdentity?: () => void): Flow {
   const records = new Map(graph.nodes.map(node => [node.id, node]));
   const servers = new Set(graph.edges.filter(edge => edge.source === root && edge.relationship === "uses" && SERVER.has(records.get(edge.target)?.entity_type ?? "")).map(edge => edge.target));
+  const receipts = new Map(graph.edges.map(edge => [edge.id, edge]));
   const peers = new Map<string, string[]>();
   for (const node of graph.nodes) {
     if (node.id === root || node.entity_type !== "agent") continue;
@@ -35,7 +36,7 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
   }));
   const ids = new Set(nodes.map(node => node.id));
   let edges: Edge[] = flow.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target) && !edge.data?.displayOnly).map(edge => {
-    const record = graph.edges.find(record => record.id === edge.id)!;
+    const record = receipts.get(edge.id)!;
     const evidence = graphEdgeEvidence(record.evidence ?? {});
     return hostReading({ ...edge, source: record.source, target: record.target,
       sourceHandle: null, targetHandle: null,
@@ -111,6 +112,8 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
   const pathPairs = new Set(primary.slice(1).map((id, index) => `${primary[index]}\0${id}`));
   // One amber route, to the data the path ends at; other capabilities branch in the structure colour.
   const exposure = primary[0] === INTERNET_ANCHOR_ID;
+  const small = !exposure && nodes.filter(node => !node.data.displayOnly).length <= 7
+    && edges.filter(edge => !edge.data?.displayOnly).length <= 6;
   return {
     nodes: nodes.map(node => ({ ...node, position: layout.positions.get(node.id)!, style: { ...node.style, width: 152, "--graph-node-card-width": "152px" },
       data: { ...node.data, scopePorts: true, scopeFindingLabel: false, pathPresentation: true,
@@ -126,10 +129,14 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
       if (disclosure) return { ...edge, type: "smoothstep", sourceHandle: below ? "context-down" : "context-up", targetHandle: below ? "from-above" : "from-below",
         style: { ...edge.style, opacity: 1, stroke: color, strokeWidth: 2 },
         data: { ...edge.data, exposurePath: false, directOverview: true, directionEmphasis: false, quietLabel: true, labelVisibility: "auto" } };
-      return { ...edge, type: "smoothstep", sourceHandle: to.y < from.y ? "scope-out-0" : to.x < from.x ? "context" : "scope-out-1", targetHandle: to.x < from.x ? "context" : privilege ? "scope-in-lower-left" : from.y > to.y ? "scope-in-2" : "scope-in-1",
+      // Enter on the outer side of the column. Crossing between opposite
+      // sides would put the line through the upper card's caption.
+      const outsideColumn = from.x === to.x && from.y !== to.y;
+      const showVerb = privilege || (small && from.y === to.y && !edge.data?.displayOnly);
+      return { ...edge, type: "smoothstep", sourceHandle: to.y < from.y ? "scope-out-0" : to.x < from.x ? "context" : "scope-out-1", targetHandle: outsideColumn || to.x < from.x ? "context" : privilege ? "scope-in-lower-left" : from.y > to.y ? "scope-in-2" : "scope-in-1",
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 13, height: 11 },
         style: { ...edge.style, opacity: 1, stroke: color, strokeWidth: onPath ? 2.4 : 2 },
-        data: { ...edge.data, exposurePath: onPath, lateDescent: to.y > from.y && to.x > from.x, directOverview: true, earlyRise: privilege && from.y > to.y, directionEmphasis: true, quietLabel: !privilege, labelVisibility: privilege ? "show" : "auto" },
+        data: { ...edge.data, exposurePath: onPath, lateDescent: to.y > from.y && to.x > from.x, directOverview: true, earlyRise: privilege && from.y > to.y, directionEmphasis: true, outsideColumn, quietLabel: !showVerb, labelVisibility: showVerb ? "show" : "auto" },
       };
     }),
   };
