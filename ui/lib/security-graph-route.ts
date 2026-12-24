@@ -1,6 +1,6 @@
 import { unknownGraphViewParam } from "@/lib/graph-view-params";
 
-export type SecurityGraphSurface = "estate" | "attack-path" | "graph" | "not-found";
+export type SecurityGraphSurface = "access" | "estate" | "attack-path" | "graph" | "not-found";
 
 /**
  * Resolve the composed investigation surface without treating a scan selector
@@ -14,6 +14,7 @@ export function resolveSecurityGraphSurface(params: {
   if (unknownGraphViewParam(params)) return "not-found";
   const lens = params.get("lens")?.trim();
   if (lens === "attack-path") return "attack-path";
+  if (lens === "access") return "access";
   if (lens === "estate") return "estate";
   if (lens) return "graph";
 

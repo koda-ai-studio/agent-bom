@@ -242,6 +242,8 @@ export type UnifiedEdge = Pick<GraphApiSchemas["GraphEdgeRecord"],
   "id" | "source" | "target" | "relationship" | "weight" | "traversable" |
   "first_seen" | "last_seen" | "evidence"
 > & {
+  valid_from?: string;
+  valid_to?: string | null;
   activity_id?: GraphApiSchemas["GraphEdgeRecord"]["activity_id"];
   direction: "directed" | "bidirectional";
   source_scan_id?: GraphApiSchemas["GraphEdgeRecord"]["source_scan_id"] | null | undefined;

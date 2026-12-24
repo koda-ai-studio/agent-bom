@@ -86,6 +86,31 @@ _ESCALATION_ADMIN_ATTRIBUTES = (
 _ADMIN_PRIVILEGE_KEYWORDS = ("administratoraccess", "fullaccess", "poweruseraccess", "iamfullaccess", "*:*", "admin", "owner", "root")
 
 
+def _supports_authority(edge: UnifiedEdge) -> bool:
+    """An affirmative-looking link must not override contradictory source evidence."""
+    evidence = edge.evidence
+    if edge.direction != "directed" or evidence.get("blocked") or evidence.get("freshness") == "stale":
+        return False
+    if str(evidence.get("runtime_outcome", "")).lower() in {"blocked", "failed", "denied"}:
+        return False
+    if "decision" in evidence and str(evidence["decision"]).strip().lower() != "allow":
+        return False
+    if "authorization_decisions" not in evidence:
+        return True
+    rows = evidence["authorization_decisions"]
+    # Older grant references contain binding IDs and an action without an
+    # evaluator result. Preserve their structural evidence, never a denial.
+    return (
+        isinstance(rows, list)
+        and bool(rows)
+        and all(
+            isinstance(row, dict)
+            and (row.get("decision") == "allow" or ("decision" not in row and row.get("action") and row.get("binding_ids")))
+            for row in rows
+        )
+    )
+
+
 def _validity_instant(value: str) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -153,6 +178,7 @@ class _PermissionDerivation:
         self.admin_with_unavailable_policy: set[str] = set()
         self.validity: dict[str, tuple[datetime, datetime | None]] = {}
         self.invalid_validity = 0
+        self.excluded_evidence = 0
         self.inactive_edges = 0
         self.temporal_relations = {*_ASSUME_RELS, RelationshipType.CAN_ACCESS, RelationshipType.MEMBER_OF, RelationshipType.ATTACHED}
         self.admin_principals: set[str] = set()
@@ -177,6 +203,9 @@ class _PermissionDerivation:
                 return False
             if edge.activity_id == 3 or self.moment < start or (end is not None and self.moment >= end):
                 self.inactive_edges += 1
+                return False
+            if not _supports_authority(edge):
+                self.excluded_evidence += 1
                 return False
             self.validity[edge.id] = (start, end)
         return True
@@ -471,6 +500,7 @@ class _PermissionDerivation:
                 ("permission_witness_limit", self.witness_limited),
                 ("incomplete_source_graph", self.input_limited),
                 ("invalid_permission_validity", self.invalid_validity > 0),
+                ("excluded_authority_evidence", self.excluded_evidence > 0),
             )
             if limited
         )
@@ -489,6 +519,7 @@ class _PermissionDerivation:
                 "conditional_admin_principals": len(self.conditional_admin_principals),
                 "inactive_source_edges": self.inactive_edges,
                 "invalid_source_validity": self.invalid_validity,
+                "excluded_authority_evidence": self.excluded_evidence,
             },
         )
         return {

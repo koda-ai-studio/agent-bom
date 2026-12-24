@@ -57,3 +57,23 @@ def test_group_grant_is_already_available_even_if_role_reaches_it_too():
     for edge in derived:
         assert edge.evidence["access"] == "group"
         assert {p["access"] for p in edge.evidence["permission_derivation"]["paths"]} == {"group", "assume_chain"}
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {"decision": "explicit_deny"},
+        {"blocked": True},
+        {"freshness": "stale"},
+        {"authorization_decisions": [{"decision": "implicit_deny"}]},
+        {"runtime_outcome": "failed"},
+    ],
+)
+def test_negative_or_stale_receipts_cannot_become_derived_grants(evidence):
+    graph = _graph()
+    source = next(e for e in graph.edges if e.source == "u")
+    source.evidence.update(evidence)
+    permissions.apply_effective_permissions(graph)
+    assert not any(e.source == "u" and e.relationship == R.HAS_PERMISSION for e in graph.edges)
+    assert not graph.nodes["u"].attributes.get("can_escalate_privilege")
+    assert any(e.source == "a" and e.relationship == R.HAS_PERMISSION for e in graph.edges)

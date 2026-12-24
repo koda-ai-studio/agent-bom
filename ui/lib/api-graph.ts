@@ -245,7 +245,7 @@ export const graphApi = {
     cursor?: string | undefined;
     offset?: number | undefined;
     limit?: number | undefined;
-  }) => {
+  }, options?: { signal?: AbortSignal }) => {
     const params = new URLSearchParams();
     if (filters?.type?.length) params.set("type", filters.type.join(","));
     if (filters?.search) params.set("search", filters.search);
@@ -259,7 +259,7 @@ export const graphApi = {
     if (filters?.offset != null) params.set("offset", String(filters.offset));
     if (filters?.limit != null) params.set("limit", String(filters.limit));
     const qs = params.toString();
-    return get<InventoryAssetsResponse>(`/v1/inventory/assets${qs ? `?${qs}` : ""}`);
+    return get<InventoryAssetsResponse>(`/v1/inventory/assets${qs ? `?${qs}` : ""}`, options);
   },
 
 

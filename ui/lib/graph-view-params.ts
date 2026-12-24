@@ -1,6 +1,6 @@
 /** Every value the graph routes accept for their view parameters; anything else is a link the graph cannot show. */
 const ALLOWED: Record<string, ReadonlySet<string>> = {
-  lens: new Set(["attack-path", "estate", "cloud", "repository", "identity", "lineage", "asset-drift", "mesh", "context"]),
+  lens: new Set(["attack-path", "access", "estate", "cloud", "repository", "identity", "lineage", "asset-drift", "mesh", "context"]),
   flow: new Set(["auto", "exposure", "identity", "vulnerability", "inventory"]),
   // "expand" is a retired step name that older links still carry; it opens Impact.
   step: new Set(["path", "impact", "owner", "fix", "verify", "expand"]),

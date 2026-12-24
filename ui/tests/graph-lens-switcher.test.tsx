@@ -14,9 +14,9 @@ vi.mock("next/navigation", () => ({
 describe("Investigation navigation", () => {
   beforeEach(() => { pathname = "/security-graph"; params = new URLSearchParams(); push.mockClear(); });
 
-  it("offers two tasks without duplicate graph destinations or a second legend", () => {
+  it("offers three tasks without duplicate graph destinations or a second legend", () => {
     render(<GraphLensSwitcher />);
-    expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Find a path", "Explore connections"]);
+    expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Find a path", "Explore connections", "Trace access"]);
     expect(screen.getByRole("button", { name: "Find a path" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByText("Legend")).not.toBeInTheDocument();
     expect(screen.queryByText("More views")).not.toBeInTheDocument();

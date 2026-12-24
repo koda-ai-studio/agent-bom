@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { isStaticDemo } from "@/lib/static-demo";
 import { withFindingContext } from "@/lib/finding-investigation-href";
 import type { LegendItem } from "@/lib/graph-utils";
 
@@ -66,11 +67,12 @@ export function GraphLensSwitcher({ scanId, variant = "inline" }: GraphLensSwitc
   const exploring = pathname === "/graph" || Boolean(lens && lens !== "attack-path");
   const options = [
     { label: "Find a path", active: !exploring, href: "/security-graph?lens=attack-path" },
-    { label: "Explore connections", active: exploring, href: "/security-graph?lens=estate&rollup=1" },
+    { label: "Explore connections", active: exploring && lens !== "access", href: "/security-graph?lens=estate&rollup=1" },
   ];
-  return <nav aria-label="Investigation workspace" className={variant === "floating" ? "absolute left-3 top-3 z-30 flex gap-4 bg-surface px-3 py-2" : "flex flex-wrap gap-5 border-b border-outline"}>
+  if (!isStaticDemo()) options.push({ label: "Trace access", active: lens === "access", href: "/security-graph?lens=access" });
+  return <nav aria-label="Investigation workspace" className={variant === "floating" ? "absolute left-3 top-3 z-30 flex gap-4 bg-surface px-3 py-2" : "flex flex-wrap gap-5 max-sm:gap-2 border-b border-outline"}>
     {options.map(option => <button key={option.label} type="button" aria-current={option.active ? "page" : undefined}
-      className={`min-h-11 border-b-2 px-1 text-sm font-medium max-sm:min-h-10 ${option.active ? "border-[var(--accent)] text-foreground" : "border-transparent text-ink-secondary hover:text-foreground"}`}
+      className={`min-h-11 border-b-2 px-1 text-sm font-medium max-sm:text-xs max-sm:min-h-10 ${option.active ? "border-[var(--accent)] text-foreground" : "border-transparent text-ink-secondary hover:text-foreground"}`}
       onClick={() => { if (!option.active) router.push(buildInvestigationLensHref(option.href, {
         get: key => key === "scan" && scanId ? scanId : params.get(key),
       })); }}>

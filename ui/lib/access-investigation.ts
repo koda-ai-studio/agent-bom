@@ -1,0 +1,60 @@
+import type { GraphQueryResponse } from "@/lib/api";
+import type { UnifiedEdge } from "@/lib/graph-schema";
+
+export const relations = {
+  Access: ["assumes", "member_of", "inherits", "can_access", "has_permission", "authenticates_as", "attached", "delegated_to", "scoped_to"],
+  Configuration: ["uses", "provides_tool", "exposes_cred", "hosted_on", "depends_on", "part_of", "runs", "configures", "stores", "serves_model"],
+};
+export type Family = keyof typeof relations;
+function eligible(e: UnifiedEdge, at: number) {
+  const proof = e.evidence;
+  if (proof?.freshness !== "fresh" || proof.blocked || ["failed","blocked","denied"].includes(String(proof.runtime_outcome).toLowerCase())) return false;
+  if ("decision" in proof && String(proof.decision).trim().toLowerCase() !== "allow") return false;
+  const rows = proof.authorization_decisions;
+  if (rows !== undefined && (!Array.isArray(rows) || !rows.length || rows.some(r => r?.decision !== "allow" && !(r?.decision === undefined && r?.action && r?.binding_ids?.length)))) return false;
+  return (e.valid_from == null || Date.parse(e.valid_from) <= at) && (e.valid_to == null || Date.parse(e.valid_to) > at);
+}
+
+// Keep alternative paths to the same endpoint. A global visited set would hide
+// the second grant an operator needs to review after revoking the first.
+export function accessPaths(graph: GraphQueryResponse, root: string, reverse: boolean, family: Family, at = Date.now()) {
+  const nodes = new Map(graph.nodes.filter(n => n.status === "active" || n.status === "vulnerable").map(n => [n.id, n]));
+  const adjacent = new Map<string, UnifiedEdge[]>();
+  const paths: UnifiedEdge[][] = [];
+  const from = reverse ? "target" : "source", to = reverse ? "source" : "target";
+  let limited = false;
+  for (const e of graph.edges) {
+    if (!relations[family].includes(e.relationship) || !nodes.has(e.source) || !nodes.has(e.target)
+      || e.source_scan_id !== graph.scan_id || e.direction !== "directed" || !e.traversable || e.activity_id === 3
+      || !eligible(e, at)) continue;
+    const list = adjacent.get(e[from]) ?? [];
+    list.push(e);
+    adjacent.set(e[from], list);
+  }
+  for (const list of adjacent.values()) list.sort((a,b) => a.id.localeCompare(b.id));
+  function walk(id: string, visited: string[], path: UnifiedEdge[]) {
+    if (path.length === 3) return;
+    for (const e of adjacent.get(id) ?? []) {
+      if (visited.includes(e[to])) continue;
+      if (paths.length >= 256) { limited = true; return; }
+      const next = reverse ? [e, ...path] : [...path, e];
+      paths.push(next);
+      walk(e[to], [...visited, e[to]], next);
+    }
+  }
+  walk(root, [root], []);
+  paths.sort((a,b) => b.length - a.length);
+  return { nodes, paths, limited };
+}
+
+export function reviewStep(path: UnifiedEdge[]) {
+  const has = (verb: string) => path.some(e => e.relationship === verb);
+  if (has("exposes_cred")) return "Check whether this server needs the key. Remove unused bindings and rotate the credential if exposure is confirmed.";
+  if (has("assumes")) return "Verify the role trust policy for this caller. Restrict who can assume the role and narrow its resource grants.";
+  if (has("member_of")) return "Verify group membership and remove unnecessary access at the membership or group policy.";
+  if (has("depends_on")) return "Verify the dependency and version in the build manifest. Remove unused dependencies and rebuild.";
+  if (has("hosted_on")) return "Check the workload identity and restrict the host permissions inherited by this workload.";
+  return path.some(e => relations.Access.includes(e.relationship))
+    ? "Review the originating grant, conditions and explicit denies. Limit the principal to required actions on this resource."
+    : "Verify the binding in the deployment configuration. Remove unused links and redeploy.";
+}
