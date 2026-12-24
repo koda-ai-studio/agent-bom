@@ -38,14 +38,19 @@
       "effective_permissions": {
         "limits": {
           "max_depth": 6,
+          "max_derived_edges": 100000,
+          "max_edge_visits": 1000000,
           "max_permission_witnesses": 16,
-          "max_principals": 5000
+          "max_principal_visits": 32768
         },
         "observed": {
           "admin_principals": 0,
           "conditional_admin_principals": 0,
+          "edge_visits": 0,
+          "excluded_authority_evidence": 0,
           "has_permission_edges": 0,
           "inactive_source_edges": 0,
+          "incomplete_principals": 0,
           "invalid_source_validity": 0,
           "principal_count": 1,
           "privilege_escalations": 0
@@ -1643,14 +1648,19 @@
         "effective_permissions": {
           "limits": {
             "max_depth": 6,
+            "max_derived_edges": 100000,
+            "max_edge_visits": 1000000,
             "max_permission_witnesses": 16,
-            "max_principals": 5000
+            "max_principal_visits": 32768
           },
           "observed": {
             "admin_principals": 0,
             "conditional_admin_principals": 0,
+            "edge_visits": 0,
+            "excluded_authority_evidence": 0,
             "has_permission_edges": 0,
             "inactive_source_edges": 0,
+            "incomplete_principals": 0,
             "invalid_source_validity": 0,
             "principal_count": 1,
             "privilege_escalations": 0
@@ -1731,14 +1741,19 @@
       "effective_permissions": {
         "limits": {
           "max_depth": 6,
+          "max_derived_edges": 100000,
+          "max_edge_visits": 1000000,
           "max_permission_witnesses": 16,
-          "max_principals": 5000
+          "max_principal_visits": 32768
         },
         "observed": {
           "admin_principals": 0,
           "conditional_admin_principals": 0,
+          "edge_visits": 0,
+          "excluded_authority_evidence": 0,
           "has_permission_edges": 0,
           "inactive_source_edges": 0,
+          "incomplete_principals": 0,
           "invalid_source_validity": 0,
           "principal_count": 1,
           "privilege_escalations": 0
@@ -2695,14 +2710,19 @@
         "effective_permissions": {
           "limits": {
             "max_depth": 6,
+            "max_derived_edges": 100000,
+            "max_edge_visits": 1000000,
             "max_permission_witnesses": 16,
-            "max_principals": 5000
+            "max_principal_visits": 32768
           },
           "observed": {
             "admin_principals": 0,
             "conditional_admin_principals": 0,
+            "edge_visits": 0,
+            "excluded_authority_evidence": 0,
             "has_permission_edges": 0,
             "inactive_source_edges": 0,
+            "incomplete_principals": 0,
             "invalid_source_validity": 0,
             "principal_count": 1,
             "privilege_escalations": 0
@@ -2766,14 +2786,19 @@
       "effective_permissions": {
         "limits": {
           "max_depth": 6,
+          "max_derived_edges": 100000,
+          "max_edge_visits": 1000000,
           "max_permission_witnesses": 16,
-          "max_principals": 5000
+          "max_principal_visits": 32768
         },
         "observed": {
           "admin_principals": 0,
           "conditional_admin_principals": 0,
+          "edge_visits": 1,
+          "excluded_authority_evidence": 0,
           "has_permission_edges": 1,
           "inactive_source_edges": 0,
+          "incomplete_principals": 0,
           "invalid_source_validity": 0,
           "principal_count": 3,
           "privilege_escalations": 0
@@ -4011,14 +4036,19 @@
         "effective_permissions": {
           "limits": {
             "max_depth": 6,
+            "max_derived_edges": 100000,
+            "max_edge_visits": 1000000,
             "max_permission_witnesses": 16,
-            "max_principals": 5000
+            "max_principal_visits": 32768
           },
           "observed": {
             "admin_principals": 0,
             "conditional_admin_principals": 0,
+            "edge_visits": 1,
+            "excluded_authority_evidence": 0,
             "has_permission_edges": 1,
             "inactive_source_edges": 0,
+            "incomplete_principals": 0,
             "invalid_source_validity": 0,
             "principal_count": 3,
             "privilege_escalations": 0
@@ -4109,14 +4139,19 @@
       "effective_permissions": {
         "limits": {
           "max_depth": 6,
+          "max_derived_edges": 100000,
+          "max_edge_visits": 1000000,
           "max_permission_witnesses": 16,
-          "max_principals": 5000
+          "max_principal_visits": 32768
         },
         "observed": {
           "admin_principals": 0,
           "conditional_admin_principals": 0,
+          "edge_visits": 0,
+          "excluded_authority_evidence": 0,
           "has_permission_edges": 0,
           "inactive_source_edges": 0,
+          "incomplete_principals": 0,
           "invalid_source_validity": 0,
           "principal_count": 1,
           "privilege_escalations": 0
@@ -4986,14 +5021,19 @@
         "effective_permissions": {
           "limits": {
             "max_depth": 6,
+            "max_derived_edges": 100000,
+            "max_edge_visits": 1000000,
             "max_permission_witnesses": 16,
-            "max_principals": 5000
+            "max_principal_visits": 32768
           },
           "observed": {
             "admin_principals": 0,
             "conditional_admin_principals": 0,
+            "edge_visits": 0,
+            "excluded_authority_evidence": 0,
             "has_permission_edges": 0,
             "inactive_source_edges": 0,
+            "incomplete_principals": 0,
             "invalid_source_validity": 0,
             "principal_count": 1,
             "privilege_escalations": 0
@@ -5073,14 +5113,19 @@
       "effective_permissions": {
         "limits": {
           "max_depth": 6,
+          "max_derived_edges": 100000,
+          "max_edge_visits": 1000000,
           "max_permission_witnesses": 16,
-          "max_principals": 5000
+          "max_principal_visits": 32768
         },
         "observed": {
           "admin_principals": 0,
           "conditional_admin_principals": 0,
+          "edge_visits": 0,
+          "excluded_authority_evidence": 0,
           "has_permission_edges": 0,
           "inactive_source_edges": 0,
+          "incomplete_principals": 0,
           "invalid_source_validity": 0,
           "principal_count": 1,
           "privilege_escalations": 0
@@ -5755,14 +5800,19 @@
         "effective_permissions": {
           "limits": {
             "max_depth": 6,
+            "max_derived_edges": 100000,
+            "max_edge_visits": 1000000,
             "max_permission_witnesses": 16,
-            "max_principals": 5000
+            "max_principal_visits": 32768
           },
           "observed": {
             "admin_principals": 0,
             "conditional_admin_principals": 0,
+            "edge_visits": 0,
+            "excluded_authority_evidence": 0,
             "has_permission_edges": 0,
             "inactive_source_edges": 0,
+            "incomplete_principals": 0,
             "invalid_source_validity": 0,
             "principal_count": 1,
             "privilege_escalations": 0
