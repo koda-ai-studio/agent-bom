@@ -10,6 +10,8 @@
 - [ ] Every commit has a DCO `Signed-off-by` trailer matching its author or committer (`-s`).
 - [ ] **Commit signatures and DCO** passed for the latest push.
 
+Avoid GitHub's **Update branch** button. Its merge commit can lack DCO sign-off. Refresh locally with `scripts/refresh-pr-branch.sh your-branch` before requesting review.
+
 Use `git commit -s -S` for both. See [Signing your commits](https://github.com/koda-ai-studio/agent-bom/blob/main/CONTRIBUTING.md#signing-your-commits) for setup and repair instructions.
 
 ## Test plan

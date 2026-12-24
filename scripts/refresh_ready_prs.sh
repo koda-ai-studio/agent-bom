@@ -85,55 +85,64 @@ push_url() {
 
 configure_signed_commits() {
   local repo_dir="$1"
-  local pubkey_path
+  local pubkey_path agent_env
 
   if [ -z "${AUTOMATION_SSH_SIGNING_KEY}" ]; then
     echo "AUTOMATION_SSH_SIGNING_KEY is required to refresh protected PR branches without creating unsigned commits." >&2
     return 1
   fi
 
-  eval "$(ssh-agent -s)" >/dev/null
-  ssh-add - <<< "${AUTOMATION_SSH_SIGNING_KEY}" >/dev/null
-  pubkey_path="${RUNNER_TEMP:-/tmp}/automation_signing_key.pub"
-  ssh-keygen -y -f <(printf '%s\n' "${AUTOMATION_SSH_SIGNING_KEY}") > "${pubkey_path}"
-  git -C "${repo_dir}" config user.name "${AUTOMATION_COMMIT_NAME}"
-  git -C "${repo_dir}" config user.email "${AUTOMATION_COMMIT_EMAIL}"
-  git -C "${repo_dir}" config gpg.format ssh
-  git -C "${repo_dir}" config user.signingkey "${pubkey_path}"
-  git -C "${repo_dir}" config commit.gpgsign true
+  agent_env="$(ssh-agent -a "${repo_dir}/.git/agent.sock" -s)" || return 1
+  eval "${agent_env}" >/dev/null || return 1
+  ssh-add - <<< "${AUTOMATION_SSH_SIGNING_KEY}" >/dev/null || return 1
+  pubkey_path="${repo_dir}/.git/refresh.pub"
+  ssh-add -L > "${pubkey_path}" || return 1
+  printf '%s ' "${AUTOMATION_COMMIT_EMAIL}" > "${pubkey_path}.allowed" || return 1
+  cat "${pubkey_path}" >> "${pubkey_path}.allowed" || return 1
+  git -C "${repo_dir}" config user.name "${AUTOMATION_COMMIT_NAME}" || return 1
+  git -C "${repo_dir}" config user.email "${AUTOMATION_COMMIT_EMAIL}" || return 1
+  git -C "${repo_dir}" config gpg.format ssh || return 1
+  git -C "${repo_dir}" config user.signingkey "${pubkey_path}" || return 1
+  git -C "${repo_dir}" config gpg.ssh.allowedSignersFile "${pubkey_path}.allowed"
 }
 
-refresh_pr_with_signed_merge() {
-  local pr="$1"
-  local head_ref="$2"
-  local head_sha="$3"
-  local tmp_dir remote_url actual_head
+# The caller tests the return code in an if statement, which disables bash's
+# errexit inside these functions. Stop explicitly before publishing on failure.
+refresh_pr_with_signed_merge() (
+  local pr="$1" head_ref="$2" head_sha="$3"
+  local tmp_dir remote_url actual_head trailer
 
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "${tmp_dir}"' RETURN
-  remote_url="$(push_url)"
+  unset SSH_AGENT_PID SSH_AUTH_SOCK
+  tmp_dir="$(mktemp -d)" || return 1
+  trap 'if [[ -n "${SSH_AGENT_PID:-}" ]]; then ssh-agent -k >/dev/null; fi; rm -rf "${tmp_dir}"' EXIT
+  remote_url="$(push_url)" || return 1
 
-  git -C "${tmp_dir}" init -q
-  git -C "${tmp_dir}" remote add origin "${remote_url}"
+  git -C "${tmp_dir}" init -q || return 1
+  git -C "${tmp_dir}" remote add origin "${remote_url}" || return 1
   git -C "${tmp_dir}" fetch --no-tags origin \
     "refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH}" \
-    "refs/heads/${head_ref}:refs/remotes/origin/${head_ref}"
-  git -C "${tmp_dir}" switch -q --detach "origin/${head_ref}"
+    "refs/heads/${head_ref}:refs/remotes/origin/${head_ref}" || return 1
+  git -C "${tmp_dir}" switch -q --detach "origin/${head_ref}" || return 1
 
-  actual_head="$(git -C "${tmp_dir}" rev-parse HEAD)"
+  actual_head="$(git -C "${tmp_dir}" rev-parse HEAD)" || return 1
   if [ "${actual_head}" != "${head_sha}" ]; then
     echo "PR #${pr}: head changed while preparing refresh (${head_sha} -> ${actual_head}); next run will retry."
     return 0
   fi
 
-  configure_signed_commits "${tmp_dir}"
-  git -C "${tmp_dir}" merge --no-ff -S -m "Merge branch '${BASE_BRANCH}' into ${head_ref}" "origin/${BASE_BRANCH}"
-  git -C "${tmp_dir}" verify-commit HEAD
+  configure_signed_commits "${tmp_dir}" || return 1
+  git -C "${tmp_dir}" merge --no-ff --signoff -S -m "Merge branch '${BASE_BRANCH}' into ${head_ref}" "origin/${BASE_BRANCH}" || return 1
+  git -C "${tmp_dir}" verify-commit HEAD || return 1
+  trailer="$(git -C "${tmp_dir}" log -1 --format='%(trailers:key=Signed-off-by,valueonly)')" || return 1
+  if [[ "${trailer}" != "${AUTOMATION_COMMIT_NAME} <${AUTOMATION_COMMIT_EMAIL}>" ]]; then
+    echo "PR #${pr}: refresh commit lacks the signing identity's DCO trailer." >&2
+    return 1
+  fi
   git -C "${tmp_dir}" push \
     --force-with-lease="refs/heads/${head_ref}:${head_sha}" \
     origin \
     "HEAD:refs/heads/${head_ref}"
-}
+)
 
 poll_head_change() {
   local pr="$1"
@@ -157,7 +166,7 @@ refresh_pr() {
   local pr="$1"
   local info
   local is_draft base_ref head_owner updated_at age_seconds auto_merge review head_sha head_ref
-  local repo_owner missing output updated_sha now updated_epoch
+  local repo_owner missing updated_sha now updated_epoch
 
   info="$(gh pr view "${pr}" \
     --repo "${REPO}" \
@@ -210,11 +219,11 @@ refresh_pr() {
 
   echo "PR #${pr}: ${missing} ${BASE_BRANCH} commit(s) missing; refreshing ${head_ref}."
   if [ "${DRY_RUN}" = "true" ]; then
-    echo "PR #${pr}: dry-run, would run gh pr update-branch."
+    echo "PR #${pr}: dry-run, would sign and sign off a local merge."
     return 0
   fi
 
-  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}"
+  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}" || return 1
 
   updated_sha="$(poll_head_change "${pr}" "${head_sha}")"
   if [ "${updated_sha}" = "${head_sha}" ]; then
@@ -244,3 +253,4 @@ done < <(list_prs)
 
 echo
 echo "Summary: ${checked} PR(s) inspected, ${refreshed} completed without fatal errors."
+[[ "${checked}" -eq "${refreshed}" ]]
