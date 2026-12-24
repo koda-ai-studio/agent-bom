@@ -30,9 +30,11 @@ export function GraphCredentialTrace({ trace, scope, partial, onClose }: {
   useEffect(() => { panel.current?.scrollIntoView?.({ block: "start" }); }, []);
   const [selected, setSelected] = useState(paths[0]!.id);
   const path = paths.find(p => p.id === selected) ?? paths[0]!;
+  const keyCounts = new Map<string, number>();
+  for (const p of paths) keyCounts.set(p.key, (keyCounts.get(p.key) ?? 0) + 1);
   const servers = new Set(paths.map(p => p.server.id)).size;
   const href = "/findings?" + new URLSearchParams({ scan, finding: findingId });
-  return <section ref={panel} aria-label="Credential investigation" className="@container scroll-mt-16 min-w-0 space-y-3 bg-surface p-4 text-sm text-foreground [overflow-wrap:anywhere]">
+  return <section ref={panel} aria-label="Credential investigation" className="@container scroll-mt-16 md:scroll-mt-60 min-w-0 space-y-3 bg-surface p-4 text-sm text-foreground [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" autoFocus onClick={onClose} className="graph-page-action flex items-center gap-2">
         <ArrowLeft size={16} aria-hidden />Back to connections
@@ -53,7 +55,7 @@ export function GraphCredentialTrace({ trace, scope, partial, onClose }: {
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Credential reference
         <select className="min-w-0 max-w-full rounded-md border border-outline bg-surface px-2 py-2 text-sm text-foreground"
           value={path.id} onChange={e => setSelected(e.target.value)}>
-          {paths.map((p, i) => <option key={p.id} value={p.id}>{i + 1}. {p.key} · {p.server.label}</option>)}
+          {paths.map((p, i) => <option key={p.id} value={p.id}>{i + 1}. {p.key}{keyCounts.get(p.key)! > 1 ? " · " + p.server.label : ""}</option>)}
         </select>
       </label>
       <div aria-live="polite" className="grid grid-cols-1 @3xl:grid-cols-[1fr_12%_1fr_12%_1.2fr]">

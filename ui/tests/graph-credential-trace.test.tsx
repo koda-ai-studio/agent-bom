@@ -68,6 +68,7 @@ it("switches the entire explanation by occurrence, links the finding and returns
   expect(screen.getByText(/read_file/)).toBeVisible();
   expect(screen.queryByText(/untrusted value/)).toBeNull();
   const picker = screen.getByRole("combobox", { name: "Credential reference" });
+  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["1. APP_KEY · Files", "2. APP_KEY · Search"]);
   fireEvent.change(picker, { target: { value: "y" } });
   expect(screen.queryByText(/read_file/)).toBeNull();
   expect(screen.getByText(/Remove APP_KEY from Search/)).toBeVisible();
@@ -89,4 +90,11 @@ it("does not present stale, foreign, ambiguous or resolved associations as an ac
   expect(credentialTrace({ ...graph, nodes: [...graph.nodes, { ...finding, id: "f2" }] }, "a")).toBeNull();
   finding.status = "resolved";
   expect(credentialTrace(graph, "a")).toBeNull();
+});
+
+it("reserves server qualifiers for names that need disambiguation on compact screens", () => {
+  const trace = credentialTrace(snapshot(), "a")!;
+  trace.paths[1]!.key = "OTHER_KEY";
+  render(<GraphCredentialTrace trace={trace} partial={false} onClose={vi.fn()} scope={null} />);
+  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["1. APP_KEY", "2. OTHER_KEY"]);
 });
