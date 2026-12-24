@@ -10,8 +10,7 @@ stuck, a workflow fails unexpectedly, or you need to retrigger checks.
 Pull requests and merge groups run the same Python 3.13 correctness suite,
 split into 16 parallel shards. Both also run four Postgres partitions, graph
 and output performance tests, SDK imports, eight Playwright shards, container
-smoke and the musl subset. This includes documentation-only PRs. The PR
-classifier can add a UI smoke test. It cannot remove queue coverage.
+smoke and the musl subset. This includes documentation-only PRs. Every PR runs the full browser plan.
 
 The PR tests the merge result available at review time. The queue reruns
 the checks because the base can move and several PRs can land together.
@@ -130,7 +129,6 @@ successful merge-group run of its SHA (an admin merge, a lookup failure).
 | Postgres Integration Contract (live RLS, migrations, schema parity) | yes | yes | no | yes | yes | - |
 | Test (Alpine/musl, shard N) | subset | subset | full in 4 shards on dependency changes | subset on Python changes; full in 4 shards on dependency changes | full in 4 shards nightly, subset manual | - |
 | Docker (multi-arch) + image scans | no | no | yes | yes | nightly only | container gate |
-| UI E2E smoke (every packaged route + accessibility, bundle budget) | `ui/`, UI toolchain or `ci.yml` changes | no | no | no | no | - |
 | UI E2E (Playwright in 8 shards, bundle budget) | yes | yes | no | yes | yes | - |
 | UI container smoke | yes | yes | no | yes | yes | - |
 | Dogfood GitHub Action | yes | yes | no | when action inputs change | yes | - |
@@ -154,11 +152,16 @@ audits still run every extras group. To roll back routing, revert the workflow
 and classifier changes together and obtain fresh main CI proof before release.
 
 The required `UI E2E and container smoke` gate checks the Playwright shards,
-container smoke and any selected route and accessibility smoke tests.
-Each shard uploads its own failure traces and screenshots as
-`ui-failure-diagnostics-<run>-<attempt>-shard-N`. Specs run file-serial unless
-they opt into `test.describe.configure({ mode: "parallel" })`; the largest
-spec does, so no shard carries it as one indivisible group.
+product proof and container smoke. Route, accessibility and graph checks
+run in the full browser plan. Each shard runs any assigned graph paint
+locations with one worker before starting its other tests. The shard plan
+checks that every discovered location has exactly one assignment. An empty
+plan fails. Each shard uploads failure diagnostics under
+`ui-failure-diagnostics-<run>-<attempt>-shard-N`.
+
+Open the workflow summary for the dashboard and correctness results. Use
+the named shard logs for a failure. A queue-proven main push can skip lanes
+as described above.
 
 Branch protection stays strict. PR branches must be up to date with `main`.
 
@@ -311,8 +314,8 @@ the signed local-rebase workflow in `AGENTS.md`, revalidate, and push once with
 
 ### Available recovery automation
 
-`.github/workflows/auto-retrigger-stranded.yml` now runs on PR synchronize
-events, every push to `main`, on a 15-minute schedule, and on manual dispatch.
+`.github/workflows/auto-retrigger-stranded.yml` runs on pushes to `main`, on a
+15-minute schedule and on manual dispatch from `main`.
 It first runs:
 
 ```sh
@@ -405,12 +408,12 @@ The script:
 The script no-ops when the required check is already present, so it is safe to
 run on any PR.
 
-### Event-driven auto-retrigger
+### Recovery timing
 
-`.github/workflows/auto-retrigger-stranded.yml` runs `scripts/retrigger_stranded_pr.sh`
-against every synchronized PR whose current head SHA has zero or stale
-required checks. It runs immediately after a PR push, after `main`
-advances, every 15 minutes, and through `workflow_dispatch` for on-demand. Once this workflow is on the
+Ordinary PR updates start their own checks. The recovery workflow runs
+the trusted scripts on `main` only. It checks for missing or stale required
+checks after `main` advances, every 15 minutes, and on manual dispatch.
+Once this workflow is on the
 default branch and `AUTOMATION_GITHUB_TOKEN` is configured, eligible stranded
 PRs can recover automatically. The fallback schedule is every 15 minutes and
 GitHub may delay it; there is no five-minute recovery guarantee.

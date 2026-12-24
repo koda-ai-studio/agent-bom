@@ -22,7 +22,6 @@ OUTPUTS = (
     "alpine_full",
     "alpine_pr",
     "ui",
-    "ui_e2e",
     "ui_container",
     "postgres",
     "python",
@@ -173,29 +172,12 @@ def test_merge_groups_and_post_merge_events_keep_full_proof() -> None:
     assert eval(_python(alpine), {"__builtins__": {}}, push)
 
 
-def test_pull_request_browser_smoke_runs_only_for_ui_inputs() -> None:
+def test_browser_shards_cover_all_prs_and_queue_entries_once() -> None:
     jobs = _ci()["jobs"]
-    smoke = jobs["ui-e2e-smoke"]
-    assert smoke["name"] == "UI E2E smoke"
-    for context in _contexts("pull_request"):
-        changes = context["needs"].changes
-        assert _runs(smoke, context) == (changes.result != "success" or changes.outputs.ui_e2e != "false")
-    for event in ("merge_group", "push", "schedule", "workflow_dispatch"):
-        assert not any(_runs(smoke, context) for context in _contexts(event)), event
-    run = _step(smoke, "UI E2E smoke")["run"]
-    specs = re.findall(r"e2e/[\w-]+\.spec\.ts", run)
-    assert specs and all((ROOT / "ui" / spec).is_file() for spec in specs)
-    assert "ui-e2e-smoke" in jobs["ui-e2e"]["needs"]
-
-
-def test_ui_e2e_classifier_selects_ui_sources_only() -> None:
-    script = _step(_ci()["jobs"]["changes"], "Classify changed paths")["run"]
-    pattern = re.search(r"grep -E '([^']+)' > /dev/null; then\n\s+ui_e2e=true", script)
-    assert pattern is not None
-    for path in ("ui/app/page.tsx", ".github/actions/setup-ui/action.yml", ".github/workflows/ci.yml"):
-        assert re.search(pattern[1], path), path
-    for path in ("src/agent_bom/graph/builder.py", "src/agent_bom/api/routes/graph.py", "docs/openapi/openapi.json"):
-        assert not re.search(pattern[1], path), path
+    assert "ui-e2e-smoke" not in jobs
+    assert "ui-e2e-shard" in jobs["ui-e2e"]["needs"]
+    for event in ("pull_request", "merge_group"):
+        assert all(_runs(jobs["ui-e2e-shard"], context) for context in _contexts(event))
 
 
 def test_runbook_required_checks_name_real_jobs() -> None:

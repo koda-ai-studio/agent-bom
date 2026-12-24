@@ -248,7 +248,7 @@ def test_main_ui_smoke_covers_every_ui_classifier_surface() -> None:
 
 def test_path_gated_jobs_fail_closed_when_classifier_fails() -> None:
     jobs = _ci()["jobs"]
-    for name in ("ui-unit", "ui", "ui-e2e", "ui-e2e-smoke", "ui-container-smoke", "endpoint-packaging", "test-alpine"):
+    for name in ("ui-unit", "ui", "ui-e2e", "ui-container-smoke", "endpoint-packaging", "test-alpine"):
         condition = jobs[name]["if"]
         assert "needs.changes.result != 'success'" in condition
 
@@ -714,7 +714,6 @@ def test_ui_validation_and_e2e_run_in_separate_jobs() -> None:
     assert "NEXT_EXPORT=1 npm run build" in CI_WORKFLOW.read_text(encoding="utf-8")
 
     full = {step.get("name") for step in jobs["ui-e2e-shard"]["steps"]}
-    assert {"UI production build", "UI bundle budget", "UI E2E smoke"} <= {step.get("name") for step in jobs["ui-e2e-smoke"]["steps"]}
     assert {"UI production build", "UI bundle budget", "UI E2E"} <= full
     assert "UI container smoke test" in {step.get("name") for step in jobs["ui-container-smoke"]["steps"]}
     assert "needs.changes.outputs.ui == 'true'" in jobs["ui-e2e"]["if"]
@@ -928,14 +927,11 @@ def test_graph_guard_does_not_rerun_full_graph_tests() -> None:
     assert "rebaseline_graph_edges.py --dry-run" in guard
 
 
-def test_stranded_ci_recovery_runs_on_pr_synchronize() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "auto-retrigger-stranded.yml").read_text(encoding="utf-8")
-    assert "  pull_request:" in workflow
-    assert "    types: [synchronize]" in workflow
+def test_stranded_ci_recovery_keeps_both_fallbacks_on_main() -> None:
+    workflow = (ROOT / ".github/workflows" / "auto-retrigger-stranded.yml").read_text(encoding="utf-8")
     assert "scripts/dispatch_required_ci.sh" in workflow
     assert "scripts/retrigger_stranded_pr.sh" in workflow
-    assert "github.event.pull_request.number" in workflow
-    assert "github.event_name == 'pull_request' && '0' || '3'" in workflow
+    assert "github.event.pull_request" not in workflow
 
 
 def test_self_scan_upload_filters_first_party_informational_skill_rows() -> None:
@@ -1557,14 +1553,23 @@ def test_extras_audit_skips_only_proven_unchanged_dependency_inputs() -> None:
 UI_E2E_SHARDS = 8
 
 
-def test_pr_browser_smoke_covers_graph_drawer_readability() -> None:
-    steps = _ci()["jobs"]["ui-e2e-smoke"]["steps"]
-    command = next(step["run"] for step in steps if step.get("name") == "UI E2E smoke")
-    assert "e2e/graph-efficient-workspace.spec.ts" in command
-    assert "e2e/graph-real-topology.spec.ts" in command
-    assert "e2e/graph-service-identity.spec.ts" in command
-    assert "e2e/graph-readable-layout.spec.ts" in command
-    assert "e2e/jobs-workflow.spec.ts" in command
+def test_full_browser_plan_includes_the_graph_and_route_regression_specs() -> None:
+    job = _ci()["jobs"]["ui-e2e-shard"]
+    command = next(step["run"] for step in job["steps"] if step.get("name") == "UI E2E")
+    assert "node scripts/e2e-shard-plan.mjs --check 8" in command
+    for name in (
+        "route-catalog-smoke",
+        "route-catalog-accessibility",
+        "lineage-graph-readability",
+        "graph-efficient-workspace",
+        "graph-real-topology",
+        "graph-service-identity",
+        "graph-readable-layout",
+        "graph-investigation-scenarios",
+        "jobs-workflow",
+        "graph-paint-budget",
+    ):
+        assert (ROOT / "ui" / "e2e" / f"{name}.spec.ts").is_file()
 
 
 def test_release_ui_context_aggregates_every_playwright_shard() -> None:
@@ -1575,7 +1580,7 @@ def test_release_ui_context_aggregates_every_playwright_shard() -> None:
     gate, shard, container = jobs["ui-e2e"], jobs["ui-e2e-shard"], jobs["ui-container-smoke"]
     assert gate["name"] == "UI E2E and container smoke"
     assert gate["name"] in REQUIRED_UI_JOBS
-    assert {"changes", "ui-e2e-shard", "ui-e2e-smoke", "ui-container-smoke"} <= set(gate["needs"])
+    assert {"changes", "ui-e2e-shard", "ui-container-smoke"} <= set(gate["needs"])
     assert _evaluate(shard["if"], "pull_request", {"queue_proven": ""})
     # Shards are never path-gated; only a queue-proven push (merge group already ran them) skips them.
     assert "needs.changes" not in shard["if"].replace(QUEUE_GUARD, "")
@@ -1610,13 +1615,12 @@ def test_ui_e2e_gate_fails_on_any_failed_or_missing_required_lane() -> None:
 
     step = _ci()["jobs"]["ui-e2e"]["steps"][0]
     assert step["env"]["SHARD_RESULT"] == "${{ needs.ui-e2e-shard.result }}"
-    assert step["env"]["SMOKE_RESULT"] == "${{ needs.ui-e2e-smoke.result }}"
     assert step["env"]["CONTAINER_RESULT"] == "${{ needs.ui-container-smoke.result }}"
     assert step["env"]["SHARD_REQUIRED"] == "true"
     outcomes = ("success", "skipped", "failure", "cancelled")
-    others = {"SHARD_RESULT": "skipped", "SHARD_REQUIRED": "false", "SMOKE_RESULT": "skipped", "SMOKE_REQUIRED": "false"}
+    others = {"SHARD_RESULT": "skipped", "SHARD_REQUIRED": "false"}
     others |= {"CONTAINER_RESULT": "skipped", "CONTAINER_REQUIRED": "false", "PROOF_RESULT": "success", "PROOF_REQUIRED": "true"}
-    for lane in ("SHARD", "SMOKE", "CONTAINER"):
+    for lane in ("SHARD", "PROOF", "CONTAINER"):
         for required in ("true", "false", ""):
             for outcome in outcomes:
                 env = {**os.environ, **others, f"{lane}_REQUIRED": required, f"{lane}_RESULT": outcome}
@@ -1712,7 +1716,6 @@ _CLASSIFIER_OUTPUTS = (
     "python",
     "ui",
     "ui_container",
-    "ui_e2e",
 )
 
 
