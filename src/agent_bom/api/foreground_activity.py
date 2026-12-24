@@ -56,17 +56,18 @@ def _leave() -> None:
         _cond.notify_all()
 
 
-def defer_until_idle(*, quiet: float | None = None, max_wait: float | None = None) -> bool:
+def defer_until_idle(*, quiet: float | None = None, max_wait: float | None = None, fresh_window: bool = False) -> bool:
     """Block until the foreground is quiet; return False if ``max_wait`` ran out first."""
     quiet = QUIET_SECONDS if quiet is None else quiet
-    deadline = _monotonic() + (MAX_DEFER_SECONDS if max_wait is None else max_wait)
+    started = _monotonic()
+    deadline = started + (MAX_DEFER_SECONDS if max_wait is None else max_wait)
     with _cond:
         while True:
             now = _monotonic()
             if now >= deadline:
                 return False
             if not _in_flight:
-                idle_for = now - _last_activity
+                idle_for = now - (max(started, _last_activity) if fresh_window else _last_activity)
                 if idle_for >= quiet:
                     return True
                 _cond.wait(min(quiet - idle_for, deadline - now))
