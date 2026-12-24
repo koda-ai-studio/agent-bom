@@ -100,6 +100,11 @@ async def run(agents: int, seed: int, mode: str, readers: int, *, prepare_routes
             if response.status_code == 202:
                 status_url = receipt["status_url"]
                 async with asyncio.timeout(600):
+                    # Under load the delayed retry can reserve the key first. A
+                    # "committing" replay names its future job before admission.
+                    # Join that owner before polling, without ignoring any 404.
+                    if receipt.get("ingest") == "committing":
+                        await retry_task
                     while True:
                         status = await client.get(status_url)
                         status.raise_for_status()
