@@ -211,3 +211,36 @@ class TestPostgresTraverseSubgraphCompleteness:
         assert actual_depths == expected_depths
         assert actual_truncated == expected_truncated
         assert actual.completeness.to_dict() == expected.completeness.to_dict()
+
+
+def _check_permission_scope(store, tenant):
+    from agent_bom.api.graph_query import _filtered_query_graph
+    from agent_bom.graph.analysis import GraphAnalysisState, GraphAnalysisStatus
+
+    original = chain(scan_id="receipt", tenant_id=tenant)
+    original.analysis_status["effective_permissions"] = GraphAnalysisStatus(
+        status=GraphAnalysisState.LIMITED, reason_codes=("permission_work_limit",), observed={"incomplete_principals": 3}
+    )
+    store.save_graph(original)
+    graph, _, _ = store.traverse_subgraph(tenant_id=tenant, scan_id="receipt", roots=["n0"], max_depth=1)
+    view = _filtered_query_graph(
+        graph, roots=["n0"], entity_types=set(), min_severity_rank=0, compliance_prefixes=set(), data_sources=set()
+    )
+    receipt = view.stats()["analysis_status"]["effective_permissions"]
+    assert receipt["status"] == "limited"
+    assert receipt["observed"]["incomplete_principals"] == 3
+
+
+def test_sqlite_query_retains_snapshot_permission_limits(tmp_path):
+    from agent_bom.api.graph_store import SQLiteGraphStore
+
+    store = SQLiteGraphStore(tmp_path / "graph.db")
+    store.save_graph(chain(scan_id="receipt", tenant_id="unrelated"))
+    _check_permission_scope(store, "selected")
+    other, _, _ = store.traverse_subgraph(tenant_id="unrelated", scan_id="receipt", roots=["n0"])
+    assert "effective_permissions" not in other.analysis_status
+
+
+@REQUIRES_POSTGRES
+def test_postgres_query_retains_snapshot_permission_limits(postgres_graph_store):
+    _check_permission_scope(*postgres_graph_store)

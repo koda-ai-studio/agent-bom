@@ -14,6 +14,7 @@ from agent_bom.api.graph_store import (
 from agent_bom.db.graph_store import (
     normalize_graph_tenant_id,
 )
+from agent_bom.graph.analysis import analysis_status_map_from_dict
 from agent_bom.graph.completeness import (
     bounded_walk_reason,
 )
@@ -349,15 +350,18 @@ class PostgresGraphTraversalMixin(PostgresGraphSnapshotsMixin):
             # graph_nodes, which would put an O(snapshot) scan on every
             # traversal.
             snapshot_nodes = 0
+            status = {}
             if effective_scan_id:
                 row = conn.execute(
-                    "SELECT node_count FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s",
+                    "SELECT node_count, analysis_status FROM graph_snapshots WHERE tenant_id = %s AND scan_id = %s",
                     (tenant_id, effective_scan_id),
                 ).fetchone()
                 snapshot_nodes = int(row[0] or 0) if row else 0
+                if row:
+                    status = analysis_status_map_from_dict(_decode_json_object(row[1], field="analysis_status"))
         from agent_bom.graph import UnifiedGraph
 
-        graph = UnifiedGraph(scan_id=effective_scan_id, tenant_id=tenant_id, created_at=created_at)
+        graph = UnifiedGraph(scan_id=effective_scan_id, tenant_id=tenant_id, created_at=created_at, analysis_status=status)
         for node in self.nodes_by_ids(tenant_id=tenant_id, scan_id=effective_scan_id, node_ids=visited):
             graph.add_node(node)
         for edge in edges.values():
