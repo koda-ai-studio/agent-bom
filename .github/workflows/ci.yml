@@ -51,7 +51,7 @@ jobs:
       actions: read
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     outputs:
-      # PR path hints may add smoke checks, but must never remove a queue check.
+      # PR path hints must never remove a queue check.
       # Keep push routing and full-musl selection independent.
       affected_shards: ${{ steps.affected-plan.outputs.shards }}
       action: ${{ steps.classify.outputs.action }}
@@ -73,7 +73,6 @@ jobs:
       postgres: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.postgres }}
       python: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.python }}
       ui: ${{ github.event_name == 'pull_request' && 'true' || steps.classify.outputs.ui }}
-      ui_e2e: ${{ steps.classify.outputs.ui_e2e }}
       queue_proven: ${{ steps.queue.outputs.queue_proven }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -208,12 +207,6 @@ jobs:
           if printf '%s\n' "$changed" | grep -E '^(ui/|\.github/workflows/ci\.yml$|\.github/actions/setup-ui/|docs/openapi/|action\.yml|contracts/|src/agent_bom/(api/(routes/|read_models/|error_envelope\.py|versioning\.py|models\.py|server\.py)|graph/|context_graph\.py|graph_schema\.py)|src/agent_bom/models\.py)' > /dev/null; then
             ui=true
           fi
-          # PR browser smoke: UI sources, UI toolchain, and this workflow. API
-          # and graph contract changes reach the UI through UI Validate.
-          ui_e2e=false
-          if printf '%s\n' "$changed" | grep -E '^(ui/|\.github/actions/setup-ui/|\.github/workflows/ci\.yml$)' > /dev/null; then
-            ui_e2e=true
-          fi
           classification="$(printf '%s\n' "$changed" | python3 scripts/classify_ci_changes.py --base-ref "$comparison_base" --head-ref "$comparison_head")"
           printf '%s\n' "$classification" >> "$GITHUB_OUTPUT"
           # Shared models/auth/storage and dependency inputs supplement the
@@ -225,7 +218,6 @@ jobs:
           ui_container="$(printf '%s\n' "$classification" | sed -n 's/^ui_container=//p')"
           if [ "$ui_container" != "false" ]; then
             ui=true
-            ui_e2e=true
           fi
           full_python="$(printf '%s\n' "$classification" | sed -n 's/^full_python=//p')"
           docs_only="$(printf '%s\n' "$classification" | sed -n 's/^docs_only=//p')"
@@ -246,7 +238,6 @@ jobs:
             echo "postgres=${postgres}"
             echo "python=${python}"
             echo "ui=${ui}"
-            echo "ui_e2e=${ui_e2e}"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Path hints (PRs always run queue checks)"
@@ -267,7 +258,6 @@ jobs:
             echo "- Real Postgres integration input: \`${postgres}\`"
             echo "- Python test suite input: \`${python}\`"
             echo "- UI Validate (lint + test + build) input: \`${ui}\`"
-            echo "- UI E2E smoke input: \`${ui_e2e}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Plan affected-test shards
@@ -1136,8 +1126,19 @@ jobs:
           cd ui
           node scripts/e2e-shard-plan.mjs --check 8
           node scripts/e2e-shard-plan.mjs --shard ${{ matrix.shard }}/8 > "$RUNNER_TEMP/e2e-shard.txt"
+          # Measure paint without concurrent browsers. All other locations,
+          # including route, accessibility and graph checks, run once below.
+          PAINT=()
           LOCATIONS=()
-          while IFS= read -r location; do LOCATIONS+=("$location"); done < "$RUNNER_TEMP/e2e-shard.txt"
+          while IFS= read -r location; do
+            case "$location" in
+              e2e/graph-paint-budget.spec.ts:*) PAINT+=("$location") ;;
+              *) LOCATIONS+=("$location") ;;
+            esac
+          done < "$RUNNER_TEMP/e2e-shard.txt"
+          if (( ${#PAINT[@]} )); then
+            npm run test:e2e -- --workers=1 "${PAINT[@]}"
+          fi
           test "${#LOCATIONS[@]}" -gt 0
           node ../scripts/ui-shard-watchdog.cjs "${LOCATIONS[@]}"
 
@@ -1146,67 +1147,6 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ui-failure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
-          path: |
-            ui/test-results/**/trace.zip
-            ui/test-results/**/test-failed-*.png
-            ui/test-results/**/error-context.md
-          retention-days: 3
-          if-no-files-found: warn
-
-  # One PR runner renders every packaged route, accessibility checks, and
-  # graph readability in both themes. The full shards run alongside it.
-  ui-e2e-smoke:
-    name: UI E2E smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: changes
-    if: >-
-      !cancelled() && github.event_name == 'pull_request' && (
-        needs.changes.result != 'success' ||
-        needs.changes.outputs.ui_e2e != 'false'
-      )
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up UI toolchain
-        uses: ./.github/actions/setup-ui
-
-      - name: Install UI dependencies
-        run: |
-          cd ui
-          npm ci
-
-      - name: UI production build
-        run: |
-          cd ui
-          npm run build
-
-      - name: UI bundle budget
-        run: |
-          cd ui
-          npm run bundle:check
-
-      - name: Install Playwright browser
-        run: |
-          cd ui
-          npx playwright install chromium
-
-      - name: UI E2E smoke
-        env:
-          GRAPH_SCAN_ARTIFACT: ""
-        run: |
-          cd ui
-          # Keep concurrent catalog and accessibility runs out of the paint timings.
-          npm run test:e2e -- e2e/graph-paint-budget.spec.ts --workers=1
-          npm run test:e2e -- e2e/route-catalog-smoke.spec.ts e2e/route-catalog-accessibility.spec.ts e2e/lineage-graph-readability.spec.ts e2e/graph-efficient-workspace.spec.ts e2e/graph-real-topology.spec.ts e2e/graph-service-identity.spec.ts e2e/graph-readable-layout.spec.ts e2e/graph-investigation-scenarios.spec.ts e2e/jobs-workflow.spec.ts
-
-      - name: Retain UI failure diagnostics
-        if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ui-failure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-smoke
           path: |
             ui/test-results/**/trace.zip
             ui/test-results/**/test-failed-*.png
@@ -1318,14 +1258,13 @@ jobs:
           }
 
   # Keeps the context that scripts/check_release_main_ci.py and Test (Python
-  # 3.13) require. Every shard must pass. Additional PR browser smoke
-  # must pass when selected. The container smoke must pass when selected.
-  # A lane that is not required may only be skipped or pass.
+  # 3.13) require. Every browser shard, product proof and applicable
+  # container smoke must pass, including on the merge queue.
   ui-e2e:
     name: UI E2E and container smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, ui-e2e-shard, ui-e2e-smoke, ui-container-smoke, ui-product-proof]
+    needs: [changes, ui-e2e-shard, ui-container-smoke, ui-product-proof]
     if: >-
       !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
@@ -1340,15 +1279,21 @@ jobs:
         env:
           SHARD_RESULT: ${{ needs.ui-e2e-shard.result }}
           SHARD_REQUIRED: "true"
-          SMOKE_RESULT: ${{ needs.ui-e2e-smoke.result }}
-          SMOKE_REQUIRED: ${{ github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.ui_e2e != 'false') }}
           CONTAINER_RESULT: ${{ needs.ui-container-smoke.result }}
           CONTAINER_REQUIRED: ${{ github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.ui_container != 'false' }}
           PROOF_RESULT: ${{ needs.ui-product-proof.result }}
           PROOF_REQUIRED: "true"
         run: |
           set -euo pipefail
-          for lane in SHARD SMOKE CONTAINER PROOF; do
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            {
+              echo '### Dashboard checks'
+              echo '| Browser shards | Product proof | Container |'
+              echo '| --- | --- | --- |'
+              echo "| $SHARD_RESULT | $PROOF_RESULT | $CONTAINER_RESULT |"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          for lane in SHARD CONTAINER PROOF; do
             result_var="${lane}_RESULT"
             required_var="${lane}_REQUIRED"
             result="${!result_var}"
@@ -1704,6 +1649,14 @@ jobs:
               exit 1
             fi
           }
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            {
+              echo '### Correctness checks'
+              echo '| Python shards | Postgres | Graph | Output scale | SDK | Affected | Full matrix |'
+              echo '| --- | --- | --- | --- | --- | --- | --- |'
+              echo "| $SHARD_RESULT | $POSTGRES_RESULT | $GRAPH_RESULT | $OUTPUT_SCALE_RESULT | $SDK_SMOKE_RESULT | $SMOKE_RESULT | $MAIN_RESULT |"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           # Lanes an event does not run must be skipped, never failed.
           for result in "$SMOKE_RESULT" "$MAIN_RESULT" "$SHARD_RESULT" "$POSTGRES_RESULT" "$GRAPH_RESULT" "$OUTPUT_SCALE_RESULT" "$SDK_SMOKE_RESULT"; do
             case "$result" in

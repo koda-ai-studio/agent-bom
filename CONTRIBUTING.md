@@ -203,8 +203,10 @@ Branch naming: `feat/`, `fix/`, `docs/`, `chore/` prefixes. Always branch from a
 
 ### Important PR update rule
 
-Do **not** use GitHub's **Update branch** button on active PRs unless the PR is
-actually non-mergeable and you cannot refresh it locally.
+Avoid GitHub's **Update branch** button. Its merge commit can show a verified
+signature while missing the matching DCO trailer required on every PR commit.
+Ask the author to refresh the branch locally before approval. A new push may
+dismiss an existing approval.
 
 If GitHub only says **"This branch is out-of-date with the base branch"**, that
 does **not** automatically mean there is a conflict. In this repo, that banner
@@ -233,7 +235,9 @@ Manual equivalent:
 ```bash
 git fetch origin
 git checkout your-branch
-git rebase origin/main
+git rebase --gpg-sign origin/main
+git log --format='%h %G? %s%n%(trailers:key=Signed-off-by)' origin/main..HEAD
+# Verify each signature and matching sign-off before publishing.
 git push --force-with-lease origin your-branch
 ```
 
