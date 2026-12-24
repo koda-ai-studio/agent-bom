@@ -156,6 +156,8 @@ def test_storage_index_lists_every_table_from_the_ddl() -> None:
     storage = gen.graph_data_model_storage
     tables = storage.extract_tables(gen.SOURCE_ROOT)
     assert tables["api_auth_failure_limits"].dialects == ["postgres", "sqlite"]
+    assert tables["graph_store_identity"].dialects == ["sqlite"]
+    assert storage.domain_for("graph_store_identity") == "other"
     assert len(tables) > 100
     assert {"graph_nodes", "graph_edges", "scan_jobs", "teams", "hub_findings_current"} <= set(tables)
     index = gen.render()[storage.INDEX_DOC]

@@ -215,3 +215,30 @@ def test_http_reads_label_the_previous_generation_with_its_time(estate, empty_es
     fresh = empty_estate_client.get(path.replace("old-package", "new-package"), headers=headers)
     assert fresh.status_code == 200, fresh.text
     assert "freshness" not in (fresh.json().get("collection_coverage") or {})
+
+
+def test_replacing_sqlite_database_at_same_path_does_not_serve_previous_estate(tmp_path, monkeypatch):
+    from agent_bom.api.graph_store import SQLiteGraphStore
+    from agent_bom.api.store import InMemoryJobStore
+
+    monkeypatch.setenv("AGENT_BOM_CURRENT_GRAPH_BUILD_WAIT_MS", "20")
+    directory = tmp_path / "active"
+    db = directory / "graph.db"
+    original = InMemoryJobStore(), SQLiteGraphStore(db)
+    record(original, 8, "repo-a", "old-package")
+    first = CurrentGraphStore(original[1], original[0])
+    assert set(first.load_graph(tenant_id=TENANT).nodes) == {"old-package"}
+
+    # Move the entire database, including any SQLite sidecars. The replacement
+    # reuses both the configured path and the tenant name.
+    directory.rename(tmp_path / "retired")
+    replacement = InMemoryJobStore(), SQLiteGraphStore(db)
+    record(replacement, 9, "repo-b", "new-package")
+    restarted = CurrentGraphStore(replacement[1], replacement[0])
+    returned, result = _served_while_held(restarted)
+    assert returned
+    assert isinstance(result, HTTPException)
+    assert result.status_code == 503
+    assert result.detail["code"] == "current_estate_building"
+    assert await_current_build(restarted, TENANT, seconds=10)
+    assert set(restarted.load_graph(tenant_id=TENANT).nodes) == {"new-package"}
