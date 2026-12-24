@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from agent_bom.cloud.audit_trail_aws import aws_error_types, aws_event_fields
+from agent_bom.cloud.audit_trail_findings import derive_behavioral_findings
 from agent_bom.security import sanitize_error
 
 logger = logging.getLogger(__name__)
@@ -563,41 +564,6 @@ def aggregate_events(events: Iterable[AuditEvent]) -> list[dict[str, Any]]:
         for _, agg in sorted(buckets.items())
     ]
     return records
-
-
-def derive_behavioral_findings(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Require confirmed provider success for access. Failures can have causes other than a denial."""
-    findings: list[dict[str, Any]] = []
-    for rec in records:
-        identity: dict[str, Any] = {
-            key: rec[key] for key in ("principal", "resource", "action", "principal_arn", "principal_type", "region") if key in rec
-        }
-        successes = rec.get("success_count", 0)
-        failures = rec.get("failure_count", 0)
-        if rec.get("is_sensitive_resource") and successes > 0:
-            findings.append(
-                {
-                    **identity,
-                    "kind": "sensitive_resource_access",
-                    "severity": "medium",
-                    "observed_count": successes,
-                    "last_seen": rec.get("last_success", ""),
-                    "message": f"{rec['principal']} {rec['action']} sensitive resource {rec['resource']} ({successes}x)",
-                }
-            )
-        if failures >= 3:
-            findings.append(
-                {
-                    **identity,
-                    "kind": "repeated_access_failure",
-                    "severity": "low",
-                    "failure_count": failures,
-                    "last_seen": rec.get("last_failure", ""),
-                    "message": f"{rec['principal']} had {failures} failed {rec['action']} attempts on {rec['resource']}",
-                }
-            )
-    findings.sort(key=lambda f: (f["kind"], f["principal"], f["resource"], f["action"]))
-    return findings
 
 
 def collect_audit_trail(
