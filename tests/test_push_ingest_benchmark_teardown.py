@@ -77,7 +77,7 @@ def test_drain_reports_nothing_busy_when_no_work_was_started():
     assert drain_background_work(timeout=5.0) == []
 
 
-def _simulate_push(monkeypatch, *, retry_job="one", health_status=200, retry_status=201):
+def _simulate_push(monkeypatch, *, retry_job="one", health_status=200, retry_status=201, ingest="queued", missing=False):
     import asyncio
     from types import SimpleNamespace
 
@@ -94,10 +94,12 @@ def _simulate_push(monkeypatch, *, retry_job="one", health_status=200, retry_sta
             calls.append(request.url.path)
             if len(calls) == 1:
                 clock.now = 0.05
-                return httpx.Response(202, json={"job_id": "one", "status_url": "/status"})
+                return httpx.Response(202, json={"job_id": "one", "status_url": "/status", "ingest": ingest})
             clock.now = 2.0
             return httpx.Response(retry_status, json={"job_id": retry_job, "status": "stored"})
         if request.url.path == "/status":
+            if missing or (ingest == "committing" and len(calls) == 1):
+                return httpx.Response(404)
             clock.now += 0.1
             return httpx.Response(200, json={"job_id": "one", "status": "stored"})
         return httpx.Response(health_status)
@@ -115,6 +117,23 @@ def test_ingest_latency_excludes_the_retry_delay(monkeypatch):
     result = _simulate_push(monkeypatch)
     assert result["time_to_response_seconds"] == 0.05
     assert result["time_to_committed_seconds"] == 0.15
+
+
+def test_retry_can_win_the_reservation_before_the_initial_post(monkeypatch):
+    # The first POST sees the retry's reserved ID before it has admitted a job.
+    result = _simulate_push(monkeypatch, ingest="committing")
+    assert result["ingest_status"] == "stored"
+    assert result["time_to_committed_seconds"] >= 2.0
+
+
+def test_missing_job_after_admission_still_fails(monkeypatch):
+    import httpx
+    import pytest
+
+    for ingest in ("queued", "committing"):
+        with pytest.raises(httpx.HTTPStatusError) as failure:
+            _simulate_push(monkeypatch, ingest=ingest, missing=True)
+        assert failure.value.response.status_code == 404
 
 
 def test_failed_reader_is_not_a_fast_probe(monkeypatch):
