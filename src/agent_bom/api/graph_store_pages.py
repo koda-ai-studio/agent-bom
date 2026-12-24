@@ -11,7 +11,7 @@ __all__ = ["GraphStoreProtocol", "SQLiteGraphPagesMixin"]
 if TYPE_CHECKING:
     pass
 
-from agent_bom.api.graph_edge_query import edge_query
+from agent_bom.api.graph_edge_query import SQLITE_FIRST_INCIDENT, edge_query
 from agent_bom.api.graph_store_correlation import SQLiteGraphCorrelationMixin
 from agent_bom.api.graph_store_support import (
     _assert_offset_within_cap,
@@ -208,7 +208,7 @@ class SQLiteGraphPagesMixin(SQLiteGraphCorrelationMixin):
             conn.close()
 
     def first_incident_edges(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> list[tuple[str, Any]]:
-        """``(node, edge)`` for each node's first incident edge, as a per-node ``limit=1`` read picks it, on one connection."""
+        """``(node, edge)`` for each node's first incident edge, in one statement, matching individual ``limit=1`` reads."""
         tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
         if not node_ids:
             return []
@@ -219,13 +219,9 @@ class SQLiteGraphPagesMixin(SQLiteGraphCorrelationMixin):
             effective_scan_id = scan_id or sqlite_graph_store.latest_snapshot_id(conn, tenant_id=tenant_id)
             if not effective_scan_id:
                 return []
-            found: list[tuple[str, Any]] = []
-            for node_id in sorted(node_ids):
-                query, params = edge_query(tenant_id=tenant_id, scan_id=effective_scan_id, node_ids={node_id}, limit=1)
-                row = conn.execute(query, params).fetchone()
-                if row is not None:
-                    found.append((node_id, self._edge_from_row(row)))
-            return found
+            scope = (tenant_id, effective_scan_id)
+            rows = conn.execute(SQLITE_FIRST_INCIDENT, (json.dumps(sorted(node_ids)), *scope, *scope, *scope))
+            return [(row["anchor_node"], self._edge_from_row(row)) for row in rows]
         finally:
             conn.close()
 

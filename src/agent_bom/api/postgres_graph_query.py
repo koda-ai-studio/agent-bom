@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from agent_bom.api.graph_edge_query import edge_query
+from agent_bom.api.graph_edge_query import POSTGRES_FIRST_INCIDENT, edge_query
 from agent_bom.api.graph_store import (
     _assert_offset_within_cap,
     _escape_like_query,
@@ -213,21 +213,17 @@ class PostgresGraphQueryMixin(PostgresGraphTraversalMixin):
             return [self._edge_from_row(row) for row in rows]
 
     def first_incident_edges(self, *, tenant_id: str = "", scan_id: str = "", node_ids: set[str]) -> list[tuple[str, Any]]:
-        """``(node, edge)`` for each node's first incident edge, as a per-node ``limit=1`` read picks it, on one connection."""
+        """``(node, edge)`` for each node's first incident edge, in one statement, matching individual ``limit=1`` reads."""
         tenant_id = normalize_graph_tenant_id(tenant_id)
         if not node_ids:
             return []
         effective_scan_id = scan_id or self.latest_snapshot_id(tenant_id=tenant_id)
         if not effective_scan_id:
             return []
-        found: list[tuple[str, Any]] = []
+        scope = (tenant_id, effective_scan_id)
         with _tenant_connection(self._pool) as conn:
-            for node_id in sorted(node_ids):
-                query, params = edge_query(tenant_id=tenant_id, scan_id=effective_scan_id, node_ids={node_id}, dialect="postgres", limit=1)
-                row = conn.execute(query, params).fetchone()
-                if row is not None:
-                    found.append((node_id, self._edge_from_row(row)))
-        return found
+            rows = conn.execute(POSTGRES_FIRST_INCIDENT, (sorted(node_ids), *scope, *scope))
+            return [(row[0], self._edge_from_row(row[1:])) for row in rows]
 
     def save_preset(self, *, tenant_id: str, name: str, description: str, filters: dict[str, Any], created_at: str) -> None:
         tenant_id = normalize_graph_tenant_id(tenant_id)

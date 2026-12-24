@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from agent_bom.api.routes.graph_routes import _runtime
+from agent_bom.api.routes.graph_routes.params import _joined_edges
 from agent_bom.api.routes.graph_routes.payloads import _NODE_PAGE_EDGE_LIMIT
 
-# Edgeless ranked nodes re-anchored one by one after the batch read; the batch reads this many edges per node.
+# Only stores without a batched first-edge query need capped individual reads.
 _EDGELESS_ANCHOR_LIMIT = 50
 _ANCHOR_BATCH_EDGES_PER_NODE = 4
 
@@ -50,13 +51,18 @@ async def _anchor_edgeless_nodes(graph_store: Any, *, scan_id: str, tenant: str,
     """One edge for each ranked node the bounded edge read left with none.
 
     A hub (one advisory held by dozens of packages) can sort every incident
-    edge past the budget and render as an orphan. One bounded batch read of the
-    edgeless nodes' incident edges anchors most; a capped per-node read the rest.
+    edge past the budget and render as an orphan. Prefer one indexed lookup per endpoint in a
+    single statement. For stores without that operation, cap individual reads.
     """
     touched = {edge.source for edge in edges} | {edge.target for edge in edges}
     orphans = node_ids - touched
     if not orphans:
         return []
+    if callable(getattr(graph_store, "first_incident_edges", None)):
+        # A single recorded edge can anchor both endpoints, even across distinct row objects.
+        found = await _runtime._graph_store_call(graph_store.first_incident_edges, scan_id=scan_id, tenant_id=tenant, node_ids=orphans)
+        return _joined_edges([edge for _, edge in found])
+
     batch = await _runtime._graph_store_call(
         graph_store.edges_for_node_ids,
         scan_id=scan_id,
@@ -69,21 +75,15 @@ async def _anchor_edgeless_nodes(graph_store: Any, *, scan_id: str, tenant: str,
         for endpoint in (edge.target, edge.source):
             if endpoint in orphans and endpoint not in anchors:
                 anchors[endpoint] = edge
-                break
     # Only a full batch can have crowded a node out; an edgeless node in a short batch has no edges.
     remaining = sorted(orphans - set(anchors)) if len(batch) >= _ANCHOR_BATCH_EDGES_PER_NODE * len(orphans) else []
     if remaining:
         anchors.update(await _first_edges(graph_store, scan_id=scan_id, tenant=tenant, node_ids=set(remaining[:_EDGELESS_ANCHOR_LIMIT])))
-    unique: dict[int, Any] = {id(edge): edge for edge in anchors.values()}
-    return list(unique.values())
+    return _joined_edges(list(anchors.values()))
 
 
 async def _first_edges(graph_store: Any, *, scan_id: str, tenant: str, node_ids: set[str]) -> dict[str, Any]:
-    """Each node's first incident edge, in one store read where the store offers it."""
-    if callable(getattr(graph_store, "first_incident_edges", None)):
-        # Pairs, not a mapping: the current-estate wrapper labels mapping results with its scope.
-        found = await _runtime._graph_store_call(graph_store.first_incident_edges, scan_id=scan_id, tenant_id=tenant, node_ids=node_ids)
-        return {str(node_id): edge for node_id, edge in found}
+    """Compatibility path for stores with only an incident-edge list operation."""
     anchors: dict[str, Any] = {}
     for node_id in sorted(node_ids):
         edges = await _runtime._graph_store_call(
