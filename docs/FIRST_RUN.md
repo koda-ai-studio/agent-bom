@@ -267,6 +267,15 @@ a new directory and compare the references. A removed reference does not
 establish token revocation. If the binding cannot be verified, review the
 recorded hops and coverage before changing access.
 
+For cloud inventory, choose **Investigation → Trace access** in the connected
+dashboard. Search for a resource and select **Incoming** to see recorded
+paths into it. Select a role and switch to **Outgoing** to inspect other
+destinations. **Configuration** separates deployment and dependency links
+from access relationships. Inspect **Source evidence** and **Target findings**
+before changing a grant. Check policy conditions and denies at the provider.
+A limited result, missing link or modeled relationship cannot establish actual
+access. Rescan the same scope after a change and review alternate paths.
+
 An activation receipt is written only after the exact graph and scan report
 are read back from both configured databases. A partial scan with exit status
 1 can activate retained evidence: the receipt records `scan_outcome: partial`,

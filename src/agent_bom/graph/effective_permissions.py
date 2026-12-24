@@ -13,12 +13,11 @@ privilege-escalation chain; group-inherited access is recorded as ``group`` and
 is not, by itself, an escalation.
 
 Computed over edges already in the graph; no new scanner input. Bounded for
-scale: principals and chain depth are capped.
+scale: expansion work, output volume and chain depth are bounded.
 """
 
 from __future__ import annotations
 
-import logging
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Mapping
@@ -30,6 +29,7 @@ from agent_bom.graph.analysis import GraphAnalysisState, GraphAnalysisStatus
 from agent_bom.graph.container import InteractionRisk, UnifiedGraph
 from agent_bom.graph.edge import UnifiedEdge
 from agent_bom.graph.node import UnifiedNode
+from agent_bom.graph.permission_budget import IncompleteExpansionError, PermissionBudget
 from agent_bom.graph.permission_policy import _ACCOUNT_WIDE_IAM_ARN as _ACCOUNT_WIDE_IAM_ARN
 from agent_bom.graph.permission_policy import _ADMIN_EQUIVALENCE_PROBES as _ADMIN_EQUIVALENCE_PROBES
 from agent_bom.graph.permission_policy import _POLICY_DOC_KEYS as _POLICY_DOC_KEYS
@@ -42,8 +42,6 @@ from agent_bom.graph.types import EntityType, RelationshipType
 
 __all__ = ["_ACCOUNT_WIDE_IAM_ARN", "_ADMIN_EQUIVALENCE_PROBES", "_POLICY_DOC_KEYS", "_admin_equivalence_decisions",
     "_admin_resource_scopes", "_iter_policy_documents", "_normalized_policies_for", "_potential_conditional_admin"]  # fmt: skip
-
-_logger = logging.getLogger(__name__)
 
 _OVERLAY_SOURCE = "effective-permissions"
 
@@ -67,7 +65,11 @@ _RESOURCE_TYPES = frozenset({EntityType.CLOUD_RESOURCE, EntityType.RESOURCE, Ent
 # outbound vector; INHERITS is scoped-policy inheritance, also outbound.
 _ASSUME_RELS = frozenset({RelationshipType.ASSUMES, RelationshipType.INHERITS})
 
-_MAX_PRINCIPALS = 5000
+# Linear inventory indexing remains independent of closure size. Bound both
+# repeated visits through shared roles and the materialized permission overlay.
+_MAX_EDGE_VISITS = 1_000_000
+_MAX_PRINCIPAL_VISITS = 32_768
+_MAX_DERIVED_EDGES = 100_000
 _MAX_DEPTH = 6
 _MAX_PERMISSION_WITNESSES = 16
 
@@ -82,6 +84,31 @@ _ESCALATION_ADMIN_ATTRIBUTES = (
     "admin_escalation_targets",
 )
 _ADMIN_PRIVILEGE_KEYWORDS = ("administratoraccess", "fullaccess", "poweruseraccess", "iamfullaccess", "*:*", "admin", "owner", "root")
+
+
+def _supports_authority(edge: UnifiedEdge) -> bool:
+    """An affirmative-looking link must not override contradictory source evidence."""
+    evidence = edge.evidence
+    if edge.direction != "directed" or evidence.get("blocked") or evidence.get("freshness") == "stale":
+        return False
+    if str(evidence.get("runtime_outcome", "")).lower() in {"blocked", "failed", "denied"}:
+        return False
+    if "decision" in evidence and str(evidence["decision"]).strip().lower() != "allow":
+        return False
+    if "authorization_decisions" not in evidence:
+        return True
+    rows = evidence["authorization_decisions"]
+    # Older grant references contain binding IDs and an action without an
+    # evaluator result. Preserve their structural evidence, never a denial.
+    return (
+        isinstance(rows, list)
+        and bool(rows)
+        and all(
+            isinstance(row, dict)
+            and (row.get("decision") == "allow" or ("decision" not in row and row.get("action") and row.get("binding_ids")))
+            for row in rows
+        )
+    )
 
 
 def _validity_instant(value: str) -> datetime | None:
@@ -106,7 +133,13 @@ def apply_effective_permissions(graph: UnifiedGraph, *, at: datetime | None = No
             status=GraphAnalysisState.SKIPPED, reason_codes=("invalid_permission_evaluation_time",)
         )
         return {"has_permission_edges": 0, "privilege_escalations": 0}
-    limits = {"max_principals": _MAX_PRINCIPALS, "max_depth": _MAX_DEPTH, "max_permission_witnesses": _MAX_PERMISSION_WITNESSES}
+    limits = {
+        "max_edge_visits": _MAX_EDGE_VISITS,
+        "max_principal_visits": _MAX_PRINCIPAL_VISITS,
+        "max_derived_edges": _MAX_DERIVED_EDGES,
+        "max_depth": _MAX_DEPTH,
+        "max_permission_witnesses": _MAX_PERMISSION_WITNESSES,
+    }
     input_limited = graph.completeness.truncated or graph.completeness.depth_limited
     principals = graph.nodes_of_types(_PRINCIPAL_TYPES)
     if not principals:
@@ -117,27 +150,6 @@ def apply_effective_permissions(graph: UnifiedGraph, *, at: datetime | None = No
             observed={"principal_count": 0, "privilege_escalations": 0},
         )
         return {"has_permission_edges": 0, "privilege_escalations": 0}
-    if len(principals) > _MAX_PRINCIPALS:
-        # Capped, NOT "no escalations". Persist the honest SKIPPED status on the graph (the same analysis_status contract fusion uses,
-        # surfaced through ``stats()``) AND return a reason so consumers can distinguish "too big to compute" from "genuinely clean".
-        _logger.warning(
-            "effective-permissions capped: %d principals exceed cap %d; "
-            "privilege-escalation NOT computed for this graph (result is 'skipped', not 'none')",
-            len(principals),
-            _MAX_PRINCIPALS,
-        )
-        graph.analysis_status[_ANALYZER] = GraphAnalysisStatus(
-            status=GraphAnalysisState.SKIPPED,
-            reason_codes=("principal_cap_exceeded",),
-            limits=limits,
-            observed={"principal_count": len(principals), "privilege_escalations": 0},
-        )
-        return {
-            "has_permission_edges": 0,
-            "privilege_escalations": 0,
-            "skipped": True,
-            "skipped_reason": f"principal_cap_exceeded:{len(principals)}>{_MAX_PRINCIPALS}",
-        }
     return _PermissionDerivation(graph, principals, moment, limits, input_limited).run()
 
 
@@ -166,6 +178,7 @@ class _PermissionDerivation:
         self.admin_with_unavailable_policy: set[str] = set()
         self.validity: dict[str, tuple[datetime, datetime | None]] = {}
         self.invalid_validity = 0
+        self.excluded_evidence = 0
         self.inactive_edges = 0
         self.temporal_relations = {*_ASSUME_RELS, RelationshipType.CAN_ACCESS, RelationshipType.MEMBER_OF, RelationshipType.ATTACHED}
         self.admin_principals: set[str] = set()
@@ -179,7 +192,7 @@ class _PermissionDerivation:
         self.witness_limited = False
         self.edges_added = 0
         self.escalations = 0
-        self.seen_perm: set[tuple[str, str]] = set()
+        self.budget = PermissionBudget(_MAX_EDGE_VISITS, _MAX_PRINCIPAL_VISITS, _MAX_DERIVED_EDGES)
 
     def _active_at_evaluation(self, edge: UnifiedEdge) -> bool:
         if edge.relationship in self.temporal_relations:
@@ -190,6 +203,9 @@ class _PermissionDerivation:
                 return False
             if edge.activity_id == 3 or self.moment < start or (end is not None and self.moment >= end):
                 self.inactive_edges += 1
+                return False
+            if not _supports_authority(edge):
+                self.excluded_evidence += 1
                 return False
             self.validity[edge.id] = (start, end)
         return True
@@ -308,7 +324,9 @@ class _PermissionDerivation:
         for _ in range(_MAX_DEPTH):
             next_frontier: list[str] = []
             for source in frontier:
-                for target in sorted(adjacency.get(source, set())):
+                targets = adjacency.get(source, set())
+                self.budget.visit(len(targets))
+                for target in sorted(targets):
                     if target in paths:
                         continue
                     paths[target] = (*paths[source], source_edges[(source, target)].id)
@@ -317,13 +335,17 @@ class _PermissionDerivation:
             if not frontier:
                 break
         # Cycles and already visited nodes do not imply unexamined authority.
-        if any(target not in paths for source in frontier for target in adjacency.get(source, set())):
-            self.depth_limited = True
+        for source in frontier:
+            targets = adjacency.get(source, set())
+            self.budget.visit(len(targets))
+            if any(target not in paths for target in targets):
+                self.depth_limited = True
+                break
         paths.pop(principal_id)
         return paths
 
     def _effective(self, principal_id: str) -> tuple[set[str], set[str], set[str], set[str], dict[str, dict[str, Any]]]:
-        direct = set(self.direct_access.get(principal_id, set()))
+        direct = self.direct_access.get(principal_id, set())
         groups = self._walk(principal_id, self.member_of_groups, self.membership_edges)
         assumed = self._walk(principal_id, self.assumes, self.assume_edges)
         via_group: set[str] = set()
@@ -331,7 +353,9 @@ class _PermissionDerivation:
         proofs: dict[str, dict[str, Any]] = {}
         for access, sources in (("direct", {principal_id: ()}), ("group", groups), ("assume_chain", assumed)):
             for source, chain in sorted(sources.items()):
-                for resource in sorted(self.direct_access.get(source, set())):
+                resources = self.direct_access.get(source, set())
+                self.budget.visit(len(resources))
+                for resource in resources:
                     if access == "group":
                         via_group.add(resource)
                     elif access == "assume_chain":
@@ -360,7 +384,7 @@ class _PermissionDerivation:
                         }
                     )
         all_resources = direct | via_assume | via_group
-        return all_resources, via_assume - direct, via_group - direct - via_assume, set(assumed), proofs
+        return all_resources, via_assume - direct - via_group, via_group - direct, set(assumed), proofs
 
     def _witnessed_window(self, proof: Mapping[str, Any]) -> tuple[str, str | None]:
         intervals = []
@@ -375,13 +399,11 @@ class _PermissionDerivation:
         return start.isoformat(), end.isoformat() if end is not None else None
 
     def _emit_escalation(self, principal: UnifiedNode, escalated: set[str], assumed: set[str]) -> None:
-        for stale in _ESCALATION_ADMIN_ATTRIBUTES:
-            principal.attributes.pop(stale, None)
         if escalated:
             principal.attributes["can_escalate_privilege"] = True
             to_admin = bool(assumed & self.admin_principals)
             to_conditional_admin = not to_admin and bool(assumed & self.conditional_admin_principals)
-            admin_targets = sorted(assumed & (self.admin_principals | self.conditional_admin_principals))
+            admin_targets = sorted((assumed & self.admin_principals) | (assumed & self.conditional_admin_principals))
             if to_admin:
                 principal.attributes["escalates_to_admin"] = True
                 principal.attributes["admin_escalation_confidence"] = "confirmed"
@@ -433,13 +455,20 @@ class _PermissionDerivation:
     def run(self) -> dict[str, object]:
         self._index_sources()
         self._classify_admins()
-        for principal in self.principals:
-            all_resources, escalated, via_group_only, assumed, proofs = self._effective(principal.id)
+        # Stable selection under tight budgets. No half-computed actor can
+        # contribute an escalation when another grant is still unexamined.
+        for principal in sorted(self.principals, key=lambda node: node.id):
+            for stale in (*_ESCALATION_ADMIN_ATTRIBUTES, "can_escalate_privilege"):
+                principal.attributes.pop(stale, None)
+            if principal.id not in self.direct_access and principal.id not in self.assumes and principal.id not in self.member_of_groups:
+                continue
+            self.budget.principal_visits = 0
+            try:
+                all_resources, escalated, via_group_only, assumed, proofs = self._effective(principal.id)
+                self.budget.check_output(self.edges_added, len(all_resources))
+            except IncompleteExpansionError:
+                continue
             for resource_id in sorted(all_resources):
-                key = (principal.id, resource_id)
-                if key in self.seen_perm:
-                    continue
-                self.seen_perm.add(key)
                 if resource_id in escalated:
                     via = "assume_chain"
                 elif resource_id in via_group_only:
@@ -471,21 +500,26 @@ class _PermissionDerivation:
                 ("permission_witness_limit", self.witness_limited),
                 ("incomplete_source_graph", self.input_limited),
                 ("invalid_permission_validity", self.invalid_validity > 0),
+                ("excluded_authority_evidence", self.excluded_evidence > 0),
             )
             if limited
         )
+        reason_codes += tuple(sorted(self.budget.reasons))
         self.graph.analysis_status[_ANALYZER] = GraphAnalysisStatus(
             status=GraphAnalysisState.LIMITED if reason_codes else GraphAnalysisState.COMPLETE,
             reason_codes=reason_codes,
             limits=self.limits,
             observed={
                 "principal_count": len(self.principals),
+                "edge_visits": self.budget.visits,
+                "incomplete_principals": self.budget.incomplete,
                 "has_permission_edges": self.edges_added,
                 "privilege_escalations": self.escalations,
                 "admin_principals": len(self.admin_principals),
                 "conditional_admin_principals": len(self.conditional_admin_principals),
                 "inactive_source_edges": self.inactive_edges,
                 "invalid_source_validity": self.invalid_validity,
+                "excluded_authority_evidence": self.excluded_evidence,
             },
         )
         return {

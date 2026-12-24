@@ -443,36 +443,21 @@ def test_unfetched_admin_policy_is_suppressed_only_by_explicit_deny(effect, expe
     assert g.nodes["role:svc"].attributes.get("admin_equivalence_basis") == ("scanner_actions" if expected_admin else "policy_evaluation")
 
 
-def test_capped_graph_surfaces_skipped_signal():
-    # Past the principal cap, the overlay returns 0 escalations but must mark the
-    # result 'skipped' so consumers do not read a large estate as 'genuinely none'.
-    from agent_bom.graph.effective_permissions import _MAX_PRINCIPALS
-
+def test_sparse_inventory_does_not_suppress_late_authority():
     g = UnifiedGraph(scan_id="s", tenant_id="t")
-    for i in range(_MAX_PRINCIPALS + 1):
+    for i in range(5100):
         g.add_node(UnifiedNode(id=f"user:{i}", entity_type=EntityType.USER, label=f"u{i}"))
+    g.add_node(UnifiedNode(id="role:b", entity_type=EntityType.ROLE, label="b"))
+    g.add_node(UnifiedNode(id="cloud:r", entity_type=EntityType.CLOUD_RESOURCE, label="r"))
+    g.add_edge(UnifiedEdge(source="user:5099", target="role:b", relationship=RelationshipType.ASSUMES))
+    g.add_edge(UnifiedEdge(source="role:b", target="cloud:r", relationship=RelationshipType.CAN_ACCESS))
+
     stats = apply_effective_permissions(g)
-    assert stats["privilege_escalations"] == 0
-    assert stats["skipped"] is True
-    assert "principal_cap_exceeded" in stats["skipped_reason"]
-
-
-def test_capped_graph_persists_skipped_analysis_status_on_graph():
-    # The capped result must ALSO be persisted on the graph's analysis_status map
-    # (the same honest SKIPPED contract fusion uses) so the read API can report
-    # "escalation NOT computed" rather than letting 0 escalations read as clean.
-    from agent_bom.graph.effective_permissions import _MAX_PRINCIPALS
-
-    g = UnifiedGraph(scan_id="s", tenant_id="t")
-    for i in range(_MAX_PRINCIPALS + 1):
-        g.add_node(UnifiedNode(id=f"user:{i}", entity_type=EntityType.USER, label=f"u{i}"))
-    apply_effective_permissions(g)
-    status = g.analysis_status.get("effective_permissions")
-    assert status is not None
-    assert status.status.value == "skipped"
-    assert "principal_cap_exceeded" in status.reason_codes
-    # surfaces through stats() the API already serializes
-    assert g.stats()["analysis_status"]["effective_permissions"]["status"] == "skipped"
+    assert stats["privilege_escalations"] == 1
+    assert _perm(g, "user:5099") == {"cloud:r": "assume_chain"}
+    status = g.stats()["analysis_status"]["effective_permissions"]
+    assert status["status"] == "complete"
+    assert status["observed"]["principal_count"] == 5101
 
 
 def test_computed_graph_persists_complete_analysis_status_on_graph():

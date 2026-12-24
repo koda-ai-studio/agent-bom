@@ -1,0 +1,49 @@
+import { expect } from "@playwright/test";
+import { test } from "./helpers/playwright-test";
+import { installAgentScopeFixture } from "./helpers/agent-scope-fixture";
+
+for (const width of [390, 1440]) {
+  test(`access paths keep the selected snapshot and direction at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height: 940});
+    const { graph, errors } = await installAgentScopeFixture(page);
+    const scope = { scan_id: graph.scan_id, tenant_id: graph.tenant_id, snapshot_generation: "v1" };
+    const nodes = ["workload", "role", "bucket"].map(id => ({
+      id, label: id, entity_type: id === "role" ? "role" : "cloud_resource", status: "active",
+      dimensions: { cloud_provider: "aws" }, attributes: { account_id: "123456789012" },
+    }));
+    const edges = ["assumes", "can_access"].map((relationship, i) => ({
+      id: relationship, relationship, source: nodes[i]!.id, target: nodes[i+1]!.id,
+      direction: "directed", traversable: true, source_scan_id: scope.scan_id,
+      evidence: { freshness: "fresh", tier: "modeled_infrastructure" },
+    }));
+    const buckets = { buckets: [] };
+    await page.route("**/v1/inventory/assets**", route => route.fulfill({json:{
+      ...scope, assets: [{ id:"bucket", name:"bucket", type:"cloud_resource", relationship_count:1 }],
+      facets:{ provider:buckets, type:buckets, environment:buckets }, pagination:{ limit:6, total:1 },
+    }}));
+    const requests: unknown[] = [];
+    await page.route("**/v1/graph/query", route => {
+      const request = route.request().postDataJSON();
+      requests.push(request);
+      return route.fulfill({json:{
+        ...scope, nodes, edges, roots: request.roots, direction: request.direction,
+        snapshot_generation: request.direction === "reverse" ? "v1" : "v2",
+        stats:{ analysis_status:{ effective_permissions:{ status:"limited", observed:{ incomplete_principals:2 } } } },
+      }});
+    });
+    await page.goto(`/security-graph?lens=access&scan=${graph.scan_id}`);
+    const trace = page.getByRole("region",{name:"Access investigation"});
+    await expect(trace.getByText("Path 1 of 2")).toBeVisible();
+    await expect(trace).toContainText("2 incomplete principals");
+    expect(requests[0]).toMatchObject({roots:["bucket"], scan_id:graph.scan_id, snapshot_generation:"v1", direction:"reverse"});
+    await expect(trace.getByRole("link",{name:"Target findings"})).toHaveAttribute("href",`/findings?scan=${graph.scan_id}&asset=bucket`);
+    await trace.getByText("Source evidence", {exact:false}).click();
+    expect(await trace.evaluate(el => el.scrollWidth <= el.clientWidth+1)).toBeTruthy();
+    await trace.getByRole("button",{name:"Next path"}).click();
+    await expect(trace.getByText("workload",{exact:true})).toHaveCount(0);
+    await trace.getByRole("button",{name:"Outgoing"}).click();
+    await expect(trace.getByRole("alert")).toContainText("unavailable");
+    await expect(trace.getByRole("link")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}

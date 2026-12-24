@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { accessPaths } from "@/lib/access-investigation";
+import { resolveSecurityGraphSurface } from "@/lib/security-graph-route";
+import type { GraphQueryResponse } from "@/lib/api";
+
+const snapshotTime = Date.parse("2026-10-19T02:00:00Z");
+
+function result() {
+  const link = (source: string, target: string, relationship: string) => ({
+    id: source + target, source, target, relationship, traversable: true, direction: "directed",
+    source_scan_id: "s", evidence: { tier: "recorded", freshness: "fresh" },
+  });
+  return {
+    scan_id: "s", tenant_id: "t", snapshot_generation: "g",
+    nodes: ["role", "peer", "person", "bucket"].map(id => ({ id, label: "shared", status: "active" })),
+    edges: [link("person","role","assumes"),link("person","peer","assumes"),
+      link("role","bucket","can_access"),link("peer","bucket","can_access"),
+      link("bucket","person","assumes"),link("person","bucket","accessed")],
+  } as unknown as GraphQueryResponse;
+}
+
+describe("access investigation", () => {
+  it("has a distinct dashboard destination", () => {
+    expect(resolveSecurityGraphSurface(new URLSearchParams("lens=access"))).toBe("access");
+  });
+  it("preserves two distinct routes and source direction with identical labels", () => {
+    for (const reverse of [true,false]) {
+      const { paths } = accessPaths(result(), reverse ? "bucket" : "person", reverse, "Access", snapshotTime);
+      expect(paths.filter(p => p.length === 2).map(p => p.map(e=>e.id))).toEqual([
+        ["personpeer","peerbucket"],["personrole","rolebucket"],
+      ]);
+      expect(paths.every(p => p.length <= 2 && p.every(e => e.relationship !== "accessed"))).toBe(true);
+    }
+  });
+  it.each([
+    { direction: "bidirectional" }, { traversable: false }, { source_scan_id: "other" },
+    { valid_to: "2020-01-01T00:00:00Z" }, { valid_from: "invalid" },
+    { evidence: { freshness: "fresh", authorization_decisions: [{decision: "implicit_deny"}] } },
+    { evidence: { freshness: "fresh", runtime_outcome: "failed" } },
+    { activity_id: 3 }, { evidence: { freshness: "stale" } }, { evidence: { freshness: "fresh", blocked: true } },
+    { evidence: { freshness: "fresh", decision: "explicit_deny" } }, { relationship: "trusts" },
+  ])("omits ambiguous, stale and blocked edges %j", patch => {
+    const data = result();
+    Object.assign(data.edges[2]!, patch);
+    expect(accessPaths(data, "bucket", true, "Access", snapshotTime).paths.flat().some(e=>e.id==="rolebucket")).toBe(false);
+  });
+  it("uses the retained snapshot time and an exclusive expiry", () => {
+    const data = result();
+    Object.assign(data.edges[2]!, {valid_from:"2026-10-19T02:00:00Z",valid_to:"2026-10-19T02:00:01Z"});
+    const seen = (time: number) => accessPaths(data, "bucket", true, "Access", time).paths.flat().some(e => e.id === "rolebucket");
+    expect(seen(snapshotTime - 1)).toBe(false);
+    expect(seen(snapshotTime)).toBe(true);
+    expect(seen(snapshotTime + 1000)).toBe(false);
+    expect(seen(Number.NaN)).toBe(false);
+  });
+  it("keeps configuration separate and drops missing or inactive endpoints", () => {
+    const data = result();
+    data.edges[2]!.relationship = "uses";
+    expect(accessPaths(data,"bucket",true,"Configuration", snapshotTime).paths.map(p => p[0]?.id)).toEqual(["rolebucket"]);
+    Object.assign(data.nodes[0]!, {status:"inactive"});
+    expect(accessPaths(data,"bucket",true,"Configuration", snapshotTime).paths).toEqual([]);
+  });
+});

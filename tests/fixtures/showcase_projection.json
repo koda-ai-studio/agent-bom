@@ -4,14 +4,19 @@
       "effective_permissions": {
         "limits": {
           "max_depth": 6,
+          "max_derived_edges": 100000,
+          "max_edge_visits": 1000000,
           "max_permission_witnesses": 16,
-          "max_principals": 5000
+          "max_principal_visits": 32768
         },
         "observed": {
           "admin_principals": 2,
           "conditional_admin_principals": 0,
+          "edge_visits": 12,
+          "excluded_authority_evidence": 0,
           "has_permission_edges": 10,
           "inactive_source_edges": 0,
+          "incomplete_principals": 0,
           "invalid_source_validity": 0,
           "principal_count": 6,
           "privilege_escalations": 2
@@ -3656,6 +3661,276 @@
       },
       {
         "activity_id": 1,
+        "canonical_id": "a2425f40-f507-5b57-afc9-7ad7c2cbc38c",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:data-pipeline:cloud:logs-bucket",
+                "grant_principal_id": "role:data-pipeline",
+                "source_edge_ids": [
+                  "can_access:role:data-pipeline:cloud:logs-bucket"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-12T02:00:00+00:00",
+        "id": "has_permission:role:data-pipeline:cloud:logs-bucket",
+        "last_seen": "2026-10-12T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:data-pipeline",
+        "source_id": "role:data-pipeline",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:logs-bucket",
+        "target_id": "cloud:logs-bucket",
+        "traversable": true,
+        "valid_from": "2026-10-12T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "3e12299f-7594-56b9-98fe-fa71d69c9c6c",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:data-pipeline:cloud:payments-db",
+                "grant_principal_id": "role:data-pipeline",
+                "source_edge_ids": [
+                  "can_access:role:data-pipeline:cloud:payments-db"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-12T02:00:00+00:00",
+        "id": "has_permission:role:data-pipeline:cloud:payments-db",
+        "last_seen": "2026-10-12T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:data-pipeline",
+        "source_id": "role:data-pipeline",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:payments-db",
+        "target_id": "cloud:payments-db",
+        "traversable": true,
+        "valid_from": "2026-10-12T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "9ee05e14-d91e-5453-95db-e304466f84df",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:prod-admin:cloud:bastion",
+                "grant_principal_id": "role:prod-admin",
+                "source_edge_ids": [
+                  "can_access:role:prod-admin:cloud:bastion"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-12T02:00:00+00:00",
+        "id": "has_permission:role:prod-admin:cloud:bastion",
+        "last_seen": "2026-10-12T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:prod-admin",
+        "source_id": "role:prod-admin",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:bastion",
+        "target_id": "cloud:bastion",
+        "traversable": true,
+        "valid_from": "2026-10-12T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "b8d9ab9f-2cc7-54ab-a66e-e0461a9a3927",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:prod-admin:cloud:payments-db",
+                "grant_principal_id": "role:prod-admin",
+                "source_edge_ids": [
+                  "can_access:role:prod-admin:cloud:payments-db"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-12T02:00:00+00:00",
+        "id": "has_permission:role:prod-admin:cloud:payments-db",
+        "last_seen": "2026-10-12T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:prod-admin",
+        "source_id": "role:prod-admin",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:payments-db",
+        "target_id": "cloud:payments-db",
+        "traversable": true,
+        "valid_from": "2026-10-12T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "4e299ec1-51d6-57f8-bddd-60927634ceef",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:prod-admin:cloud:pii-bucket",
+                "grant_principal_id": "role:prod-admin",
+                "source_edge_ids": [
+                  "can_access:role:prod-admin:cloud:pii-bucket"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-12T02:00:00+00:00",
+        "id": "has_permission:role:prod-admin:cloud:pii-bucket",
+        "last_seen": "2026-10-12T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:prod-admin",
+        "source_id": "role:prod-admin",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:pii-bucket",
+        "target_id": "cloud:pii-bucket",
+        "traversable": true,
+        "valid_from": "2026-10-12T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "6590d8ca-2ff1-5480-a16a-2a7be4de0605",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:readonly:cloud:logs-bucket",
+                "grant_principal_id": "role:readonly",
+                "source_edge_ids": [
+                  "can_access:role:readonly:cloud:logs-bucket"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-12T02:00:00+00:00",
+        "id": "has_permission:role:readonly:cloud:logs-bucket",
+        "last_seen": "2026-10-12T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:readonly",
+        "source_id": "role:readonly",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:logs-bucket",
+        "target_id": "cloud:logs-bucket",
+        "traversable": true,
+        "valid_from": "2026-10-12T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
         "canonical_id": "e0a5b2a9-a51f-527b-8777-66bca4f438b6",
         "confidence": 1.0,
         "direction": "directed",
@@ -3837,276 +4112,6 @@
         "valid_from": "2026-10-12T02:00:00+00:00",
         "valid_to": null,
         "weight": 5.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "9ee05e14-d91e-5453-95db-e304466f84df",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:prod-admin:cloud:bastion",
-                "grant_principal_id": "role:prod-admin",
-                "source_edge_ids": [
-                  "can_access:role:prod-admin:cloud:bastion"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-12T02:00:00+00:00",
-        "id": "has_permission:role:prod-admin:cloud:bastion",
-        "last_seen": "2026-10-12T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:prod-admin",
-        "source_id": "role:prod-admin",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:bastion",
-        "target_id": "cloud:bastion",
-        "traversable": true,
-        "valid_from": "2026-10-12T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "b8d9ab9f-2cc7-54ab-a66e-e0461a9a3927",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:prod-admin:cloud:payments-db",
-                "grant_principal_id": "role:prod-admin",
-                "source_edge_ids": [
-                  "can_access:role:prod-admin:cloud:payments-db"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-12T02:00:00+00:00",
-        "id": "has_permission:role:prod-admin:cloud:payments-db",
-        "last_seen": "2026-10-12T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:prod-admin",
-        "source_id": "role:prod-admin",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:payments-db",
-        "target_id": "cloud:payments-db",
-        "traversable": true,
-        "valid_from": "2026-10-12T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "4e299ec1-51d6-57f8-bddd-60927634ceef",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:prod-admin:cloud:pii-bucket",
-                "grant_principal_id": "role:prod-admin",
-                "source_edge_ids": [
-                  "can_access:role:prod-admin:cloud:pii-bucket"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-12T02:00:00+00:00",
-        "id": "has_permission:role:prod-admin:cloud:pii-bucket",
-        "last_seen": "2026-10-12T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:prod-admin",
-        "source_id": "role:prod-admin",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:pii-bucket",
-        "target_id": "cloud:pii-bucket",
-        "traversable": true,
-        "valid_from": "2026-10-12T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "a2425f40-f507-5b57-afc9-7ad7c2cbc38c",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:data-pipeline:cloud:logs-bucket",
-                "grant_principal_id": "role:data-pipeline",
-                "source_edge_ids": [
-                  "can_access:role:data-pipeline:cloud:logs-bucket"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-12T02:00:00+00:00",
-        "id": "has_permission:role:data-pipeline:cloud:logs-bucket",
-        "last_seen": "2026-10-12T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:data-pipeline",
-        "source_id": "role:data-pipeline",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:logs-bucket",
-        "target_id": "cloud:logs-bucket",
-        "traversable": true,
-        "valid_from": "2026-10-12T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "3e12299f-7594-56b9-98fe-fa71d69c9c6c",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:data-pipeline:cloud:payments-db",
-                "grant_principal_id": "role:data-pipeline",
-                "source_edge_ids": [
-                  "can_access:role:data-pipeline:cloud:payments-db"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-12T02:00:00+00:00",
-        "id": "has_permission:role:data-pipeline:cloud:payments-db",
-        "last_seen": "2026-10-12T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:data-pipeline",
-        "source_id": "role:data-pipeline",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:payments-db",
-        "target_id": "cloud:payments-db",
-        "traversable": true,
-        "valid_from": "2026-10-12T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "6590d8ca-2ff1-5480-a16a-2a7be4de0605",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:readonly:cloud:logs-bucket",
-                "grant_principal_id": "role:readonly",
-                "source_edge_ids": [
-                  "can_access:role:readonly:cloud:logs-bucket"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-12T02:00:00+00:00",
-        "id": "has_permission:role:readonly:cloud:logs-bucket",
-        "last_seen": "2026-10-12T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:readonly",
-        "source_id": "role:readonly",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:logs-bucket",
-        "target_id": "cloud:logs-bucket",
-        "traversable": true,
-        "valid_from": "2026-10-12T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
       },
       {
         "activity_id": 1,
@@ -9702,14 +9707,19 @@
         "effective_permissions": {
           "limits": {
             "max_depth": 6,
+            "max_derived_edges": 100000,
+            "max_edge_visits": 1000000,
             "max_permission_witnesses": 16,
-            "max_principals": 5000
+            "max_principal_visits": 32768
           },
           "observed": {
             "admin_principals": 2,
             "conditional_admin_principals": 0,
+            "edge_visits": 12,
+            "excluded_authority_evidence": 0,
             "has_permission_edges": 10,
             "inactive_source_edges": 0,
+            "incomplete_principals": 0,
             "invalid_source_validity": 0,
             "principal_count": 6,
             "privilege_escalations": 2
@@ -9799,14 +9809,19 @@
       "effective_permissions": {
         "limits": {
           "max_depth": 6,
+          "max_derived_edges": 100000,
+          "max_edge_visits": 1000000,
           "max_permission_witnesses": 16,
-          "max_principals": 5000
+          "max_principal_visits": 32768
         },
         "observed": {
           "admin_principals": 2,
           "conditional_admin_principals": 0,
+          "edge_visits": 17,
+          "excluded_authority_evidence": 0,
           "has_permission_edges": 13,
           "inactive_source_edges": 0,
+          "incomplete_principals": 0,
           "invalid_source_validity": 0,
           "principal_count": 6,
           "privilege_escalations": 2
@@ -13554,6 +13569,276 @@
       },
       {
         "activity_id": 1,
+        "canonical_id": "a2425f40-f507-5b57-afc9-7ad7c2cbc38c",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:data-pipeline:cloud:logs-bucket",
+                "grant_principal_id": "role:data-pipeline",
+                "source_edge_ids": [
+                  "can_access:role:data-pipeline:cloud:logs-bucket"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-19T02:00:00+00:00",
+        "id": "has_permission:role:data-pipeline:cloud:logs-bucket",
+        "last_seen": "2026-10-19T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:data-pipeline",
+        "source_id": "role:data-pipeline",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:logs-bucket",
+        "target_id": "cloud:logs-bucket",
+        "traversable": true,
+        "valid_from": "2026-10-19T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "3e12299f-7594-56b9-98fe-fa71d69c9c6c",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:data-pipeline:cloud:payments-db",
+                "grant_principal_id": "role:data-pipeline",
+                "source_edge_ids": [
+                  "can_access:role:data-pipeline:cloud:payments-db"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-19T02:00:00+00:00",
+        "id": "has_permission:role:data-pipeline:cloud:payments-db",
+        "last_seen": "2026-10-19T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:data-pipeline",
+        "source_id": "role:data-pipeline",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:payments-db",
+        "target_id": "cloud:payments-db",
+        "traversable": true,
+        "valid_from": "2026-10-19T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "9ee05e14-d91e-5453-95db-e304466f84df",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:prod-admin:cloud:bastion",
+                "grant_principal_id": "role:prod-admin",
+                "source_edge_ids": [
+                  "can_access:role:prod-admin:cloud:bastion"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-19T02:00:00+00:00",
+        "id": "has_permission:role:prod-admin:cloud:bastion",
+        "last_seen": "2026-10-19T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:prod-admin",
+        "source_id": "role:prod-admin",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:bastion",
+        "target_id": "cloud:bastion",
+        "traversable": true,
+        "valid_from": "2026-10-19T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "b8d9ab9f-2cc7-54ab-a66e-e0461a9a3927",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:prod-admin:cloud:payments-db",
+                "grant_principal_id": "role:prod-admin",
+                "source_edge_ids": [
+                  "can_access:role:prod-admin:cloud:payments-db"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-19T02:00:00+00:00",
+        "id": "has_permission:role:prod-admin:cloud:payments-db",
+        "last_seen": "2026-10-19T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:prod-admin",
+        "source_id": "role:prod-admin",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:payments-db",
+        "target_id": "cloud:payments-db",
+        "traversable": true,
+        "valid_from": "2026-10-19T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "4e299ec1-51d6-57f8-bddd-60927634ceef",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:prod-admin:cloud:pii-bucket",
+                "grant_principal_id": "role:prod-admin",
+                "source_edge_ids": [
+                  "can_access:role:prod-admin:cloud:pii-bucket"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-19T02:00:00+00:00",
+        "id": "has_permission:role:prod-admin:cloud:pii-bucket",
+        "last_seen": "2026-10-19T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:prod-admin",
+        "source_id": "role:prod-admin",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:pii-bucket",
+        "target_id": "cloud:pii-bucket",
+        "traversable": true,
+        "valid_from": "2026-10-19T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
+        "canonical_id": "6590d8ca-2ff1-5480-a16a-2a7be4de0605",
+        "confidence": 1.0,
+        "direction": "directed",
+        "evidence": {
+          "access": "direct",
+          "derived_via": "direct",
+          "permission_derivation": {
+            "basis": "recorded_graph_connections",
+            "path_selection": "one_shortest_path_per_grant_and_access",
+            "paths": [
+              {
+                "access": "direct",
+                "grant_edge_id": "can_access:role:readonly:cloud:logs-bucket",
+                "grant_principal_id": "role:readonly",
+                "source_edge_ids": [
+                  "can_access:role:readonly:cloud:logs-bucket"
+                ]
+              }
+            ],
+            "source_scan_id": "characterization",
+            "truncated": false
+          },
+          "source": "effective-permissions",
+          "tier": "derived"
+        },
+        "first_seen": "2026-10-19T02:00:00+00:00",
+        "id": "has_permission:role:readonly:cloud:logs-bucket",
+        "last_seen": "2026-10-19T02:00:00+00:00",
+        "provenance": {
+          "source": "effective-permissions"
+        },
+        "relationship": "has_permission",
+        "source": "role:readonly",
+        "source_id": "role:readonly",
+        "source_run_id": "",
+        "source_scan_id": "",
+        "target": "cloud:logs-bucket",
+        "target_id": "cloud:logs-bucket",
+        "traversable": true,
+        "valid_from": "2026-10-19T02:00:00+00:00",
+        "valid_to": null,
+        "weight": 2.0
+      },
+      {
+        "activity_id": 1,
         "canonical_id": "e0a5b2a9-a51f-527b-8777-66bca4f438b6",
         "confidence": 1.0,
         "direction": "directed",
@@ -13882,276 +14167,6 @@
         "valid_from": "2026-10-19T02:00:00+00:00",
         "valid_to": null,
         "weight": 5.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "9ee05e14-d91e-5453-95db-e304466f84df",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:prod-admin:cloud:bastion",
-                "grant_principal_id": "role:prod-admin",
-                "source_edge_ids": [
-                  "can_access:role:prod-admin:cloud:bastion"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-19T02:00:00+00:00",
-        "id": "has_permission:role:prod-admin:cloud:bastion",
-        "last_seen": "2026-10-19T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:prod-admin",
-        "source_id": "role:prod-admin",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:bastion",
-        "target_id": "cloud:bastion",
-        "traversable": true,
-        "valid_from": "2026-10-19T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "b8d9ab9f-2cc7-54ab-a66e-e0461a9a3927",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:prod-admin:cloud:payments-db",
-                "grant_principal_id": "role:prod-admin",
-                "source_edge_ids": [
-                  "can_access:role:prod-admin:cloud:payments-db"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-19T02:00:00+00:00",
-        "id": "has_permission:role:prod-admin:cloud:payments-db",
-        "last_seen": "2026-10-19T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:prod-admin",
-        "source_id": "role:prod-admin",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:payments-db",
-        "target_id": "cloud:payments-db",
-        "traversable": true,
-        "valid_from": "2026-10-19T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "4e299ec1-51d6-57f8-bddd-60927634ceef",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:prod-admin:cloud:pii-bucket",
-                "grant_principal_id": "role:prod-admin",
-                "source_edge_ids": [
-                  "can_access:role:prod-admin:cloud:pii-bucket"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-19T02:00:00+00:00",
-        "id": "has_permission:role:prod-admin:cloud:pii-bucket",
-        "last_seen": "2026-10-19T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:prod-admin",
-        "source_id": "role:prod-admin",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:pii-bucket",
-        "target_id": "cloud:pii-bucket",
-        "traversable": true,
-        "valid_from": "2026-10-19T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "a2425f40-f507-5b57-afc9-7ad7c2cbc38c",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:data-pipeline:cloud:logs-bucket",
-                "grant_principal_id": "role:data-pipeline",
-                "source_edge_ids": [
-                  "can_access:role:data-pipeline:cloud:logs-bucket"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-19T02:00:00+00:00",
-        "id": "has_permission:role:data-pipeline:cloud:logs-bucket",
-        "last_seen": "2026-10-19T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:data-pipeline",
-        "source_id": "role:data-pipeline",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:logs-bucket",
-        "target_id": "cloud:logs-bucket",
-        "traversable": true,
-        "valid_from": "2026-10-19T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "3e12299f-7594-56b9-98fe-fa71d69c9c6c",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:data-pipeline:cloud:payments-db",
-                "grant_principal_id": "role:data-pipeline",
-                "source_edge_ids": [
-                  "can_access:role:data-pipeline:cloud:payments-db"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-19T02:00:00+00:00",
-        "id": "has_permission:role:data-pipeline:cloud:payments-db",
-        "last_seen": "2026-10-19T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:data-pipeline",
-        "source_id": "role:data-pipeline",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:payments-db",
-        "target_id": "cloud:payments-db",
-        "traversable": true,
-        "valid_from": "2026-10-19T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
-      },
-      {
-        "activity_id": 1,
-        "canonical_id": "6590d8ca-2ff1-5480-a16a-2a7be4de0605",
-        "confidence": 1.0,
-        "direction": "directed",
-        "evidence": {
-          "access": "direct",
-          "derived_via": "direct",
-          "permission_derivation": {
-            "basis": "recorded_graph_connections",
-            "path_selection": "one_shortest_path_per_grant_and_access",
-            "paths": [
-              {
-                "access": "direct",
-                "grant_edge_id": "can_access:role:readonly:cloud:logs-bucket",
-                "grant_principal_id": "role:readonly",
-                "source_edge_ids": [
-                  "can_access:role:readonly:cloud:logs-bucket"
-                ]
-              }
-            ],
-            "source_scan_id": "characterization",
-            "truncated": false
-          },
-          "source": "effective-permissions",
-          "tier": "derived"
-        },
-        "first_seen": "2026-10-19T02:00:00+00:00",
-        "id": "has_permission:role:readonly:cloud:logs-bucket",
-        "last_seen": "2026-10-19T02:00:00+00:00",
-        "provenance": {
-          "source": "effective-permissions"
-        },
-        "relationship": "has_permission",
-        "source": "role:readonly",
-        "source_id": "role:readonly",
-        "source_run_id": "",
-        "source_scan_id": "",
-        "target": "cloud:logs-bucket",
-        "target_id": "cloud:logs-bucket",
-        "traversable": true,
-        "valid_from": "2026-10-19T02:00:00+00:00",
-        "valid_to": null,
-        "weight": 2.0
       },
       {
         "activity_id": 1,
@@ -19814,14 +19829,19 @@
         "effective_permissions": {
           "limits": {
             "max_depth": 6,
+            "max_derived_edges": 100000,
+            "max_edge_visits": 1000000,
             "max_permission_witnesses": 16,
-            "max_principals": 5000
+            "max_principal_visits": 32768
           },
           "observed": {
             "admin_principals": 2,
             "conditional_admin_principals": 0,
+            "edge_visits": 17,
+            "excluded_authority_evidence": 0,
             "has_permission_edges": 13,
             "inactive_source_edges": 0,
+            "incomplete_principals": 0,
             "invalid_source_validity": 0,
             "principal_count": 6,
             "privilege_escalations": 2

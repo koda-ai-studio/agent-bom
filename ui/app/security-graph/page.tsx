@@ -16,11 +16,17 @@ const AttackPathInvestigationContent = dynamic(() => import("./attack-path-conte
   loading: () => <GraphPanelSkeleton title="Loading attack paths" detail="Preparing the recorded path investigation." />,
 });
 
+const AccessInvestigation = dynamic(() => import("@/components/access-investigation"), {
+  ssr: false,
+  loading: () => <GraphPanelSkeleton title="Loading access investigation" detail="Reading the selected inventory." />,
+});
+
 function SecurityGraphPageContent() {
   const { session } = useAuthState();
   const searchParams = useSearchParams();
   const surface = resolveSecurityGraphSurface(searchParams);
   if (surface === "not-found") return <GraphViewNotFound />;
+  if (surface === "access") return <AccessInvestigation key={JSON.stringify([session, searchParams.toString()])} />;
   return surface === "attack-path"
     ? <AttackPathInvestigationContent key={JSON.stringify(session)} />
     : <GraphSurface />;

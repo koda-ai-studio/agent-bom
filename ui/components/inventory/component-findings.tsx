@@ -11,6 +11,7 @@ import { FINDING_ENTITY_TYPES, type UnifiedEdge, type UnifiedNode } from "@/lib/
 import { buildGraphInvestigationBundle, downloadGraphInvestigation } from "@/lib/graph-investigation-bundle";
 import { plainRelationshipSummary } from "@/lib/graph-relationship-plain";
 import { formatFindingTimestamp } from "@/lib/findings-view";
+import { isStaticDemo } from "@/lib/static-demo";
 import { assetIcon } from "@/lib/asset-icon-registry";
 import { humanizeEnum } from "@/lib/enum-labels";
 
@@ -104,6 +105,7 @@ function ComponentFindingEvidence({ assetId, scanId, owner }: { assetId: string;
       </section>
       <aside aria-label="Component context and next steps" className="min-w-0 space-y-4 rounded-xl border border-outline bg-surface p-4">
         <section className="space-y-2"><h2 className="font-semibold">Next steps</h2>
+          {!isStaticDemo() && <Link className={actionClass} href={`/security-graph?${new URLSearchParams({ lens: "access", scan: readScanId, node: readId })}`}>Trace access to this asset</Link>}
           <Link className={`${actionClass} w-full justify-start`} href={`/remediation?${new URLSearchParams({ scan: readScanId })}`}><ArrowRight className="h-4 w-4" aria-hidden="true" />Review snapshot remediation</Link>
           <Link className={`${actionClass} w-full justify-start`} href={`/compliance?${new URLSearchParams({ asset: readId, scan: readScanId })}`}><ShieldCheck className="h-4 w-4" aria-hidden="true" />Inspect control evidence</Link>
         </section>

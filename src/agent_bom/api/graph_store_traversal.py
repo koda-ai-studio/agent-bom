@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +22,7 @@ from agent_bom.graph import (
     UnifiedGraph,
     UnifiedNode,
 )
+from agent_bom.graph.analysis import analysis_status_map_from_dict
 from agent_bom.graph.completeness import bounded_walk_reason
 from agent_bom.graph.ports import GraphStoreProtocol as GraphStoreProtocol
 from agent_bom.graph.reach_view import impact_payload, reach_walk
@@ -347,10 +349,12 @@ class SQLiteGraphTraversalMixin(SQLiteSnapshotPathsMixin):
             # depth cap. Collapsing them would leave a caller unable to tell
             # whether raising max_depth could recover the missing nodes.
             snapshot_row = conn.execute(
-                "SELECT node_count FROM graph_snapshots WHERE tenant_id = ? AND scan_id = ?",
+                "SELECT node_count, analysis_status FROM graph_snapshots WHERE tenant_id = ? AND scan_id = ?",
                 (tenant_id, effective_scan_id),
             ).fetchone()
             snapshot_nodes = int(snapshot_row["node_count"] or 0) if snapshot_row is not None else 0
+            if snapshot_row is not None:
+                graph.analysis_status = analysis_status_map_from_dict(json.loads(snapshot_row["analysis_status"] or "{}"))
             graph.completeness.truncated = truncated
             graph.completeness.depth_limited = depth_limited
             graph.completeness.node_budget = max_nodes if truncated else None

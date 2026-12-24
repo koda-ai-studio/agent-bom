@@ -97,7 +97,9 @@ def _filtered_query_graph(
     compliance_prefixes: set[str],
     data_sources: set[str],
 ) -> UnifiedGraph:
-    filtered = UnifiedGraph(scan_id=graph.scan_id, tenant_id=graph.tenant_id, created_at=graph.created_at)
+    filtered = UnifiedGraph(
+        scan_id=graph.scan_id, tenant_id=graph.tenant_id, created_at=graph.created_at, analysis_status=dict(graph.analysis_status)
+    )
     keep_ids = {
         node.id
         for node in graph.nodes.values()
