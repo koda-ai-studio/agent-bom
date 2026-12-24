@@ -3,6 +3,8 @@ import { accessPaths } from "@/lib/access-investigation";
 import { resolveSecurityGraphSurface } from "@/lib/security-graph-route";
 import type { GraphQueryResponse } from "@/lib/api";
 
+const snapshotTime = Date.parse("2026-10-19T02:00:00Z");
+
 function result() {
   const link = (source: string, target: string, relationship: string) => ({
     id: source + target, source, target, relationship, traversable: true, direction: "directed",
@@ -23,7 +25,7 @@ describe("access investigation", () => {
   });
   it("preserves two distinct routes and source direction with identical labels", () => {
     for (const reverse of [true,false]) {
-      const { paths } = accessPaths(result(), reverse ? "bucket" : "person", reverse, "Access");
+      const { paths } = accessPaths(result(), reverse ? "bucket" : "person", reverse, "Access", snapshotTime);
       expect(paths.filter(p => p.length === 2).map(p => p.map(e=>e.id))).toEqual([
         ["personpeer","peerbucket"],["personrole","rolebucket"],
       ]);
@@ -40,13 +42,22 @@ describe("access investigation", () => {
   ])("omits ambiguous, stale and blocked edges %j", patch => {
     const data = result();
     Object.assign(data.edges[2]!, patch);
-    expect(accessPaths(data, "bucket", true, "Access").paths.flat().some(e=>e.id==="rolebucket")).toBe(false);
+    expect(accessPaths(data, "bucket", true, "Access", snapshotTime).paths.flat().some(e=>e.id==="rolebucket")).toBe(false);
+  });
+  it("uses the retained snapshot time and an exclusive expiry", () => {
+    const data = result();
+    Object.assign(data.edges[2]!, {valid_from:"2026-10-19T02:00:00Z",valid_to:"2026-10-19T02:00:01Z"});
+    const seen = (time: number) => accessPaths(data, "bucket", true, "Access", time).paths.flat().some(e => e.id === "rolebucket");
+    expect(seen(snapshotTime - 1)).toBe(false);
+    expect(seen(snapshotTime)).toBe(true);
+    expect(seen(snapshotTime + 1000)).toBe(false);
+    expect(seen(Number.NaN)).toBe(false);
   });
   it("keeps configuration separate and drops missing or inactive endpoints", () => {
     const data = result();
     data.edges[2]!.relationship = "uses";
-    expect(accessPaths(data,"bucket",true,"Configuration").paths.map(p => p[0]?.id)).toEqual(["rolebucket"]);
+    expect(accessPaths(data,"bucket",true,"Configuration", snapshotTime).paths.map(p => p[0]?.id)).toEqual(["rolebucket"]);
     Object.assign(data.nodes[0]!, {status:"inactive"});
-    expect(accessPaths(data,"bucket",true,"Configuration").paths).toEqual([]);
+    expect(accessPaths(data,"bucket",true,"Configuration", snapshotTime).paths).toEqual([]);
   });
 });

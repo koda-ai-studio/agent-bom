@@ -17,7 +17,7 @@ function eligible(e: UnifiedEdge, at: number) {
 
 // Keep alternative paths to the same endpoint. A global visited set would hide
 // the second grant an operator needs to review after revoking the first.
-export function accessPaths(graph: GraphQueryResponse, root: string, reverse: boolean, family: Family, at = Date.now()) {
+export function accessPaths(graph: GraphQueryResponse, root: string, reverse: boolean, family: Family, at: number) {
   const nodes = new Map(graph.nodes.filter(n => n.status === "active" || n.status === "vulnerable").map(n => [n.id, n]));
   const adjacent = new Map<string, UnifiedEdge[]>();
   const paths: UnifiedEdge[][] = [];

@@ -94,13 +94,24 @@ test("graph options open as a popover inside the workspace, clear of the side na
   await fixture(page);
   await page.goto("/graph?scan=snapshot&root=vuln%3Ademo&lens=context");
   await expect(page.locator(".react-flow__node")).toHaveCount(2);
-  const canvasTop = (await page.locator("[data-graph-adaptive-frame]").boundingBox())!.y;
+  const frame = page.locator("[data-graph-adaptive-frame]");
+  await expect(frame).toHaveAttribute("data-graph-camera-settled", "true");
+  // The page entrance can still translate the entire frame by a fraction
+  // of a pixel. Compare settled geometry, without relaxing the assertion.
+  await frame.evaluate(async element => {
+    const transitions: Animation[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      transitions.push(...node.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity));
+    }
+    await Promise.allSettled(transitions.map(animation => animation.finished));
+  });
+  const canvasTop = (await frame.boundingBox())!.y;
   await page.getByTitle("Graph options", { exact: true }).click();
   const panel = page.getByTestId("graph-options").locator("> div");
   await expect(panel).toBeVisible();
   const nav = await page.locator("aside").first().boundingBox();
   expect((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(nav!.x + nav!.width);
-  expect((await page.locator("[data-graph-adaptive-frame]").boundingBox())!.y).toBe(canvasTop);
+  expect((await frame.boundingBox())!.y).toBe(canvasTop);
 });
 
 test("a saved scope link opens that scope instead of returning to the estate",async({page})=>{
