@@ -51,7 +51,8 @@ jobs:
       actions: read
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     outputs:
-      # PR path hints must never remove a queue check.
+      # The PR-only Markdown exception never removes a queue check.
+      prose_only: ${{ steps.classify.outputs.prose_only }}
       # Keep push routing and full-musl selection independent.
       affected_shards: ${{ steps.affected-plan.outputs.shards }}
       action: ${{ steps.classify.outputs.action }}
@@ -88,6 +89,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          prose_only=false
+          if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+            # Compare the actual merge tree, including both sides of moves.
+            prose_only=$(git diff --no-renames --name-only -z "${{ github.event.pull_request.base.sha }}" "$GITHUB_SHA" | python3 scripts/ci_prose_only.py)
+          fi
+          echo "prose_only=$prose_only" >> "$GITHUB_OUTPUT"
           comparison_base=""
           comparison_head="$GITHUB_SHA"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -240,7 +247,8 @@ jobs:
             echo "ui=${ui}"
           } >> "$GITHUB_OUTPUT"
           {
-            echo "### Path hints (PRs always run queue checks)"
+            echo "### CI selection"
+            echo "- Verified Markdown-only PR: $prose_only"
             echo ""
             echo "- GitHub Action dogfood input: \`${action}\`"
             echo "- Alpine/musl compatibility input: \`${alpine}\`"
@@ -945,7 +953,7 @@ jobs:
     timeout-minutes: 15
     needs: changes
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name != 'pull_request' && github.event_name != 'push') ||
         needs.changes.result != 'success' ||
@@ -966,16 +974,53 @@ jobs:
       - name: UI tests
         run: cd ui && npm run test:run -- --shard=${{ matrix.shard }}/2
 
+  ui-standalone:
+    name: UI standalone build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        github.event_name != 'push'
+      )
+    outputs:
+      artifact_id: ${{ steps.publish.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ui
+      - name: UI production build
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+      - name: UI bundle budget
+        run: cd ui && npm run bundle:check
+      - name: Stage standalone runtime and static chunks
+        run: python3 scripts/ci_dashboard_build.py stage
+      - id: publish
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dashboard-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dashboard-build
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   ui-product-proof:
     name: UI product proof
     runs-on: ubuntu-latest
     # Install, build and the full capture took 236 s on a hosted runner; it runs beside
     # the E2E shards, so the queue's wall time is unchanged. The limit only stops a hang.
     timeout-minutes: 10
-    needs: changes
+    needs: [changes, ui-standalone]
     # Run beside the other UI lanes; never publish or commit PR captures.
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name != 'pull_request' && github.event_name != 'push') ||
         needs.changes.result != 'success' ||
@@ -985,6 +1030,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
       - name: Set up Python for capture projections
@@ -995,11 +1042,10 @@ jobs:
           cd ui
           npm ci
           npx playwright install --with-deps chromium
-      - name: Build committed dashboard
-        run: |
-          cd ui
-          rm -rf .next
-          npm run build
+      - name: Restore verified dashboard
+        uses: ./.github/actions/restore-dashboard
+        with:
+          artifact-id: ${{ needs.ui-standalone.outputs.artifact_id }}
       - name: Verify product proof without publishing
         run: |
           set -euo pipefail
@@ -1025,7 +1071,7 @@ jobs:
     # Runs beside `ui` rather than after it so the UI PR lane stays inside the
     # five-minute budget; same trigger as `ui`.
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name != 'pull_request' && github.event_name != 'push') ||
         needs.changes.result != 'success' ||
@@ -1059,19 +1105,15 @@ jobs:
             exit 1
           }
 
-  # Browser E2E split across runners, balanced by recorded test duration
-  # (ui/scripts/e2e-shard-plan.mjs). Each shard serves its own standalone
-  # build: a 70 s parallel build is cheaper in wall-clock than a serial build
-  # job plus artifact transfer). Eight shards keep the slowest near four minutes.
-  # ui-e2e below keeps the required "UI E2E and container smoke" name.
-  # Run every browser shard on PR and queue merge results.
+  # Browser workers serve the same immutable build. The required gate below
+  # still rejects missing shards and incomplete product proof.
   ui-e2e-shard:
     name: UI E2E shard (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: changes
+    needs: [changes, ui-standalone]
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         github.event_name != 'push'
       )
@@ -1083,6 +1125,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
@@ -1092,23 +1136,10 @@ jobs:
           cd ui
           npm ci
 
-      - name: UI production build
-        run: |
-          cd ui
-          npm run build
-
-      - name: Verify standalone server output
-        run: |
-          test -d ui/.next/standalone || {
-            echo "::error::UI production build did not produce .next/standalone"
-            exit 1
-          }
-
-      - name: UI bundle budget
-        if: matrix.shard == 1
-        run: |
-          cd ui
-          npm run bundle:check
+      - name: Restore verified dashboard
+        uses: ./.github/actions/restore-dashboard
+        with:
+          artifact-id: ${{ needs.ui-standalone.outputs.artifact_id }}
 
       - name: Install Playwright browser
         run: |
@@ -1163,7 +1194,7 @@ jobs:
     timeout-minutes: 15
     needs: changes
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name != 'pull_request' && github.event_name != 'push') ||
         needs.changes.result != 'success' ||
@@ -1217,7 +1248,7 @@ jobs:
     timeout-minutes: 15
     needs: changes
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name != 'pull_request' && github.event_name != 'push') ||
         needs.changes.result != 'success' ||
@@ -1278,11 +1309,11 @@ jobs:
       - name: Require every applicable E2E lane and container smoke
         env:
           SHARD_RESULT: ${{ needs.ui-e2e-shard.result }}
-          SHARD_REQUIRED: "true"
+          SHARD_REQUIRED: ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') }}
           CONTAINER_RESULT: ${{ needs.ui-container-smoke.result }}
-          CONTAINER_REQUIRED: ${{ github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.ui_container != 'false' }}
+          CONTAINER_REQUIRED: ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.ui_container != 'false') }}
           PROOF_RESULT: ${{ needs.ui-product-proof.result }}
-          PROOF_REQUIRED: "true"
+          PROOF_REQUIRED: ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') }}
         run: |
           set -euo pipefail
           if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
@@ -1314,7 +1345,7 @@ jobs:
     timeout-minutes: 20
     needs: changes
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         (github.event_name != 'pull_request' && github.event_name != 'push') ||
         needs.changes.result != 'success' ||
         needs.changes.outputs.endpoint == 'true'
@@ -1422,8 +1453,8 @@ jobs:
     permissions:
       contents: read
     needs: changes
-    # PRs, merge groups and unproven pushes run the full 3.13 shards.
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    # Proven Markdown PRs still execute their affected tests and contract smoke.
+    if: ${{ !cancelled() && ((github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.prose_only == 'true') || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1510,7 +1541,7 @@ jobs:
     needs: changes
     # A main push the merge queue did not prove (an admin merge, a direct push)
     # proves the same full shards itself.
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && needs.changes.outputs.queue_proven != 'true')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && needs.changes.outputs.queue_proven != 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -1575,7 +1606,7 @@ jobs:
     permissions:
       contents: read
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1599,7 +1630,7 @@ jobs:
     permissions:
       contents: read
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1631,6 +1662,7 @@ jobs:
     steps:
       - name: Require every applicable correctness lane
         env:
+          PROSE_ONLY: ${{ github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.prose_only == 'true' }}
           EVENT_NAME: ${{ github.event_name }}
           QUEUE_PROVEN: ${{ needs.changes.outputs.queue_proven == 'true' }}
           POSTGRES_REQUIRED: ${{ github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.postgres != 'false' }}
@@ -1669,6 +1701,11 @@ jobs:
             echo "The merge-group run of this commit proved every correctness lane."
             exit 0
           fi
+          if [[ "$EVENT_NAME" == pull_request && "${PROSE_ONLY:-false}" == true ]]; then
+            require "Markdown PR affected tests and contract smoke" "$SMOKE_RESULT"
+            echo "Full correctness runs on the merge group."
+            exit 0
+          fi
           case "$EVENT_NAME" in
             pull_request|merge_group|push) require "Sharded full correctness suite" "$SHARD_RESULT" ;;
             *) require "Affected tests and contract smoke" "$SMOKE_RESULT" ;;
@@ -1697,7 +1734,7 @@ jobs:
     # the normal Test job (which installs none of the cloud extras) — CI stays
     # green while a fresh install loses that discovery path at runtime. Install
     # the cloud extras here and actually execute every extra-gated import line.
-    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1735,7 +1772,7 @@ jobs:
         partition: [0, 1, 2, 3]
     needs: changes
     # PRs and merge groups prove live Postgres/RLS.
-    if: ${{ !cancelled() && needs.changes.outputs.queue_proven != 'true' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.postgres != 'false') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.postgres != 'false') }}
     permissions:
       contents: read
     services:
@@ -2151,7 +2188,7 @@ jobs:
     # the subset on Python changes unless the merge group already ran it;
     # nightly always runs the full suite.
     if: >-
-      !cancelled() && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && (
         (github.event_name != 'pull_request' && github.event_name != 'push') ||
         needs.changes.result != 'success' ||
         (github.event_name == 'push' && needs.changes.outputs.alpine == 'true' && (needs.changes.outputs.queue_proven != 'true' || needs.changes.outputs.alpine_full == 'true')) ||
@@ -2435,7 +2472,7 @@ jobs:
     name: Native App image and persistence
     needs: [changes]
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         github.event_name != 'pull_request' ||
         needs.changes.result != 'success' ||
         needs.changes.outputs.native_image == 'true'
@@ -2480,7 +2517,7 @@ jobs:
     name: MCP image smoke (${{ matrix.image }})
     needs: [changes]
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         github.event_name == 'schedule' ||
         needs.changes.result != 'success' ||
         needs.changes.outputs.mcp_images == 'true'
@@ -2534,7 +2571,7 @@ jobs:
     name: API image build (amd64)
     needs: [changes]
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' &&
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' &&
       github.event_name != 'push' && github.event_name != 'schedule' && (
         needs.changes.result != 'success' ||
         needs.changes.outputs.api_image == 'true'
@@ -2707,26 +2744,20 @@ jobs:
           API_IMAGE_RESULT: ${{ needs.api-image.result }}
           # Each *_REQUIRED mirrors its job's condition without !cancelled().
           MCP_IMAGES_REQUIRED: >-
-            ${{
-              needs.changes.outputs.queue_proven != 'true' && (
+            ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && (needs.changes.outputs.queue_proven != 'true' && (
               github.event_name == 'schedule' ||
               needs.changes.result != 'success' ||
-              needs.changes.outputs.mcp_images == 'true')
-            }}
+              needs.changes.outputs.mcp_images == 'true')) }}
           API_IMAGE_REQUIRED: >-
-            ${{
-              needs.changes.outputs.queue_proven != 'true' &&
+            ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && (needs.changes.outputs.queue_proven != 'true' &&
               github.event_name != 'push' && github.event_name != 'schedule' && (
               needs.changes.result != 'success' ||
-              needs.changes.outputs.api_image == 'true')
-            }}
+              needs.changes.outputs.api_image == 'true')) }}
           ALPINE_REQUIRED: >-
-            ${{
-              (github.event_name != 'pull_request' && github.event_name != 'push') ||
+            ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && ((github.event_name != 'pull_request' && github.event_name != 'push') ||
               needs.changes.result != 'success' ||
               (github.event_name == 'push' && needs.changes.outputs.alpine == 'true' && (needs.changes.outputs.queue_proven != 'true' || needs.changes.outputs.alpine_full == 'true')) ||
-              (github.event_name == 'pull_request' && needs.changes.outputs.alpine_pr == 'true')
-            }}
+              (github.event_name == 'pull_request' && needs.changes.outputs.alpine_pr == 'true')) }}
           UI_E2E_REQUIRED: >-
             ${{
               needs.changes.outputs.queue_proven != 'true' && (
@@ -2735,10 +2766,10 @@ jobs:
               needs.changes.result != 'success' || needs.changes.outputs.ui == 'true')
             }}
           UI_UNIT_REQUIRED: >-
-            ${{ needs.changes.outputs.queue_proven != 'true' && (
+            ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && (needs.changes.outputs.queue_proven != 'true' && (
               (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
               (github.event_name != 'pull_request' && github.event_name != 'push') ||
-              needs.changes.result != 'success' || needs.changes.outputs.ui == 'true') }}
+              needs.changes.result != 'success' || needs.changes.outputs.ui == 'true')) }}
           DOCKER_RESULT: ${{ needs.docker.result }}
           DOCKER_REQUIRED: >-
             ${{
@@ -2778,7 +2809,7 @@ jobs:
   action-dogfood:
     name: Dogfood GitHub Action
     if: >-
-      !cancelled() && needs.changes.outputs.queue_proven != 'true' && (
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (
         github.event_name != 'push' ||
         needs.changes.result != 'success' ||
         needs.changes.outputs.action == 'true'

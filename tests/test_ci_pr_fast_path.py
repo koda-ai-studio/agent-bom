@@ -1,4 +1,4 @@
-"""PRs and merge groups run the same full shards. Nightly retains the interpreter matrix."""
+"""Product PRs and merge groups run the same full shards. Nightly retains the interpreter matrix."""
 
 from __future__ import annotations
 
@@ -57,7 +57,8 @@ def _contexts(event: str):
             yield {
                 "github": SimpleNamespace(event_name=event, ref="refs/heads/main"),
                 "needs": SimpleNamespace(
-                    changes=SimpleNamespace(result=result, outputs=SimpleNamespace(**outputs)), test_main=SimpleNamespace(result="success")
+                    changes=SimpleNamespace(result=result, outputs=SimpleNamespace(prose_only="", **outputs)),
+                    test_main=SimpleNamespace(result="success"),
                 ),
             }
     for result in RESULTS:
@@ -67,7 +68,9 @@ def _contexts(event: str):
                 "needs": SimpleNamespace(
                     changes=SimpleNamespace(
                         result=result,
-                        outputs=SimpleNamespace(**{**dict.fromkeys(OUTPUTS, flag), **({} if event == "push" else {"queue_proven": ""})}),
+                        outputs=SimpleNamespace(
+                            prose_only="", **{**dict.fromkeys(OUTPUTS, flag), **({} if event == "push" else {"queue_proven": ""})}
+                        ),
                     ),
                     test_main=SimpleNamespace(result="success"),
                 ),
@@ -82,7 +85,7 @@ def _step(job: dict, name: str) -> dict:
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
-def test_pull_request_always_runs_queue_shards_but_not_the_nightly_matrix() -> None:
+def test_product_pull_request_runs_queue_shards_but_not_the_nightly_matrix() -> None:
     jobs = _ci()["jobs"]
     for context in _contexts("pull_request"):
         for name in ("test-shard", "graph-performance", "output-scale-performance", "sdk-import-smoke"):
@@ -100,7 +103,7 @@ def test_pull_request_never_runs_the_full_musl_suite() -> None:
             assert not eval(_python(expression), {"__builtins__": {}}, context), expression
 
 
-def test_pull_request_runs_every_browser_shard() -> None:
+def test_product_pull_request_runs_every_browser_shard() -> None:
     jobs = _ci()["jobs"]
     for context in _contexts("pull_request"):
         assert _runs(jobs["ui-e2e-shard"], context)
@@ -172,7 +175,7 @@ def test_merge_groups_and_post_merge_events_keep_full_proof() -> None:
     assert eval(_python(alpine), {"__builtins__": {}}, push)
 
 
-def test_browser_shards_cover_all_prs_and_queue_entries_once() -> None:
+def test_browser_shards_cover_product_prs_and_queue_entries_once() -> None:
     jobs = _ci()["jobs"]
     assert "ui-e2e-smoke" not in jobs
     assert "ui-e2e-shard" in jobs["ui-e2e"]["needs"]
@@ -193,3 +196,39 @@ def test_runbook_required_checks_name_real_jobs() -> None:
     reported.add("CodeQL")  # the code-scanning app's result context
     assert set(names) <= reported, set(names) - reported
     assert not any("${{" in name for name in names), "matrix job names are not stable contexts"
+
+
+def test_only_confirmed_prose_prs_select_smoke_and_skip_expensive_lanes() -> None:
+    jobs = _ci()["jobs"]
+    for event in ("pull_request", "merge_group"):
+        for context in _contexts(event):
+            changes = context["needs"].changes
+            for output in FLAGS:
+                changes.outputs.prose_only = output
+                light = event == "pull_request" and changes.result == "success" and output == "true"
+                assert _runs(jobs["test-smoke"], context) == light
+                for name in (
+                    "test-shard",
+                    "ui-standalone",
+                    "ui-e2e-shard",
+                    "graph-performance",
+                    "output-scale-performance",
+                    "sdk-import-smoke",
+                ):
+                    assert _runs(jobs[name], context) != light, (event, output, changes.result, name)
+                if light:
+                    for name in (
+                        "ui-unit",
+                        "ui-container-smoke",
+                        "ui-product-proof",
+                        "ui-export",
+                        "endpoint-packaging",
+                        "postgres-integration",
+                        "test-alpine",
+                        "mcp-images",
+                        "api-image",
+                    ):
+                        assert not _runs(jobs[name], context), name
+                changes.outputs.ui = "true"
+                for name in ("ui-e2e", "test-core", "test", "security", "lint", "build"):
+                    assert _runs(jobs[name], context), name

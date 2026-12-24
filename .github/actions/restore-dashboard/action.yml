@@ -1,0 +1,23 @@
+name: Restore dashboard
+description: Restore one immutable standalone build from the current run
+inputs:
+  artifact-id:
+    description: ID published by the UI build job
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Require a single artifact
+      shell: bash
+      env:
+        ARTIFACT_ID: ${{ inputs.artifact-id }}
+      run: '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        merge-multiple: true
+        digest-mismatch: error
+        path: ${{ runner.temp }}/dashboard-build
+    - name: Verify revision and runtime
+      shell: bash
+      run: python3 scripts/ci_dashboard_build.py restore

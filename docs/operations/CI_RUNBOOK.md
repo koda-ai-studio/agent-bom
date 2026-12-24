@@ -7,10 +7,18 @@ stuck, a workflow fails unexpectedly, or you need to retrigger checks.
 
 ## CI lanes
 
-Pull requests and merge groups run the same Python 3.13 correctness suite,
+Product pull requests and all merge groups run the Python 3.13 correctness suite,
 split into 16 parallel shards. Both also run four Postgres partitions, graph
 and output performance tests, SDK imports, eight Playwright shards, container
-smoke and the musl subset. This includes documentation-only PRs. Every PR runs the full browser plan.
+smoke and the musl subset.
+
+A pull request can use affected tests and contract smoke when every changed
+path is README.md, CONTRIBUTING.md or a conventional Markdown file under
+docs/, site-docs/ or changelog.d/. The classifier inspects the proposed
+merge against its base and checks both sides of moves. Agent instructions,
+empty diffs, missing outputs, other files and failed classification keep full
+coverage. Security, signing, lint, package, version, UI validation and both
+required summaries still report. The merge queue always runs the full plan.
 
 The PR tests the merge result available at review time. The queue reruns
 the checks because the base can move and several PRs can land together.
@@ -151,7 +159,14 @@ The extras audit uses the same comparison and frozen installs; nightly/manual
 audits still run every extras group. To roll back routing, revert the workflow
 and classifier changes together and obtain fresh main CI proof before release.
 
-The required `UI E2E and container smoke` gate checks the Playwright shards,
+The UI standalone job builds and budgets the dashboard once. Product proof
+and eight browser shards consume the immutable artifact ID from that run.
+The read-only jobs check the artifact digest, commit and runtime files before
+starting a server. Only standalone files and static chunks are staged.
+If the one-day artifact expired, rerun the entire workflow for a fresh build.
+The static export and container jobs test different deliverables.
+
+Outside the Markdown exception, `UI E2E and container smoke` checks the Playwright shards,
 product proof and container smoke. Route, accessibility and graph checks
 run in the full browser plan. Each shard runs any assigned graph paint
 locations with one worker before starting its other tests. The shard plan

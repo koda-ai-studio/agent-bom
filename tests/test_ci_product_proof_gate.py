@@ -18,14 +18,15 @@ def test_product_proof_runs_beside_ui_checks_with_read_only_permissions():
     jobs = _jobs()
     assert "ui-product-proof" in jobs, "UI changes need a pre-merge product capture"
     proof = jobs["ui-product-proof"]
-    assert proof["needs"] == "changes"
-    assert proof["if"] == jobs["ui"]["if"]
+    assert proof["needs"] == ["changes", "ui-standalone"]
+    assert proof["if"] == jobs["ui-export"]["if"]
     assert proof["permissions"] == {"contents": "read"}
     assert proof["timeout-minutes"] <= 10, "the capture runs beside the E2E shards; a longer limit hides a hang"
     assert not proof.get("continue-on-error")
     commands = "\n".join(step.get("run", "") for step in proof["steps"])
     assert "npm run capture:product-proof" in commands
-    assert commands.index("npm run build") < commands.index("npm run capture:product-proof")
+    names = [step.get("name") for step in proof["steps"]]
+    assert names.index("Restore verified dashboard") < names.index("Verify product proof without publishing")
     assert "playwright install --with-deps chromium" in commands
     assert 'PYTHON="$GITHUB_WORKSPACE/.venv/bin/python"' in commands
     assert not any(word in commands for word in ("git push", "git commit", "npm publish", "gh release"))
@@ -38,7 +39,8 @@ def test_required_ui_gate_rejects_missing_or_failed_product_proof(result):
     assert "ui-product-proof" in gate["needs"]
     step = gate["steps"][0]
     assert step["env"]["PROOF_RESULT"] == "${{ needs.ui-product-proof.result }}"
-    assert step["env"]["PROOF_REQUIRED"] == "true"
+    assert step["env"]["PROOF_REQUIRED"] == step["env"]["SHARD_REQUIRED"]
+    assert "needs.changes.outputs.prose_only != 'true'" in step["env"]["PROOF_REQUIRED"]
     env = {**os.environ, "PROOF_RESULT": result, "PROOF_REQUIRED": "true"}
     for lane in ("SHARD", "SMOKE", "CONTAINER"):
         env.update({f"{lane}_RESULT": "success", f"{lane}_REQUIRED": "true"})
