@@ -12,7 +12,11 @@ def test_unit_tests_run_in_parallel_with_ui_validation_and_are_required():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     unit = jobs["ui-unit"]
     assert unit["needs"] == "changes"
-    assert unit["if"] == jobs["ui"]["if"]
+    # Keep the required validation context on prose PRs. Only the two
+    # unit workers may skip, and only on a positive classification.
+    guard = "(github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true')"
+    assert "prose_only" not in jobs["ui"]["if"]
+    assert unit["if"] == jobs["ui"]["if"].replace("!cancelled()", f"!cancelled() && {guard}", 1)
     assert unit["strategy"]["matrix"]["shard"] == [1, 2]
     assert "--shard=${{ matrix.shard }}/2" in "\n".join(s.get("run", "") for s in unit["steps"])
     assert "ui-unit" in jobs["test"]["needs"]

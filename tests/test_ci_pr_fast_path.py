@@ -207,6 +207,7 @@ def test_only_confirmed_prose_prs_select_smoke_and_skip_expensive_lanes() -> Non
                 changes.outputs.prose_only = output
                 light = event == "pull_request" and changes.result == "success" and output == "true"
                 assert _runs(jobs["test-smoke"], context) == light
+                assert _runs(jobs["ui-unit"], context) == (_runs(jobs["ui"], context) and not light)
                 for name in (
                     "test-shard",
                     "ui-standalone",
