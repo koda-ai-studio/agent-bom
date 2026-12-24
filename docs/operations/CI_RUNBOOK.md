@@ -8,9 +8,12 @@ stuck, a workflow fails unexpectedly, or you need to retrigger checks.
 ## CI lanes
 
 Product pull requests and all merge groups run the Python 3.13 correctness suite,
-split into 16 parallel shards. Both also run four Postgres partitions, graph
+split into 16 parallel shards. Both also run five Postgres partitions, graph
 and output performance tests, SDK imports, eight Playwright shards, container
-smoke and the musl subset.
+smoke and the musl subset. Postgres partition 0 runs the upgrade paths
+and compares their schemas. Partition 1 verifies populated tenant key
+upgrades. Every partition migrates its own storage database and runs
+its assigned suites serially under the configured database roles.
 
 A pull request can use affected tests and contract smoke when every changed
 path is README.md, CONTRIBUTING.md or a conventional Markdown file under
@@ -465,7 +468,7 @@ declare `merge_group: types: [checks_requested]`. The queue repeats the PR suite
 A main push of the proven commit can reuse those results (see "Main pushes reuse the merge-group run"). `Lint and Type Check`, `Build Package`, `Security Scan`,
 `Test (Python 3.13)`, `Version Alignment`, `UI Validate` and the CodeQL
 `Analyze` jobs therefore report on a merge group. The queue waits for the
-slowest lane behind those checks: the sixteen full shards, the four Postgres
+slowest lane behind those checks: the sixteen full shards, the five Postgres
 partitions (`Test (Python 3.13)` waits for them through `Python correctness
 aggregation`), the eight UI E2E shards and `UI Validate`, each sized to finish
 in about four minutes. Each full shard collects the test root once and keeps

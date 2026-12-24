@@ -32,7 +32,7 @@ def _all_findings(client: TestClient) -> list[dict]:
             return rows
 
 
-def test_reachability_view_redacts_only_emitted_rows(demo_estate_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def _reachability_view_redacts_only_emitted_rows(demo_estate_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     client = demo_estate_client
     expected = [row for row in _all_findings(client) if row.get("graph_reachable") is True]
     assert len(expected) > 5, "the demo estate has too few reachable findings to prove anything"
@@ -52,7 +52,7 @@ def test_reachability_view_redacts_only_emitted_rows(demo_estate_client: TestCli
     assert calls["n"] <= 5, f"redacted {calls['n']} rows to return 5"
 
 
-def test_reachability_view_keeps_triage_fields_unredacted(demo_estate_client: TestClient) -> None:
+def _reachability_view_keeps_triage_fields_unredacted(demo_estate_client: TestClient) -> None:
     body = demo_estate_client.get(
         "/v1/findings", headers=VIEWER, params={"reachability": "reachable", "triage": "untriaged", "limit": 3}
     ).json()
@@ -62,8 +62,7 @@ def test_reachability_view_keeps_triage_fields_unredacted(demo_estate_client: Te
         assert "triage_decision" in row and row["triage_decision"] is None
 
 
-@pytest.mark.parametrize("triage", ["untriaged", "affected"])
-def test_triage_view_without_triage_entries_redacts_only_emitted_rows(
+def _triage_view_without_triage_entries_redacts_only_emitted_rows(
     demo_estate_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     triage: str,
@@ -73,9 +72,9 @@ def test_triage_view_without_triage_entries_redacts_only_emitted_rows(
 
     client = demo_estate_client
     params = {"triage": triage, "limit": 5}
-    monkeypatch.setattr(finding_page_read, "redacts_after_filter", lambda *, redact_page, triage, **_: redact_page and triage is None)
-    redact_first = client.get("/v1/findings", headers=VIEWER, params=params)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as baseline:
+        baseline.setattr(finding_page_read, "redacts_after_filter", lambda *, redact_page, triage, **_: redact_page and triage is None)
+        redact_first = client.get("/v1/findings", headers=VIEWER, params=params)
 
     calls = {"n": 0}
     original = finding_scope.safe_finding_response_payload
@@ -91,6 +90,17 @@ def test_triage_view_without_triage_entries_redacts_only_emitted_rows(
     first, second = (re.sub(r'"since":"[^"]+"', '"since":""', body.content.decode()) for body in (fast, redact_first))
     assert first == second, next((first[i - 80 : i + 80], second[i - 80 : i + 80]) for i in range(len(first)) if first[i] != second[i])
     assert calls["n"] <= 5, f"redacted {calls['n']} rows to return {len(fast.json()['findings'])}"
+
+
+def test_redaction_matches_the_same_snapshot_across_views(demo_estate_client: TestClient) -> None:
+    # All four requests read the same unmodified estate. Never undo the
+    # fixture's database/environment patches when restoring a request spy.
+    with pytest.MonkeyPatch.context() as counter:
+        _reachability_view_redacts_only_emitted_rows(demo_estate_client, counter)
+    _reachability_view_keeps_triage_fields_unredacted(demo_estate_client)
+    for triage in ("untriaged", "affected"):
+        with pytest.MonkeyPatch.context() as counter:
+            _triage_view_without_triage_entries_redacts_only_emitted_rows(demo_estate_client, counter, triage)
 
 
 @pytest.fixture()
