@@ -96,3 +96,49 @@ def _edge_from_row(row: sqlite3.Row) -> UnifiedEdge:
         evidence=json.loads(row["evidence"]),
         activity_id=row["activity_id"],
     )
+
+
+# Seek only the first key on each adjacency index. Sorting the two candidates
+# reproduces edge_query(limit=1) even for self-loops and mixed directions.
+# Keep the requested nodes outermost so a busy hub never requires a full walk.
+SQLITE_FIRST_INCIDENT = """
+SELECT requested.value AS anchor_node, e.*
+FROM json_each(?) AS requested
+CROSS JOIN graph_edges AS e
+WHERE e.rowid = (
+    SELECT rid FROM (
+        SELECT * FROM (
+            SELECT rowid AS rid, source_id, target_id, relationship FROM graph_edges
+            WHERE tenant_id=? AND scan_id=? AND source_id=requested.value
+            ORDER BY target_id, relationship LIMIT 1
+        )
+        UNION ALL
+        SELECT * FROM (
+            SELECT rowid AS rid, source_id, target_id, relationship FROM graph_edges
+            WHERE tenant_id=? AND scan_id=? AND target_id=requested.value
+            ORDER BY source_id, relationship LIMIT 1
+        )
+    ) ORDER BY source_id, target_id, relationship LIMIT 1
+) AND e.tenant_id=? AND e.scan_id=?
+ORDER BY requested.key
+"""
+
+POSTGRES_FIRST_INCIDENT = """
+SELECT requested.node_id, chosen.source_id, chosen.target_id, chosen.relationship,
+       chosen.direction, chosen.weight, chosen.traversable, chosen.first_seen,
+       chosen.last_seen, chosen.valid_from, chosen.valid_to, chosen.confidence,
+       chosen.provenance, chosen.source_scan_id, chosen.source_run_id,
+       chosen.evidence, chosen.activity_id, chosen.scan_id
+FROM unnest(%s::text[]) WITH ORDINALITY AS requested(node_id, ord)
+CROSS JOIN LATERAL (
+    (SELECT * FROM graph_edges
+     WHERE tenant_id=%s AND scan_id=%s AND source_id=requested.node_id
+     ORDER BY target_id, relationship LIMIT 1)
+    UNION ALL
+    (SELECT * FROM graph_edges
+     WHERE tenant_id=%s AND scan_id=%s AND target_id=requested.node_id
+     ORDER BY source_id, relationship LIMIT 1)
+    ORDER BY source_id, target_id, relationship LIMIT 1
+) AS chosen
+ORDER BY requested.ord
+"""
