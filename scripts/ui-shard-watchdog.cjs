@@ -82,7 +82,7 @@ if (require.main === module) {
   const locations = process.argv.slice(2);
   if (!locations.length) throw new Error("Empty UI shard");
   runShard(index => [
-    "npm", "run", "test:e2e", "--", "--fully-parallel",
+    "npm", "run", "test:e2e", "--", "--fully-parallel", "--workers=3",
     "--reporter=dot,github,../scripts/ui-shard-watchdog.cjs",
     "--output=test-results/attempt-" + (index + 1), ...locations,
   ]).then(status => { process.exitCode = status; });

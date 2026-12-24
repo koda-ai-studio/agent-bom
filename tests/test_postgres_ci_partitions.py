@@ -61,3 +61,30 @@ def test_postgres_partitions_run_every_listed_suite_exactly_once() -> None:
 
 def test_postgres_partition_job_name_shows_its_index() -> None:
     assert re.fullmatch(r"Postgres Integration Contract \(\$\{\{ matrix\.partition \}\}/\d+\)", _job()["name"])
+
+
+def test_upgrade_proofs_run_once_but_every_partition_uses_a_migrated_database() -> None:
+    job = _job()
+    steps = {step.get("name"): step for step in job["steps"]}
+    partitions = job["strategy"]["matrix"]["partition"]
+    assert {0, 1}.issubset(partitions)
+    for title, partition in [
+        ("Verify Alembic bootstrap and init.sql forward upgrade", 0),
+        ("Postgres schema parity — both bootstrap paths must render one schema", 0),
+        ("Verify populated tenant job key upgrades", 1),
+    ]:
+        assert steps[title].get("if") == f"matrix.partition == {partition}"
+        assert not steps[title].get("continue-on-error")
+    for title in ("Provision non-superuser application role", "Migrate the integration test database", STEP):
+        assert "if" not in steps[title]
+        assert not steps[title].get("continue-on-error")
+
+
+def test_partition_with_populated_upgrades_has_the_required_roles() -> None:
+    # init.sql uses cluster-wide runtime roles. A separate partition cannot
+    # rely on bootstrap side effects on the schema-parity runner.
+    names = [step.get("name") for step in _job()["steps"]]
+    provision = names.index("Provision non-superuser application role")
+    migrate = names.index("Migrate the integration test database")
+    upgrade = names.index("Verify populated tenant job key upgrades")
+    assert provision < migrate < upgrade < names.index(STEP)

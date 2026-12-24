@@ -313,7 +313,9 @@ def plan_shards(files: Iterable[Path], *, total: int, durations: dict[Path, floa
 
     files = sorted(set(files))
     if durations and any(path in durations for path in files):
-        return _balance(estimate_seconds(files, durations), total=total, capacity_aware=True)
+        # Only the full 16-runner plan appends isolated graph and ingestion
+        # budgets to shard 0 (51 seconds in run 51644829264).
+        return _balance(estimate_seconds(files, durations), total=total, capacity_aware=True, first_runner_seconds=45 if total == 16 else 0)
 
     # Byte-size fallback: the demo rebuild module is small on disk but slow, so
     # reserve one runner rather than stacking other suites behind it.
