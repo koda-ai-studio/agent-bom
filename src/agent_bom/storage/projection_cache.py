@@ -50,7 +50,7 @@ def cache_directory() -> Path:
 def sqlite_locator(db_path: str | Path) -> str:
     """Bind persisted generations to a database instance, even when its path is reused.
 
-    Missing, legacy and unreadable stores use a private temporary projection.
+    Missing, legacy and unreadable stores have no reusable cache key.
     A lookup must never create or migrate the source file. Normal graph schema
     initialization assigns an instance ID on the next writable open.
     """

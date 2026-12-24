@@ -232,3 +232,17 @@ def test_a_store_in_another_process_blocks_the_sweep_until_it_is_killed(cache_di
     finally:
         holder.kill()
         holder.communicate(timeout=30)
+
+
+def test_uninitialized_databases_keep_leases_without_sharing_a_projection(cache_dir, tmp_path):
+    first = _new_store(tmp_path, "pending")
+    second = _new_store(tmp_path, "pending")
+    assert not (tmp_path / "pending.db").exists()
+    assert first._cache_path != second._cache_path
+    for store in (first, second):
+        path = Path(store._cache_path)
+        assert path.parent == cache_dir and path.exists()
+        _age(path)
+    first.close()
+    assert projection_cache.sweep_projection_cache(cache_dir, active=None, keep_latest=0, max_age_days=14) == [Path(first._cache_path)]
+    assert Path(second._cache_path).exists()
