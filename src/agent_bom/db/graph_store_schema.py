@@ -37,6 +37,7 @@ from agent_bom.core.settings import env_raw
 from agent_bom.db.graph_drill_scopes import DRILL_SCOPE_DDL, DRILL_SCOPE_TABLES
 from agent_bom.db.graph_node_aliases import NODE_ALIASES_DDL
 from agent_bom.db.graph_path_schema import upgrade_fix_first_paths
+from agent_bom.db.graph_store_identity import STORE_IDENTITY_DDL
 from agent_bom.graph import (
     AttackPath,
     EntityType,
@@ -356,6 +357,7 @@ CREATE TABLE IF NOT EXISTS graph_retention_state (
     last_purged_count INTEGER DEFAULT 0
 );
 """
+    + STORE_IDENTITY_DDL
 )
 
 

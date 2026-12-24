@@ -118,7 +118,7 @@ _DOMAIN_SPECS: tuple[tuple[str, str, str, str], ...] = (
         "other",
         "Schema metadata and maintenance",
         (
-            "schema_version graph_schema_version graph_retention_state control_plane_schema_versions "
+            "schema_version graph_schema_version graph_store_identity graph_retention_state control_plane_schema_versions "
             "local_schema_meta agent_bom_hub_backfills fleet_agents_tenant_key_migration "
             "compliance_hub_findings_v2 adoption_events"
         ),
@@ -154,7 +154,7 @@ _ADD_PK = re.compile(r"ADD\s+CONSTRAINT\s+\w+\s+PRIMARY\s+KEY\s*\(([^)]*)\)", re
 _DDL_HINT = re.compile(r"CREATE\s+(?:\w+\s+)*TABLE|ADD\s+COLUMN|FOREIGN\s+KEY", re.IGNORECASE)
 _IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 _PG_MARKERS = re.compile(r"\b(JSONB|TIMESTAMPTZ|BIGSERIAL|SERIAL|BYTEA|PARTITION\s+BY|UUID)\b|::|public\.", re.I)
-_SQLITE_MARKERS = re.compile(r"\bAUTOINCREMENT\b|\bWITHOUT\s+ROWID\b|\bSTRICT\b", re.I)
+_SQLITE_MARKERS = re.compile(r"\bAUTOINCREMENT\b|\bRANDOMBLOB\s*\(|\bWITHOUT\s+ROWID\b|\bSTRICT\b", re.I)
 _SNOWFLAKE_MARKERS = re.compile(r"\b(VARIANT|TIMESTAMP_NTZ|TIMESTAMP_LTZ|TIMESTAMP_TZ)\b", re.I)
 _CONSTRAINT_HEADS = ("PRIMARY", "FOREIGN", "UNIQUE", "CONSTRAINT", "CHECK", "INDEX", "PROJECTION", "EXCLUDE", "PERIOD")
 

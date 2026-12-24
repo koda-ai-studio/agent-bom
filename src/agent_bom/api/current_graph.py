@@ -22,6 +22,7 @@ from functools import lru_cache, wraps
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, cast
+from uuid import uuid4
 
 from starlette.exceptions import HTTPException
 
@@ -85,7 +86,9 @@ def _digest(value: Any) -> str:
 
 def _durable_locator(graph_store: Any) -> str:
     if isinstance(graph_store, SQLiteGraphStore):
-        return sqlite_locator(graph_store._db_path)
+        # Until the database has an identity, keep lease and sweep protection
+        # without letting any other store inherit this projection by path.
+        return sqlite_locator(graph_store._db_path) or f"sqlite:pending:{uuid4().hex}"
     return postgres_locator() if type(graph_store).__module__ == "agent_bom.api.postgres_graph" else ""
 
 

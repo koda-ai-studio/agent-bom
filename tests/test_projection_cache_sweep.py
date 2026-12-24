@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -134,11 +136,36 @@ def test_a_file_that_cannot_be_stated_is_left_alone(tmp_path, monkeypatch):
 
 def test_cache_path_keeps_the_established_file_naming(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
-    locator = projection_cache.sqlite_locator(tmp_path / "graph.db")
-    legacy = hashlib.sha256(json.dumps(locator, sort_keys=True, default=str, separators=(",", ":")).encode()).hexdigest()[:24]
+    from agent_bom.db.graph_store import open_graph_db
 
-    assert projection_cache.cache_path_for(locator) == tmp_path / "current-estate-cache" / f"{legacy}.db"
-    assert locator == "sqlite:" + str((tmp_path / "graph.db").resolve())
+    db = tmp_path / "graph #1.db"
+    with open_graph_db(db) as conn:
+        identity = conn.execute("SELECT instance_id FROM graph_store_identity").fetchone()[0]
+    locator = projection_cache.sqlite_locator(db)
+    digest = hashlib.sha256(json.dumps(locator, sort_keys=True, default=str, separators=(",", ":")).encode()).hexdigest()[:24]
+
+    assert projection_cache.cache_path_for(locator) == tmp_path / "current-estate-cache" / f"{digest}.db"
+    assert locator == f"sqlite:{identity}:{db.resolve()}"
+    with open_graph_db(db):
+        pass
+    assert projection_cache.sqlite_locator(db) == locator
+
+
+def test_unidentified_sqlite_database_never_reuses_path_only_cache(tmp_path):
+    db = tmp_path / "graph.db"
+    assert projection_cache.sqlite_locator(db) == ""
+    assert not db.exists()
+    with closing(sqlite3.connect(db, isolation_level=None)) as conn:
+        conn.execute("CREATE TABLE legacy(id INTEGER)")
+        assert projection_cache.sqlite_locator(db) == ""
+        conn.execute("CREATE TABLE graph_store_identity(instance_id TEXT)")
+        for value in (None, "bad", "x" * 32):
+            conn.execute("DELETE FROM graph_store_identity")
+            conn.execute("INSERT INTO graph_store_identity VALUES (?)", (value,))
+            assert projection_cache.sqlite_locator(db) == ""
+        conn.execute("DELETE FROM graph_store_identity")
+        conn.executemany("INSERT INTO graph_store_identity VALUES (?)", [("a" * 32,), ("b" * 32,)])
+        assert projection_cache.sqlite_locator(db) == ""
 
 
 @pytest.mark.parametrize(

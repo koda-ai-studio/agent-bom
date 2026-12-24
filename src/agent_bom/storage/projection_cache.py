@@ -2,7 +2,7 @@
 
 The API keeps one rebuildable SQLite projection per backing store under
 ``<state dir>/current-estate-cache``. Every distinct backing-store locator
-(a SQLite path or a Postgres URL) mints a new file and nothing in the read
+(a SQLite path and instance ID or a Postgres URL) mints a new file and nothing in the read
 path ever retires an old one, so dev and test databases accumulate caches
 indefinitely. The sweep here keeps the newest few and drops the rest by age.
 
@@ -20,9 +20,11 @@ import hashlib
 import json
 import logging
 import os
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 from agent_bom import config
@@ -46,7 +48,24 @@ def cache_directory() -> Path:
 
 
 def sqlite_locator(db_path: str | Path) -> str:
-    return "sqlite:" + str(Path(db_path).expanduser().resolve())
+    """Bind persisted generations to a database instance, even when its path is reused.
+
+    Missing, legacy and unreadable stores have no reusable cache key.
+    A lookup must never create or migrate the source file. Normal graph schema
+    initialization assigns an instance ID on the next writable open.
+    """
+    try:
+        path = Path(db_path).expanduser().resolve()
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=0.1)) as conn:
+            rows = conn.execute("SELECT instance_id FROM graph_store_identity LIMIT 2").fetchall()
+    except (OSError, sqlite3.Error):
+        return ""
+    if len(rows) != 1:
+        return ""
+    identity = rows[0][0]
+    if not isinstance(identity, str) or len(identity) != 32 or any(c not in "0123456789abcdef" for c in identity):
+        return ""
+    return f"sqlite:{identity}:{path}"
 
 
 def postgres_locator() -> str:

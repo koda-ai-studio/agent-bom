@@ -5,7 +5,7 @@
 
 Storage tables in this domain. Back to the [storage ERD](../storage-erd.md).
 
-9 tables.
+10 tables.
 
 ```mermaid
 erDiagram
@@ -34,6 +34,9 @@ erDiagram
   graph_schema_version {
     integer version PK
   }
+  graph_store_identity {
+    integer id PK
+  }
   local_schema_meta {
     text component PK
   }
@@ -58,5 +61,6 @@ erDiagram
 | `fleet_agents_tenant_key_migration` | SQLite | 9 |  | persistent |
 | `graph_retention_state` | SQLite | 3 |  | persistent |
 | `graph_schema_version` | SQLite | 1 |  | persistent |
+| `graph_store_identity` | SQLite | 2 |  | persistent |
 | `local_schema_meta` | SQLite | 3 |  | persistent |
 | `schema_version` | SQLite | 1 |  | persistent |

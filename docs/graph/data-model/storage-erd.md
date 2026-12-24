@@ -7,7 +7,7 @@ Every table agent-bom creates, read from the DDL in the code: the Postgres contr
 
 ## Overview
 
-180 tables in 10 domains. 18 declared foreign keys; 47 logical joins derived from shared key-column names. Arrows count relations that cross domains.
+181 tables in 10 domains. 18 declared foreign keys; 47 logical joins derived from shared key-column names. Arrows count relations that cross domains.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
   compliance["Compliance, audit and evidence<br/>14 tables"]
   connectors["Connectors, delivery and schedules<br/>16 tables"]
   vulndb["Vulnerability intelligence (local database)<br/>8 tables"]
-  other["Schema metadata and maintenance<br/>9 tables"]
+  other["Schema metadata and maintenance<br/>10 tables"]
   runtime -- "1 FK" --> compliance
   scans -- "2 FK" --> compliance
   scans -- "2 FK" --> findings
@@ -42,7 +42,7 @@ flowchart LR
 | Compliance, audit and evidence | 14 | [storage-erd/compliance.md](storage-erd/compliance.md) |
 | Connectors, delivery and schedules | 16 | [storage-erd/connectors.md](storage-erd/connectors.md) |
 | Vulnerability intelligence (local database) | 8 | [storage-erd/vulndb.md](storage-erd/vulndb.md) |
-| Schema metadata and maintenance | 9 | [storage-erd/other.md](storage-erd/other.md) |
+| Schema metadata and maintenance | 10 | [storage-erd/other.md](storage-erd/other.md) |
 
 ## How relations are derived
 
@@ -170,6 +170,7 @@ Excluded:
 | `graph_scenarios` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `id`, `tenant_id` | `id`, `tenant_id` | `tenant_id` | persistent | `deploy/supabase/postgres/alembic/versions/20260825_01_graph_scenarios.py`, `deploy/supabase/postgres/init.sql`, `deploy/supabase/postgres/runtime-schema.sql` (+2) |
 | `graph_schema_version` | [Schema metadata and maintenance](storage-erd/other.md) | SQLite | `version` | `version` | **none** | persistent | `db/graph_store_schema.py` |
 | `graph_snapshots` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | Postgres, SQLite | `scan_id`, `tenant_id` | `scan_id`, `tenant_id`, `correlation_id` | `tenant_id` | persistent | `deploy/supabase/postgres/init.sql`, `api/postgres_graph_schema.py`, `db/graph_store_schema.py` |
+| `graph_store_identity` | [Schema metadata and maintenance](storage-erd/other.md) | SQLite | `id` | `id` | **none** | persistent | `db/graph_store_identity.py` |
 | `graph_tenant_backfill` | [Graph nodes, edges, snapshots and attack paths](storage-erd/graph.md) | SQLite | `table_name` | `table_name` | **none** | persistent | `db/graph_tenant_backfill.py` |
 | `hitl_approvals` | [Findings, triage and VEX](storage-erd/findings.md) | SQLite | `item_id` | `item_id`, `tenant_id` | `tenant_id` | persistent | `api/hitl_approval_store.py` |
 | `hub_cve_intel` | [Findings, triage and VEX](storage-erd/findings.md) | Postgres, SQLite | `tenant_id`, `cve_id` | `tenant_id`, `cve_id` | `tenant_id` | persistent | `deploy/supabase/postgres/runtime-schema.sql`, `api/hub_reference_store.py` |
@@ -283,6 +284,7 @@ Rows in these tables are not scoped by `tenant_id` / `team_id`. Many are global 
 | `epss_scores` | Vulnerability intelligence (local database) | SQLite |
 | `graph_retention_state` | Schema metadata and maintenance | SQLite |
 | `graph_schema_version` | Schema metadata and maintenance | SQLite |
+| `graph_store_identity` | Schema metadata and maintenance | SQLite |
 | `graph_tenant_backfill` | Graph nodes, edges, snapshots and attack paths | SQLite |
 | `job_overview_identity` | Scans, jobs and reports | SQLite |
 | `job_row_version_counter` | Scans, jobs and reports | Postgres |
