@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { credentialTrace } from "@/lib/graph-credential-trace";
 import { GraphCredentialTrace } from "@/components/graph-credential-trace";
+import { api, type GraphQueryResponse } from "@/lib/api";
+import { RankedCredentialTrace } from "@/components/ranked-credential-trace";
 import type { UnifiedEdge, UnifiedNode } from "@/lib/graph-schema";
 
 function snapshot() {
@@ -67,9 +69,7 @@ it("switches the entire explanation by occurrence, links the finding and returns
   expect(screen.getByText(/Partial neighborhood/)).toBeVisible();
   expect(screen.getByText(/read_file/)).toBeVisible();
   expect(screen.queryByText(/untrusted value/)).toBeNull();
-  const picker = screen.getByRole("combobox", { name: "Credential reference" });
-  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["1. APP_KEY · Files", "2. APP_KEY · Search"]);
-  fireEvent.change(picker, { target: { value: "y" } });
+  fireEvent.click(screen.getByRole("button", { name: "APP_KEY · Search" }));
   expect(screen.queryByText(/read_file/)).toBeNull();
   expect(screen.getByText(/Remove APP_KEY from Search/)).toBeVisible();
   expect(screen.getByText("Runtime use unverified")).toBeVisible();
@@ -96,5 +96,96 @@ it("reserves server qualifiers for names that need disambiguation on compact scr
   const trace = credentialTrace(snapshot(), "a")!;
   trace.paths[1]!.key = "OTHER_KEY";
   render(<GraphCredentialTrace trace={trace} partial={false} onClose={vi.fn()} scope={null} />);
-  expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["1. APP_KEY", "2. OTHER_KEY"]);
+  expect(screen.getByRole("button", { name: "OTHER_KEY" })).toBeVisible();
+});
+
+it.each(["a", "s", "x", "tool"])("excludes inactive evidence for %s", id => {
+  const graph = snapshot();
+  graph.nodes.find(n => n.id === id)!.status = "resolved";
+  const trace = credentialTrace(graph, "a");
+  if (id === "tool") expect(trace?.paths[0]?.tools).toEqual([]);
+  else expect(trace?.paths.map(p => p.id) ?? []).toEqual(id === "a" ? [] : ["y"]);
+});
+
+it("rejects a foreign use and deduplicates recorded server context", () => {
+  const graph = snapshot();
+  graph.edges.push(graph.edges[4]!);
+  expect(credentialTrace(graph, "a")!.paths[0]!.tools).toEqual(["read_file"]);
+  graph.edges[0]!.evidence!.configured_by = ["b"];
+  expect(credentialTrace(graph, "a")!.paths.map(p => p.id)).toEqual(["y"]);
+});
+
+vi.mock("@/lib/api", () => ({ api: { queryGraph: vi.fn() }, severityColor: () => "", severityText: (value: string) => value }));
+
+function ranked() {
+  const graph = { ...snapshot(), tenant_id: "customer", snapshot_generation: "g1" };
+  const path = { hops: ["a", "t", "y", "f"], edges: ["uses", "exposes_cred", "vulnerable_to"] };
+  const view = <RankedCredentialTrace graph={graph} path={path} scanId="scan">Ranked canvas</RankedCredentialTrace>;
+  return { graph, path, view };
+}
+
+it("reads only on demand, starts at the ranked occurrence and reuses its pinned evidence", async () => {
+  const { graph, path, view } = ranked();
+  vi.mocked(api.queryGraph).mockClear().mockResolvedValueOnce(graph as GraphQueryResponse);
+  render(view);
+  const trigger = screen.getByRole("button", { name: "Trace credential exposure" });
+  expect(api.queryGraph).not.toHaveBeenCalled();
+  fireEvent.click(trigger);
+  expect(await screen.findByText(/Remove APP_KEY from Search/)).toBeVisible();
+  expect(api.queryGraph).toHaveBeenCalledWith(expect.objectContaining({ roots: path.hops, snapshot_generation: "g1",
+    scan_id: "scan", max_nodes: 64, max_edges: 128, include_attack_paths: false }), expect.anything());
+  fireEvent.click(screen.getByRole("button", { name: "APP_KEY · Files" }));
+  expect(screen.getByText(/Remove APP_KEY from Files/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Back to ranked path" }));
+  expect(screen.getByText("Ranked canvas")).toBeVisible();
+  fireEvent.click(trigger);
+  expect(screen.getByText(/Remove APP_KEY from Search/)).toBeVisible();
+  expect(api.queryGraph).toHaveBeenCalledTimes(1);
+});
+
+it.each(["tenant", "scan", "generation", "server", "finding", "binding"])("keeps the graph on %s mismatch", async mismatch => {
+  const { graph, path, view } = ranked();
+  const changed = structuredClone(graph);
+  if (mismatch === "tenant") changed.tenant_id = "another";
+  if (mismatch === "scan") changed.scan_id = "another";
+  if (mismatch === "generation") changed.snapshot_generation = "new";
+  if (mismatch === "server") path.hops[1] = "s";
+  if (mismatch === "finding") graph.nodes.find(n => n.id === "f")!.attributes!.finding_id = "other";
+  if (mismatch === "binding") changed.edges.splice(6, 1);
+  vi.mocked(api.queryGraph).mockResolvedValueOnce(changed as GraphQueryResponse);
+  render(view);
+  fireEvent.click(screen.getByRole("button", { name: "Trace credential exposure" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not verify");
+  expect(screen.queryByText("Reduce the exposure")).toBeNull();
+  expect(screen.getByText("Ranked canvas")).toBeVisible();
+});
+
+it("keeps a compact selector for larger sets without mixing same-name bindings", () => {
+  const trace = credentialTrace(snapshot(), "a")!;
+  const first = trace.paths[0]!;
+  trace.paths = Array.from({ length: 30 }, (_, i) => ({
+    ...first, id: String(i), server: { ...first.server, id: String(i) }, tools: ["read_" + i],
+  }));
+  trace.total = trace.paths.length;
+  render(<GraphCredentialTrace trace={trace} partial={false} scope={null} onClose={vi.fn()} />);
+  const picker = screen.getByRole("combobox", { name: "Credential reference" });
+  expect(screen.getAllByRole("option")).toHaveLength(30);
+  fireEvent.change(picker, { target: { value: "29" } });
+  expect(screen.getByText(/read_29/)).toBeVisible();
+  expect(screen.queryByText(/read_0/)).toBeNull();
+});
+
+it("does not carry a pending response into a new snapshot or offer a suppressed path", async () => {
+  const { graph, view, path } = ranked();
+  let finish!: (response: GraphQueryResponse) => void;
+  const read = vi.mocked(api.queryGraph).mockClear().mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { rerender } = render(view);
+  fireEvent.click(screen.getByRole("button", { name: "Trace credential exposure" }));
+  rerender(<RankedCredentialTrace graph={{ ...graph, snapshot_generation: "g2" }} path={path} scanId="scan">New snapshot</RankedCredentialTrace>);
+  expect(read.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+  finish(graph as GraphQueryResponse);
+  expect(await screen.findByText("New snapshot")).toBeVisible();
+  expect(screen.queryByText("Reduce the exposure")).toBeNull();
+  rerender(<RankedCredentialTrace graph={graph} path={{ ...path, suppressed: true }} scanId="scan">Suppressed</RankedCredentialTrace>);
+  expect(screen.queryByRole("button", { name: "Trace credential exposure" })).toBeNull();
 });

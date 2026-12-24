@@ -33,7 +33,7 @@ function keyName(node: UnifiedNode, server: string): string | null {
 export function credentialTrace(graph: Snapshot, root: string): CredentialTrace | null {
   const nodes = new Map(graph.nodes.map(n => [n.id, n]));
   const agent = nodes.get(root);
-  if (!graph.scan_id || agent?.entity_type !== "agent" || nodes.size !== graph.nodes.length) return null;
+  if (!graph.scan_id || agent?.entity_type !== "agent" || agent.status !== "active" || nodes.size !== graph.nodes.length) return null;
   const findings = graph.nodes.filter(n => n.entity_type === "misconfiguration" && n.status === "active" && n.attributes?.rule_id === RULE
     && n.attributes.owner_node_id === root && n.attributes.assessment_basis === "graph_topology"
     && n.attributes.runtime_reachability_verified === false);
@@ -49,6 +49,8 @@ export function credentialTrace(graph: Snapshot, root: string): CredentialTrace 
     if (edge.direction !== "directed" || !edge.traversable || edge.source_scan_id !== graph.scan_id) continue;
     const evidence = edge.evidence;
     if (evidence?.freshness && evidence.freshness !== "fresh") continue;
+    const owners = evidence?.configured_by;
+    if (owners != null && (!Array.isArray(owners) || !owners.includes(root))) continue;
     if (edge.relationship === "vulnerable_to" && edge.target === finding.id && evidence?.tier === "derived"
       && evidence.rule_id === RULE && evidence.finding_id === findingId && evidence.owner_node_id === root
       && evidence.runtime_reachability_verified === false) associated.add(edge.source);
@@ -62,17 +64,23 @@ export function credentialTrace(graph: Snapshot, root: string): CredentialTrace 
   const paths = new Map<string, Reference>();
   for (const id of servers) {
     const server = nodes.get(id);
-    if (!server || !["server", "mcp_server"].includes(server.entity_type)) continue;
+    if (server?.status !== "active" || !["server", "mcp_server"].includes(server.entity_type)) continue;
     const tools: string[] = [], issues: string[] = [];
+    const seen = new Set<string>();
     for (const edge of outgoing.get(id) ?? []) {
       const target = nodes.get(edge.target);
-      if (!target) continue;
-      if (edge.relationship === "provides_tool" && target.entity_type === "tool") tools.push(target.label);
-      if (edge.relationship === "vulnerable_to" && target.entity_type === "misconfiguration") issues.push(target.label);
+      if (target?.status !== "active") continue;
+      if (edge.relationship === "provides_tool" && target.entity_type === "tool" && edge.evidence?.tier === "static_scan"
+        && !seen.has(target.id)) {
+        tools.push(target.label);
+        seen.add(target.id);
+      }
+      if (edge.relationship === "vulnerable_to" && target.entity_type === "misconfiguration" && !seen.has(target.id)) {
+        issues.push(target.label);
+        seen.add(target.id);
+      }
       if (edge.relationship !== "exposes_cred" || edge.evidence?.tier !== "static_scan"
         || target.entity_type !== "credential" || !expected.has(target.id) || !associated.has(target.id)) continue;
-      const owners = edge.evidence.configured_by;
-      if (owners != null && (!Array.isArray(owners) || !owners.includes(root))) continue;
       const key = keyName(target, id);
       if (key) paths.set(target.id, { id: target.id, key, server, tools, issues });
     }

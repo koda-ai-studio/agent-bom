@@ -22,22 +22,24 @@ function LinkVerb({ verb }: { verb: string }) {
   </div>;
 }
 
-export function GraphCredentialTrace({ trace, scope, partial, onClose }: {
-  trace: CredentialTrace; scope: string | null; partial: boolean; onClose: () => void;
+export function GraphCredentialTrace({ trace, scope, partial, initialId, onClose }: {
+  initialId?: string; trace: CredentialTrace; scope: string | null; partial: boolean; onClose: () => void;
 }) {
   const { paths, total, agent, finding, findingId, scan } = trace;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.scrollIntoView?.({ block: "start" }); }, []);
-  const [selected, setSelected] = useState(paths[0]!.id);
+  const [selected, setSelected] = useState(initialId ?? paths[0]!.id);
   const path = paths.find(p => p.id === selected) ?? paths[0]!;
   const keyCounts = new Map<string, number>();
   for (const p of paths) keyCounts.set(p.key, (keyCounts.get(p.key) ?? 0) + 1);
+  const labels = paths.map(p => keyCounts.get(p.key)! > 1 ? p.key + " · " + p.server.label : p.key);
+  const duplicateLabels = new Set(labels).size !== labels.length;
   const servers = new Set(paths.map(p => p.server.id)).size;
   const href = "/findings?" + new URLSearchParams({ scan, finding: findingId });
   return <section ref={panel} aria-label="Credential investigation" className="@container scroll-mt-16 md:scroll-mt-60 min-w-0 space-y-3 bg-surface p-4 text-sm text-foreground [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" autoFocus onClick={onClose} className="graph-page-action flex items-center gap-2">
-        <ArrowLeft size={16} aria-hidden />Back to connections
+        <ArrowLeft size={16} aria-hidden />{initialId ? "Back to ranked path" : "Back to connections"}
       </button>
       {scope && <span className="text-xs text-ink-secondary">{scope}</span>}
     </div>
@@ -52,12 +54,22 @@ export function GraphCredentialTrace({ trace, scope, partial, onClose }: {
         <p className="mt-1 text-xs text-ink-secondary">Sample workspace · Offline quickstart skips package vulnerability checks.</p>}
     </div>
     <div className="space-y-4 rounded-xl border border-outline p-3 @3xl:p-4">
-      <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Credential reference
-        <select className="min-w-0 max-w-full rounded-md border border-outline bg-surface px-2 py-2 text-sm text-foreground"
-          value={path.id} onChange={e => setSelected(e.target.value)}>
-          {paths.map((p, i) => <option key={p.id} value={p.id}>{i + 1}. {p.key}{keyCounts.get(p.key)! > 1 ? " · " + p.server.label : ""}</option>)}
-        </select>
-      </label>
+      {paths.length > 1 && (paths.length <= 3 ?
+        <div role="group" aria-label="Credential reference" className="flex flex-wrap gap-2">
+          {paths.map((p, i) => <button key={p.id} type="button" aria-pressed={path.id === p.id}
+            className="min-w-0 rounded-lg border border-outline px-3 py-2 text-left text-sm font-medium text-ink-secondary hover:text-foreground aria-pressed:border-foreground aria-pressed:bg-surface-elevated aria-pressed:text-foreground"
+            onClick={() => setSelected(p.id)}>
+            {duplicateLabels && (i + 1) + ". "}{labels[i]}
+          </button>)}
+        </div> :
+        <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Credential reference
+          <select className="min-w-0 max-w-full rounded-md border border-outline bg-surface px-2 py-2 text-sm text-foreground"
+            value={path.id} onChange={e => setSelected(e.target.value)}>
+            {paths.map((p, i) => <option key={p.id} value={p.id}>{i + 1}. {labels[i]}</option>)}
+          </select>
+        </label>)}
+      {initialId && path.id !== initialId && <p role="status" className="text-sm text-ink-secondary">Another reference on this finding. <button type="button"
+        className="font-medium text-foreground underline" onClick={() => setSelected(initialId)}>Show ranked reference</button></p>}
       <div aria-live="polite" className="grid grid-cols-1 @3xl:grid-cols-[1fr_12%_1fr_12%_1.2fr]">
         <Step icon={Bot} title="Agent" name={agent.label} />
         <LinkVerb verb="Uses" />
@@ -75,6 +87,7 @@ export function GraphCredentialTrace({ trace, scope, partial, onClose }: {
           <p>{agent.label} → <code>uses</code> → {path.server.label}</p>
           <p>{path.server.label} → <code>exposes_cred</code> → {path.key}</p>
           <p>Both the agent and key link to the same finding via <code>vulnerable_to</code> · AGENT_REACHES_PRIVILEGED</p>
+          {duplicateLabels && <p>Server ID · {path.server.id}</p>}
           <p>Scan · {scan}</p><p>Finding · {findingId}</p>
         </div>
       </details>
