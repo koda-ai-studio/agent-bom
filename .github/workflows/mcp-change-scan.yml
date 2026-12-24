@@ -1,17 +1,20 @@
 name: MCP Config Change Scanner
 
-permissions:
-  contents: read
+permissions: {}
 
 on:
   pull_request:
     paths:
       - '**/.mcp.json'
       - '**/mcp.json'
-      - '.cursor/mcp.json'
-      - '.vscode/mcp.json'
-      - 'compose.yml'
-      - 'compose.yaml'
+      - '**/compose.yml'
+      - '**/compose.yaml'
+      - '**/docker-compose.yml'
+      - '**/docker-compose.yaml'
+
+concurrency:
+  group: mcp-change-scan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   scan:
@@ -20,99 +23,45 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The default shallow clone fetches one commit and no base ref, so the
-          # diff below could never resolve. Every other workflow that diffs
-          # against a base already sets this; this one was the outlier, and the
-          # old `git diff … || true` shape hid the failure as "nothing changed".
           fetch-depth: 0
-
+          filter: blob:none
+          persist-credentials: false
       - uses: ./.github/actions/setup-python
-        with:
-          python-version: '3.11'
-
-      - name: Install agent-bom
-        run: uv tool install .  # PR checkout — a PyPI pin equal to the repo version breaks between bump and publish
-
-      - name: Scan changed MCP configs
-        shell: bash
-        id: scan
+      - name: Scan changed projects with locked dependencies
         env:
-          PR_NUMBER: "${{ github.event.pull_request.number }}"
-          BASE_SHA: "${{ github.event.pull_request.base.sha }}"
-          HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
-        run: |
-          set +e
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run --frozen python scripts/ci_mcp_config_scan.py
 
-          # Resolve the changed-file list BEFORE filtering it. Folding the two
-          # into one `|| true` pipeline made "git diff failed" (missing base ref
-          # after a shallow fetch) indistinguishable from "nothing matched", so a
-          # PR that did change MCP configs skipped this security scan silently.
-          # Diffing the two PR SHAs — the same pattern ci.yml's path classifier
-          # uses — avoids depending on a remote branch ref being present.
-          if ! DIFF=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA"); then
-            echo "::error::could not diff $BASE_SHA..$HEAD_SHA — refusing to report 'no MCP config changes' from a failed diff"
-            exit 1
-          fi
-          # Only the filter may legitimately match nothing.
-          CHANGED=$(printf '%s\n' "$DIFF" | grep -E '(\.mcp\.json|mcp\.json|docker-compose\.ya?ml|compose\.ya?ml)$' || true)
-
-          if [ -z "$CHANGED" ]; then
-            echo "No MCP config files changed"
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          echo "<!-- agent-bom-mcp-change-scan -->" > scan-report.md
-          echo "## MCP Config Changes Detected" >> scan-report.md
-          echo "" >> scan-report.md
-          echo "The following MCP configuration files were modified in this PR:" >> scan-report.md
-          echo "" >> scan-report.md
-
-          for f in $CHANGED; do
-            echo "- \`$f\`" >> scan-report.md
-          done
-
-          echo "" >> scan-report.md
-          echo "### Security Scan Results" >> scan-report.md
-          echo "" >> scan-report.md
-
-          # Run agent-bom check on each config
-          VULN_COUNT=0
-          for f in $CHANGED; do
-            if [ -f "$f" ]; then
-              echo "Scanning $f..."
-              echo "<details>" >> scan-report.md
-              echo "<summary><code>$f</code></summary>" >> scan-report.md
-              echo "" >> scan-report.md
-              echo '```' >> scan-report.md
-              uv run agent-bom agents --project "$(dirname "$f")" --format json 2>&1 | head -100 >> scan-report.md || true
-              echo '```' >> scan-report.md
-              echo "</details>" >> scan-report.md
-              echo "" >> scan-report.md
-            fi
-          done
-
-          echo "" >> scan-report.md
-          echo "---" >> scan-report.md
-          echo "*Scanned by [agent-bom](https://github.com/koda-ai-studio/agent-bom) — AI supply chain and infrastructure security scanner*" >> scan-report.md
-
-      - name: Comment on PR
-        if: steps.scan.outputs.has_changes == 'true'
+  report:
+    name: Report MCP scan status
+    needs: scan
+    if: >-
+      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]' && (needs.scan.result == 'success' || needs.scan.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      # Never check out code or consume scanner text, files or outputs in this job.
+      - name: Update the status link
         env:
-          GH_TOKEN: "${{ github.token }}"
-          PR_NUMBER: "${{ github.event.pull_request.number }}"
-        # One comment per PR, updated on each push instead of a new one per run.
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RESULT: ${{ needs.scan.result }}
         run: |
           set -euo pipefail
-          COMMENT_ID=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+          marker='<!-- agent-bom-mcp-change-scan -->'
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body=$(printf '%s\nMCP configuration check — **%s**. [View scan summary](%s)' "$marker" "$RESULT" "$run_url")
+          endpoint="repos/$GITHUB_REPOSITORY/issues"
+          comment_id=$(gh api --paginate "$endpoint/$PR_NUMBER/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- agent-bom-mcp-change-scan -->"))) | .id' | tail -n 1)
-          if [ -n "${COMMENT_ID}" ]; then
-            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}" -F body=@scan-report.md > /dev/null
+          if [[ -n "$comment_id" ]]; then
+            gh api --method PATCH "$endpoint/comments/$comment_id" -f body="$body" --silent
           else
-            gh pr comment "${PR_NUMBER}" --body-file scan-report.md
+            gh api --method POST "$endpoint/$PR_NUMBER/comments" -f body="$body" --silent
           fi

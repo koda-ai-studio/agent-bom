@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 FULL_MATRIX_WORKFLOW = ROOT / ".github" / "workflows" / "full-correctness.yml"
+PRODUCT = "(github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true')"
 QUEUE_GUARD = "needs.changes.outputs.queue_proven != 'true'"
 
 
@@ -445,13 +446,15 @@ def test_pull_requests_run_full_shards_while_nightly_keeps_the_matrix() -> None:
     assert "steps" not in jobs["test-main"]
     assert "test-coverage" not in jobs
     assert jobs["test-shard"]["if"] == (
-        "${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && "
+        "${{ !cancelled() && "
+        + PRODUCT
+        + " && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && "
         + QUEUE_GUARD
         + ")) }}"
     )
     assert "test-queue-shard" not in jobs
     assert "needs.changes.outputs.postgres != 'false'" in jobs["postgres-integration"]["if"]
-    assert jobs["test-smoke"]["if"] == "${{ !cancelled() && " + nightly_or_manual + " }}"
+    assert "needs.changes.outputs.prose_only == 'true'" in jobs["test-smoke"]["if"]
     assert "test-pr-shard" not in jobs
     for name in PR_EXCLUDED_POST_MERGE_JOBS:
         condition = jobs[name]["if"]
@@ -710,11 +713,11 @@ def test_ui_validation_and_e2e_run_in_separate_jobs() -> None:
 
     export = jobs["ui-export"]
     assert "UI static-export build (release parity)" in {step.get("name") for step in export["steps"]}
-    assert export["if"] == jobs["ui"]["if"]
+    assert export["if"].replace(PRODUCT + " && ", "") == jobs["ui"]["if"]
     assert "NEXT_EXPORT=1 npm run build" in CI_WORKFLOW.read_text(encoding="utf-8")
 
     full = {step.get("name") for step in jobs["ui-e2e-shard"]["steps"]}
-    assert {"UI production build", "UI bundle budget", "UI E2E"} <= full
+    assert {"Restore verified dashboard", "UI E2E"} <= full
     assert "UI container smoke test" in {step.get("name") for step in jobs["ui-container-smoke"]["steps"]}
     assert "needs.changes.outputs.ui == 'true'" in jobs["ui-e2e"]["if"]
 
@@ -1152,7 +1155,14 @@ def test_compatibility_lanes_follow_paths_on_prs_and_fail_closed() -> None:
         for event in ("pull_request", "push", "schedule", "workflow_dispatch", "merge_group"):
             for result in ("success", "failure", "skipped"):
                 for changed in ("true", "false"):
-                    outputs = {"alpine": "false", "alpine_full": "false", "alpine_pr": "false", "ui": "false", "queue_proven": ""}
+                    outputs = {
+                        "prose_only": "",
+                        "alpine": "false",
+                        "alpine_full": "false",
+                        "alpine_pr": "false",
+                        "ui": "false",
+                        "queue_proven": "",
+                    }
                     outputs[flag.get(event, "ui")] = changed
                     context = {
                         "github": SimpleNamespace(event_name=event, ref="refs/heads/main"),
@@ -1272,7 +1282,7 @@ def test_smoke_and_full_shards_are_complementary_on_merge_gating_events() -> Non
         for result in ("success", "failure", "skipped"):
             for full in ("true", "false", ""):
                 for proven in ("true", "false", ""):
-                    outputs = SimpleNamespace(full_python=full, queue_proven=proven if event == "push" else "")
+                    outputs = SimpleNamespace(prose_only="", full_python=full, queue_proven=proven if event == "push" else "")
                     context = {
                         "github": SimpleNamespace(event_name=event),
                         "needs": SimpleNamespace(changes=SimpleNamespace(result=result, outputs=outputs)),
@@ -1345,7 +1355,7 @@ def test_full_and_postgres_conditions_fail_closed_on_missing_flags() -> None:
         condition = condition.replace("!cancelled()", "True").replace("&&", "and").replace("||", "or")
         for result in ("success", "failure", "skipped"):
             for changed in ("true", "false", ""):
-                outputs = SimpleNamespace(**{flag: changed, "queue_proven": ""})
+                outputs = SimpleNamespace(**{flag: changed, "queue_proven": "", "prose_only": ""})
                 context = {
                     "github": SimpleNamespace(event_name="pull_request"),
                     "needs": SimpleNamespace(changes=SimpleNamespace(result=result, outputs=outputs)),
@@ -1377,7 +1387,9 @@ def test_workflow_classifier_combines_writer_and_shared_input_routing(tmp_path) 
     script = next(step["run"] for step in _ci()["jobs"]["changes"]["steps"] if step.get("id") == "classify")
     script = script.replace("${{ github.event_name }}", "pull_request")
     script = re.sub(r"\$\{\{.*?\}\}", "fixture-sha", script)
-    script = 'git() { printf "%s\\n" "$TEST_CHANGED_PATHS"; }\n' + script
+    script = (
+        'git() { if [ "$2" = --no-renames ]; then printf "%s\\0" "$TEST_CHANGED_PATHS"; else printf "%s\\n" "$TEST_CHANGED_PATHS"; fi; }\n'
+    ) + script
     for paths, expected in (
         ("README.md", {"full_python": "false", "postgres": "false", "ui": "false"}),
         ("ui/app/page.tsx", {"full_python": "false", "postgres": "false", "ui": "true", "ui_container": "false"}),
@@ -1413,7 +1425,9 @@ def test_workflow_classifier_combines_writer_and_shared_input_routing(tmp_path) 
                 values[name] = forced
         values["queue_proven"] = ""
         for job in (*QUEUE_LANES, "api-image", "test-alpine", "ui-product-proof"):
-            assert _evaluate(jobs[job]["if"], "pull_request", values), (paths, job)
+            required = {"security", "lint", "build", "ui", "ui-e2e", "version-check"}
+            assert _evaluate(jobs[job]["if"], "pull_request", values) == (paths != "README.md" or job in required), (paths, job)
+        assert _evaluate(jobs["test-smoke"]["if"], "pull_request", values) == (paths == "README.md")
         assert values["docs_only"] == "false"
 
 
@@ -1515,6 +1529,7 @@ git() {
             **os.environ,
             "GITHUB_OUTPUT": str(output),
             "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "GITHUB_EVENT_NAME": "pull_request",  # Simulate the outer PR runner hosting this push fixture.
             "GITHUB_SHA": "b" * 40,
             "GITHUB_REPOSITORY": "fixture/repo",
             "GREEN_SHA": "a" * 40,
@@ -1582,9 +1597,9 @@ def test_release_ui_context_aggregates_every_playwright_shard() -> None:
     assert gate["name"] in REQUIRED_UI_JOBS
     assert {"changes", "ui-e2e-shard", "ui-container-smoke"} <= set(gate["needs"])
     assert _evaluate(shard["if"], "pull_request", {"queue_proven": ""})
-    # Shards are never path-gated; only a queue-proven push (merge group already ran them) skips them.
-    assert "needs.changes" not in shard["if"].replace(QUEUE_GUARD, "")
-    assert container["if"].startswith(gate["if"].rstrip())
+    # Only verified Markdown PRs and queue-proven main pushes may omit the browser plan.
+    assert "needs.changes" not in shard["if"].replace(QUEUE_GUARD, "").replace(PRODUCT, "")
+    assert container["if"].replace(PRODUCT + " && ", "").startswith(gate["if"].rstrip())
     assert shard["strategy"]["fail-fast"] is False
     assert shard["strategy"]["matrix"]["shard"] == list(range(1, UI_E2E_SHARDS + 1))
     assert shard["name"] == f"UI E2E shard (${{{{ matrix.shard }}}}/{UI_E2E_SHARDS})"
@@ -1602,10 +1617,10 @@ def test_release_ui_context_aggregates_every_playwright_shard() -> None:
     assert "...locations" in supervisor
     assert "--shard=" not in run
     names = [step.get("name") for step in shard["steps"]]
-    assert names.index("UI production build") < names.index("UI E2E")
+    assert names.index("Restore verified dashboard") < names.index("UI E2E")
     assert "UI container smoke test" not in names
-    budget = next(step for step in shard["steps"] if step.get("name") == "UI bundle budget")
-    assert budget["if"] == "matrix.shard == 1"
+    producer = [step.get("name") for step in jobs["ui-standalone"]["steps"]]
+    assert producer.index("UI production build") < producer.index("UI bundle budget")
     assert [step.get("name") for step in container["steps"]].count("UI container smoke test") == 1
 
 
@@ -1616,7 +1631,7 @@ def test_ui_e2e_gate_fails_on_any_failed_or_missing_required_lane() -> None:
     step = _ci()["jobs"]["ui-e2e"]["steps"][0]
     assert step["env"]["SHARD_RESULT"] == "${{ needs.ui-e2e-shard.result }}"
     assert step["env"]["CONTAINER_RESULT"] == "${{ needs.ui-container-smoke.result }}"
-    assert step["env"]["SHARD_REQUIRED"] == "true"
+    assert step["env"]["SHARD_REQUIRED"] == "${{ " + PRODUCT + " }}"
     outcomes = ("success", "skipped", "failure", "cancelled")
     others = {"SHARD_RESULT": "skipped", "SHARD_REQUIRED": "false"}
     others |= {"CONTAINER_RESULT": "skipped", "CONTAINER_REQUIRED": "false", "PROOF_RESULT": "success", "PROOF_REQUIRED": "true"}
@@ -1647,7 +1662,7 @@ def test_container_smoke_condition_matches_the_gate_requirement() -> None:
             for ui in ("true", "false"):
                 for container in ("true", "false", ""):
                     for proven in ("true", "false", "") if event == "push" else ("",):
-                        outputs = SimpleNamespace(ui=ui, ui_container=container, queue_proven=proven)
+                        outputs = SimpleNamespace(prose_only="", ui=ui, ui_container=container, queue_proven=proven)
                         context = {
                             "github": SimpleNamespace(event_name=event, ref="refs/heads/main"),
                             "needs": SimpleNamespace(changes=SimpleNamespace(result=result, outputs=outputs)),
@@ -1682,6 +1697,7 @@ QUEUE_LANES = (
     "ui",
     "ui-export",
     "ui-e2e-shard",
+    "ui-standalone",
     "html-report-browser",
     "ui-container-smoke",
     "ui-e2e",
@@ -1729,6 +1745,7 @@ def _evaluate(
     text = text.replace("!cancelled()", "True").replace("!(", "not (")
     text = re.sub(r"needs\.([a-z0-9-]+)\.", lambda match: "needs." + match[1].replace("-", "_") + ".", text)
     text = text.replace("&&", " and ").replace("||", " or ")
+    outputs = {"prose_only": "", **outputs}
     jobs = {name.replace("-", "_"): SimpleNamespace(result=value) for name, value in (needs or {}).items()}
     context = {
         "github": SimpleNamespace(event_name=event, ref="refs/heads/main"),
