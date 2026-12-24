@@ -87,7 +87,7 @@ it.each(["depth_limit", "edge_limit", "traversal_budget"] as const)("marks a nei
 it("identifies the sample's coverage boundary and provides a local project command", async () => {
   await view(undefined, true);
   const banner = screen.getByRole("region", { name: "Sample workspace" });
-  expect(banner).toHaveTextContent("skips package vulnerability checks");
+  expect(banner).toHaveTextContent("Offline quickstart skips package vulnerability checks");
   fireEvent.click(within(banner).getByText("Scan your project"));
   expect(banner).toHaveTextContent("agent-bom quickstart --project . --run --open");
   expect(banner).toHaveTextContent("advisory services");

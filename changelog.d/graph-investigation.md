@@ -5,3 +5,4 @@
 ### Fixed
 
 - Expand server tools and credentials only when the selected agent has an outgoing use relationship. Reuse the recorded server memberships when checking shared connections.
+- Clarify that offline quickstart skips package vulnerability checks. Online sample scans can include vulnerability findings.

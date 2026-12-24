@@ -171,7 +171,7 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
   return <>
     {graph.nodes.some(node => node.id === rootId && node.attributes?.source === "bundled-first-run-sample") &&
       <section aria-label="Sample workspace" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-outline bg-surface px-4 py-2 text-xs">
-        <p className="text-ink-secondary"><strong className="text-foreground">Sample workspace</strong> · Quickstart shows configured access and skips package vulnerability checks.</p>
+        <p className="text-ink-secondary"><strong className="text-foreground">Sample workspace</strong> · Offline quickstart skips package vulnerability checks. Review scan coverage before interpreting results.</p>
         <details className="min-w-0">
           <summary className="cursor-pointer font-medium underline underline-offset-4">Scan your project</summary>
           <p className="mt-2">Stop the sample server. Run this from your repository root to query advisory services and save a private report and graph.</p>

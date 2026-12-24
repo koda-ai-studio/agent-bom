@@ -47,7 +47,7 @@ export function GraphCredentialTrace({ trace, scope, partial, onClose }: {
       <p className="mt-1 text-ink-secondary">{paths.length} of {total} credential {total === 1 ? "reference" : "references"} traced across {servers} {servers === 1 ? "server" : "servers"}.
         {partial && <span> Partial neighborhood.</span>}</p>
       {agent.attributes?.source === "bundled-first-run-sample" &&
-        <p className="mt-1 text-xs text-ink-secondary">Sample workspace · Package vulnerability checks were skipped.</p>}
+        <p className="mt-1 text-xs text-ink-secondary">Sample workspace · Offline quickstart skips package vulnerability checks.</p>}
     </div>
     <div className="space-y-4 rounded-xl border border-outline p-3 @3xl:p-4">
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Credential reference
