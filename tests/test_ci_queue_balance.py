@@ -74,3 +74,20 @@ def test_measured_expensive_graph_modules_do_not_pile_up_on_one_shard():
     # Leave at least 219 worker-seconds of the old 869-second cluster on
     # other runners, while retaining every test module exactly once.
     assert max(loads) <= 650, loads
+
+
+def test_correctness_plan_reserves_serial_budget_cost_only_for_the_full_lane(tmp_path):
+    from scripts.pytest_ci_plan import plan_shards
+
+    # 160 identical modules at 20 worker-seconds on 4-core runners.
+    files = [tmp_path / f"test_light_{i}.py" for i in range(160)]
+    for path in files:
+        path.touch()
+    weights = dict.fromkeys(files, 20.0)
+    full = plan_shards(files, total=16, durations=weights)
+    assert all(full)
+    assert sorted(p for batch in full for p in batch) == sorted(files)
+    assert len(full[0]) < min(map(len, full[1:]))
+    # The live database contract has no serial graph budget.
+    pg = plan_shards(files, total=5, durations=weights)
+    assert [len(batch) for batch in pg] == [32] * 5

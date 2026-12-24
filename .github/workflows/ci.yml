@@ -1041,7 +1041,7 @@ jobs:
           uv sync --frozen --extra api
           cd ui
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium --only-shell
       - name: Restore verified dashboard
         uses: ./.github/actions/restore-dashboard
         with:
@@ -1144,7 +1144,7 @@ jobs:
       - name: Install Playwright browser
         run: |
           cd ui
-          npx playwright install chromium
+          npx playwright install chromium --only-shell
 
       - name: UI E2E
         env:
@@ -1219,7 +1219,7 @@ jobs:
         run: |
           cd ui
           npm ci
-          npx playwright install chromium
+          npx playwright install chromium --only-shell
 
       - name: Fetch the report's pinned scripts from the npm registry
         shell: bash
