@@ -46,3 +46,28 @@ def test_required_ui_gate_rejects_missing_or_failed_product_proof(result):
         env.update({f"{lane}_RESULT": "success", f"{lane}_REQUIRED": "true"})
     checked = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=5)
     assert (checked.returncode == 0) is (result == "success"), checked.stdout + checked.stderr
+
+
+@pytest.mark.parametrize("mode", ["ready", "missing", "broken", "install-fails"])
+def test_capture_uses_existing_browser_libraries_only_after_launch(mode, tmp_path):
+    (tmp_path / "ui").mkdir()
+    install = next(s["run"] for s in _jobs()["ui-product-proof"]["steps"] if s.get("name") == "Install capture dependencies")
+    record = """
+set -euo pipefail
+uv() { :; }
+npm() { :; }
+npx() {
+    if [[ "$*" == *--with-deps* ]]; then
+        echo repair
+        [[ "$MODE" != install-fails ]] || return 1
+        repaired=yes
+    fi
+}
+node() { echo probe; [[ "$MODE" == ready || ( "$MODE" == missing && "${repaired:-}" == yes ) ]]; }
+"""
+    run = subprocess.run(["bash", "-c", record + install], cwd=tmp_path, env={"MODE": mode}, capture_output=True, text=True, timeout=10)
+    assert (run.returncode == 0) == (mode in {"ready", "missing"})
+    expected = ["probe"] if mode == "ready" else ["probe", "repair"]
+    if mode in {"missing", "broken"}:
+        expected.append("probe")
+    assert run.stdout.splitlines() == expected

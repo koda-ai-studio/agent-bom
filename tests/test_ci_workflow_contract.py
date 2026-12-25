@@ -1570,9 +1570,11 @@ UI_E2E_SHARDS = 8
 
 
 def test_full_browser_plan_includes_the_graph_and_route_regression_specs() -> None:
-    job = _ci()["jobs"]["ui-e2e-shard"]
-    command = next(step["run"] for step in job["steps"] if step.get("name") == "UI E2E")
-    assert "node scripts/e2e-shard-plan.mjs --check 8" in command
+    job = _ci()["jobs"]["ui-standalone"]
+    command = next(step["run"] for step in job["steps"] if step.get("name") == "UI production build")
+    assert "node scripts/e2e-shard-plan.mjs --check 8 --json" in command
+    assert 'wait "$planner"' in command
+    assert job["outputs"]["browser_plan"] == "${{ steps.build.outputs.browser_plan }}"
     for name in (
         "route-catalog-smoke",
         "route-catalog-accessibility",
@@ -1608,7 +1610,9 @@ def test_release_ui_context_aggregates_every_playwright_shard() -> None:
     # Duration-balanced shards: the plan is checked for exact coverage, an empty plan fails
     # (Playwright runs the whole suite when given no locations), and only planned locations run.
     run = e2e["run"]
-    assert f"node scripts/e2e-shard-plan.mjs --check {UI_E2E_SHARDS}" in run
+    assert "--check" not in run
+    assert e2e["env"]["E2E_PLAN"] == "${{ needs.ui-standalone.outputs.browser_plan }}"
+    assert "--from-plan" in run
     assert f"node scripts/e2e-shard-plan.mjs --shard ${{{{ matrix.shard }}}}/{UI_E2E_SHARDS}" in run
     assert 'test "${#LOCATIONS[@]}" -gt 0' in run
     assert run.strip().endswith('node ../scripts/ui-shard-watchdog.cjs "${LOCATIONS[@]}"')

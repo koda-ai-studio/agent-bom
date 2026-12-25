@@ -988,16 +988,26 @@ jobs:
       )
     outputs:
       artifact_id: ${{ steps.publish.outputs.artifact-id }}
+      browser_plan: ${{ steps.build.outputs.browser_plan }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-ui
       - name: UI production build
+        id: build
         working-directory: ui
         run: |
+          set -euo pipefail
           npm ci
+          # List once against this checkout while webpack compiles. A planner
+          # failure must block publication even when the dashboard builds.
+          node scripts/e2e-shard-plan.mjs --check 8 --json > "$RUNNER_TEMP/browser-plan.json" &
+          planner=$!
           npm run build
+          wait "$planner"
+          test -s "$RUNNER_TEMP/browser-plan.json"
+          printf 'browser_plan=%s\n' "$(cat "$RUNNER_TEMP/browser-plan.json")" >> "$GITHUB_OUTPUT"
       - name: UI bundle budget
         run: cd ui && npm run bundle:check
       - name: Stage standalone runtime and static chunks
@@ -1041,7 +1051,14 @@ jobs:
           uv sync --frozen --extra api
           cd ui
           npm ci
-          npx playwright install --with-deps chromium --only-shell
+          npx playwright install chromium --only-shell
+          # Use the same headless shell as E2E. Install OS libraries only if
+          # the runner image cannot launch it, then verify again.
+          probe() { node -e 'require("playwright").chromium.launch().then(browser => browser.close())'; }
+          if ! probe; then
+            npx playwright install --with-deps chromium --only-shell
+            probe
+          fi
       - name: Restore verified dashboard
         uses: ./.github/actions/restore-dashboard
         with:
@@ -1148,6 +1165,7 @@ jobs:
 
       - name: UI E2E
         env:
+          E2E_PLAN: ${{ needs.ui-standalone.outputs.browser_plan }}
           # Failure traces contain only the checked-in synthetic graph fixtures.
           GRAPH_SCAN_ARTIFACT: ""
         # Shards are planned from recorded per-test durations (ui/e2e/shard-timings.json),
@@ -1155,8 +1173,7 @@ jobs:
         # shard that ran three times as long as another. Every listed test is in exactly one shard.
         run: |
           cd ui
-          node scripts/e2e-shard-plan.mjs --check 8
-          node scripts/e2e-shard-plan.mjs --shard ${{ matrix.shard }}/8 > "$RUNNER_TEMP/e2e-shard.txt"
+          node scripts/e2e-shard-plan.mjs --shard ${{ matrix.shard }}/8 --from-plan > "$RUNNER_TEMP/e2e-shard.txt"
           # Measure paint without concurrent browsers. All other locations,
           # including route, accessibility and graph checks, run once below.
           PAINT=()
