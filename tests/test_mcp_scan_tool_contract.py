@@ -143,12 +143,6 @@ def _huge_report(n_findings: int = 1500) -> dict[str, Any]:
 # ── 1. offline default ───────────────────────────────────────────────────────
 
 
-@pytest.fixture(autouse=True)
-def _private_scan_results(monkeypatch, tmp_path):
-    # A mock report must never become the latest scan for another test on this worker.
-    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path / "private-scan-state"))
-
-
 @pytest.fixture
 def _clean_offline_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AGENT_BOM_OFFLINE", raising=False)

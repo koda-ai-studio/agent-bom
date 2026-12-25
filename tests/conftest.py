@@ -362,17 +362,18 @@ def _no_live_registry_pulls():
 
 
 def _reset_runtime_state() -> None:
-    # MCP budgets are process-global: calls made by one test must not throttle
-    # another test on the same worker. Do not import the optional MCP server.
+    # Keep both throttling and the caller's latest result local to each test.
     mcp_server = sys.modules.get("agent_bom.mcp_server")
     if mcp_server is not None:
         mcp_server._caller_rate_windows.clear()
 
-    # Remove the kill-switch state file between tests so a blocked/CRITICAL
-    # state from one test never restores into the next on the same worker.
+    # Only the worker's private database, never an environment-supplied path.
+    store = getattr(sys.modules.get("agent_bom.mcp_tools.scan_response"), "SCAN_RESULTS", None)
+    path = Path(_TEST_STATE_DIR) / "mcp-scan-results.db"
+    if path in getattr(store, "_sqlite_ready", ()):
+        store._sqlite_ready.discard(path)
+        path.unlink(missing_ok=True)
     try:
-        from pathlib import Path
-
         state_dir = Path(os.environ["AGENT_BOM_STATE_DIR"])
         (state_dir / "killswitch.json").unlink(missing_ok=True)
         (state_dir / "killswitch.tmp").unlink(missing_ok=True)
