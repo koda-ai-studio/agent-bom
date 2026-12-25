@@ -106,3 +106,20 @@ def test_ci_scheduler_keeps_seeded_reads_local_without_serializing_mutations():
     assert 'DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")' in run
     assert 'AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests' in run
     assert '-n "$WORKERS" --dist "$DIST"' in run
+
+
+def test_read_only_coverage_stays_with_its_module_seed():
+    from scripts.ci_pytest_workers import MEMORY_HEAVY_MODULES, distribution
+
+    for module in (
+        "test_demo_estate_read_parity.py",
+        "test_demo_estate_bootstrap_reads.py",
+        "test_demo_graph_finding_node_parity.py",
+        "test_graph_page_edges_are_not_double_counted.py",
+        "test_demo_estate_framework_count_parity.py",
+        "test_demo_estate_finding_parity.py",
+        "test_seeded_read_contracts.py",
+    ):
+        assert distribution([f"tests/{module}"]) == "loadfile"
+        assert distribution([f"tests/{module}", *MEMORY_HEAVY_MODULES]) == "worksteal"
+        assert "shared_demo_estate_client" in (ROOT / "tests" / module).read_text()

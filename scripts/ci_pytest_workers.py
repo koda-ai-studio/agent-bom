@@ -47,7 +47,19 @@ def worker_count(files: Iterable[str], *, cpus: int | None) -> int:
 
 # These read-only graph suites rebuild the same module-scoped snapshot on
 # every worker they touch. Use xdist's file scheduling only on their shards.
-SEEDED_READS = frozenset({"tests/test_mcp_graph_agent_parity.py", "tests/test_graph_demo_identity_contracts.py"})
+SEEDED_READS = frozenset(
+    {
+        "tests/test_mcp_graph_agent_parity.py",
+        "tests/test_graph_demo_identity_contracts.py",
+        "tests/test_demo_estate_read_parity.py",
+        "tests/test_demo_estate_bootstrap_reads.py",
+        "tests/test_demo_graph_finding_node_parity.py",
+        "tests/test_graph_page_edges_are_not_double_counted.py",
+        "tests/test_demo_estate_framework_count_parity.py",
+        "tests/test_demo_estate_finding_parity.py",
+        "tests/test_seeded_read_contracts.py",
+    }
+)
 
 
 def distribution(files: Iterable[str]) -> str:

@@ -100,17 +100,6 @@ def test_every_typed_read_documents_its_model_in_openapi() -> None:
     assert documented == {path: {"$ref": f"#/components/schemas/{model.__name__}"} for path, model in TYPED_READS.items()}
 
 
-def test_seeded_bodies_match_documented_models(demo_estate_client: TestClient) -> None:
-    problems: list[str] = []
-    for path in sorted(TYPED_READS):
-        response = demo_estate_client.get(path, headers=_DEMO_HEADERS)
-        if response.status_code != 200:
-            problems.append(f"{path}: HTTP {response.status_code}")
-            continue
-        problems.extend(_contract_violations(path, response.json()))
-    assert not problems, "\n".join(problems)
-
-
 def test_finding_row_documents_operator_vex_projection() -> None:
     from agent_bom.api.read_models.estate import FindingRow
 

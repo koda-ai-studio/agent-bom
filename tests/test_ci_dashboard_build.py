@@ -83,3 +83,20 @@ def test_artifact_refuses_private_and_linked_files(tmp_path, bad):
         file.touch()
     with pytest.raises(ValueError):
         stage(root, tmp_path / "artifact", "a" * 40)
+
+
+def test_standalone_reuses_only_type_metadata_from_main():
+    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["ui-standalone"]
+    steps = job["steps"]
+    cache = [step for step in steps if step.get("uses", "").startswith("actions/cache/")]
+    assert len(cache) == 2
+    restore, save = cache
+    assert "actions/cache/restore@" in restore["uses"] and "actions/cache/save@" in save["uses"]
+    build = next(s for s in steps if s.get("id") == "build")
+    assert steps.index(restore) < steps.index(build) < steps.index(save)
+    assert "npm ci" in build["run"] and "npm run build" in build["run"]
+    assert save["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    assert save["with"]["path"] == restore["with"]["path"] == "ui/.next/cache/.tsbuildinfo"
+    prefix = restore["with"]["restore-keys"].strip()
+    assert "runner.os" in prefix and "ui/package-lock.json" in prefix and "ui/tsconfig.json" in prefix
+    assert restore["with"]["key"] == save["with"]["key"] == prefix + "${{ github.sha }}"

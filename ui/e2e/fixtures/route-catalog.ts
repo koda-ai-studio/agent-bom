@@ -60,6 +60,10 @@ export const PRODUCT_ROUTES = [
   "/vulns",
 ] as const;
 
+export function routeBatches() {
+  return Array.from({length:8}, (_,i)=>PRODUCT_ROUTES.filter((_,index)=>index%8===i));
+}
+
 export async function routeBaseline(page: Page) {
   await page.route("**/v1/**", (route) =>
     route.fulfill({ status: 503, json: { detail: "Unavailable in route smoke" } }),

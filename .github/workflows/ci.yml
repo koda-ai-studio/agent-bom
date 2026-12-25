@@ -994,6 +994,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-ui
+      # Incremental TypeScript rechecks changed inputs. Never cache compiled
+      # assets, dependencies or browser results. Only main publishes metadata.
+      - name: Restore dashboard type metadata
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ui/.next/cache/.tsbuildinfo
+          key: dashboard-types-v1-${{ runner.os }}-${{ hashFiles('ui/package-lock.json', 'ui/tsconfig.json', 'ui/next.config.ts') }}-${{ github.sha }}
+          restore-keys: dashboard-types-v1-${{ runner.os }}-${{ hashFiles('ui/package-lock.json', 'ui/tsconfig.json', 'ui/next.config.ts') }}-
       - name: UI production build
         id: build
         working-directory: ui
@@ -1020,6 +1028,12 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+      - name: Save dashboard type metadata
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ui/.next/cache/.tsbuildinfo
+          key: dashboard-types-v1-${{ runner.os }}-${{ hashFiles('ui/package-lock.json', 'ui/tsconfig.json', 'ui/next.config.ts') }}-${{ github.sha }}
 
   ui-product-proof:
     name: UI product proof
