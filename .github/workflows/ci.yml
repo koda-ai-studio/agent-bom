@@ -81,6 +81,12 @@ jobs:
           fetch-depth: 0
           # Keep ancestry for merge-base/diff without every historical image blob.
           filter: blob:none
+          # Keep all ancestry and paths in the index. Materialize only the
+          # classifier, source tree and test catalog on the critical path.
+          sparse-checkout: |
+            scripts
+            src
+            tests
 
       - name: Classify changed paths
         id: classify

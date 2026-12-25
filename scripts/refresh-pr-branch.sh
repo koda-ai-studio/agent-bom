@@ -39,8 +39,30 @@ if ! git merge-base --is-ancestor "${remote_head}" HEAD; then
   exit 1
 fi
 
+# A default rebase can silently drop edits made in a merge commit. Only
+# flatten a single, reproducible update from the base branch. Refuse conflict
+# resolutions, unrelated merges and any other tree that needs human review.
+merges="$(git rev-list --merges "${BASE_REF}..HEAD")"
+before="$(git rev-parse HEAD)"
+replay=("${BASE_REF}")
+if [[ -n "${merges}" ]]; then
+  if [[ "${merges}" == *$'\n'* ]] || git rev-parse -q --verify "${merges}^3" >/dev/null ||
+     ! git merge-base --is-ancestor "${merges}^2" "${BASE_REF}" ||
+     ! tree="$(git merge-tree --write-tree "${merges}^1" "${merges}^2")" ||
+     [[ "${tree}" != "$(git rev-parse "${merges}^{tree}")" ]]; then
+    echo "Review merge changes locally. Only an exact automatic base update can be replayed." >&2
+    exit 1
+  fi
+  replay=(--force-rebase "${BASE_REF}")
+fi
+
 echo "Rebasing ${BRANCH} onto ${BASE_REF}..."
-git rebase --gpg-sign "${BASE_REF}"
+git rebase --gpg-sign "${replay[@]}"
+if [[ -n "${merges}" ]] && git merge-base --is-ancestor "${BASE_REF}" "${before}" &&
+   ! git diff --quiet "${before}" HEAD; then
+  echo "Replay changed the already updated tree. Inspect ${before} before publishing." >&2
+  exit 1
+fi
 commits="$(git rev-list "${BASE_REF}..HEAD")"
 if [[ -z "${commits}" ]]; then
   echo "No PR commits remain after rebasing. Skipping push." >&2

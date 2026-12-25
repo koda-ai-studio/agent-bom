@@ -28,3 +28,16 @@ it("shares simultaneous reads by exact key and clears failed work", async () => 
   await expect(read("a", async () => { throw new Error("write failed"); })).rejects.toThrow("write failed");
   expect(await read("a", answer)).toBe(3);
 });
+
+it("records the overview before concurrent root pages and preserves deep-link order", async () => {
+  const { recordPages } = await import("../scripts/static-demo-batches.mjs");
+  const seen: string[][] = [];
+  const routes = ["/", "/agents", "/inventory", "/scan", "/findings", "/audit"];
+  await recordPages(routes, ["/findings?lens=trust"], async (group: string[]) => {
+    seen.push(group);
+  });
+  expect(seen[0]).toEqual(["/"]);
+  expect(seen.slice(1,-1).flat()).toEqual(routes.slice(1));
+  expect(seen.length).toBeGreaterThan(3);
+  expect(seen.at(-1)).toEqual(["/findings?lens=trust"]);
+});

@@ -20,3 +20,10 @@ export function sharePending() {
     return pending.get(key);
   };
 }
+
+/** Warm shared answers once. Query-specific drill-downs must follow the base pages. */
+export async function recordPages(routes, deepLinks, record) {
+  if (routes.includes("/")) await record(["/"]);
+  await runBatches(routes.filter(route => route !== "/"), record);
+  await record(deepLinks);
+}
