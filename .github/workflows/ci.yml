@@ -270,16 +270,13 @@ jobs:
 
       - name: Plan affected-test shards
         id: affected-plan
+        # Only verified prose PRs consume this matrix. Other PRs and pushes
+        # run the full shards. Manual and scheduled runs use the fixed matrix.
+        if: github.event_name == 'pull_request' && steps.classify.outputs.prose_only == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            CHANGED_PATHS=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
-          elif [ -n "${{ github.event.before }}" ] && ! printf '%s' "${{ github.event.before }}" | grep -qE '^0+$'; then
-            CHANGED_PATHS=$(git diff --name-only "${{ github.event.before }}" "$GITHUB_SHA")
-          else
-            CHANGED_PATHS=$(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA")
-          fi
+          CHANGED_PATHS=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
           mapfile -t CHANGED <<< "$CHANGED_PATHS"
           SHARDS=$(python3 scripts/pytest_ci_affected.py --root . --matrix --include-smoke --correctness "${CHANGED[@]}")
           echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
@@ -1013,7 +1010,7 @@ jobs:
         working-directory: ui
         run: |
           set -euo pipefail
-          npm ci
+          npm ci --prefer-offline
           # List once against this checkout while webpack compiles. A planner
           # failure must block publication even when the dashboard builds.
           node scripts/e2e-shard-plan.mjs --check 12 --json > "$RUNNER_TEMP/browser-plan.json" &
@@ -1070,7 +1067,7 @@ jobs:
         run: |
           uv sync --frozen --extra api
           cd ui
-          npm ci
+          npm ci --prefer-offline
           npx playwright install chromium --only-shell
           # Use the same headless shell as E2E. Install OS libraries only if
           # the runner image cannot launch it, then verify again.
@@ -1177,7 +1174,7 @@ jobs:
       - name: Install UI dependencies
         run: |
           cd ui
-          npm ci
+          npm ci --prefer-offline
 
       - name: Restore verified dashboard
         uses: ./.github/actions/restore-dashboard
@@ -1336,7 +1333,7 @@ jobs:
   # container smoke must pass, including on the merge queue.
   ui-e2e:
     name: UI E2E and container smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     needs: [changes, ui-e2e-shard, ui-container-smoke, ui-product-proof]
     if: >-
@@ -1357,6 +1354,7 @@ jobs:
           CONTAINER_REQUIRED: ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.ui_container != 'false') }}
           PROOF_RESULT: ${{ needs.ui-product-proof.result }}
           PROOF_REQUIRED: ${{ (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') }}
+        shell: bash
         run: |
           set -euo pipefail
           if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
@@ -1698,7 +1696,7 @@ jobs:
 
   test-core:
     name: Python correctness aggregation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1718,6 +1716,7 @@ jobs:
           OUTPUT_SCALE_RESULT: ${{ needs.output-scale-performance.result }}
           SDK_SMOKE_RESULT: ${{ needs.sdk-import-smoke.result }}
           POSTGRES_RESULT: ${{ needs.postgres-integration.result }}
+        shell: bash
         run: |
           set -euo pipefail
           require() {
@@ -2778,7 +2777,7 @@ jobs:
   # name alone is not automatically required by branch protection.
   test:
     name: Test (Python 3.13)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -2827,6 +2826,7 @@ jobs:
               (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
               github.event_name == 'schedule'
             }}
+        shell: bash
         run: |
           set -euo pipefail
           if [ "$CORE_RESULT" != "success" ]; then
