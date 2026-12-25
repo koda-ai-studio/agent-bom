@@ -110,3 +110,16 @@ def test_inventory_counts_and_rows_share_read_snapshot_during_replacement(tmp_pa
     current = store.query_inventory(tenant_id="tenant-a", scan_id="snapshot", asset_entity_types={"agent"})
     assert current["total"] == 1
     assert [node.id for node in current["nodes"]] == ["agent:new"]
+
+
+def test_id_pivot_keeps_tenants_and_attribute_search_distinct(tmp_path):
+    store = SQLiteGraphStore(tmp_path / "inventory.db")
+    for tenant in ("blue", "green"):
+        graph = UnifiedGraph(scan_id="scan", tenant_id=tenant)
+        graph.add_node(UnifiedNode(id="agent:same", entity_type=EntityType.AGENT, label=tenant))
+        graph.add_node(UnifiedNode(id="agent:other", entity_type=EntityType.AGENT, label="shared", attributes={"ref": "agent:same"}))
+        store.save_graph(graph)
+    for tenant in ("blue", "green"):
+        result = store.query_inventory(tenant_id=tenant, scan_id="scan", asset_entity_types={"agent"}, search="agent:same")
+        assert {node.label for node in result["nodes"]} == {tenant, "shared"}
+        assert result["total"] == 2

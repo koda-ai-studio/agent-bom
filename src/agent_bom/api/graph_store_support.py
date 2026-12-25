@@ -16,7 +16,6 @@ __all__ = [
     "GraphStoreProtocol",
     "InvalidGraphCursorError",
     "MAX_NODE_PAGE_OFFSET",
-    "SQLITE_INVENTORY_SEARCH_CLAUSE",
     "_API_GRAPH_TENANT_TABLE_KEYS",
     "_CREATE_PRESET_TABLE_SQLITE",
     "_DYNAMIC_RELATIONSHIP_VALUES",
@@ -24,6 +23,7 @@ __all__ = [
     "decode_graph_cursor",
     "empty_snapshot_stats",
     "encode_graph_cursor",
+    "inventory_search",
     "revision_cached_stats",
 ]
 
@@ -241,9 +241,23 @@ def _unsupported_traversal_errors() -> tuple[type[BaseException], ...]:
     return (NeptuneGraphStoreUnsupportedOperationError,)
 
 
-SQLITE_INVENTORY_SEARCH_CLAUSE = (
-    "(LOWER(label) LIKE ? ESCAPE '\\' OR LOWER(json_remove(attributes, '$._agent_bom_canonical_id')) LIKE ? ESCAPE '\\')"
-)
+def inventory_search(search: str, *, postgres: bool = False) -> tuple[str, list[str]]:
+    """Apply the same search once before expanding facets. IDs are exact and case sensitive."""
+    value = search.strip()
+    if not value:
+        return "", []
+    token = f"%{_escape_like_query(value.lower())}%"
+    if postgres:
+        clause = (
+            "AND (n.id = %s OR LOWER(n.label) LIKE %s ESCAPE '\\' "
+            "OR LOWER((n.attributes::jsonb - '_agent_bom_canonical_id')::text) LIKE %s ESCAPE '\\')"
+        )
+    else:
+        clause = (
+            "AND (n.id = ? OR LOWER(n.label) LIKE ? ESCAPE '\\' "
+            "OR LOWER(json_remove(n.attributes, '$._agent_bom_canonical_id')) LIKE ? ESCAPE '\\')"
+        )
+    return clause, [value, token, token]
 
 
 def sqlite_member_edge_total(conn: Any, tenant_id: str, scan_id: str, where_sql: str, params: list[Any]) -> int:

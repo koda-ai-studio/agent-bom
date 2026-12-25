@@ -169,6 +169,17 @@ def graph_store(request: pytest.FixtureRequest) -> Any:
 
 
 class TestSeverityFloorKeepsTopologyOnEveryBackend:
+    def test_inventory_id_pivot_matches_its_facet_and_findings(self, graph_store: Any) -> None:
+        scope = {"tenant_id": "default", "scan_id": "sev-topo", "asset_entity_types": {"package", "agent"}}
+        result = graph_store.query_inventory(**scope, search=" pkg:express ")
+        assert result["total"] == 1
+        assert [n.id for n in result["nodes"]] == ["pkg:express"]
+        assert result["finding_summaries"]["pkg:express"]["total"] == 2
+        assert result["facets"]["severity"] == [{"value": "critical", "count": 1}]
+        assert not graph_store.query_inventory(**scope, search="pkg:express", entity_types={"agent"})["nodes"]
+        assert not graph_store.query_inventory(**scope, search="pkg:%")["nodes"]
+        assert graph_store.query_inventory(**scope, search="BILLING")["total"] == 1
+
     def test_inventory_query_is_exact_and_finding_aware(self, graph_store: Any) -> None:
         from agent_bom.graph.ocsf import FINDING_ENTITY_TYPES
 
