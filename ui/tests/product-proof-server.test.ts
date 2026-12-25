@@ -76,3 +76,23 @@ describe("owned product capture server", () => {
     await expect(ready).rejects.toThrow("Could not launch capture server");
   });
 });
+
+it("starts both independent capture groups and waits for failures before teardown", async () => {
+  const { capturePair } = await import("../scripts/product-proof-server.mjs");
+  const events: string[] = [];
+  let finish!: () => void;
+  const blocked = new Promise<void>(resolve => { finish = resolve; });
+  const result = capturePair(async () => {
+    events.push("desktop");
+    throw new Error("failed frame");
+  }, async () => {
+    events.push("scope");
+    await blocked;
+    events.push("settled");
+  }).catch((error: Error) => events.push(error.message));
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  expect(events).toEqual(["desktop", "scope"]);
+  finish();
+  await result;
+  expect(events).toEqual(["desktop", "scope", "settled", "failed frame"]);
+});

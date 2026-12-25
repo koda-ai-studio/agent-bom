@@ -48,3 +48,9 @@ export function waitForOwnedServer(url, child, { timeoutMs = 120_000 } = {}) {
     child.once("error", onError);
   });
 }
+
+// The shared browser and stage directory must survive until both groups stop.
+export async function capturePair(first, second) {
+  const results = await Promise.allSettled([first, second].map(run => Promise.resolve().then(run)));
+  for (const result of results) if (result.status === "rejected") throw result.reason;
+}
