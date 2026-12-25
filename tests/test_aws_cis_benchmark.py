@@ -1502,8 +1502,12 @@ class TestCheck17:
         exc = Exception("ReportNotPresent")
         exc.response = {"Error": {"Code": "ReportNotPresent"}}
         client.get_credential_report.side_effect = exc
-        result = _check_1_7(client)
+        with patch("agent_bom.cloud.aws_cis.iam_account.time") as clock:
+            result = _check_1_7(client)
         assert result.status == CheckStatus.ERROR
+        assert client.generate_credential_report.call_count == 10
+        assert clock.sleep.call_args_list == [((1,), {})] * 10
+        client.get_credential_report.assert_called_once_with()
 
 
 # ---------------------------------------------------------------------------
@@ -1546,8 +1550,12 @@ class TestCheck111:
         exc = Exception("ReportNotPresent")
         exc.response = {"Error": {"Code": "ReportNotPresent"}}
         client.get_credential_report.side_effect = exc
-        result = _check_1_11(client)
+        with patch("agent_bom.cloud.aws_cis.iam_access.time") as clock:
+            result = _check_1_11(client)
         assert result.status == CheckStatus.ERROR
+        assert client.generate_credential_report.call_count == 10
+        assert clock.sleep.call_args_list == [((1,), {})] * 10
+        client.get_credential_report.assert_called_once_with()
 
 
 # ---------------------------------------------------------------------------

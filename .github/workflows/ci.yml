@@ -1565,13 +1565,15 @@ jobs:
             exit 1
           fi
           WORKERS=$(uv run python scripts/ci_pytest_workers.py "${TESTS[@]}")
+          DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")
+          echo "Scheduler: $DIST"
           echo "Shard ${{ matrix.shard }}/16: ${#TESTS[@]} test modules, ${WORKERS} workers"
           # pytest re-collects the tests package once per module argument, which
           # cost 90-170 s per shard. Collect the root once and let
           # tests/_ci_selection.py ignore every module outside this shard.
           SELECTION=$(mktemp)
           printf '%s\n' "${TESTS[@]}" > "$SELECTION"
-          AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests -v --tb=short --durations=50 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist worksteal
+          AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests -v --tb=short --durations=50 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist "$DIST"
 
       # Smoke is skipped when these shards run; keep its isolated timing gates.
       - name: Run isolated graph and findings read budgets

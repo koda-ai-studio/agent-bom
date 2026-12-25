@@ -1331,7 +1331,8 @@ def test_correctness_pytest_lanes_use_every_runner_core() -> None:
         lines = [line for line in run.splitlines() if "uv run pytest " in line]
         assert lines
         for line in lines:
-            assert '-n "$WORKERS" --dist worksteal' in line, line
+            dist = '"$DIST"' if "AGENT_BOM_PYTEST_SELECTION=" in line else "worksteal"
+            assert f'-n "$WORKERS" --dist {dist}' in line, line
             assert "-n 2" not in line, line
 
 
