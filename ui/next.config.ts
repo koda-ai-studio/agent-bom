@@ -67,6 +67,17 @@ const nextConfig: NextConfig = {
         priority: 2,
         reuseExistingChunk: true,
       };
+      // Reuse the same exposure detail and credential labels when an
+      // investigation opens from a finding or a scan.
+      config.optimization.splitChunks.cacheGroups.exposureDetail = {
+        test: /[\\/]ui[\\/](?:components[\\/]exploit-story-block|lib[\\/]credential-basis)\.tsx?$/,
+        name: "exposure-detail",
+        minChunks: 2,
+        minSize: 0,
+        enforce: true,
+        priority: 2,
+        reuseExistingChunk: true,
+      };
       // Four independent graph, scan and chart chunks include the same D3
       // color conversion tables. Keep these together across lazy routes.
       config.optimization.splitChunks.cacheGroups.chartColors = {
