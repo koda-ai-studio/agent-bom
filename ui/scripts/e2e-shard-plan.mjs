@@ -87,7 +87,8 @@ export function plan(unitList, shards) {
   const bins = Array.from({ length: shards }, () => ({ seconds: 0, locations: [] }));
   // Place one catalog batch per runner first. Each batch visits several
   // application routes, even on the first run without recorded durations.
-  const catalog = unit => Number(unit.location.startsWith("e2e/route-catalog-accessibility.spec.ts:"));
+  const catalog = unit => unit.location.startsWith("e2e/route-catalog-accessibility.spec.ts:") ? 2
+    : Number(unit.location.startsWith("e2e/route-catalog-smoke.spec.ts:"));
   const ordered = [...unitList].sort((a, b) => catalog(b) - catalog(a) || b.seconds - a.seconds || a.location.localeCompare(b.location));
   for (const unit of ordered) {
     const bin = bins.reduce((best, candidate) => (candidate.seconds < best.seconds ? candidate : best));

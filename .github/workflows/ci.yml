@@ -1586,7 +1586,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1600,7 +1600,7 @@ jobs:
       - name: Run full correctness shard
         run: |
           set -euo pipefail
-          mapfile -t TESTS < <(uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 16)
+          mapfile -t TESTS < <(uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "${{ strategy.job-total }}")
           if [ "${#TESTS[@]}" -eq 0 ]; then
             echo "::error::shard ${{ matrix.shard }} selected no test modules" >&2
             exit 1
@@ -1608,7 +1608,7 @@ jobs:
           WORKERS=$(uv run python scripts/ci_pytest_workers.py "${TESTS[@]}")
           DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")
           echo "Scheduler: $DIST"
-          echo "Shard ${{ matrix.shard }}/16: ${#TESTS[@]} test modules, ${WORKERS} workers"
+          echo "Shard ${{ matrix.shard }}/${{ strategy.job-total }}: ${#TESTS[@]} test modules, ${WORKERS} workers"
           # pytest re-collects the tests package once per module argument, which
           # cost 90-170 s per shard. Collect the root once and let
           # tests/_ci_selection.py ignore every module outside this shard.

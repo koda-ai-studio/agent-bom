@@ -66,7 +66,7 @@ def test_measured_expensive_graph_modules_do_not_pile_up_on_one_shard():
         "tests/test_image_identity_and_partial_scan.py": 7.14,
     }
     files = discover_test_files(ROOT / "tests")
-    shards = plan_shards(files, total=16, durations=load_durations(DURATIONS_FILE))
+    shards = plan_shards(files, total=18, durations=load_durations(DURATIONS_FILE))
     assigned = [path for shard in shards for path in shard]
     assert len(assigned) == len(set(assigned)) == len(files)
     assert set(assigned) == set(files)
@@ -84,7 +84,7 @@ def test_correctness_plan_reserves_serial_budget_cost_only_for_the_full_lane(tmp
     for path in files:
         path.touch()
     weights = dict.fromkeys(files, 20.0)
-    full = plan_shards(files, total=16, durations=weights)
+    full = plan_shards(files, total=18, durations=weights)
     assert all(full)
     assert sorted(p for batch in full for p in batch) == sorted(files)
     assert len(full[0]) < min(map(len, full[1:]))
@@ -148,7 +148,7 @@ def test_isolated_graph_timings_have_headroom_on_large_plans(tmp_path):
     for path in files:
         path.touch()
     weights = dict.fromkeys(files, 16.0)
-    shards = plan_shards(files, total=16, durations=weights)
+    shards = plan_shards(files, total=18, durations=weights)
     # The serial budgets alone took 51 seconds in multiple hosted runs.
     assert (min(map(len, shards[1:])) - len(shards[0])) * 16 / 4 >= 51
     assert sorted(p for shard in shards for p in shard) == sorted(files)

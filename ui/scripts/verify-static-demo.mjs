@@ -12,6 +12,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
+import { runBatches } from "./static-demo-batches.mjs";
 import { exportedRoutes } from "./generate-static-demo-data.mjs";
 import { startStaticDemoServer } from "./static-demo-server.mjs";
 
@@ -49,7 +50,9 @@ async function main() {
   const problems = [];
   let requests = 0;
   try {
-    for (const viewport of VIEWPORTS) for (const theme of ["light", "dark"]) {
+    const routes = await exportedRoutes(outDir);
+    const demoRoutes = new Set(JSON.parse(await fs.readFile(path.join(outDir, "demo-data", "routes.json"), "utf8")).routes);
+    const inspect = async (viewport, theme, batch) => {
       const context = await browser.newContext({ viewport, colorScheme: theme });
       const page = await context.newPage();
       await page.addInitScript((mode) => localStorage.setItem("agent-bom-theme", mode), theme);
@@ -73,6 +76,24 @@ async function main() {
           problems.push(`${label}: no sample data for ${url.searchParams.get("path")} on ${new URL(page.url()).pathname}`);
         }
       });
+      if (batch) {
+        // Every exported route: recorded pages show data, the rest show the panel, none an error.
+        for (const route of batch) {
+          await page.goto(`${server.origin}${basePath}${route}`, { waitUntil: "networkidle" });
+          await page.waitForTimeout(300);
+          const panel = await page.getByTestId("static-demo-unavailable").isVisible();
+          const text = await page.locator("#main-content").innerText().catch(() => "");
+          if (demoRoutes.has(route) === panel) problems.push(`${route}: ${panel ? "panel shown on a recorded page" : "unrecorded page rendered without the panel"}`);
+          if (ERROR_TEXT.test(text)) problems.push(`${route}: error state: ${text.match(ERROR_TEXT)[0]}`);
+          if (WALL_CLOCK_AGE.test(text)) problems.push(`${route}: wall-clock age: ${text.match(WALL_CLOCK_AGE)[0]}`);
+          if (!(await page.getByTestId("static-demo-banner").isVisible())) problems.push(`${route}: demo banner not visible`);
+          const hidden = await page.getByRole("navigation").getByRole("link").evaluateAll((links, base) => links
+            .map((link) => new URL(link.href).pathname.slice(base.length) || "/"), basePath);
+          for (const href of hidden) if (!demoRoutes.has(href.replace(/\/+$/, "") || "/")) problems.push(`${route}: nav links to ${href}, which is not in the demo`);
+        }
+        await context.close();
+        return;
+      }
       for (const [name, route, expected, forbidden] of PAGES) {
         await page.goto(`${server.origin}${basePath}${route}`, { waitUntil: "networkidle" });
         await page.waitForTimeout(600);
@@ -86,30 +107,13 @@ async function main() {
         if (overflow > 0) problems.push(`${label} ${name}: horizontal overflow ${overflow}px`);
         if (shots) await page.screenshot({ path: path.join(shots, `${name}-${theme}-${viewport.width}.png`) });
       }
-      const demoRoutes = new Set(JSON.parse(await fs.readFile(path.join(outDir, "demo-data", "routes.json"), "utf8")).routes);
-      const unavailable = (await exportedRoutes(outDir)).filter((route) => !demoRoutes.has(route));
+      const unavailable = routes.filter((route) => !demoRoutes.has(route));
       if (unavailable.length) {
         await page.goto(`${server.origin}${basePath}${unavailable[0]}`, { waitUntil: "networkidle" });
         if (!(await page.getByTestId("static-demo-unavailable").isVisible())) problems.push(`${label}: not-in-demo panel missing on ${unavailable[0]}`);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         if (overflow > 0) problems.push(`${label} not-in-demo: horizontal overflow ${overflow}px`);
         if (shots) await page.screenshot({ path: path.join(shots, `not-in-demo-${theme}-${viewport.width}.png`) });
-      }
-      if (viewport.width === 1440 && theme === "light") {
-        // Every exported route: recorded pages show data, the rest show the panel, none an error.
-        for (const route of await exportedRoutes(outDir)) {
-          await page.goto(`${server.origin}${basePath}${route}`, { waitUntil: "networkidle" });
-          await page.waitForTimeout(300);
-          const panel = await page.getByTestId("static-demo-unavailable").isVisible();
-          const text = await page.locator("#main-content").innerText().catch(() => "");
-          if (demoRoutes.has(route) === panel) problems.push(`${route}: ${panel ? "panel shown on a recorded page" : "unrecorded page rendered without the panel"}`);
-          if (ERROR_TEXT.test(text)) problems.push(`${route}: error state: ${text.match(ERROR_TEXT)[0]}`);
-          if (WALL_CLOCK_AGE.test(text)) problems.push(`${route}: wall-clock age: ${text.match(WALL_CLOCK_AGE)[0]}`);
-          if (!(await page.getByTestId("static-demo-banner").isVisible())) problems.push(`${route}: demo banner not visible`);
-          const hidden = await page.getByRole("navigation").getByRole("link").evaluateAll((links, base) => links
-            .map((link) => new URL(link.href).pathname.slice(base.length) || "/"), basePath);
-          for (const href of hidden) if (!demoRoutes.has(href.replace(/\/+$/, "") || "/")) problems.push(`${route}: nav links to ${href}, which is not in the demo`);
-        }
       }
       if (viewport.width === 1440 && theme === "light") {
         // Overview severity tiles and the Findings lanes read the same sample estate.
@@ -165,7 +169,14 @@ async function main() {
         if (shots) await page.screenshot({ path: path.join(shots, `write-refused-${theme}-${viewport.width}.png`) });
       }
       await context.close();
-    }
+    };
+    // Exercise every theme and viewport independently, then check every
+    // exported route with the same request and response guards on desktop.
+    const scenarios = VIEWPORTS.flatMap(viewport => ["light", "dark"].map(theme => ({ viewport, theme })));
+    await runBatches(scenarios, async group => {
+      for (const { viewport, theme } of group) await inspect(viewport, theme);
+    });
+    await runBatches(routes, batch => inspect(VIEWPORTS[0], "light", batch));
   } finally {
     await browser.close();
     await server.close();

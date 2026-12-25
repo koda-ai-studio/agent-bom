@@ -22,6 +22,7 @@ import { CREATED_AT } from "./product-proof-fixtures.mjs";
 import { staticDemoDataKey, staticDemoQueryKey } from "../lib/static-demo-key.mjs";
 import { installStaticDemoRoutes } from "./static-demo-routes.mjs";
 import { startStaticDemoServer } from "./static-demo-server.mjs";
+import { runBatches, sharePending } from "./static-demo-batches.mjs";
 import { createStaticDemoCoverage } from "./static-demo-coverage.mjs";
 
 const UI_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -35,6 +36,8 @@ const DEEP_LINKS = [
   // The Investigation journey: each step reads its own evidence for the headline path.
   "/security-graph?step=impact", "/security-graph?step=owner", "/security-graph?step=fix", "/remediation?view=verification",
   `/remediation?scan=${FIXTURE_SCAN_ID}`,
+];
+const ASSET_LINKS = [
   // Inventory drill-downs need exact component/snapshot answers, not the unfiltered page.
   ...fixtureGraph.nodes.flatMap(node => ["/findings", "/compliance"].map(route =>
     `${route}?${new URLSearchParams({ asset: node.id, scan: FIXTURE_SCAN_ID })}`)),
@@ -123,39 +126,49 @@ async function main() {
       }, apiPath);
     };
 
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await page.route("**/demo-data/**", async (route) => {
-      const apiPath = new URL(route.request().url()).searchParams.get("path") ?? "";
-      // The UI asks for the exact-query file first, then the path file.
-      const key = path.basename(new URL(route.request().url()).pathname, ".json");
-      const exactQuery = key === staticDemoQueryKey(apiPath);
-      if (!apiPath.startsWith("/") || (key !== staticDemoDataKey(apiPath) && !exactQuery)) return route.fulfill({ status: 404, body: "" });
-      const read = { exactQuery, apiPath, route: appRoute(page.url()) };
-      if (coverage.alreadyUnanswered(key, read)) return route.fulfill({ status: 404, body: "" });
-      if (!recorded.has(key)) {
-        const { status, body } = await answer(apiPath);
-        let json;
-        try { json = status === 200 ? JSON.parse(body) : undefined; } catch { json = undefined; }
-        if (json !== undefined && body.length > MAX_RESPONSE_BYTES) {
-          oversized.add(apiPath.split("?")[0]);
-          json = undefined;
-        }
-        if (json === undefined) {
+    const routes = await exportedRoutes(outDir);
+    const pending = sharePending();
+    const record = async batch => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.route("**/demo-data/**", async (route) => {
+        const apiPath = new URL(route.request().url()).searchParams.get("path") ?? "";
+        // The UI asks for the exact-query file first, then the path file.
+        const key = path.basename(new URL(route.request().url()).pathname, ".json");
+        const exactQuery = key === staticDemoQueryKey(apiPath);
+        if (!apiPath.startsWith("/") || (key !== staticDemoDataKey(apiPath) && !exactQuery)) return route.fulfill({ status: 404, body: "" });
+        const read = { exactQuery, apiPath, route: appRoute(page.url()) };
+        if (coverage.alreadyUnanswered(key, read)) return route.fulfill({ status: 404, body: "" });
+        const value = recorded.get(key) ?? await pending(key, async () => {
+          const { status, body } = await answer(apiPath);
+          let json;
+          try { json = status === 200 ? JSON.parse(body) : undefined; } catch { json = undefined; }
+          if (json !== undefined && body.length > MAX_RESPONSE_BYTES) {
+            oversized.add(apiPath.split("?")[0]);
+            json = undefined;
+          }
+          if (json === undefined) return undefined;
+          const serialized = JSON.stringify(json);
+          await fs.writeFile(path.join(dataDir, `${key}.json`), serialized);
+          recorded.set(key, serialized);
+          return serialized;
+        });
+        if (value === undefined) {
           coverage.noAnswer(key, read);
           return route.fulfill({ status: 404, body: "" });
         }
-        recorded.set(key, JSON.stringify(json));
-        await fs.writeFile(path.join(dataDir, `${key}.json`), recorded.get(key));
+        return route.fulfill({ status: 200, contentType: "application/json", body: value });
+      });
+      for (const route of batch) {
+        await page.goto(`${server.origin}${basePath}${route}`, { waitUntil: "networkidle" });
+        await page.waitForTimeout(400);
+        const landed = appRoute(page.url());
+        if (routes.includes(route) && landed !== route) redirects.set(route, landed);
       }
-      return route.fulfill({ status: 200, contentType: "application/json", body: recorded.get(key) });
-    });
-    const routes = await exportedRoutes(outDir);
-    for (const route of [...routes, ...DEEP_LINKS]) {
-      await page.goto(`${server.origin}${basePath}${route}`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(400);
-      const landed = appRoute(page.url());
-      if (routes.includes(route) && landed !== route) redirects.set(route, landed);
-    }
+      await page.close();
+    };
+    // Establish canonical path responses before any filtered drill-downs.
+    await record([...routes, ...DEEP_LINKS]);
+    await runBatches(ASSET_LINKS, record);
     // A redirecting page is in the demo only when the page it lands on is.
     const complete = (route) => !incomplete.has(route) && !WRITE_ONLY_ROUTES.has(route);
     const included = routes.filter((route) => complete(route) && (!redirects.has(route) || complete(redirects.get(route))));

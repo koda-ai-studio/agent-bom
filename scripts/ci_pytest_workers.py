@@ -49,6 +49,8 @@ def worker_count(files: Iterable[str], *, cpus: int | None) -> int:
 # every worker they touch. Use xdist's file scheduling only on their shards.
 SEEDED_READS = frozenset(
     {
+        "tests/api/test_graph_node_aggregates.py",
+        "tests/test_agent_count_populations.py",
         "tests/test_mcp_graph_agent_parity.py",
         "tests/test_graph_demo_identity_contracts.py",
         "tests/test_demo_estate_read_parity.py",

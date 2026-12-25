@@ -85,3 +85,11 @@ it("does not shift a file with inserted declarations",()=>{
   const timing={"a:3":2, "a:7":11, "other:2":4};
   expect(units([["a:5",null],["a:8",null]],timing).map((u:Unit)=>u.seconds)).toEqual([4,4]);
 });
+
+it("keeps full-route smoke away from accessibility sweeps when a runner is free", () => {
+  const jobs = Array.from({length:8}, (_,i)=>({location:`e2e/route-catalog-accessibility.spec.ts:${30+i}`, seconds:20}));
+  const heavy = Array.from({length:4}, (_,i)=>({location:`e2e/page.spec.ts:${80+i}`, seconds:35}));
+  const smoke = {location:"e2e/route-catalog-smoke.spec.ts:5", seconds:14};
+  const bins: Bin[] = plan([...jobs,...heavy,smoke],12);
+  expect(bins.filter(bin=>bin.locations.some(name=>name.includes("route-catalog-")))).toHaveLength(9);
+});

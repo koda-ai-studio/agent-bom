@@ -478,7 +478,7 @@ def test_shards_run_the_whole_suite_on_the_merge_result() -> None:
     assert "cancel-in-progress" not in shard.get("concurrency", {})
 
     run = next(step["run"] for step in shard["steps"] if step.get("name") == SHARD_STEP)
-    assert f"--total {len(indexes)}" in run
+    assert '--total "${{ strategy.job-total }}"' in run
     assert '--index "${{ matrix.shard }}"' in run
     assert "--durations=" in run
     main_run = next(step["run"] for step in _full()["jobs"]["test-main"]["steps"] if step.get("name") == "Run full correctness suite")
@@ -1432,12 +1432,12 @@ def test_workflow_classifier_combines_writer_and_shared_input_routing(tmp_path) 
         assert values["docs_only"] == "false"
 
 
-def test_merge_group_full_suite_runs_in_sixteen_balanced_shards() -> None:
+def test_merge_group_full_suite_runs_in_eighteen_balanced_shards() -> None:
     job = _ci()["jobs"]["test-shard"]
     assert "github.event_name == 'merge_group'" in job["if"]
-    assert job["strategy"]["matrix"]["shard"] == list(range(16))
+    assert job["strategy"]["matrix"]["shard"] == list(range(18))
     run = next(step["run"] for step in job["steps"] if step.get("name") == "Run full correctness shard")
-    assert 'scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 16' in run
+    assert 'scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "${{ strategy.job-total }}"' in run
     # The shard collects the test root once; the selection plugin keeps exactly its modules.
     assert 'printf \'%s\\n\' "${TESTS[@]}" > "$SELECTION"' in run
     pytest_line = next(line for line in run.splitlines() if "uv run pytest " in line)

@@ -42,8 +42,14 @@ def _arguments(node: ast.FunctionDef) -> set[str]:
 
 def _shared_modules() -> list[Path]:
     return sorted(
-        path for path in _TESTS.rglob("test_*.py") if any("shared_demo_estate_client" in _arguments(node) for node in _test_functions(path))
+        path
+        for path in _TESTS.rglob("test_*.py")
+        if b"shared_demo_estate_client" in path.read_bytes()
+        and any("shared_demo_estate_client" in _arguments(node) for node in _test_functions(path))
     )
+
+
+_SHARED_MODULES = _shared_modules()
 
 
 def test_a_second_seed_in_one_process_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -55,10 +61,14 @@ def test_a_second_seed_in_one_process_is_refused(monkeypatch: pytest.MonkeyPatch
 
 
 def test_shared_seed_modules_exist() -> None:
-    assert _shared_modules(), "no module uses shared_demo_estate_client"
+    from scripts.ci_pytest_workers import SEEDED_READS
+
+    modules = {path.relative_to(_TESTS.parent).as_posix() for path in _SHARED_MODULES}
+    assert modules, "no module uses shared_demo_estate_client"
+    assert modules <= SEEDED_READS, f"Shared snapshots would be rebuilt on multiple workers in {modules - SEEDED_READS}"
 
 
-@pytest.mark.parametrize("path", _shared_modules(), ids=lambda path: path.name)
+@pytest.mark.parametrize("path", _SHARED_MODULES, ids=lambda path: path.name)
 def test_shared_seed_modules_only_read(path: Path) -> None:
     """A module on the shared seed never mixes in per-test seeds, patches, or writes."""
     problems: list[str] = []
