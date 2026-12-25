@@ -1,3 +1,4 @@
+import { AccessProvider } from "./access-provider";
 import { type CSSProperties } from "react";
 import { assetIcon } from "@/lib/asset-icon-registry";
 import { roleBindings } from "@/lib/access-bindings";
@@ -26,7 +27,7 @@ export function AssetCard({node, root, select, active=true}:{
     .filter(x => typeof x === "string" && x).join(" · ") || context || "Scope not recorded";
   return <button className={s.node} data-active={active} aria-pressed={id===root} onClick={()=>select(id)} title={[node.label,scope,id].join("\n")}>
     <Icon aria-hidden="true"/>
-    <small>{node.entity_type.replaceAll("_"," ")}</small>
+    <small><AccessProvider provider={d?.cloud_provider || a?.cloud_provider}/>{node.entity_type.replaceAll("_"," ")}</small>
     <strong>{node.label}</strong>
     <span>{scope}</span>
   </button>;
@@ -46,7 +47,7 @@ export function AccessMap({routes,path,nodes,root,reverse,select,inspect,open}:{
           const edge=route[j], node=nodes.get(id)!;
           return <div key={id}>
             <button className={m.name} title={id} onClick={()=>select(id)}>{node.label}
-              <small>{[node.entity_type.replaceAll("_"," "),node.dimensions?.cloud_provider,node.attributes?.account_id,node.dimensions?.environment]
+              <small><AccessProvider provider={node.dimensions?.cloud_provider || node.attributes?.cloud_provider}/>{[node.entity_type.replaceAll("_"," "),node.dimensions?.cloud_provider,node.attributes?.account_id,node.dimensions?.environment]
                 .filter(x=>typeof x==="string" && x).join(" · ")}</small>
             </button>
             {edge && <button className={m.pill} onClick={()=>open(route,j)}
