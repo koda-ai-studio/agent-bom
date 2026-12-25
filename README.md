@@ -87,8 +87,8 @@ Gate pull requests with one line in a workflow:
 
 No agents configured yet? `uvx agent-bom scan --demo --offline` scans a bundled sample.
 Exit `1` is expected because the sample trips the security gate. On your own
-project, exit `1` can mean a security gate tripped or coverage was incomplete.
-Inspect the report and coverage ([exit codes](site-docs/reference/exit-codes.md),
+project, exit `1` can mean a security gate or incomplete assessment. Always
+inspect the report and coverage ([exit codes](site-docs/reference/exit-codes.md),
 [first-run guide](docs/FIRST_RUN.md)).
 
 Add `--offline` to the dashboard quickstart to stay off the network. Offline
