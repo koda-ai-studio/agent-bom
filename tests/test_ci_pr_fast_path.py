@@ -252,3 +252,16 @@ def test_only_result_checks_use_lightweight_runners() -> None:
         assert job["permissions"] == {"contents": "read"}
         assert job["timeout-minutes"] <= 5
         assert all("run" in step and "uses" not in step for step in job["steps"])
+
+
+def test_dashboard_type_metadata_can_only_be_seeded_by_trusted_main_builds() -> None:
+    job = _ci()["jobs"]["ui-standalone"]
+    save = next(step for step in job["steps"] if step.get("name") == "Save dashboard type metadata")
+    for event in EVENTS:
+        for context in _contexts(event):
+            if event == "schedule":
+                assert _runs(job, context)
+            for ref in ("refs/heads/main", "refs/heads/other", "refs/pull/17/merge"):
+                context["github"].ref = ref
+                trusted = ref == "refs/heads/main" and event in ("push", "schedule")
+                assert _runs(save, context) == trusted

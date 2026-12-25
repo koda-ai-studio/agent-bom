@@ -1040,8 +1040,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+      # Queue-proven pushes skip this build. Let the existing nightly build
+      # on main refresh incremental type data without another runner.
       - name: Save dashboard type metadata
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ui/.next/cache/.tsbuildinfo
