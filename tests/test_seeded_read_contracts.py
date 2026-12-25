@@ -48,3 +48,33 @@ def test_comparable_history_has_no_placeholder_reason(shared_demo_estate_client)
     rendered = render_markdown(shared_demo_estate_client.get("/v1/brief").json())
     history = rendered.split("## Scope-specific scan history", 1)[1]
     assert "Not recorded" not in history
+
+
+def test_demo_estate_operator_surfaces_answer_with_documented_errors(shared_demo_estate_client: TestClient) -> None:
+    statuses = {
+        path: shared_demo_estate_client.get(path).status_code
+        for path in (
+            "/v1/governance",
+            "/v1/governance/findings",
+            "/v1/self-posture",
+            "/v1/cortex/telemetry",
+            "/v1/cortex/health",
+            "/v1/cortex/agents/demo/telemetry",
+            "/v1/posture/webhooks/outbox",
+            "/v1/posture/webhooks/outbox/stats",
+        )
+    }
+    assert statuses == {
+        # Governance and Cortex reads spend the operator's own Snowflake
+        # identity: admin-only, and the demo's anonymous principal is a viewer.
+        "/v1/governance": 403,
+        "/v1/governance/findings": 403,
+        "/v1/cortex/telemetry": 403,
+        "/v1/cortex/health": 403,
+        "/v1/cortex/agents/demo/telemetry": 403,
+        # The public demo hides self-posture.
+        "/v1/self-posture": 404,
+        # The outbox is analyst-only; the demo's anonymous principal is a viewer.
+        "/v1/posture/webhooks/outbox": 403,
+        "/v1/posture/webhooks/outbox/stats": 403,
+    }

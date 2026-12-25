@@ -992,6 +992,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Keep the production sources, runner scripts and reference fixtures.
+          sparse-checkout: |
+            .github/actions
+            scripts
+            examples
+            ui
           persist-credentials: false
       - uses: ./.github/actions/setup-ui
       # Incremental TypeScript rechecks changed inputs. Never cache compiled
@@ -1010,7 +1016,7 @@ jobs:
           npm ci
           # List once against this checkout while webpack compiles. A planner
           # failure must block publication even when the dashboard builds.
-          node scripts/e2e-shard-plan.mjs --check 8 --json > "$RUNNER_TEMP/browser-plan.json" &
+          node scripts/e2e-shard-plan.mjs --check 12 --json > "$RUNNER_TEMP/browser-plan.json" &
           planner=$!
           npm run build
           wait "$planner"
@@ -1139,7 +1145,7 @@ jobs:
   # Browser workers serve the same immutable build. The required gate below
   # still rejects missing shards and incomplete product proof.
   ui-e2e-shard:
-    name: UI E2E shard (${{ matrix.shard }}/8)
+    name: UI E2E shard (${{ matrix.shard }}/12)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [changes, ui-standalone]
@@ -1151,12 +1157,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Keep the production sources, runner scripts and reference fixtures.
+          sparse-checkout: |
+            .github/actions
+            scripts
+            examples
+            ui
           persist-credentials: false
 
       - name: Set up UI toolchain
@@ -1187,7 +1199,7 @@ jobs:
         # shard that ran three times as long as another. Every listed test is in exactly one shard.
         run: |
           cd ui
-          node scripts/e2e-shard-plan.mjs --shard ${{ matrix.shard }}/8 --from-plan > "$RUNNER_TEMP/e2e-shard.txt"
+          node scripts/e2e-shard-plan.mjs --shard ${{ matrix.shard }}/12 --from-plan > "$RUNNER_TEMP/e2e-shard.txt"
           # Measure paint without concurrent browsers. All other locations,
           # including route, accessibility and graph checks, run once below.
           PAINT=()

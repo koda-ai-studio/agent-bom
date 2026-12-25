@@ -1566,13 +1566,13 @@ def test_extras_audit_skips_only_proven_unchanged_dependency_inputs() -> None:
     assert "uv sync --frozen" in install
 
 
-UI_E2E_SHARDS = 8
+UI_E2E_SHARDS = 12
 
 
 def test_full_browser_plan_includes_the_graph_and_route_regression_specs() -> None:
     job = _ci()["jobs"]["ui-standalone"]
     command = next(step["run"] for step in job["steps"] if step.get("name") == "UI production build")
-    assert "node scripts/e2e-shard-plan.mjs --check 8 --json" in command
+    assert f"node scripts/e2e-shard-plan.mjs --check {UI_E2E_SHARDS} --json" in command
     assert 'wait "$planner"' in command
     assert job["outputs"]["browser_plan"] == "${{ steps.build.outputs.browser_plan }}"
     for name in (
