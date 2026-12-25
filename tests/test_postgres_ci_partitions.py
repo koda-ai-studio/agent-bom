@@ -67,11 +67,11 @@ def test_upgrade_proofs_run_once_but_every_partition_uses_a_migrated_database() 
     job = _job()
     steps = {step.get("name"): step for step in job["steps"]}
     partitions = job["strategy"]["matrix"]["partition"]
-    assert {0, 1}.issubset(partitions)
+    assert {0, 2}.issubset(partitions)
     for title, partition in [
         ("Verify Alembic bootstrap and init.sql forward upgrade", 0),
         ("Postgres schema parity — both bootstrap paths must render one schema", 0),
-        ("Verify populated tenant job key upgrades", 1),
+        ("Verify populated tenant job key upgrades", 2),
     ]:
         assert steps[title].get("if") == f"matrix.partition == {partition}"
         assert not steps[title].get("continue-on-error")

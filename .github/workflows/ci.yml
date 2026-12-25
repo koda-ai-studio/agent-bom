@@ -2093,8 +2093,10 @@ jobs:
             uv run alembic -c deploy/supabase/postgres/alembic.ini upgrade head
 
       # init.sql requires the cluster roles created by provisioning and migration.
+      # Keep this serial proof off the runner that rebuilds the entire
+      # demo estate. Partition 2 had the most headroom across eight runs.
       - name: Verify populated tenant job key upgrades
-        if: matrix.partition == 1
+        if: matrix.partition == 2
         env:
           AGENT_BOM_TEST_ADMIN_URL: postgresql://postgres:testpass@127.0.0.1:5432/postgres
         run: uv run pytest tests/test_jobs_key_migration.py -q --tb=short
