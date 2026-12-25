@@ -392,8 +392,17 @@ def test_graph_emits_inventory_nodes_and_overlays(monkeypatch: pytest.MonkeyPatc
     assert user_node in nodes
     assert nodes[role_node].entity_type == EntityType.ROLE
 
-    # Effective-permissions overlay turned the admin role's CAN_ACCESS into
-    # HAS_PERMISSION edges over the inventoried resources.
+    # Summary privilege alone cannot prove a grant. Exercise the positive
+    # permission overlay separately with an explicit resource relationship.
+    from agent_bom.graph.edge import UnifiedEdge
+    from agent_bom.graph.effective_permissions import apply_effective_permissions
+
+    assert not any(
+        e.source == role_node and e.target == bucket_id and e.relationship in {RelationshipType.CAN_ACCESS, RelationshipType.HAS_PERMISSION}
+        for e in graph.edges
+    )
+    graph.add_edge(UnifiedEdge(source=role_node, target=bucket_id, relationship=RelationshipType.CAN_ACCESS))
+    apply_effective_permissions(graph)
     has_perm = [e for e in graph.edges if e.relationship == RelationshipType.HAS_PERMISSION and e.source == role_node]
     assert has_perm
 
@@ -844,9 +853,21 @@ def test_graph_user_admin_via_group_surfaces_effective_permission() -> None:
     # Group + membership + group policy are all in the graph.
     assert any(e.relationship == RelationshipType.MEMBER_OF and e.source == user_node and e.target == group_node for e in graph.edges)
     assert any(e.relationship == RelationshipType.ATTACHED and e.source == group_node and e.target == policy_node for e in graph.edges)
-    # The user is admin ONLY via the group, yet surfaces effective access to the
-    # bucket, marked as group-inherited (not a privilege escalation).
     bucket_node = "cloud_resource:aws:s3:bucket:prod-bucket"
+    assert not any(e.source == user_node and e.target == bucket_node for e in graph.edges)
+    # Summary privilege alone cannot prove a grant. Exercise the positive
+    # permission overlay separately with an explicit resource relationship.
+    from agent_bom.graph.edge import UnifiedEdge
+    from agent_bom.graph.effective_permissions import apply_effective_permissions
+
+    assert not any(
+        e.source == group_node
+        and e.target == bucket_node
+        and e.relationship in {RelationshipType.CAN_ACCESS, RelationshipType.HAS_PERMISSION}
+        for e in graph.edges
+    )
+    graph.add_edge(UnifiedEdge(source=group_node, target=bucket_node, relationship=RelationshipType.CAN_ACCESS))
+    apply_effective_permissions(graph)
     user_perms = {
         e.target: e.evidence.get("access")
         for e in graph.edges

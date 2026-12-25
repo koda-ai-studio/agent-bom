@@ -1337,8 +1337,21 @@ def test_graph_gcp_group_binding_surfaces_effective_permission() -> None:
     graph = _build_graph_from_inventory(payload)
     group_node = "group:gcp:admins@example.com"
     assert graph.nodes[group_node].entity_type == EntityType.GROUP
-    # The admin group reaches the project's bucket (effective permission).
     bucket_node = "cloud_resource:gcp:gcs:bucket:data-lake"
+    assert any(e.source == group_node and e.relationship == RelationshipType.ATTACHED for e in graph.edges)
+    # Summary privilege alone cannot prove a grant. Exercise the positive
+    # permission overlay separately with an explicit resource relationship.
+    from agent_bom.graph.edge import UnifiedEdge
+    from agent_bom.graph.effective_permissions import apply_effective_permissions
+
+    assert not any(
+        e.source == group_node
+        and e.target == bucket_node
+        and e.relationship in {RelationshipType.CAN_ACCESS, RelationshipType.HAS_PERMISSION}
+        for e in graph.edges
+    )
+    graph.add_edge(UnifiedEdge(source=group_node, target=bucket_node, relationship=RelationshipType.CAN_ACCESS))
+    apply_effective_permissions(graph)
     group_perms = [
         e for e in graph.edges if e.relationship == RelationshipType.HAS_PERMISSION and e.source == group_node and e.target == bucket_node
     ]
