@@ -123,3 +123,32 @@ def test_read_only_coverage_stays_with_its_module_seed():
         assert distribution([f"tests/{module}"]) == "loadfile"
         assert distribution([f"tests/{module}", *MEMORY_HEAVY_MODULES]) == "worksteal"
         assert "shared_demo_estate_client" in (ROOT / "tests" / module).read_text()
+
+
+def test_per_case_rebuilds_do_not_serialize_behind_module_fixture_scheduling():
+    from scripts.ci_pytest_workers import distribution
+    from scripts.ci_shard_balance import balance_shards
+
+    shared = Path("tests/test_graph_demo_identity_contracts.py")
+    rebuild = Path("tests/test_demo_estate_bootstrap_rebuild.py")
+    showcase = Path("tests/test_showcase_graph_seeding.py")
+    # An arbitrary affected-test selection can contain both fixture lifetimes.
+    for suite in (showcase, rebuild):
+        assert distribution([str(shared), str(suite)]) == "worksteal"
+    weights = {rebuild: 208.0, showcase: 221.0, shared: 94.0, Path("tests/test_large.py"): 300.0}
+    shards = balance_shards(weights, total=3, capacity_aware=True)
+    assert sorted(p for shard in shards for p in shard) == sorted(weights)
+    assert next(shard for shard in shards if shared in shard) == sorted([shared, Path("tests/test_large.py")])
+
+
+def test_isolated_graph_timings_have_headroom_on_large_plans(tmp_path):
+    from scripts.pytest_ci_plan import plan_shards
+
+    files = [tmp_path / f"test_{index}.py" for index in range(640)]
+    for path in files:
+        path.touch()
+    weights = dict.fromkeys(files, 16.0)
+    shards = plan_shards(files, total=16, durations=weights)
+    # The serial budgets alone took 51 seconds in multiple hosted runs.
+    assert (min(map(len, shards[1:])) - len(shards[0])) * 16 / 4 >= 51
+    assert sorted(p for shard in shards for p in shard) == sorted(files)

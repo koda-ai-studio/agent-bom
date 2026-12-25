@@ -62,9 +62,18 @@ SEEDED_READS = frozenset(
 )
 
 
+# A file scheduler would force every independent per-test rebuild onto
+# one worker. Leave those tests available to idle workers instead.
+PARALLEL_REBUILDS = MEMORY_HEAVY_MODULES | {
+    "tests/test_demo_estate_bootstrap_rebuild.py",
+    "tests/test_showcase_graph_seeding.py",
+    "tests/test_demo_estate_suppression_parity.py",
+}
+
+
 def distribution(files: Iterable[str]) -> str:
     selected = {PurePosixPath(path).as_posix() for path in files}
-    if selected & SEEDED_READS and not selected & MEMORY_HEAVY_MODULES:
+    if selected & SEEDED_READS and not selected & PARALLEL_REBUILDS:
         return "loadfile"
     return "worksteal"
 
