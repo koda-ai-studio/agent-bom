@@ -305,3 +305,15 @@ def test_graph_budget_uses_the_same_verified_checkout_as_correctness() -> None:
     assert graph[3]["uses"] == "./.github/actions/setup-python"
     assert not any(step.get("continue-on-error") for step in graph[1:])
     assert "if" not in _step(jobs["graph-performance"], "Run measured graph scale assertion")
+
+
+def test_security_checkout_retry_keeps_the_same_history_and_cannot_skip_scanners() -> None:
+    jobs = _ci()["jobs"]
+    steps = jobs["security"]["steps"]
+    first, retry, verify = steps[:3]
+    assert first["id"] == "source" and "if" not in first
+    assert first["timeout-minutes"] == 1 and first["continue-on-error"] is True
+    assert retry["uses"] == first["uses"] and retry["with"] == first["with"]
+    assert retry["if"] == "steps.source.outcome != 'success'"
+    assert verify == jobs["test-shard"]["steps"][2]
+    assert not any(step.get("continue-on-error") for step in steps[1:])

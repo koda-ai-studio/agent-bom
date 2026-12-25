@@ -322,8 +322,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Bound the first fetch, even when the connection never makes progress.
+      # Only the checkout can retry. Both paths require the same source.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: source
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &security-history
           # The Docker base-image policy gate uses `git blame --porcelain` to
           # read the commit timestamp of `# pending-digest` markers and reject
           # them past 24h. A shallow checkout (the default fetch-depth=1) makes
@@ -336,6 +341,16 @@ jobs:
           # Preserve blame, release tags and base lockfiles. Historical
           # file contents are fetched only when a guard requests them.
           filter: blob:none
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Retry incomplete security checkout
+        if: steps.source.outcome != 'success'
+        with: *security-history
+
+      - &verify-source
+        name: Verify source
+        id: verified
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       # Static guard against the two release-workflow startup_failure classes
       # that GitHub reports with no logs and actionlint does not model:
@@ -1621,10 +1636,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - &verify-source
-        name: Verify source
-        id: verified
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - *verify-source
 
       - uses: ./.github/actions/setup-python
         with:
