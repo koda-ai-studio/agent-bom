@@ -1565,8 +1565,8 @@ export const GRAPH_EDGE_KIND_META: Record<GraphEdgeKindKey, GraphEdgeKindMeta> =
     "traversal_class": "finding"
   },
   "role_binding": {
-    "label": "Role Binding",
-    "color": "#6b7280",
+    "label": "Role assignment (effective access unconfirmed)",
+    "color": "#0d9488",
     "category": "governance",
     "direction": "directed",
     "source_types": [

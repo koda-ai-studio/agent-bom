@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
-from agent_bom.graph import FINDING_ENTITY_TYPES, EntityType, GraphLayout, GraphSemanticLayer, RelationshipType
+from agent_bom.graph import (
+    ENTITY_LEGEND,
+    FINDING_ENTITY_TYPES,
+    RELATIONSHIP_LEGEND,
+    EntityType,
+    GraphLayout,
+    GraphSemanticLayer,
+    RelationshipType,
+)
 from agent_bom.graph.severity import SEVERITY_RANK
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,3 +87,12 @@ def test_ui_finding_entity_types_match_python_graph_schema():
     body = _block_after("export const FINDING_ENTITY_TYPES", "[", "]")
     ts_findings = {match.split(".", 1)[1].strip() for match in re.findall(r"EntityType\.\w+", body)}
     assert ts_findings == {entity.name for entity in FINDING_ENTITY_TYPES}
+
+
+def test_generated_legend_matches_graph_display_metadata():
+    for name, legend in (("GRAPH_NODE_KIND_META", ENTITY_LEGEND), ("GRAPH_EDGE_KIND_META", RELATIONSHIP_LEGEND)):
+        body = _block_after(f"export const {name}", "{", "}", source=TS_GENERATED_SOURCE)
+        entries = json.loads("{" + body.rstrip().removesuffix(",") + "}")
+        for item in legend:
+            metadata = entries[item.key]
+            assert (metadata["label"], metadata["color"]) == (item.label, item.color), item.key
