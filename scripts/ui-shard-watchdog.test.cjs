@@ -44,3 +44,8 @@ test("a signal is final", () => verify(["signal"], 1));
 for (const mode of ["failed-test", "error"]) {
   test(`a recorded ${mode} followed by a hang cannot turn green`, () => verify([mode], 124));
 }
+
+test("non-paint shards fit the available cores up to four workers", () => {
+  const { browserWorkers } = require("./ui-shard-watchdog.cjs");
+  assert.deepEqual([1, 2, 4, 16].map(browserWorkers), [1, 2, 4, 4]);
+});

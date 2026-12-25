@@ -76,13 +76,19 @@ async function runShard(command, { idleMs = 180000, pollMs = 1000 } = {}) {
   }
 }
 
+// Paint budgets have their own single-worker invocation in the workflow.
+function browserWorkers(cores) {
+  return Math.min(4, cores);
+}
+
 module.exports = ShardProgress;
+module.exports.browserWorkers = browserWorkers;
 module.exports.runShard = runShard;
 if (require.main === module) {
   const locations = process.argv.slice(2);
   if (!locations.length) throw new Error("Empty UI shard");
   runShard(index => [
-    "npm", "run", "test:e2e", "--", "--fully-parallel", "--workers=3",
+    "npm", "run", "test:e2e", "--", "--fully-parallel", `--workers=${browserWorkers(require("node:os").availableParallelism())}`,
     "--reporter=dot,github,../scripts/ui-shard-watchdog.cjs",
     "--output=test-results/attempt-" + (index + 1), ...locations,
   ]).then(status => { process.exitCode = status; });

@@ -21,7 +21,8 @@ def test_api_timing_budgets_run_without_competing_workers(job_name):
     assert "-n " not in step["run"]
     assert "--cov" not in step["run"]
     assert not step.get("continue-on-error", False)
-    correctness = next(step["run"] for step in steps if "--dist worksteal" in step.get("run", ""))
+    dist = '"$DIST"' if job_name == "test-shard" else "worksteal"
+    correctness = next(step["run"] for step in steps if f"--dist {dist}" in step.get("run", ""))
     assert "not graph_performance" in correctness
     suite = (ROOT / "tests/test_push_ingest_perf_budget.py").read_text()
     assert "pytestmark = pytest.mark.graph_performance" in suite

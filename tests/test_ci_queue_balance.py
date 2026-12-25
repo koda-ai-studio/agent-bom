@@ -91,3 +91,18 @@ def test_correctness_plan_reserves_serial_budget_cost_only_for_the_full_lane(tmp
     # The live database contract has no serial graph budget.
     pg = plan_shards(files, total=5, durations=weights)
     assert [len(batch) for batch in pg] == [32] * 5
+
+
+def test_ci_scheduler_keeps_seeded_reads_local_without_serializing_mutations():
+    from scripts.ci_pytest_workers import MEMORY_HEAVY_MODULES, distribution
+
+    for module in ("tests/test_mcp_graph_agent_parity.py", "tests/test_graph_demo_identity_contracts.py"):
+        assert distribution(["tests/test_unit.py", module]) == "loadfile"
+        assert distribution([module, *MEMORY_HEAVY_MODULES]) == "worksteal"
+    assert distribution(["tests/test_unit.py"]) == "worksteal"
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    run = next(s["run"] for s in jobs["test-shard"]["steps"] if s.get("name") == "Run full correctness shard")
+    assert 'DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")' in run
+    assert 'AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests' in run
+    assert '-n "$WORKERS" --dist "$DIST"' in run

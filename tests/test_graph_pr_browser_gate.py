@@ -33,8 +33,8 @@ def test_full_shard_runs_each_location_once_and_propagates_failure(tmp_path: Pat
     stub = """
 set -eo pipefail
 node() {
-  if [[ "$2" == --check ]]; then [[ "$FAIL" != plan ]]; return; fi
   if [[ "$2" == --shard ]]; then
+    [[ "$4" == --from-plan && "$FAIL" != plan ]] || return 1
     if [[ "$FAIL" != empty ]]; then printf '%s\\n' "$LOCATIONS_FIXTURE"; fi
     return 0
   fi
@@ -73,3 +73,36 @@ def test_recovery_does_not_execute_pull_request_code_with_automation_credentials
     job = workflow["jobs"]["scan"]
     assert job["if"] == "github.ref == 'refs/heads/main'"
     assert job["steps"][0]["with"]["persist-credentials"] == "false"
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        "",
+        "[]",
+        '[["e2e/a.spec.ts:1"]]',
+        '[["e2e/a.spec.ts:1"],[]]',
+        '[["e2e/a.spec.ts:1"],["e2e/a.spec.ts:1"]]',
+        '[["e2e/a.spec.ts:1"],["--pass-with-no-tests"]]',
+        '[["e2e/a.spec.ts:1"],["e2e/../a.spec.ts:1"]]',
+        '[["e2e/a.spec.ts:1"],["e2e/b.spec.ts:2"]]',
+    ],
+)
+def test_shared_browser_plan_is_required_and_validated(plan: str) -> None:
+    import os
+    import shutil
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is required to exercise the browser planner")
+    result = subprocess.run(
+        [node, "ui/scripts/e2e-shard-plan.mjs", "--shard", "2/2", "--from-plan"],
+        cwd=ROOT,
+        env={"E2E_PLAN": plan, "PATH": os.devnull},
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    valid = "b.spec.ts:2" in plan
+    assert result.returncode == 0 if valid else result.returncode != 0
+    assert result.stdout == ("e2e/b.spec.ts:2\n" if valid else "")

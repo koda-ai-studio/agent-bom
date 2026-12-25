@@ -74,6 +74,23 @@ function readTimings() {
   return JSON.parse(readFileSync(TIMINGS, "utf8"));
 }
 
+// Only pass location strings through the job output. Reject an absent or
+// damaged plan before a test selector can become an option or a broad match.
+function checkedLocations(locations, count) {
+  if (!Array.isArray(locations) || locations.length !== count) throw Error("Missing browser shards");
+  const seen = new Set();
+  for (const group of locations) {
+    if (!Array.isArray(group) || !group.length) throw Error("Empty browser shard");
+    for (const item of group) {
+      if (typeof item !== "string" || !/^e2e\/(?:[\w-]+\/)*[\w.-]+\.spec\.ts:[1-9]\d*$/.test(item) || seen.has(item)) {
+        throw Error("Invalid or duplicate browser location");
+      }
+      seen.add(item);
+    }
+  }
+  return locations;
+}
+
 function main(argv) {
   const [flag, value] = argv;
   if (flag === "--record") {
@@ -90,7 +107,8 @@ function main(argv) {
     const shards = Number(value);
     const listed = listTests();
     const bins = plan(units(listed, readTimings()), shards);
-    const assigned = bins.flatMap(bin => bin.locations);
+    const groups = checkedLocations(bins.map(bin => bin.locations), shards);
+    const assigned = groups.flat();
     const expected = new Set(listed.map(([location]) => location));
     if (assigned.length !== expected.size || new Set(assigned).size !== expected.size || assigned.some(l => !expected.has(l))) {
       console.error("shard plan does not assign every listed test location exactly once");
@@ -100,6 +118,7 @@ function main(argv) {
       console.error("a shard would be empty; Playwright runs the whole suite when given no locations");
       return 1;
     }
+    if (argv[2] === "--json") process.stdout.write(JSON.stringify(groups));
     for (const [i, bin] of bins.entries()) console.error(`shard ${i + 1}/${shards}: ${bin.locations.length} locations, ~${Math.round(bin.seconds)}s`);
     return 0;
   }
@@ -108,6 +127,11 @@ function main(argv) {
     if (!match || Number(match[1]) < 1 || Number(match[1]) > Number(match[2])) {
       console.error("usage: --shard <current>/<total>");
       return 2;
+    }
+    if (argv[2] === "--from-plan") {
+      const groups = checkedLocations(JSON.parse(process.env.E2E_PLAN || "null"), Number(match[2]));
+      process.stdout.write(groups[Number(match[1]) - 1].join("\n") + "\n");
+      return 0;
     }
     const bins = plan(units(listTests(), readTimings()), Number(match[2]));
     const mine = bins[Number(match[1]) - 1];

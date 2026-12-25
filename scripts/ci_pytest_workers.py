@@ -45,7 +45,22 @@ def worker_count(files: Iterable[str], *, cpus: int | None) -> int:
     return workers
 
 
+# These read-only graph suites rebuild the same module-scoped snapshot on
+# every worker they touch. Use xdist's file scheduling only on their shards.
+SEEDED_READS = frozenset({"tests/test_mcp_graph_agent_parity.py", "tests/test_graph_demo_identity_contracts.py"})
+
+
+def distribution(files: Iterable[str]) -> str:
+    selected = {PurePosixPath(path).as_posix() for path in files}
+    if selected & SEEDED_READS and not selected & MEMORY_HEAVY_MODULES:
+        return "loadfile"
+    return "worksteal"
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--distribution"]:
+        print(distribution(argv[1:]))
+        return 0
     print(worker_count(argv, cpus=_available_cpus()))
     return 0
 
