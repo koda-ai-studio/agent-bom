@@ -102,6 +102,7 @@ from agent_bom.graph.cloud_context import (
     _policy_document_attrs,
     _trust_entries,
     cloud_inventory_sources,
+    inventory_principal_scope,
 )
 from agent_bom.graph.cloud_context import _environment_from_tags as _environment_from_tags
 from agent_bom.graph.cloud_context import _normalize_azure_inventory as _normalize_azure_inventory
@@ -389,8 +390,7 @@ def _add_cloud_inventory(graph: UnifiedGraph, inventory: Any, data_source: str) 
       structured ``network_exposure`` the CNAPP overlay reads.
     - IAM roles / users → identity principal nodes with attached ``POLICY`` nodes
       (``ATTACHED``) and trust principals (``TRUSTS`` / ``CROSS_ACCOUNT_TRUST``),
-      plus ``CAN_ACCESS`` edges to the account's resources, so the
-      effective-permissions overlay resolves ``HAS_PERMISSION``.
+      with resource access supplied separately by authorization evidence.
 
     Partial inventory retains collected assets and source tags; failed or unavailable payloads are a no-op.
     """
@@ -399,7 +399,6 @@ def _add_cloud_inventory(graph: UnifiedGraph, inventory: Any, data_source: str) 
     # The provider translation below rebuilds an AWS-shaped dict and drops the data/secret/registry/network collections; keep the original
     # to ingest them through the normalized resource model.
     original_inventory = inventory
-    allow_heuristic_authorization = not has_authoritative_authorization_evidence(original_inventory)
     inventory = _normalize_cloud_inventory(inventory)
     provider = _clean_graph_part(inventory.get("provider")) or "aws"
     account_id = _clean_graph_part(inventory.get("account_id"))
@@ -545,7 +544,7 @@ def _add_cloud_inventory(graph: UnifiedGraph, inventory: Any, data_source: str) 
     # ── Management-group hierarchy (org → subscription CONTAINS tree) ──
     _add_management_group_hierarchy(graph, original_inventory, provider=provider, data_sources=data_sources)
 
-    # ── IAM roles + users → identity principals (CAN_ACCESS resources) ──
+    # ── IAM roles + users → identity principals and policy attachments ──
     for principal in [*(inventory.get("roles", []) or []), *(inventory.get("users", []) or [])]:
         if isinstance(principal, dict):
             _add_inventory_principal(
@@ -553,9 +552,7 @@ def _add_cloud_inventory(graph: UnifiedGraph, inventory: Any, data_source: str) 
                 principal,
                 provider=provider,
                 account_node_id=account_node_id,
-                resource_ids=resource_ids,
                 data_sources=data_sources,
-                allow_heuristic_authorization=allow_heuristic_authorization,
             )
 
     _wire_instance_profile_roles(
@@ -566,9 +563,7 @@ def _add_cloud_inventory(graph: UnifiedGraph, inventory: Any, data_source: str) 
     )
 
     # ── IAM / Entra groups → GROUP nodes + MEMBER_OF edges from members ──
-    # A group carries its members' shared access (its attached policies / bound roles). Wiring the group as a principal with CAN_ACCESS,
-    # plus MEMBER_OF edges from each member, lets the effective-permissions overlay attribute group-granted access to the member —
-    # group-based access is one of the most common privilege paths and was invisible before.
+    # Preserve the membership chain without treating privilege labels as resource grants.
     for group in inventory.get("groups", []) or []:
         if isinstance(group, dict):
             _add_inventory_group(
@@ -576,9 +571,7 @@ def _add_cloud_inventory(graph: UnifiedGraph, inventory: Any, data_source: str) 
                 group,
                 provider=provider,
                 account_node_id=account_node_id,
-                resource_ids=resource_ids,
                 data_sources=data_sources,
-                allow_heuristic_authorization=allow_heuristic_authorization,
             )
 
 
@@ -626,11 +619,9 @@ def _add_inventory_principal(
     *,
     provider: str,
     account_node_id: str,
-    resource_ids: list[str],
     data_sources: list[str],
-    allow_heuristic_authorization: bool = True,
 ) -> None:
-    """Emit one IAM role/user as an identity principal with policy + access edges."""
+    """Emit one IAM role/user as an identity principal with policy and trust evidence."""
     arn = _clean_graph_part(principal.get("arn"))
     default_type = "iam-role" if provider == "aws" and ":iam::" in arn and ":role/" in arn else "user"
     principal_type = _clean_graph_part(principal.get("principal_type")) or default_type
@@ -640,7 +631,9 @@ def _add_inventory_principal(
         return
     entity_type = _identity_entity_type(principal_type)
     principal_node_id = _identity_node_id(entity_type, provider, _account_scoped_principal(principal, principal_id, account_node_id))
+    account_node_id, scope = inventory_principal_scope(principal, provider, account_node_id)
     node_attributes: dict[str, Any] = {
+        **scope,
         "principal_id": principal_id,
         "principal_name": principal_name,
         "principal_type": principal_type,
@@ -758,21 +751,6 @@ def _add_inventory_principal(
         data_sources=data_sources,
     )
 
-    # Direct access to the account's inventoried resources. The effective- permissions overlay turns CAN_ACCESS (+ assume/trust chains) into
-    # the HAS_PERMISSION transitive closure; admin-privileged principals reach every resource, others get a baseline same-account access
-    # edge.
-    privilege = _clean_graph_part(principal.get("privilege_level")) or "unknown"
-    if allow_heuristic_authorization and privilege in ("admin", "write"):
-        for resource_id in resource_ids:
-            graph.add_edge(
-                UnifiedEdge(
-                    source=principal_node_id,
-                    target=resource_id,
-                    relationship=RelationshipType.CAN_ACCESS,
-                    evidence={"source": "cloud-inventory", "basis": f"{privilege}_privilege"},
-                )
-            )
-
 
 def _add_inventory_group(
     graph: UnifiedGraph,
@@ -780,24 +758,18 @@ def _add_inventory_group(
     *,
     provider: str,
     account_node_id: str,
-    resource_ids: list[str],
     data_sources: list[str],
-    allow_heuristic_authorization: bool = True,
 ) -> None:
     """Emit one IAM/Entra group as a ``GROUP`` node with policies + membership.
 
-    The group node carries its attached/bound policies (``ATTACHED``) and, when
-    it is admin/write-privileged, a ``CAN_ACCESS`` edge to each inventoried
-    resource — the same baseline the effective-permissions overlay applies to a
-    user/role. ``MEMBER_OF`` edges run from each member principal to the group so
-    the overlay attributes group-granted access to the member. Members are created
-    as thin nodes when a per-principal scan has not already added them.
+    Membership supports inheritance when separate grant evidence exists.
     """
     group_id = _clean_graph_part(group.get("arn")) or _clean_graph_part(group.get("name"))
     if not group_id:
         return
     group_name = _clean_graph_part(group.get("name")) or group_id
     group_node_id = _identity_node_id(EntityType.GROUP, provider, _account_scoped_principal(group, group_id, account_node_id))
+    account_node_id, scope = inventory_principal_scope(group, provider, account_node_id)
     privilege = _clean_graph_part(group.get("privilege_level")) or "unknown"
     graph.add_node(
         UnifiedNode(
@@ -805,6 +777,7 @@ def _add_inventory_group(
             entity_type=EntityType.GROUP,
             label=group_name,
             attributes={
+                **scope,
                 "principal_id": group_id,
                 "principal_resource_id": _clean_graph_part(group.get("arn")),
                 "directory_principal_id": _clean_graph_part(group.get("principal_id")),
@@ -842,17 +815,6 @@ def _add_inventory_group(
         _add_rel_edge(
             graph, group_node_id, policy_node_id, RelationshipType.ATTACHED, {"source": "cloud-inventory", "principal_type": "group"}
         )
-
-    # Legacy privilege inference remains separate from authoritative grants.
-    if allow_heuristic_authorization and privilege in ("admin", "write"):
-        for resource_id in resource_ids:
-            _add_rel_edge(
-                graph,
-                group_node_id,
-                resource_id,
-                RelationshipType.CAN_ACCESS,
-                {"source": "cloud-inventory", "basis": f"{privilege}_privilege"},
-            )
 
     # Preserve native member IDs even when only directory membership was collected.
     for member in group.get("members", []) or []:
