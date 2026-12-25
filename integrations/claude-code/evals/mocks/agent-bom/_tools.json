@@ -284,7 +284,7 @@
     {
       "name": "check",
       "title": "Package CVE Check",
-      "description": "Check a specific package for known CVEs before installing.\n\nQueries OSV.dev for vulnerabilities in the given package. Use this\nbefore installing an MCP server or dependency to verify it is safe.\n\nArgs:\n    package: Package name with optional version, e.g. \"express@4.18.2\",\n             \"@modelcontextprotocol/server-filesystem@2025.1.14\",\n             or just \"requests\" (resolves @latest).\n    ecosystem: Package ecosystem \u2014 \"npm\", \"pypi\", \"go\", \"cargo\",\n               \"maven\", \"nuget\", \"rubygems\", \"composer\", \"swift\",\n               \"pub\", \"hex\", \"conda\", \"deb\", \"apk\", or \"rpm\".\n               Defaults to \"npm\". deb, apk and rpm read the server's\n               own OS package data and are refused on a public server.\n\nReturns:\n    JSON with package, version, ecosystem, vulnerability count,\n    and vulnerability details (id, severity, cvss, fix version, summary).\n",
+      "description": "Check a specific package for known CVEs before installing.\n\nQueries OSV.dev for vulnerabilities in the given package. Use this\nbefore installing an MCP server or dependency to verify it is safe.\n\nArgs:\n    package: Package name with optional version, e.g. \"express@4.18.2\",\n             \"@modelcontextprotocol/server-filesystem@2025.1.14\",\n             or just \"requests\" (resolves @latest).\n    ecosystem: Package ecosystem \u2014 \"npm\", \"pypi\", \"go\", \"cargo\",\n               \"maven\", \"nuget\", \"rubygems\", \"composer\", \"swift\",\n               \"pub\", \"hex\", \"conda\", \"deb\", \"apk\", or \"rpm\".\n               Only @scope/name implies npm. deb, apk and rpm read the server's\n               own OS package data and are refused on a public server.\n\nReturns:\n    JSON with package, version, ecosystem, vulnerability count,\n    and vulnerability details (id, severity, cvss, fix version, summary).\n",
       "inputSchema": {
         "properties": {
           "package": {
@@ -293,8 +293,8 @@
             "type": "string"
           },
           "ecosystem": {
-            "default": "npm",
-            "description": "Package ecosystem: 'npm', 'pypi', 'go', 'cargo', 'maven', 'nuget', 'rubygems', 'composer', 'swift', 'pub', 'hex', 'conda', 'deb', 'apk', or 'rpm'. deb, apk and rpm read the server's own OS package data, so a public lookup server refuses them.",
+            "default": "",
+            "description": "Specify the ecosystem for unscoped names: 'npm', 'pypi', 'go', 'cargo', 'maven', 'nuget', 'rubygems', 'composer', 'swift', 'pub', 'hex', 'conda', 'deb', 'apk', or 'rpm'. deb, apk and rpm read the server's own OS package data, so a public lookup server refuses them.",
             "title": "Ecosystem",
             "type": "string"
           },
@@ -657,7 +657,7 @@
     {
       "name": "exposure_paths",
       "title": "Exposure Paths",
-      "description": "Return the attack-path queue in the dashboard's order, with why each path ranks where it does.\n\nRanking is ``ranking.order`` (evidence tier, KEV, severity, evidence confidence,\ncomposite risk, credential count); every path carries ``rank``, ``evidenceTier``,\n``isKev``, ``severity``, ``evidenceConfidence`` and ``rankingFactors``. Totals,\nfilters and cursor pages match ``/v1/graph/attack-paths``. With ``result_id`` the\npaths are that session scan result's, unfiltered and labelled ``session_scan_result``.\n",
+      "description": "Return the attack-path queue in the dashboard's order, with why each path ranks where it does.\n\nRanking is ``ranking.order`` (evidence tier, KEV, severity, evidence confidence,\ncomposite risk, credential count); every path carries ``rank``, ``evidenceTier``,\n``isKev``, ``severity``, ``evidenceConfidence`` and ``rankingFactors``. Totals,\nfilters and cursor pages refer to the persisted estate. Without filters, the newest caller scan\nor an exact scan_id or result_id selects session_scan_result. Page its full records\nwith scan(result_id=..., section=\"exposure_paths\", offset=...).\n",
       "inputSchema": {
         "properties": {
           "tenant_id": {

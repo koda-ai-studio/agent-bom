@@ -16,7 +16,7 @@ from typing import Any
 
 from agent_bom.core.severity import SEVERITY_THRESHOLD_LABELS, normalize_severity, severity_band_rank
 from agent_bom.evidence.asset_display import readable_asset_name, readable_asset_names
-from agent_bom.mcp_server_runtime import ToolErrorPayload
+from agent_bom.mcp_server_runtime import ToolErrorPayload, truncate_response
 from agent_bom.mcp_tools.result_store import DurableScanResultStore
 
 SCAN_DETAIL_LEVELS = ("summary", "full")
@@ -71,7 +71,7 @@ _FINDING_FIELDS = (
     "introduced_via",
 )
 
-_PATH_FIELDS = ("id", "rank", "label", "summary", "severity", "riskScore", "fix")
+_PATH_FIELDS = ("id", "rank", "label", "summary", "severity", "riskScore", "fix", "suppressed", "evidenceTier", "isKev")
 
 _LIST_SAMPLE = 5
 
@@ -154,6 +154,33 @@ def _compact_path(path: dict[str, Any]) -> dict[str, Any]:
         if path.get(key):
             row[key] = readable_asset_names(_sample(path.get(key)))
     return row
+
+
+def path_summary_page(report: dict[str, Any], limit: int) -> dict[str, Any]:
+    """Page the session report in its original order with an explicit full-detail handoff."""
+    paths = _exposure_paths(report)
+    rows = []
+    used = 0
+    for path in paths[:limit]:
+        if not isinstance(path, dict):
+            raise ValueError("Invalid exposure path")
+        item = _compact_path(path)
+        if _json_size(item) > 3000:
+            item = {k: v for k, v in item.items() if k in ("id", "rank", "severity", "riskScore", "suppressed") and _json_size(v) < 512}
+            item["detail_omitted"] = True
+        used += _json_size(item)
+        if used > 12000:
+            break
+        rows.append(item)
+    return {
+        "section": "exposure_paths",
+        "total": len(paths),
+        "offset": 0,
+        "limit": limit,
+        "items": rows,
+        "next_offset": len(rows) if len(rows) < len(paths) else None,
+        "hint": "For details or subsequent pages call scan with this result_id, section='exposure_paths', offset and limit.",
+    }
 
 
 def _top_findings(findings: list[Any], top_n: int) -> list[dict[str, Any]]:
@@ -265,7 +292,21 @@ def build_scan_summary(
         ),
         "expires_in_seconds": int(ttl_seconds),
     }
-    return out
+    # Full details remain in the owner-bound result store. Apply the smaller
+    # default after assembling metadata too: policy and warning lists can dwarf the findings.
+    encoded = json.dumps(out, separators=(",", ":"), default=str)
+    if len(encoded) <= 24000:
+        return out
+    bounded = json.loads(truncate_response(encoded, 24000))
+    if bounded.get("result_id") == result_id:
+        return bounded
+    return {
+        "detail": "summary",
+        "result_id": result_id,
+        "_truncated": True,
+        "coverage_warnings": ["Summary exceeds the response budget. Page the stored evidence before interpreting the scan."],
+        "next": out["next"],
+    }
 
 
 def section_page(

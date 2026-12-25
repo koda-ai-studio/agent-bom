@@ -412,7 +412,7 @@ def test_check_scoped_npm_package(mock_scan):
 @patch("agent_bom.scanners.ghsa_advisory.check_github_advisories")
 @patch("agent_bom.scanners.query_osv_batch")
 def test_check_default_ecosystem(mock_osv, mock_ghsa):
-    """Check defaults to npm ecosystem."""
+    """Ambiguous names never silently select a different registry."""
     from agent_bom.mcp_server import create_mcp_server
 
     async def _fake_osv(pkgs):
@@ -422,7 +422,11 @@ def test_check_default_ecosystem(mock_osv, mock_ghsa):
     mock_ghsa.return_value = 0
     server = create_mcp_server(profile="full")
     result = _call_tool(server, "check", {"package": "express@4.18.2"})
-    assert result["ecosystem"] == "npm"
+    assert result["error"]["details"]["argument"] == "ecosystem"
+    mock_osv.assert_not_called()
+    mock_ghsa.assert_not_called()
+    explicit = _call_tool(server, "check", {"package": "express@4.18.2", "ecosystem": "npm"})
+    assert explicit["ecosystem"] == "npm"
 
 
 # ---------------------------------------------------------------------------

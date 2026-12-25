@@ -241,3 +241,40 @@ def test_exposure_paths_impl_pages_the_named_result_and_rejects_estate_filters(t
     refused = _run(exposure_paths_impl(result_id=rid, limit=5, kev=True, _truncate_response=str, _result_store=cache))
     assert refused["error"]["code"] == "AGENTBOM_MCP_VALIDATION_INVALID_ARGUMENT"
     assert refused["error"]["details"]["unsupported_with_result_id"] == ["kev"]
+
+
+def test_paths_find_the_latest_and_prior_scan_only_for_the_owner(tmp_path):
+    cache = _store(tmp_path)
+    rid = cache.put("local", {"report": _report()})
+    args = {"_result_store": cache, "_get_graph_store": lambda: (_ for _ in ()).throw(AssertionError("unexpected estate fallback"))}
+    assert _run(exposure_paths_impl(**args))["result_id"] == rid
+    cache.put("local", {"report": {**_report(), "scan_id": "newer"}})
+    cache.put("other", {"report": _report()})
+    assert _run(exposure_paths_impl(scan_id="scan-1", **args))["result_id"] == rid
+    assert _run(exposure_paths_impl(result_id=rid, scan_id="newer", **args))["error"]["code"].endswith("INVALID_ARGUMENT")
+    assert cache.for_scan("other-tenant", "scan-1") is None
+
+
+def test_session_path_summary_omits_large_detail_and_explains_continuation(tmp_path):
+    cache = _store(tmp_path)
+    report = _report()
+    path = report["exposure_paths"]["paths"][0]
+    path.update(nodes=["n" * 500] * 42, hops=["h" * 100], suppressed=True)
+    report["exposure_paths"]["paths"].append(dict(path, id="next"))
+    rid = cache.put("local", {"report": report})
+    page = _run(exposure_paths_impl(result_id=rid, limit=1, _result_store=cache))
+    assert len(json.dumps(page)) < 16000
+    assert page["items"][0]["suppressed"] is True and "nodes" not in page["items"][0]
+    assert page["next_offset"] == 1 and page["section"] == "exposure_paths"
+    assert "scan" in page["hint"]
+
+
+def test_negative_filters_are_still_filters_for_session_paths(tmp_path):
+    cache = _store(tmp_path)
+    rid = cache.put("local", {"report": _report()})
+    for limit in (0, 101):
+        page = _run(exposure_paths_impl(result_id=rid, limit=limit, _result_store=cache))
+        assert page["error"]["details"]["argument"] == "limit"
+    for key in ("kev", "has_credential"):
+        page = _run(exposure_paths_impl(result_id=rid, _result_store=cache, **{key: False}))
+        assert page["error"]["details"]["unsupported_with_result_id"] == [key]

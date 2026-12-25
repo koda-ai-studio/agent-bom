@@ -6,7 +6,6 @@ import asyncio
 import functools
 import json
 import logging
-import re
 
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -14,6 +13,7 @@ from agent_bom.core.severity import normalize_severity, severity_at_or_above
 from agent_bom.evidence.malicious_basis import BLOCKING_VERDICTS, malicious_message, malicious_verdict_value
 from agent_bom.evidence.scan_run import scanner_warning_issues
 from agent_bom.mcp_server_scan import consume_repo_tree_iac, consume_repo_tree_inventory
+from agent_bom.mcp_tools.check_input import check_ecosystem, missing_check_ecosystem, normalize_check_package_spec
 from agent_bom.mcp_tools.check_lookup import (
     incomplete_lookup_reason,
     resolution_malware_reason,
@@ -45,36 +45,6 @@ from agent_bom.security import sanitize_error
 from agent_bom.vuln_freshness import accepted_scan_warnings
 
 logger = logging.getLogger(__name__)
-
-
-def normalize_check_package_spec(package: str, version: str | None = None) -> tuple[str, str]:
-    """Parse MCP/CLI check input into ``(name, version)``.
-
-    Accepts embedded ``name@version``, pip specifiers (``name==1.0``), and an
-    optional separate ``version`` argument for agent discoverability.
-    """
-    spec = package.strip()
-    if "@" not in spec:
-        _specifier = re.split(r"(===|==|~=|!=|>=|<=|>|<)", spec, maxsplit=1)
-        if len(_specifier) == 3:
-            spec = f"{_specifier[0].strip()}@{_specifier[2].strip()}"
-    if "@" in spec and not spec.startswith("@"):
-        name, parsed_version = spec.rsplit("@", 1)
-    elif spec.startswith("@") and spec.count("@") > 1:
-        last_at = spec.rindex("@")
-        name, parsed_version = spec[:last_at], spec[last_at + 1 :]
-    else:
-        name, parsed_version = spec, "latest"
-
-    explicit_version = (version or "").strip()
-    if explicit_version:
-        if parsed_version not in ("latest", "") and parsed_version != explicit_version:
-            raise ToolError(
-                f"Conflicting versions for {name!r}: package embeds {parsed_version!r} "
-                f"but version argument is {explicit_version!r}. Use one source."
-            )
-        parsed_version = explicit_version
-    return name, parsed_version
 
 
 async def scan_impl(
@@ -537,7 +507,7 @@ async def _store_and_render_json(result: dict, store: ResultStore, owner: str, o
             full = {"result_id": result_id, **redacted}
             return _truncate_response(json.dumps(full, indent=2, default=str))
         summary = build_scan_summary(redacted, result_id=result_id, ttl_seconds=store.ttl_seconds, offline=offline)
-        return _truncate_response(json.dumps({**summary, **untrusted_image_notice(result)}, indent=2, default=str))
+        return _truncate_response(json.dumps({**summary, **untrusted_image_notice(result)}, separators=(",", ":"), default=str))
 
     # Multi-MB reports: serialize, store, and bound off the event loop.
     return await asyncio.to_thread(_render_json_result)
@@ -556,7 +526,7 @@ def _incomplete_scan_response(exc: Exception, offline: bool, _truncate_response)
 async def check_impl(
     *,
     package: str,
-    ecosystem: str = "npm",
+    ecosystem: str = "",
     version: str | None = None,
     offline: bool = False,
     _validate_ecosystem,
@@ -570,10 +540,9 @@ async def check_impl(
         from agent_bom.scanners.package_check_result import PackageCheckResult, serialize_vulnerability
 
         name, parsed_version = normalize_check_package_spec(package, version)
-        try:
-            eco = _validate_ecosystem(ecosystem)
-        except ValueError as exc:
-            raise ToolError(sanitize_error(exc)) from exc
+        eco = check_ecosystem(name, ecosystem, _validate_ecosystem)
+        if not eco:
+            return missing_check_ecosystem()
         pkg = Pkg(name=name, version=parsed_version, ecosystem=eco)
         version = pkg.version
         result_warnings: list[str] = []

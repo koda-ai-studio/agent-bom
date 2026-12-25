@@ -149,3 +149,24 @@ async def test_check_impl_offline_coverage_gap_is_incomplete_not_clean():
     assert payload["canonical_verdict"] == "incomplete"
     assert payload["status"] == "incomplete"
     assert payload["scan_warnings"] == ["Local advisory coverage is unavailable for pypi"]
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_check_requires_ecosystem_before_any_lookup():
+    def validate(_value):
+        raise AssertionError("must not assume a package registry")
+
+    raw = await check_impl(package="requests", _validate_ecosystem=validate, _truncate_response=str)
+    error = json.loads(raw)["error"]
+    assert error["code"].endswith("MISSING_REQUIRED")
+    assert error["details"]["argument"] == "ecosystem"
+    assert "pypi" in error["message"] and "npm" in error["message"]
+
+
+@pytest.mark.parametrize("name", ["@/tool", "@scope/", "@scope/one/two", "@scope/a b", "@scope/@tool", "@@scope/tool", "@" * 2048])
+def test_only_unambiguous_scoped_names_imply_npm(name):
+    from agent_bom.mcp_tools.check_input import check_ecosystem
+
+    assert check_ecosystem(name, "", str) is None
+    assert check_ecosystem("@scope/tool", "", str) == "npm"
+    assert check_ecosystem("requests", "pypi", str) == "pypi"

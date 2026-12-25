@@ -43,6 +43,9 @@ class ResultStore(Protocol):
     def get(self, owner: str, result_id: str) -> dict[str, Any] | None:
         """Return the stored result or ``None`` when missing or expired."""
 
+    def for_scan(self, owner: str, scan_id: str) -> tuple[str, dict[str, Any]] | None:
+        """Find an unexpired result for this caller and scan only."""
+
     def latest(self, owner: str) -> tuple[str, dict[str, Any]] | None:
         """Return the newest unexpired ``(result_id, result)`` for ``owner``."""
 
@@ -213,3 +216,19 @@ class DurableScanResultStore:
             return None
         result = json.loads(row[1])
         return (str(row[0]), result) if isinstance(result, dict) else None
+
+    def for_scan(self, owner: str, scan_id: str) -> tuple[str, dict[str, Any]] | None:
+        """Return only the newest matching report from the bounded owner cache."""
+        tenant = self._tenant()
+        with self._connection(tenant, write=False) as (conn, mark):
+            sql = (
+                "SELECT result_id, data FROM mcp_scan_results WHERE tenant_id=? AND owner_digest=? AND expires_at>? "
+                "AND json_extract(data, '$.report.scan_id')=? ORDER BY created_at DESC, result_id DESC LIMIT 1"
+                if mark == "?"
+                else "SELECT result_id, data FROM mcp_scan_results WHERE tenant_id=%s AND owner_digest=%s AND expires_at>%s "
+                "AND data::jsonb->'report'->>'scan_id'=%s ORDER BY created_at DESC, result_id DESC LIMIT 1"
+            )
+            row = conn.execute(sql, (tenant, self._owner_digest(owner), self._clock(), scan_id)).fetchone()
+        if row is None:
+            return None
+        return str(row[0]), json.loads(row[1])

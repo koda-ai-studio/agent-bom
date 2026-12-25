@@ -27,7 +27,7 @@ from agent_bom.mcp_tools import deploy_gate as _deploy_gate
 from agent_bom.mcp_tools import exposure_queue as _exposure_queue
 from agent_bom.mcp_tools.estate_refusal import retryable_estate_refusal
 from agent_bom.mcp_tools.result_store import ResultStore
-from agent_bom.mcp_tools.scan_response import PAGE_MAX_CHARS, section_page
+from agent_bom.mcp_tools.scan_response import PAGE_MAX_CHARS, SCAN_RESULTS, path_summary_page, section_page
 from agent_bom.mcp_tools.session_result import (
     SESSION_SOURCE,
     SessionResultError,
@@ -272,27 +272,22 @@ _SESSION_PATH_FILTERS = (
 )
 
 
-async def _session_exposure_paths(
-    *, result_id: str, owner: str, store: ResultStore | None, limit: int, view: str, query: dict[str, Any], truncate
-) -> str:
-    """One page of a stored scan result's exposure paths, labelled as session evidence."""
-    used = sorted(key for key in _SESSION_PATH_FILTERS if query.get(key) not in (None, 0, 0.0, False, ""))
-    if used:
-        return mcp_error_json(
-            CODE_VALIDATION_INVALID_ARGUMENT,
-            "Filters apply to the persisted estate graph; a scan result_id is paged unfiltered",
-            details={"argument": "result_id", "unsupported_with_result_id": used},
-        )
-    try:
-        session = await load_session_report_async(owner=owner, result_id=result_id, store=store)
-    except SessionResultError as exc:
-        return mcp_error_json(CODE_VALIDATION_INVALID_ARGUMENT, exc, details={"argument": "result_id"})
-    if session is None:
-        return mcp_error_json(CODE_NOT_FOUND_RESOURCE, "No scan result for this session", details={"argument": "result_id"})
+def _session_exposure_paths(session: tuple[str, dict[str, Any]], *, limit: int, view: str, truncate) -> str:
+    """Bound default replies and keep the full evidence addressable via scan."""
     found_id, report = session
-    page = section_page(
-        report, result_id=found_id, section="exposure_paths", offset=0, limit=limit, max_chars=min(PAGE_MAX_CHARS, MCP_MAX_RESPONSE_CHARS)
-    )
+    if "exposure_paths" not in report:
+        return mcp_error_json(CODE_NOT_FOUND_RESOURCE, "This result has no exposure path evidence.")
+    if view == "summary":
+        page = path_summary_page(report, limit)
+    else:
+        page = section_page(
+            report,
+            result_id=found_id,
+            section="exposure_paths",
+            offset=0,
+            limit=limit,
+            max_chars=min(PAGE_MAX_CHARS, MCP_MAX_RESPONSE_CHARS),
+        )
     payload = {
         "schema_version": "v1",
         "tool": "exposure_paths",
@@ -323,18 +318,39 @@ async def exposure_paths_impl(
     With ``result_id`` the paths come from that session scan result instead of
     the persisted estate graph.
     """
-    if result_id and result_id.strip():
-        return await _session_exposure_paths(
-            result_id=result_id.strip(),
-            owner=_result_owner,
-            store=_result_store,
-            limit=int(query.get("limit") or 5),
-            view=view,
-            query=query,
-            truncate=_truncate_response,
-        )
+    tenant = resolve_mcp_tool_tenant_id(tenant_id)
+    used = sorted(key for key in _SESSION_PATH_FILTERS if query.get(key) not in (None, "") and (key != "min_risk" or query[key] != 0))
+    scan_id = (query.get("scan_id") or "").strip()
+    wanted = (result_id or "").strip()
+    session = None
+    try:
+        if wanted or (not used and not scan_id):
+            session = await load_session_report_async(owner=_result_owner, result_id=wanted, store=_result_store)
+        elif scan_id and not used and not scan_id.startswith("current-estate:"):
+            store = _result_store if _result_store is not None else SCAN_RESULTS
+            found = await asyncio.to_thread(store.for_scan, _result_owner, scan_id)
+            if found:
+                session = (found[0], found[1]["report"])
+    except SessionResultError as exc:
+        return mcp_error_json(CODE_VALIDATION_INVALID_ARGUMENT, exc, details={"argument": "result_id"})
+    except _STORAGE_UNAVAILABLE_ERRORS as exc:
+        return _graph_read_error(exc)
+    if session is not None:
+        if scan_id and scan_id != session[1].get("scan_id"):
+            return mcp_error_json(CODE_VALIDATION_INVALID_ARGUMENT, "scan_id does not match the selected result_id.")
+        if used:
+            return mcp_error_json(
+                CODE_VALIDATION_INVALID_ARGUMENT,
+                "Filters apply only to the persisted estate graph.",
+                details={"argument": "result_id", "unsupported_with_result_id": used},
+            )
+        limit = int(query.get("limit", 5))
+        invalid = _exposure_queue.validate_request(limit, 100, _exposure_queue.PathQuery(), view)
+        if invalid:
+            return invalid
+        return _session_exposure_paths(session, limit=limit, view=view, truncate=_truncate_response)
     return await exposure_paths_for_tenant(
-        tenant_id=resolve_mcp_tool_tenant_id(tenant_id),
+        tenant_id=tenant,
         view=view,
         _get_graph_store=_get_graph_store,
         _truncate_response=_truncate_response,

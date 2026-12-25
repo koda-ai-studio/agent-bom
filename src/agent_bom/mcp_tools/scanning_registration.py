@@ -308,12 +308,12 @@ def _register_check(
             str,
             Field(
                 description=(
-                    "Package ecosystem: 'npm', 'pypi', 'go', 'cargo', 'maven', 'nuget', "
+                    "Specify the ecosystem for unscoped names: 'npm', 'pypi', 'go', 'cargo', 'maven', 'nuget', "
                     "'rubygems', 'composer', 'swift', 'pub', 'hex', 'conda', 'deb', 'apk', or 'rpm'. "
                     "deb, apk and rpm read the server's own OS package data, so a public lookup server refuses them."
                 )
             ),
-        ] = "npm",
+        ] = "",
         version: Annotated[
             str | None,
             Field(
@@ -346,7 +346,7 @@ def _register_check(
             ecosystem: Package ecosystem — "npm", "pypi", "go", "cargo",
                        "maven", "nuget", "rubygems", "composer", "swift",
                        "pub", "hex", "conda", "deb", "apk", or "rpm".
-                       Defaults to "npm". deb, apk and rpm read the server's
+                       Only @scope/name implies npm. deb, apk and rpm read the server's
                        own OS package data and are refused on a public server.
 
         Returns:

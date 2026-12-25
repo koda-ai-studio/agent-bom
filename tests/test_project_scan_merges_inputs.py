@@ -29,3 +29,25 @@ def test_skill_only_still_skips_the_project(monkeypatch) -> None:
     _discovery_project.scan_project(_run(skill_only=True))
 
     assert scanned == []
+
+
+def test_project_identity_ignores_spelling_but_keeps_distinct_checkouts(tmp_path, monkeypatch):
+    from agent_bom.canonical_ids import canonical_finding_id
+
+    def identity(path):
+        run = _run(ctx=SimpleNamespace(agents=[]), con=SimpleNamespace(print=lambda *args: None), follow_symlinks=False)
+        _discovery_project._scan_one_project(run, path, primary=True)
+        agent = run.ctx.agents[0]
+        return agent.canonical_id, canonical_finding_id(agent.canonical_id, "same-finding")
+
+    checkout = tmp_path / "proj"
+    separate = tmp_path / "other" / "proj"
+    for directory in (checkout, separate):
+        directory.mkdir(parents=True)
+        (directory / "requirements.txt").write_text("requests==2.32.5\n")
+    monkeypatch.chdir(tmp_path)
+    absolute = identity(checkout)
+    assert identity("proj") == absolute
+    assert identity(separate) != absolute
+    monkeypatch.chdir(checkout)
+    assert identity(".") == absolute

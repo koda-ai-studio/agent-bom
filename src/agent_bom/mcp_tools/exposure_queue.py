@@ -570,6 +570,8 @@ async def exposure_paths_for_tenant(
     if isinstance(read, str):
         return read
     max_chars = MCP_MAX_RESPONSE_CHARS if _max_response_chars == "mcp" else _max_response_chars
+    if _max_response_chars == "mcp" and view == "summary" and limit <= 5:
+        max_chars = min(MCP_MAX_RESPONSE_CHARS, 24_000)
     encoded = _fit(
         _envelope(tenant_id, read, query, view, limit), read, view=view, offset=offset, limit=limit, scope=scope, max_chars=max_chars
     )

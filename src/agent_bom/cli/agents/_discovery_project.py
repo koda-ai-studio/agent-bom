@@ -88,6 +88,7 @@ def _scan_one_project(run: DiscoveryRun, project: Any, *, primary: bool) -> None
             name=f"project:{proj_label}",
             agent_type=AgentType.CUSTOM,
             config_path=str(proj_root),
+            identity_config_path=str(proj_root_resolved),
             source="project",
             mcp_servers=_project_servers(dir_map, proj_root_resolved, proj_label),
         )
