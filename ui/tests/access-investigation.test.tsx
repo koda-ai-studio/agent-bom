@@ -111,3 +111,24 @@ it("keeps recorded role bindings one hop and out of effective access", () => {
   graph.edges[1]!.source_scan_id="elsewhere";
   expect(accessPaths(graph,"person",false,"Bindings",snapshotTime).paths).toHaveLength(0);
 });
+
+it("separates account placement and old privilege guesses from permission paths in both directions", () => {
+  const graph = result();
+  const membership = graph.edges[2]!;
+  membership.relationship = "member_of";
+  Object.assign(graph.nodes[3]!, {entity_type:"account"});
+  Object.assign(graph.edges[3]!.evidence!, { source:"cloud-inventory", basis:"write_privilege" });
+  graph.edges = [membership, graph.edges[3]!];
+  for (const [root, reverse] of [["bucket", true], ["role", false], ["peer", false]] as const) {
+    expect(accessPaths(graph, root, reverse, "Access", snapshotTime).paths).toHaveLength(0);
+  }
+  expect(accessPaths(graph, "bucket", true, "Configuration", snapshotTime).paths).toEqual([[membership]]);
+  Object.assign(graph.nodes[3]!, {entity_type:"group"});
+  expect(accessPaths(graph, "role", false, "Access", snapshotTime).paths).toEqual([[membership]]);
+});
+
+it("does not treat failed runtime outcome fields as proof of access", () => {
+  const graph = result();
+  Object.assign(graph.edges[2]!.evidence!, {runtime_receipts:[{outcome:"denied", action:"read"}]});
+  expect(accessPaths(graph,"role",false,"Access",snapshotTime).paths).toHaveLength(0);
+});

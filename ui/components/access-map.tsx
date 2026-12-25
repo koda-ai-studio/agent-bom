@@ -16,6 +16,14 @@ export function verb(edge: UnifiedEdge) {
   return edge.relationship === "exposes_cred" ? "references key" : edge.relationship.replaceAll("_"," ");
 }
 
+function assetScope(node: UnifiedNode) {
+  const {attributes:a, dimensions:d} = node;
+  const level = a?.privilege_level;
+  return [d?.cloud_provider || a?.cloud_provider, a?.account_id, a?.region, d?.environment,
+    level === "admin" || level === "write" ? level + " estimate" : null]
+    .filter(x => typeof x === "string" && x).join(" · ");
+}
+
 export function AssetCard({node, root, select, active=true}:{
   node:UnifiedNode; root:string; select:(id:string)=>void; active?:boolean;
 }) {
@@ -23,8 +31,7 @@ export function AssetCard({node, root, select, active=true}:{
   const Icon = assetIcon({entityType:node.entity_type, attributes:a});
   const context = [a?.resource_type, ...(Array.isArray(a?.compliance_tags) ? a.compliance_tags.slice(0,2) : [])]
     .filter(x=>typeof x==="string").join(" · ");
-  const scope = [d?.cloud_provider || a?.cloud_provider,a?.account_id,a?.region,d?.environment]
-    .filter(x => typeof x === "string" && x).join(" · ") || context || "Scope not recorded";
+  const scope = assetScope(node) || context || "Scope not recorded";
   return <button className={s.node} data-active={active} aria-pressed={id===root} onClick={()=>select(id)} title={[node.label,scope,id].join("\n")}>
     <Icon aria-hidden="true"/>
     <small><AccessProvider provider={d?.cloud_provider || a?.cloud_provider}/>{node.entity_type.replaceAll("_"," ")}</small>
@@ -47,8 +54,7 @@ export function AccessMap({routes,path,nodes,root,reverse,select,inspect,open}:{
           const edge=route[j], node=nodes.get(id)!;
           return <div key={id}>
             <button className={m.name} title={id} onClick={()=>select(id)}>{node.label}
-              <small><AccessProvider provider={node.dimensions?.cloud_provider || node.attributes?.cloud_provider}/>{[node.entity_type.replaceAll("_"," "),node.dimensions?.cloud_provider,node.attributes?.account_id,node.dimensions?.environment]
-                .filter(x=>typeof x==="string" && x).join(" · ")}</small>
+              <small><AccessProvider provider={node.dimensions?.cloud_provider || node.attributes?.cloud_provider}/>{[node.entity_type.replaceAll("_"," "),assetScope(node)].filter(x=>typeof x==="string" && x).join(" · ")}</small>
             </button>
             {edge && <button className={m.pill} onClick={()=>open(route,j)}
               aria-pressed={route===path && inspect===j}

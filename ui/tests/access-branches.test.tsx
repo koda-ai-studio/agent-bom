@@ -140,3 +140,16 @@ it("reviews EC2 profile membership separately from runtime access",async()=>{
   expect(screen.getByText(/EC2 instance profile/)).toBeVisible();
   expect(screen.getByText(/does not prove role use/)).toBeVisible();
 });
+
+it("explains account placement without suggesting removal of a group grant", async () => {
+  const graph = data(false);
+  graph.edges = [graph.edges[0]!];
+  graph.edges[0]!.relationship = "member_of";
+  graph.edges[0]!.evidence = {source:"cloud-inventory", freshness:"fresh"};
+  Object.assign(graph.nodes[1]!,{entity_type:"account"});
+  vi.spyOn(api,"queryGraph").mockResolvedValue(graph);
+  render(<AccessTrace page={page} root="agent" reverse={false} family="Configuration" select={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Defend"}));
+  expect(screen.getByText(/account membership alone/i)).toBeVisible();
+  expect(screen.queryByText(/remove unnecessary access/i)).toBeNull();
+});

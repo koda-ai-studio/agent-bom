@@ -83,14 +83,20 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const query = new URLSearchParams({ scan: graph.scan_id, asset: target });
   return <>
     <div className={s.line}>
-      <h2>{family==="Bindings" ? (reverse ? "Who has a role on" : "Where are roles assigned to") : reverse ? "What reaches" : "What can be reached from"} {current.label}?</h2>
+      <h2>{family==="Bindings" ? (reverse ? "Who has a role on" : "Where are roles assigned to")
+        : family==="Configuration" ? (reverse ? "What links to" : "What is linked from")
+        : reverse ? "What reaches" : "What can be reached from"} {current.label}?</h2>
       {path && <div className={s.buttons}>
         <button disabled={!index} aria-label="Previous path" onClick={() => go(index-1)}><ChevronLeft size={16}/></button>
         <span aria-live="polite">Path {index+1} of {paths.length}{partial ? "+" : ""}</span>
         <button disabled={index+1 >= paths.length} aria-label="Next path" onClick={() => go(index+1)}><ChevronRight size={16}/></button>
       </div>}
     </div>
+    {result.unverified > 0 && <p role="status" className={s.warn}>
+      Privilege estimates hidden · Rescan with resource grants to verify access.
+    </p>}
     {partial && <p role="status" className={s.warn}>Partial view · More paths may exist. Select an intermediate node to continue.</p>}
+    {family === "Access" && current.entity_type === "account" && <p className={s.warn}>See Configuration for identities in this account. Placement alone does not grant access.</p>}
     {family === "Bindings" && <p className={s.warn}>Direct cloud assignments only. A role can be limited by conditions or denies. Effective access and runtime use remain unconfirmed.</p>}
     {family === "Access" && analysis?.status !== "complete" && <p className={s.warn}>
       Permission analysis {analysis?.status?.replaceAll("_", " ") ?? "unavailable"}

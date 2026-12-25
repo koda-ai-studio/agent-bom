@@ -17,8 +17,8 @@ export function activityRecords(edge: UnifiedEdge): Receipt[] {
 function negative(r: Receipt) {
   const count = r.observation_count ?? r.count;
   const failures = r.failure_count ?? r.error_count;
-  const rejected = ["failed", "blocked", "denied", "deny", "explicit_deny", "implicit_deny"];
-  return r.blocked === true || [r.runtime_observed_state, r.runtime_outcome, r.decision]
+  const rejected = ["failed", "failure", "error", "blocked", "denied", "deny", "explicit_deny", "implicit_deny"];
+  return r.blocked === true || [r.runtime_observed_state, r.runtime_outcome, r.outcome, r.decision]
     .some(value => rejected.includes(String(value).trim().toLowerCase()))
     || (typeof failures === "number" && failures > 0 && (r.success_count === 0 || (r.success_count == null && count == null)))
     || (typeof count === "number" && count > 0 && count === failures);

@@ -7,7 +7,7 @@ import type { UnifiedEdge } from "@/lib/graph-schema";
 export const relations = {
   Access: ["assumes", "member_of", "inherits", "can_access", "has_permission", "authenticates_as", "attached", "delegated_to", "scoped_to"],
   Bindings: ["role_binding"],
-  Configuration: ["uses", "provides_tool", "exposes_cred", "hosted_on", "depends_on", "part_of", "runs", "configures", "stores", "serves_model"],
+  Configuration: ["member_of", "uses", "provides_tool", "exposes_cred", "hosted_on", "depends_on", "part_of", "runs", "configures", "stores", "serves_model"],
 };
 export type Family = keyof typeof relations;
 function eligible(e: UnifiedEdge, at: number) {
@@ -43,10 +43,21 @@ export function accessPaths(graph: GraphQueryResponse, root: string, reverse: bo
   const paths: UnifiedEdge[][] = [];
   const from = reverse ? "target" : "source", to = reverse ? "source" : "target";
   let limited = false;
+  let unverified = 0;
   for (const e of unique(graph.edges)) {
     if (!relations[family].includes(e.relationship) || !nodes.has(e.source) || !nodes.has(e.target)
       || !scans.has(e.source_scan_id ?? "") || e.direction !== "directed" || (family==="Bindings" ? !roleBindings(e).length : !e.traversable) || e.activity_id === 3
       || !eligible(e, at)) continue;
+    // A role lives in an account. That relationship is inventory context,
+    // unlike membership in a group that can convey permissions.
+    if (e.relationship === "member_of" && (nodes.get(e.target)?.entity_type === "account") !== (family === "Configuration")) continue;
+    // Historical inventories expanded broad labels into every resource.
+    // Retain the snapshot but never follow these links as resource grants.
+    if (e.relationship === "can_access" && e.evidence?.source === "cloud-inventory"
+        && ["admin_privilege","write_privilege"].includes(String(e.evidence.basis))) {
+      unverified++;
+      continue;
+    }
     const list = adjacent.get(e[from]) ?? [];
     list.push(e);
     adjacent.set(e[from], list);
@@ -64,7 +75,7 @@ export function accessPaths(graph: GraphQueryResponse, root: string, reverse: bo
   }
   walk(root, [root], []);
   paths.sort((a,b) => b.length - a.length);
-  return { nodes, paths, limited };
+  return { nodes, paths, limited, unverified };
 }
 
 export function reviewStep(path: UnifiedEdge[]) {
