@@ -37,6 +37,9 @@ describe("access investigation", () => {
     { valid_to: "2020-01-01T00:00:00Z" }, { valid_from: "invalid" },
     { evidence: { freshness: "fresh", authorization_decisions: [{decision: "implicit_deny"}] } },
     { evidence: { freshness: "fresh", runtime_outcome: "failed" } },
+    { evidence: { freshness: "fresh", runtime_observed_state: "blocked" } },
+    { evidence: { freshness: "fresh", runtime_receipts: [{ decision: "explicit_deny" }] } },
+    { evidence: { freshness: "fresh", runtime_receipts: [{ count: 3, failure_count: 3 }] } },
     { activity_id: 3 }, { evidence: { freshness: "stale" } }, { evidence: { freshness: "fresh", blocked: true } },
     { evidence: { freshness: "fresh", decision: "explicit_deny" } }, { relationship: "trusts" },
   ])("omits ambiguous, stale and blocked edges %j", patch => {

@@ -1,3 +1,4 @@
+import { contradictsAccess } from "./access-receipts";
 import { sourceScans } from "./graph-scan-scope";
 import type { GraphQueryResponse } from "@/lib/api";
 import type { UnifiedEdge } from "@/lib/graph-schema";
@@ -9,7 +10,7 @@ export const relations = {
 export type Family = keyof typeof relations;
 function eligible(e: UnifiedEdge, at: number) {
   const proof = e.evidence;
-  if (proof?.freshness !== "fresh" || proof.blocked || ["failed","blocked","denied"].includes(String(proof.runtime_outcome).trim().toLowerCase())) return false;
+  if (proof?.freshness !== "fresh" || contradictsAccess(proof)) return false;
   if ("decision" in proof && String(proof.decision).trim().toLowerCase() !== "allow") return false;
   const rows = proof.authorization_decisions;
   if (rows !== undefined && (!Array.isArray(rows) || !rows.length || rows.some(r => r?.decision !== "allow" && !(r?.decision === undefined && r?.action && r?.binding_ids?.length)))) return false;

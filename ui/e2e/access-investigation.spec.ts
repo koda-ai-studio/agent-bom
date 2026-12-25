@@ -37,7 +37,14 @@ for (const width of [390, 1440]) {
     await expect(trace).toContainText("2 incomplete principals");
     expect(requests[0]).toMatchObject({roots:["bucket"], scan_id:graph.scan_id, snapshot_generation:"v1", direction:"reverse"});
     await expect(trace.getByRole("link",{name:"Target findings"})).toHaveAttribute("href",`/findings?scan=${graph.scan_id}&asset=bucket`);
-    await trace.getByText("Source evidence", {exact:false}).click();
+    await trace.getByRole("button", {name:/Inspect link 1/}).click();
+    await expect(trace.getByText("1 · workload → role")).toBeVisible();
+    await trace.getByRole("button", {name:"Show all links"}).click();
+    await expect(trace.getByText("2 · role → bucket")).toBeVisible();
+    await trace.getByRole("button", {name:"Activity"}).click();
+    await expect(trace.getByText(/No runtime record/)).toHaveCount(2);
+    await trace.getByRole("button", {name:"Source evidence"}).click();
+    expect(requests).toHaveLength(1);
     expect(await trace.evaluate(el => el.scrollWidth <= el.clientWidth+1)).toBeTruthy();
     await trace.getByRole("button",{name:"Next path"}).click();
     await expect(trace.getByText("workload",{exact:true})).toHaveCount(0);

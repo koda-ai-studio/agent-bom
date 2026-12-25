@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
-import Link from "next/link";
+import { AccessPathReview, type PathView } from "./access-path-review";
+import { evidenceLabel } from "@/lib/access-receipts";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, type GraphQueryResponse, type InventoryAssetsResponse } from "@/lib/api";
 import { assetIcon } from "@/lib/asset-icon-registry";
-import { accessPaths, type Family, relations, reviewStep } from "@/lib/access-investigation";
+import { accessPaths, type Family, relations } from "@/lib/access-investigation";
 import s from "./access-investigation.module.css";
 
 type Trace = ReturnType<typeof accessPaths> & { graph: GraphQueryResponse };
@@ -14,6 +15,12 @@ export function AccessTrace({ page, root, reverse, family, select }: {
 }) {
   const [result, setResult] = useState<Trace | null>();
   const [index, setIndex] = useState(0);
+  const [view, change] = useState<PathView>("Remediation");
+  const [inspect, focus] = useState<number | null>(null);
+  function go(next: number) {
+    setIndex(next);
+    focus(null);
+  }
   useEffect(() => {
     const controller = new AbortController();
     const direction = reverse ? "reverse" : "forward";
@@ -39,15 +46,15 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const partial = limited || graph.depth_limited || graph.truncated || graph.completeness?.complete === false || graph.completeness?.edges_truncated;
   const sequence = path ? [path[0]!.source, ...path.map(e => e.target)] : [root];
   const target = sequence.at(-1)!;
-  const finding = path?.map(e => text(e.evidence?.finding_id)).find(Boolean);
+
   const query = new URLSearchParams({ scan: graph.scan_id, asset: target });
   return <>
     <div className={s.line}>
       <h2>{reverse ? "What reaches" : "What can be reached from"} {current.label}?</h2>
       {path && <div className={s.buttons}>
-        <button disabled={!index} aria-label="Previous path" onClick={() => setIndex(index-1)}><ChevronLeft size={16}/></button>
+        <button disabled={!index} aria-label="Previous path" onClick={() => go(index-1)}><ChevronLeft size={16}/></button>
         <span aria-live="polite">Path {index+1} of {paths.length}{partial ? "+" : ""}</span>
-        <button disabled={index+1 >= paths.length} aria-label="Next path" onClick={() => setIndex(index+1)}><ChevronRight size={16}/></button>
+        <button disabled={index+1 >= paths.length} aria-label="Next path" onClick={() => go(index+1)}><ChevronRight size={16}/></button>
       </div>}
     </div>
     {partial && <p role="status" className={s.warn}>Partial view · More paths may exist. Select an intermediate node to continue.</p>}
@@ -55,6 +62,13 @@ export function AccessTrace({ page, root, reverse, family, select }: {
       Permission analysis {analysis?.status?.replaceAll("_", " ") ?? "unavailable"}
       {analysis?.observed?.incomplete_principals ? ` · ${analysis.observed.incomplete_principals} incomplete principals` : ""}. Review source grants.
     </p>}
+    <div className={s.canvas}>
+      <div className={s.legend}>
+        <strong>{sequence.length} {sequence.length === 1 ? "asset" : "assets"} · {path?.length ?? 0} {path?.length===1 ? "link" : "links"}</strong>
+        {Array.from(new Set(path?.map(e => evidenceLabel(e.evidence?.tier)))).map(label =>
+          <span key={label} data-basis={label}>{label}</span>)}
+        {path && <small>Choose an asset to pivot or a link to inspect</small>}
+      </div>
     <div className={s.flow}>
       {sequence.map((id, i) => {
         const node = nodes.get(id)!, a = node.attributes, edge = path?.[i];
@@ -67,29 +81,20 @@ export function AccessTrace({ page, root, reverse, family, select }: {
             <strong>{node.label}</strong>
             <span>{scope.join(" · ") || "Scope not recorded"}</span>
           </button>
-          {edge && <div className={s.edge}>
-            <strong>{edge.relationship.replaceAll("_"," ")}</strong>
+          {edge && <button className={s.edge} aria-pressed={inspect===i}
+            aria-label={`Inspect link ${i+1} · ${edge.relationship.replaceAll("_"," ")}`}
+            data-basis={evidenceLabel(edge.evidence?.tier)}
+            onClick={() => { change("Source evidence"); focus(i); }}>
+            <strong>{edge.relationship === "exposes_cred" ? "references key" : edge.relationship.replaceAll("_"," ")}</strong>
             <ArrowRight size={18} aria-hidden="true"/>
-            <small>{text(edge.evidence?.tier).replaceAll("_"," ") || "Unclassified"}</small>
-          </div>}
+            <small>{evidenceLabel(edge.evidence?.tier)}</small>
+          </button>}
         </Fragment>;
       })}
     </div>
-    {path ? <>
-      <div className={s.fix}>
-        <div><strong>Review this path</strong><p>{reviewStep(path)} Rescan the same scope and check for alternative routes.</p></div>
-        <Link href={`/findings?${query}`}>Target findings ↗</Link>
-      </div>
-      <details key={index}>
-        <summary>Source evidence · {path.length} {path.length === 1 ? "link" : "links"}</summary>
-        {path.map(e => <p key={e.id}>
-          <code>{e.source} → {e.relationship} → {e.target}</code><br/>
-          {[text(e.evidence?.source) || "Source unavailable", text(e.evidence?.action), text(e.evidence?.privilege),
-            text(e.evidence?.decision), e.last_seen || "Time unknown", e.source_scan_id, e.id].filter(Boolean).join(" · ")}
-        </p>)}
-        {finding && <p>Linked finding · {finding}</p>}
-      </details>
-    </> : <p>No eligible {family.toLowerCase()} links in this direction. Switch direction or relationship type. Missing links cannot rule out access.</p>}
+    </div>
+    {path ? <AccessPathReview path={path} nodes={nodes} view={view} query={query}
+      inspect={inspect} change={value => { change(value); focus(null); }}/> : <p>No eligible {family.toLowerCase()} links in this direction. Switch direction or relationship type. Missing links cannot rule out access.</p>}
     <small>Snapshot evidence · Fresh directed links · Up to 3 hops · Connections alone do not prove runtime use or effective authorization.</small>
   </>;
 }
