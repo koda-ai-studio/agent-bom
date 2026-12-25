@@ -66,6 +66,16 @@ const nextConfig: NextConfig = {
         priority: 2,
         reuseExistingChunk: true,
       };
+      // Four independent graph, scan and chart chunks include the same D3
+      // color conversion tables. Keep these together across lazy routes.
+      config.optimization.splitChunks.cacheGroups.chartColors = {
+        test: /[\\/]node_modules[\\/]d3-(?:color|interpolate)[\\/]/,
+        name: "chart-colors",
+        minChunks: 2,
+        minSize: 0,
+        priority: 2,
+        reuseExistingChunk: true,
+      };
       // Investigation and architecture views share one layout library instead
       // of carrying another copy in each route chunk.
       config.optimization.splitChunks.cacheGroups.graphLayoutShared = {
