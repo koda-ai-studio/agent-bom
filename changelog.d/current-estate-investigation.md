@@ -7,3 +7,4 @@
 ### Added
 
 - Select a relationship to inspect its grant, source scan and recorded activity without losing the path. Blocked and failed-only receipts cannot support an access path.
+- Compare access branches on one snapshot and open Defend to review the exact grant, evidence, other routes and verification steps. Permission summaries do not add independent access routes.

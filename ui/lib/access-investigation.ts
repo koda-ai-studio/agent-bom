@@ -10,6 +10,9 @@ export const relations = {
 export type Family = keyof typeof relations;
 function eligible(e: UnifiedEdge, at: number) {
   const proof = e.evidence;
+  // Effective-permission summaries reference the same grants via source_edge_ids.
+  // Traversing them as independent links would invent a second route.
+  if (proof?.permission_derivation || (e.relationship==="has_permission" && proof?.tier==="derived")) return false;
   if (proof?.freshness !== "fresh" || contradictsAccess(proof)) return false;
   if ("decision" in proof && String(proof.decision).trim().toLowerCase() !== "allow") return false;
   const rows = proof.authorization_decisions;
@@ -17,16 +20,28 @@ function eligible(e: UnifiedEdge, at: number) {
   return (e.valid_from == null || Date.parse(e.valid_from) <= at) && (e.valid_to == null || Date.parse(e.valid_to) > at);
 }
 
+// Ambiguous identifiers cannot safely support an evidence join.
+function unique<T extends {id: string}>(rows: T[]) {
+  const seen = new Map<string,T>();
+  const duplicates = new Set<string>();
+  for (const row of rows) {
+    if (!row.id || seen.has(row.id)) duplicates.add(row.id);
+    seen.set(row.id,row);
+  }
+  for (const id of duplicates) seen.delete(id);
+  return [...seen.values()];
+}
+
 // Keep alternative paths to the same endpoint. A global visited set would hide
 // the second grant an operator needs to review after revoking the first.
 export function accessPaths(graph: GraphQueryResponse, root: string, reverse: boolean, family: Family, at: number) {
-  const nodes = new Map(graph.nodes.filter(n => n.status === "active" || n.status === "vulnerable").map(n => [n.id, n]));
+  const nodes = new Map(unique(graph.nodes).filter(n => n.status === "active" || n.status === "vulnerable").map(n => [n.id, n]));
   const scans = sourceScans(graph);
   const adjacent = new Map<string, UnifiedEdge[]>();
   const paths: UnifiedEdge[][] = [];
   const from = reverse ? "target" : "source", to = reverse ? "source" : "target";
   let limited = false;
-  for (const e of graph.edges) {
+  for (const e of unique(graph.edges)) {
     if (!relations[family].includes(e.relationship) || !nodes.has(e.source) || !nodes.has(e.target)
       || !scans.has(e.source_scan_id ?? "") || e.direction !== "directed" || !e.traversable || e.activity_id === 3
       || !eligible(e, at)) continue;
@@ -38,7 +53,7 @@ export function accessPaths(graph: GraphQueryResponse, root: string, reverse: bo
   function walk(id: string, visited: string[], path: UnifiedEdge[]) {
     if (path.length === 3) return;
     for (const e of adjacent.get(id) ?? []) {
-      if (visited.includes(e[to])) continue;
+      if (visited.includes(e[to]) || (path.length && path[0]!.source_scan_id !== e.source_scan_id)) continue;
       if (paths.length >= 256) { limited = true; return; }
       const next = reverse ? [e, ...path] : [...path, e];
       paths.push(next);

@@ -32,7 +32,8 @@ const nextConfig: NextConfig = {
       config.optimization.splitChunks.cacheGroups.appShared = {
         test: /[\\/]ui[\\/](?:components|hooks|lib)[\\/]/,
         minChunks: 2,
-        minSize: 4_000,
+        // Share repeated route controls and query helpers down to 1 KiB.
+        minSize: 1_024,
         priority: 1,
         reuseExistingChunk: true,
       };

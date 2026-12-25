@@ -78,3 +78,22 @@ it("accepts only generation-bound contributing scans in current inventory", () =
   graph.scan_id = "other-scan";
   expect(paths()).toHaveLength(0);
 });
+
+it("does not join edges across source scans or through ambiguous IDs", () => {
+  const graph = result();
+  const generation = "b".repeat(32);
+  Object.assign(graph,{scan_id:"current-estate:"+generation, snapshot_generation:generation, projection_source_scan_ids:["s","t"]});
+  graph.edges[0]!.source_scan_id = "t";
+  const paths = () => accessPaths(graph, "bucket", true, "Access", snapshotTime).paths;
+  expect(paths().filter(p => p.length === 2)).toHaveLength(1);
+  graph.nodes.push({...graph.nodes[1]!,label:"other account"});
+  expect(paths().flat().some(e=>e.source==="peer")).toBe(false);
+  graph.edges.push({...graph.edges[2]!, source:"person"});
+  expect(paths()).toHaveLength(0);
+});
+
+it("does not turn failed-only receipts without a total into a grant", () => {
+  const graph = result();
+  Object.assign(graph.edges[2]!.evidence!, {runtime_receipts:[{success_count:0,failure_count:3}]});
+  expect(accessPaths(graph,"bucket",true,"Access",snapshotTime).paths.flat().some(e=>e.source==="role")).toBe(false);
+});

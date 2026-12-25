@@ -14,18 +14,23 @@ export default function AccessInvestigation() {
   const { session, loading } = useAuthState();
   const params = useSearchParams();
   const scan = params.get("scan") || undefined;
+  const initial = params.get("node") || params.get("root") || "";
+  if (loading) return <p role="status">Loading inventory…</p>;
+  const tenant = session?.tenant_id;
+  return <Investigation key={JSON.stringify([tenant, scan, initial])} tenant={tenant} scan={scan} initial={initial}/>;
+}
+
+function Investigation({ tenant, scan, initial }: { tenant: string | undefined; scan: string | undefined; initial: string }) {
   const [selection, setSelection] = useState<Selection>({ search: "", provider: "", type: "", environment: "", cursors: [] });
-  const [root, select] = useState(params.get("node") || params.get("root") || "");
+  const [root, select] = useState(initial);
   const [page, setPage] = useState<InventoryAssetsResponse | null>();
   const [reverse, setReverse] = useState(true);
   const [family, setFamily] = useState<Family>("Access");
   const [refresh, reload] = useState(0);
-  const tenant = session?.tenant_id;
   const [scope, pin] = useState<{ id: string; generation: string }>();
   const scanId = scope?.id || scan;
 
   useEffect(() => {
-    if (loading) return;
     const controller = new AbortController();
     const { cursors, type, ...filters } = selection;
     api.getInventoryAssets({ ...filters, scanId, type: type ? [type] : [], limit: 6, cursor: cursors.at(-1) },
@@ -37,7 +42,7 @@ export default function AccessInvestigation() {
       setPage(data);
     }).catch(() => { if (!controller.signal.aborted) setPage(null); });
     return () => controller.abort();
-  }, [loading, tenant, scanId, scope, selection, refresh]);
+  }, [tenant, scanId, scope, selection, refresh]);
   const first = page?.assets.find(a => a.relationship_count && ["data_store","cloud_resource","role","agent"].includes(a.type));
   const focus = root || first?.id || page?.assets[0]?.id;
   function update(next: Selection) {
@@ -67,7 +72,7 @@ export default function AccessInvestigation() {
               <button aria-pressed={!reverse} onClick={() => setReverse(false)}>Outgoing</button>
             </div>
           </div>
-          <AccessTrace key={JSON.stringify([focus, family, reverse])} page={page} root={focus} reverse={reverse} family={family} select={select}/>
+          <AccessTrace key={JSON.stringify([page.tenant_id,page.scan_id,page.snapshot_generation,focus,family,reverse])} page={page} root={focus} reverse={reverse} family={family} select={select}/>
         </section>}
         <AccessInventory page={page} selection={selection} update={update} focus={focus} select={select}/>
       </>}
