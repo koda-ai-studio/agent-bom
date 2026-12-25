@@ -13,47 +13,60 @@ from agent_bom.graph.types import EntityType, RelationshipType
 from agent_bom.graph.util import clean_graph_part as _clean_graph_part
 
 
+def _role_references(inventory: dict[str, Any], account: str) -> dict[str, set[str]]:
+    references: dict[str, set[str]] = {}
+    for role in inventory.get("roles", []) or []:
+        if not isinstance(role, dict):
+            continue
+        name = _clean_graph_part(role.get("name"))
+        arn = _clean_graph_part(role.get("arn"))
+        scope, _, path = arn.partition(":role/")
+        if arn and (not path or not scope.startswith("arn:") or not scope.endswith(f":iam::{account}")):
+            continue
+        # Older reports may carry the role itself instead of a profile.
+        for reference in (arn, name):
+            if reference and (reference == arn or ":" not in reference):
+                references.setdefault(reference, set()).add(arn or name)
+        profiles = role.get("instance_profile_arns")
+        if arn and isinstance(profiles, list):
+            for value in profiles:
+                if isinstance(value, str) and value.startswith(scope + ":instance-profile/") and not value.endswith("/"):
+                    references.setdefault(value, set()).add(arn)
+    return references
+
+
 def _wire_instance_profile_roles(
     graph: UnifiedGraph,
     inventory: dict[str, Any],
     *,
     provider: str,
-    instance_node_by_id: dict[str, str],
+    instance_nodes: list[tuple[str, dict[str, Any]]],
 ) -> None:
-    """Link EC2 instance profiles to IAM roles and mark lateral roles exposed."""
-    role_by_name = {
-        _clean_graph_part(role.get("name")): role
-        for role in inventory.get("roles", []) or []
-        if isinstance(role, dict) and _clean_graph_part(role.get("name"))
-    }
-    for instance in inventory.get("instances", []) or []:
-        if not isinstance(instance, dict):
-            continue
-        inst_id = _clean_graph_part(instance.get("instance_id"))
-        inst_node = instance_node_by_id.get(inst_id)
-        if not inst_node:
+    """Resolve exact IAM identity references in the same account and partition."""
+    if provider != "aws":
+        return
+    account = _clean_graph_part(inventory.get("account_id"))
+    references = _role_references(inventory, account)
+    for inst_node, instance in instance_nodes:
+        if instance.get("account_id") and instance["account_id"] != account:
             continue
         profile = _clean_graph_part(instance.get("iam_instance_profile"))
-        if not profile:
+        candidates = references.get(profile)
+        if not candidates or len(candidates) != 1:
             continue
-        role_name = ""
-        if ":role/" in profile:
-            role_name = profile.rsplit(":role/", 1)[-1].split("/")[0]
-        elif profile in role_by_name:
-            role_name = profile
-        role = role_by_name.get(role_name)
-        if role is None:
-            continue
-        role_arn = _clean_graph_part(role.get("arn")) or role_name
+        role_arn = next(iter(candidates))
         role_node_id = _identity_node_id(EntityType.ROLE, provider, role_arn)
         if role_node_id not in graph.nodes:
             continue
+        evidence = {"source": "cloud-inventory", "reason": "ec2_instance_profile"}
+        if ":instance-profile/" in profile:
+            evidence["instance_profile_arn"] = profile
         graph.add_edge(
             UnifiedEdge(
                 source=inst_node,
                 target=role_node_id,
                 relationship=RelationshipType.ASSUMES,
-                evidence={"source": "cloud-inventory", "reason": "ec2_instance_profile"},
+                evidence=evidence,
             )
         )
         if _instance_internet_reachable(graph, inst_node, instance):

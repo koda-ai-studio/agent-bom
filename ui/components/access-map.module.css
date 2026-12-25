@@ -1,8 +1,8 @@
-.viewport {overflow:auto; padding: 2px 16px 12px; overscroll-behavior-inline:contain}
+.viewport {overflow:auto; max-height:clamp(290px,57dvh,544px); padding: 2px 16px 12px; overscroll-behavior-inline:contain}
 .grid {
  display:grid;
  grid-template-columns: repeat(calc(var(--graph-cols) - 1),minmax(166px,1fr) 124px) minmax(166px,1fr);
- height:calc(var(--graph-rows) * 142px);
+ height:calc(var(--graph-rows) * 132px);
  max-width:calc(var(--graph-cols) * 374px - 124px);
  margin:auto;
  grid-template-rows: 100%;
@@ -33,7 +33,7 @@
 .compact {display:none}
 @media(max-width:800px) {
  .viewport {display:none}
- .compact {display:grid; gap:8px;padding:10px}
+ .compact {display:grid;max-height:25dvh;overflow:auto; gap:8px;padding:10px}
  .compact > div {border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface);padding:5px 8px}
  .compact > div[data-active=true] {border-color:var(--accent)}
  .compact.compact button {display:block;border:none;font-size:12px;line-height:1.35;min-height:30px;padding:4px;text-align:left}

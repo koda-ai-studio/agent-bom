@@ -76,6 +76,9 @@ export function reviewStep(path: UnifiedEdge[]) {
       : "Open the IAM policy at the recorded scope. Check the member, conditions, deny policies and principal access boundaries. Narrow the role or remove the unused member binding.";
   }
   if (has("exposes_cred")) return "Check whether this server needs the key. Remove unused bindings and rotate the credential if exposure is confirmed.";
+  if (path.some(e => e.relationship==="assumes" && e.evidence?.reason==="ec2_instance_profile"))
+    return "Verify the EC2 instance profile and its IAM role. Compare required workload actions with the role policies before narrowing the grant. Membership does not prove role use.";
+  if (has("attached")) return "Check the attached policy, resource scope, boundaries and denies. Remove unused actions after confirming which workloads share this policy.";
   if (has("assumes")) return "Verify the role trust policy for this caller. Restrict who can assume the role and narrow its resource grants.";
   if (has("member_of")) return "Verify group membership and remove unnecessary access at the membership or group policy.";
   if (has("depends_on")) return "Verify the dependency and version in the build manifest. Remove unused dependencies and rebuild.";

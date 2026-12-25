@@ -9,7 +9,7 @@ export function AccessBindings({ edge }: { edge: UnifiedEdge }) {
   const [offset, setOffset] = useState(0);
   const rows = roleBindings(edge);
   if (!rows.length) return null;
-  return <section aria-label="Recorded assignments" className={s.review}>
+  return <section aria-label="Recorded assignments">
     <div className={s.line}>
       <strong>{rows.length} recorded {rows.length === 1 ? "role" : "roles"}</strong>
       {rows.length > PAGE && <div className={s.buttons}>
