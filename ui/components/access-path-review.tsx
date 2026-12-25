@@ -29,11 +29,11 @@ function ActivityRecord({ edge }: {edge: UnifiedEdge}) {
   </>;
 }
 
-export function AccessPathReview({path, nodes, query, view, inspect, change, reset, children}: {
-  path: UnifiedEdge[]; nodes: Map<string, UnifiedNode>; query: URLSearchParams;
+export function AccessPathReview({ref, path, nodes, query, view, inspect, change, reset, children}: {
+  ref?: React.Ref<HTMLElement>; path: UnifiedEdge[]; nodes: Map<string, UnifiedNode>; query: URLSearchParams;
   children: React.ReactNode; reset: () => void; view: PathView; inspect: number | null; change: (value: PathView) => void;
 }) {
-  return <aside className={s.review} aria-label="Path inspector">
+  return <aside ref={ref} className={s.review} aria-label="Path inspector">
     <div className={s.tabs} role="group" aria-label="Path details">
       {panels.map(key => key==="Roles" && path[0]?.relationship!=="role_binding" ? null :
         <button key={key} aria-label={key} aria-pressed={view===key} onClick={() => change(key)}>

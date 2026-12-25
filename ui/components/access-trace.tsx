@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AccessPathReview, type PathView } from "./access-path-review";
 import { evidenceLabel } from "@/lib/access-receipts";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
@@ -20,12 +20,15 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const [inspect, focus] = useState<number | null>(null);
   const [single, isolate] = useState(false);
   const [layout, display] = useState<"both" | "graph" | "details">("both");
+  const inspector = useRef<HTMLElement>(null);
   const expanded = layout!=="graph";
   const canvas = layout!=="details";
   const defend = view==="Remediation";
   function show(next: PathView) {
     change(next);
     if (!expanded) display("both");
+    // Reveal the inspector only on explicit requests, after a hidden panel mounts.
+    requestAnimationFrame(() => inspector.current?.scrollIntoView?.({ block: "nearest" }));
   }
   function go(next: number) {
     setIndex(next);
@@ -104,7 +107,7 @@ export function AccessTrace({ page, root, reverse, family, select }: {
       </div>}
       <div className={s.buttons}>
         <button aria-expanded={canvas} onClick={()=>display(canvas ? "details" : "both")}>{canvas ? "Hide" : "Show"} graph</button>
-        <button aria-expanded={expanded} onClick={()=>display(expanded ? "graph" : "both")}>{expanded ? "Hide" : "Show"} details</button>
+        <button aria-expanded={expanded} onClick={()=>expanded ? display("graph") : show(view)}>{expanded ? "Hide" : "Show"} details</button>
       </div>
     </div>}
     <div className={s.split}>
@@ -139,7 +142,7 @@ export function AccessTrace({ page, root, reverse, family, select }: {
         <button disabled={start+PAGE_SIZE>=branches.length} onClick={()=>go(paths.indexOf(branches[start+PAGE_SIZE]!))}>Next branches</button>
       </div>}
     </div>}
-    {path && expanded && <AccessPathReview path={path} nodes={nodes} view={view} query={query}
+    {path && expanded && <AccessPathReview ref={inspector} path={path} nodes={nodes} view={view} query={query}
       inspect={inspect} change={change} reset={()=>focus(null)}>
       {defend && <AccessDefense path={path} paths={paths} inspect={inspect} nodes={nodes} focus={focus} go={go}/>}
     </AccessPathReview>}
