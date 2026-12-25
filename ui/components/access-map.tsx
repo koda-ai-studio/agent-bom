@@ -50,7 +50,7 @@ export function AccessMap({routes,path,nodes,root,reverse,select,inspect,open}:{
       </div>)}
     </div>
     <div className={m.viewport} role="group" aria-label="Branch map" tabIndex={0}>
-    <div className={m.grid} style={{"--cols":depth+1,"--rows":routes.length} as CSSProperties}>
+    <div className={m.grid} style={{"--graph-cols":depth+1,"--graph-rows":routes.length} as CSSProperties}>
       {wires.map(({edge,from,to,routes:via},i)=>{
         const active=via.includes(path);
         const route=active?path:via[0]!;

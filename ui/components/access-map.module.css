@@ -1,9 +1,9 @@
 .viewport {overflow:auto; padding: 2px 16px 12px; overscroll-behavior-inline:contain}
 .grid {
  display:grid;
- grid-template-columns: repeat(calc(var(--cols) - 1),minmax(166px,1fr) 124px) minmax(166px,1fr);
- height:calc(var(--rows) * 142px);
- max-width:calc(var(--cols) * 374px - 124px);
+ grid-template-columns: repeat(calc(var(--graph-cols) - 1),minmax(166px,1fr) 124px) minmax(166px,1fr);
+ height:calc(var(--graph-rows) * 142px);
+ max-width:calc(var(--graph-cols) * 374px - 124px);
  margin:auto;
  grid-template-rows: 100%;
 }

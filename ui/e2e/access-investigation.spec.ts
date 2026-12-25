@@ -57,13 +57,13 @@ for (const width of [390, 1440]) {
 
 for (const width of [390,1440]) {
   test(`compare access branches and review the selected grant at ${width}px`,async ({page})=>{
-    await page.setViewportSize({width,height:960});
+    await page.setViewportSize({width,height:690});
     const {graph,errors}=await installAgentScopeFixture(page);
     const scope={scan_id:graph.scan_id,tenant_id:graph.tenant_id,snapshot_generation:"v1"};
-    const nodes=["bucket","reader","writer","release","batch"].map(id=>({
+    const nodes=["bucket","reader","writer","release","batch","support","finance"].map(id=>({
       id,label:id,entity_type:"role",status:"active",attributes:{account_id:"account-"+id},
     }));
-    const edges=[["release","writer"],["batch","reader"],["writer","bucket"],["reader","bucket"]].map(([source,target],i)=>({
+    const edges=[["release","writer"],["batch","reader"],["writer","bucket"],["reader","bucket"],["support","bucket"],["finance","bucket"]].map(([source,target],i)=>({
       source,target,id:String(i),source_scan_id:scope.scan_id,relationship:i<2?"assumes":"can_access",
       direction:"directed",traversable:true,evidence:{freshness:"fresh",tier:"recorded",source:"policy-"+i,action:"action-"+i},
     }));
@@ -80,12 +80,12 @@ for (const width of [390,1440]) {
     await page.goto(`/security-graph?lens=access&scan=${graph.scan_id}`);
     const trace=page.getByRole("region",{name:"Access investigation"});
     const map=trace.getByRole("group",{name:width===390?"Branch overview":"Branch map"});
-    await expect(map.getByRole("button",{name:/Inspect link/})).toHaveCount(4);
+    await expect(map.getByRole("button",{name:/Inspect link/})).toHaveCount(6);
     await map.getByRole("button",{name:/reader → bucket/}).click();
     await expect(trace.getByText("policy-3",{exact:true})).toBeVisible();
     await trace.getByRole("button",{name:"Defend",exact:true}).click();
     await expect(trace.getByText("action-3",{exact:true}).first()).toBeVisible();
-    await expect(trace.getByText("Read-only",{exact:false})).toBeVisible();
+    await expect(trace.getByText("Read-only · No policies changed",{exact:true})).toBeInViewport();
     await trace.getByRole("button",{name:"Selected path"}).click();
     await expect(trace.getByText("writer",{exact:true})).toHaveCount(0);
     expect(await trace.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();

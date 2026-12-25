@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AccessPathReview, type PathView } from "./access-path-review";
 import { evidenceLabel } from "@/lib/access-receipts";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
@@ -11,7 +11,6 @@ import s from "./access-investigation.module.css";
 
 type Trace = ReturnType<typeof accessPaths> & { graph: GraphQueryResponse };
 
-
 export function AccessTrace({ page, root, reverse, family, select }: {
   page: InventoryAssetsResponse; root: string; reverse: boolean; family: Family; select: (id: string) => void;
 }) {
@@ -21,6 +20,10 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const [inspect, focus] = useState<number | null>(null);
   const [single, isolate] = useState(false);
   const [defend, setDefend] = useState(false);
+  const review = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (defend) review.current?.scrollIntoView?.({ block: "nearest" });
+  }, [defend, inspect, index]);
   function go(next: number) {
     setIndex(next);
     focus(null);
@@ -127,7 +130,7 @@ export function AccessTrace({ page, root, reverse, family, select }: {
         <button disabled={start+PAGE_SIZE>=branches.length} onClick={()=>go(paths.indexOf(branches[start+PAGE_SIZE]!))}>Next branches</button>
       </div>}
     </div>
-    {path && defend && <AccessDefense path={path} paths={paths} inspect={inspect} nodes={nodes} focus={focus} go={go}/>}
+    {path && defend && <section ref={review} aria-label="Grant review"><AccessDefense path={path} paths={paths} inspect={inspect} nodes={nodes} focus={focus} go={go}/></section>}
     {path ? <AccessPathReview path={path} nodes={nodes} view={view} query={query} defend={defend}
       inspect={inspect} change={value => { change(value); focus(null); }}/> : <p>No eligible {family.toLowerCase()} links in this direction. Switch direction or relationship type. Missing links cannot rule out access.</p>}
     <small>Snapshot evidence · Fresh directed links · Up to 3 hops · Connections alone do not prove runtime use or effective authorization.</small>
