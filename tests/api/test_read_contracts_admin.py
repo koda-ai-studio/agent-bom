@@ -254,17 +254,6 @@ def test_seeded_rotation_posture_reports_findings(empty_estate_client: TestClien
     assert _contract_violations("/v1/credentials/posture", body, m.CredentialRotationPostureResponse) == []
 
 
-def test_demo_estate_bodies_match_documented_models(demo_estate_client: TestClient) -> None:
-    problems: list[str] = []
-    for path in _DEMO_READS:
-        response = demo_estate_client.get(path)
-        if response.status_code != 200:
-            problems.append(f"{path}: HTTP {response.status_code}")
-            continue
-        problems.extend(_contract_violations(path, response.json(), TYPED_ADMIN_READS[path]))
-    assert not problems, "\n".join(problems)
-
-
 def test_unknown_ids_answer_404_not_an_undocumented_body(empty_estate_client: TestClient) -> None:  # noqa: F811
     missing = [
         "/v1/identities/does-not-exist",

@@ -8,8 +8,8 @@ stuck, a workflow fails unexpectedly, or you need to retrigger checks.
 ## CI lanes
 
 Product pull requests and all merge groups run the Python 3.13 correctness suite,
-split into 16 parallel shards. Both also run five Postgres partitions, graph
-and output performance tests, SDK imports, eight Playwright shards, container
+split into 18 parallel shards. Both also run five Postgres partitions, graph
+and output performance tests, SDK imports, twelve Playwright shards, container
 smoke and the musl subset. Postgres partition 0 runs the upgrade paths
 and compares their schemas. Partition 1 verifies populated tenant key
 upgrades. Every partition migrates its own storage database and runs
@@ -41,7 +41,7 @@ remain: `Docker (multi-arch)` and, on dependency changes, the full musl suite
 in four shards. `Python correctness aggregation` and `Test (Python 3.13)` still
 report. A lookup failure, an unfinished or failed merge-group run, or a push
 that bypassed the queue sets `queue_proven=false`, and the push runs the
-merge-group lanes itself (the 16 full 3.13 shards, performance, Postgres, every
+merge-group lanes itself (the 18 full 3.13 shards, performance, Postgres, every
 UI lane) plus the post-merge lanes. `tests/test_ci_workflow_contract.py` checks
 that every merge-group lane carries the guard and that the guard never changes
 pull-request, merge-group or nightly routing.
@@ -134,13 +134,13 @@ successful merge-group run of its SHA (an admin merge, a lookup failure).
 | Docs Strict, Helm, Compose, Endpoint packaging | yes | yes | no | when their inputs change | yes | docs build |
 | Native App image and persistence | yes | yes | no | yes | yes | - |
 | Python affected tests (shard N/total): affected selection + contract smoke | no | no | no | no | yes | - |
-| Full correctness suite, Python 3.13 in 16 shards | yes | yes | no | yes | no | - |
+| Full correctness suite, Python 3.13 in 18 shards | yes | yes | no | yes | no | - |
 | Full matrix: Python 3.11/3.12/3.13/3.14 in 4 shards each + combined 3.11 coverage floor (`full-correctness.yml`) | no | no | no | no | yes | yes, before publishing |
 | Graph performance, Output scale performance, Extra-gated SDK smoke | yes | yes | no | yes | yes | - |
 | Postgres Integration Contract (live RLS, migrations, schema parity) | yes | yes | no | yes | yes | - |
 | Test (Alpine/musl, shard N) | subset | subset | full in 4 shards on dependency changes | subset on Python changes; full in 4 shards on dependency changes | full in 4 shards nightly, subset manual | - |
 | Docker (multi-arch) + image scans | no | no | yes | yes | nightly only | container gate |
-| UI E2E (Playwright in 8 shards, bundle budget) | yes | yes | no | yes | yes | - |
+| UI E2E (Playwright in 12 shards, bundle budget) | yes | yes | no | yes | yes | - |
 | UI container smoke | yes | yes | no | yes | yes | - |
 | Dogfood GitHub Action | yes | yes | no | when action inputs change | yes | - |
 | ClusterFuzzLite (`cflite-pr.yml`) | no | - | short batch on parser changes | short batch on parser changes | weekly long batch | - |
@@ -163,11 +163,15 @@ audits still run every extras group. To roll back routing, revert the workflow
 and classifier changes together and obtain fresh main CI proof before release.
 
 The UI standalone job builds and budgets the dashboard once. Product proof
-and eight browser shards consume the immutable artifact ID from that run.
+and twelve browser shards consume the immutable artifact ID from that run.
 The read-only jobs check the artifact digest, commit and runtime files before
 starting a server. Only standalone files and static chunks are staged.
 If the one-day artifact expired, rerun the entire workflow for a fresh build.
 The static export and container jobs test different deliverables.
+The docs demo records canonical routes before filtered asset links. Up to
+four browser contexts split those links, then the verifier checks both
+themes at both widths and every exported route. An error in any batch
+fails the workflow.
 
 Outside the Markdown exception, `UI E2E and container smoke` checks the Playwright shards,
 product proof and container smoke. Route, accessibility and graph checks
@@ -468,9 +472,9 @@ declare `merge_group: types: [checks_requested]`. The queue repeats the PR suite
 A main push of the proven commit can reuse those results (see "Main pushes reuse the merge-group run"). `Lint and Type Check`, `Build Package`, `Security Scan`,
 `Test (Python 3.13)`, `Version Alignment`, `UI Validate` and the CodeQL
 `Analyze` jobs therefore report on a merge group. The queue waits for the
-slowest lane behind those checks: the sixteen full shards, the five Postgres
+slowest lane behind those checks: the eighteen full shards, the five Postgres
 partitions (`Test (Python 3.13)` waits for them through `Python correctness
-aggregation`), the eight UI E2E shards and `UI Validate`, each sized to finish
+aggregation`), the twelve UI E2E shards and `UI Validate`, each sized to finish
 in about four minutes. Each full shard collects the test root once and keeps
 only its modules (`tests/_ci_selection.py`); passing hundreds of module paths
 made pytest re-collect the package per path, which cost 90-170 s a shard.

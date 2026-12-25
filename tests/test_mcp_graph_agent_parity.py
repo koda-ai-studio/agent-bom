@@ -77,7 +77,12 @@ def showcase_dir(tmp_path_factory) -> Path:
 
 
 class _Estate:
-    def __init__(self, name: str, client: Any, store: Any) -> None:
+    def __init__(self, name: str, client: Any, store: Any, workdir: Path) -> None:
+        from agent_bom.mcp_tools.result_store import DurableScanResultStore
+
+        # A persisted estate has no prior session scan. Other calls in the same
+        # process can have a newer local result, which correctly wins by default.
+        self.results = DurableScanResultStore(path=workdir / "session.db", tenant_id="default", max_entries=2, ttl_seconds=60)
         self.name = name
         self.client = client
         self.store = store
@@ -91,7 +96,10 @@ class _Estate:
         return json.loads(self.mcp_raw(impl, **kwargs))
 
     def mcp_raw(self, impl: Any, **kwargs: Any) -> str:
-        if "_get_graph_store" in inspect.signature(impl).parameters:
+        params = inspect.signature(impl).parameters
+        if "_result_store" in params:
+            kwargs.setdefault("_result_store", self.results)
+        if "_get_graph_store" in params:
             kwargs.setdefault("_get_graph_store", lambda: self.store)
         kwargs.setdefault("_truncate_response", lambda value: value)
         return asyncio.run(impl(**kwargs))
@@ -145,7 +153,7 @@ def _open_estate(name: str, workdir: Path, with_jobs: bool) -> Iterator[_Estate]
         # a bare TestClient runs no lifespan, so a cold first read would race
         # the bounded build wait and answer 503 on a loaded runner.
         assert api_stores._get_graph_store().prepare_current("default", seconds=300)
-        yield _Estate(name, TestClient(app), store)
+        yield _Estate(name, TestClient(app), store, workdir)
     finally:
         api_stores.set_graph_store(previous_graph)  # type: ignore[arg-type]
         api_stores.set_job_store(previous_jobs)
@@ -716,3 +724,15 @@ def test_rest_kev_filter_matches_mcp_and_rejects_unknown_filters(estate: _Estate
     rejected = estate.client.get("/v1/graph/attack-paths", params={"kev_only": "true"})
     assert rejected.status_code == 422, rejected.text[:300]
     assert "kev_only" in rejected.text
+
+
+def test_estate_parity_does_not_read_an_unrelated_local_scan(demo: _Estate, monkeypatch, tmp_path) -> None:
+    from agent_bom.mcp_tools import session_result
+    from agent_bom.mcp_tools.graph import exposure_paths_impl
+    from agent_bom.mcp_tools.result_store import DurableScanResultStore
+
+    unrelated = DurableScanResultStore(path=tmp_path / "unrelated.db", max_entries=2, ttl_seconds=60)
+    unrelated.put("local", {"report": {"scan_id": "other-scan"}})
+    monkeypatch.setattr(session_result, "SCAN_RESULTS", unrelated)
+    answer = demo.mcp(exposure_paths_impl, limit=1)
+    assert answer.get("paths"), "Parity checks must read the isolated persisted graph"

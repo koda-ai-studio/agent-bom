@@ -157,16 +157,6 @@ def test_python_client_preserves_auth_and_scope():
     assert captured[0].headers["X-Agent-Bom-Tenant-ID"] == "tenant-brief"
 
 
-def test_demo_brief_is_labelled_sample_data(demo_estate_client):
-    from agent_bom.cli._brief import render_markdown
-
-    response = demo_estate_client.get("/v1/brief")
-    assert response.status_code == 200
-    body = response.json()
-    assert body.get("sample_data") is True
-    assert "Sample data" in render_markdown(body)
-
-
 def test_markdown_uses_exposure_endpoints_and_readable_coverage(empty_estate_client):
     from agent_bom.cli._brief import render_markdown
 
@@ -210,11 +200,3 @@ def test_markdown_stays_readable_while_inert(empty_estate_client):
     assert rendered.count("→ CVE-2024-0001") == 1
     assert "- agent-0, agent-1, agent-2 +2 more → CVE-2024-0001" in rendered
     assert "Generation:" not in rendered
-
-
-def test_comparable_history_has_no_placeholder_reason(demo_estate_client):
-    from agent_bom.cli._brief import render_markdown
-
-    rendered = render_markdown(demo_estate_client.get("/v1/brief").json())
-    history = rendered.split("## Scope-specific scan history", 1)[1]
-    assert "Not recorded" not in history

@@ -38,19 +38,58 @@ export function reportTests(report) {
   return out;
 }
 
-/** Group listed tests into units keyed by location, weighted by recorded seconds (median when unknown). */
+// Only recover costs when a whole file shifts by the same number of lines.
+// Never select a test by a historical line number.
+function byFile(locations) {
+  const files = new Map();
+  for (const location of locations) {
+    const file = location.split(":")[0];
+    if (!files.has(file)) files.set(file, []);
+    files.get(file).push(location);
+  }
+  const line = key => Number(key.split(":")[1]);
+  for (const keys of files.values()) keys.sort((a, b) => line(a) - line(b));
+  return files;
+}
+
+function shiftedCosts(current, timings) {
+  const old = byFile(Object.keys(timings));
+  const costs = new Map();
+  for (const [file, keys] of byFile(current)) {
+    const previous = old.get(file);
+    if (!previous || previous.length !== keys.length) continue;
+    const offsets = keys.map((key, i) => Number(key.split(":")[1]) - Number(previous[i].split(":")[1]));
+    if (offsets.every(offset => offset === offsets[0])) {
+      keys.forEach((key, i) => costs.set(key, timings[previous[i]]));
+    }
+  }
+  return costs;
+}
+
+/** Return worker seconds per current location, including repeated cases. */
 export function units(listed, timings) {
   const known = Object.values(timings).filter(Number.isFinite).sort((a, b) => a - b);
   const median = known.length ? known[Math.floor(known.length / 2)] : 1;
-  const weights = new Map();
-  for (const [location] of listed) weights.set(location, timings[location] ?? median);
-  return [...weights].map(([location, seconds]) => ({ location, seconds }));
+  const counts = new Map();
+  for (const [location] of listed) counts.set(location, (counts.get(location) ?? 0) + 1);
+  const shifted = shiftedCosts(counts.keys(), timings);
+  return [...counts].map(([location, count]) => {
+    // Timings total every parameterization. Unknown cases cost one median each.
+    const elapsed = shifted.get(location) ?? timings[location] ?? median * count;
+    // Paint runs alone before the four concurrent Playwright workers start.
+    const slots = location.startsWith("e2e/graph-paint-budget.spec.ts:") ? 4 : 1;
+    return { location, seconds: elapsed * slots };
+  });
 }
 
 /** Longest-processing-time packing; deterministic for equal weights. */
 export function plan(unitList, shards) {
   const bins = Array.from({ length: shards }, () => ({ seconds: 0, locations: [] }));
-  const ordered = [...unitList].sort((a, b) => b.seconds - a.seconds || a.location.localeCompare(b.location));
+  // Place one catalog batch per runner first. Each batch visits several
+  // application routes, even on the first run without recorded durations.
+  const catalog = unit => unit.location.startsWith("e2e/route-catalog-accessibility.spec.ts:") ? 2
+    : Number(unit.location.startsWith("e2e/route-catalog-smoke.spec.ts:"));
+  const ordered = [...unitList].sort((a, b) => catalog(b) - catalog(a) || b.seconds - a.seconds || a.location.localeCompare(b.location));
   for (const unit of ordered) {
     const bin = bins.reduce((best, candidate) => (candidate.seconds < best.seconds ? candidate : best));
     bin.seconds += unit.seconds;

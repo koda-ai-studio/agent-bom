@@ -233,3 +233,22 @@ def test_only_confirmed_prose_prs_select_smoke_and_skip_expensive_lanes() -> Non
                 changes.outputs.ui = "true"
                 for name in ("ui-e2e", "test-core", "test", "security", "lint", "build"):
                     assert _runs(jobs[name], context), name
+
+
+def test_plan_only_when_the_pr_consumes_affected_shards() -> None:
+    jobs = _ci()["jobs"]
+    planner = _step(jobs["changes"], "Plan affected-test shards")
+    assert planner.get("if") == "github.event_name == 'pull_request' && steps.classify.outputs.prose_only == 'true'"
+    assert "needs.changes.outputs.prose_only == 'true'" in jobs["test-smoke"]["if"]
+    assert "needs.changes.outputs.prose_only != 'true'" in jobs["test-shard"]["if"]
+
+
+def test_only_result_checks_use_lightweight_runners() -> None:
+    jobs = _ci()["jobs"]
+    slim = {name for name, job in jobs.items() if job.get("runs-on") == "ubuntu-slim"}
+    assert slim == {"ui-e2e", "test-core", "test"}
+    for name in slim:
+        job = jobs[name]
+        assert job["permissions"] == {"contents": "read"}
+        assert job["timeout-minutes"] <= 5
+        assert all("run" in step and "uses" not in step for step in job["steps"])

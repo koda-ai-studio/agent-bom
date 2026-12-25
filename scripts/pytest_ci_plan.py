@@ -313,9 +313,10 @@ def plan_shards(files: Iterable[Path], *, total: int, durations: dict[Path, floa
 
     files = sorted(set(files))
     if durations and any(path in durations for path in files):
-        # Only the full 16-runner plan appends isolated graph and ingestion
-        # budgets to shard 0 (51 seconds in run 51644829264).
-        return _balance(estimate_seconds(files, durations), total=total, capacity_aware=True, first_runner_seconds=45 if total == 16 else 0)
+        # Only the full 18-runner plan appends isolated graph and ingestion
+        # budgets to shard 0 (51 seconds in runs 51644829264 and 51815569421,
+        # plus headroom for runner variance and the serial fixture guards).
+        return _balance(estimate_seconds(files, durations), total=total, capacity_aware=True, first_runner_seconds=65 if total == 18 else 0)
 
     # Byte-size fallback: the demo rebuild module is small on disk but slow, so
     # reserve one runner rather than stacking other suites behind it.

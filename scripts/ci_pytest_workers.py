@@ -47,12 +47,35 @@ def worker_count(files: Iterable[str], *, cpus: int | None) -> int:
 
 # These read-only graph suites rebuild the same module-scoped snapshot on
 # every worker they touch. Use xdist's file scheduling only on their shards.
-SEEDED_READS = frozenset({"tests/test_mcp_graph_agent_parity.py", "tests/test_graph_demo_identity_contracts.py"})
+SEEDED_READS = frozenset(
+    {
+        "tests/api/test_graph_node_aggregates.py",
+        "tests/test_agent_count_populations.py",
+        "tests/test_mcp_graph_agent_parity.py",
+        "tests/test_graph_demo_identity_contracts.py",
+        "tests/test_demo_estate_read_parity.py",
+        "tests/test_demo_estate_bootstrap_reads.py",
+        "tests/test_demo_graph_finding_node_parity.py",
+        "tests/test_graph_page_edges_are_not_double_counted.py",
+        "tests/test_demo_estate_framework_count_parity.py",
+        "tests/test_demo_estate_finding_parity.py",
+        "tests/test_seeded_read_contracts.py",
+    }
+)
+
+
+# A file scheduler would force every independent per-test rebuild onto
+# one worker. Leave those tests available to idle workers instead.
+PARALLEL_REBUILDS = MEMORY_HEAVY_MODULES | {
+    "tests/test_demo_estate_bootstrap_rebuild.py",
+    "tests/test_showcase_graph_seeding.py",
+    "tests/test_demo_estate_suppression_parity.py",
+}
 
 
 def distribution(files: Iterable[str]) -> str:
     selected = {PurePosixPath(path).as_posix() for path in files}
-    if selected & SEEDED_READS and not selected & MEMORY_HEAVY_MODULES:
+    if selected & SEEDED_READS and not selected & PARALLEL_REBUILDS:
         return "loadfile"
     return "worksteal"
 

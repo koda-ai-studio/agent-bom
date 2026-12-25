@@ -66,7 +66,7 @@ def test_measured_expensive_graph_modules_do_not_pile_up_on_one_shard():
         "tests/test_image_identity_and_partial_scan.py": 7.14,
     }
     files = discover_test_files(ROOT / "tests")
-    shards = plan_shards(files, total=16, durations=load_durations(DURATIONS_FILE))
+    shards = plan_shards(files, total=18, durations=load_durations(DURATIONS_FILE))
     assigned = [path for shard in shards for path in shard]
     assert len(assigned) == len(set(assigned)) == len(files)
     assert set(assigned) == set(files)
@@ -84,7 +84,7 @@ def test_correctness_plan_reserves_serial_budget_cost_only_for_the_full_lane(tmp
     for path in files:
         path.touch()
     weights = dict.fromkeys(files, 20.0)
-    full = plan_shards(files, total=16, durations=weights)
+    full = plan_shards(files, total=18, durations=weights)
     assert all(full)
     assert sorted(p for batch in full for p in batch) == sorted(files)
     assert len(full[0]) < min(map(len, full[1:]))
@@ -106,3 +106,49 @@ def test_ci_scheduler_keeps_seeded_reads_local_without_serializing_mutations():
     assert 'DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")' in run
     assert 'AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests' in run
     assert '-n "$WORKERS" --dist "$DIST"' in run
+
+
+def test_read_only_coverage_stays_with_its_module_seed():
+    from scripts.ci_pytest_workers import MEMORY_HEAVY_MODULES, distribution
+
+    for module in (
+        "test_demo_estate_read_parity.py",
+        "test_demo_estate_bootstrap_reads.py",
+        "test_demo_graph_finding_node_parity.py",
+        "test_graph_page_edges_are_not_double_counted.py",
+        "test_demo_estate_framework_count_parity.py",
+        "test_demo_estate_finding_parity.py",
+        "test_seeded_read_contracts.py",
+    ):
+        assert distribution([f"tests/{module}"]) == "loadfile"
+        assert distribution([f"tests/{module}", *MEMORY_HEAVY_MODULES]) == "worksteal"
+        assert "shared_demo_estate_client" in (ROOT / "tests" / module).read_text()
+
+
+def test_per_case_rebuilds_do_not_serialize_behind_module_fixture_scheduling():
+    from scripts.ci_pytest_workers import distribution
+    from scripts.ci_shard_balance import balance_shards
+
+    shared = Path("tests/test_graph_demo_identity_contracts.py")
+    rebuild = Path("tests/test_demo_estate_bootstrap_rebuild.py")
+    showcase = Path("tests/test_showcase_graph_seeding.py")
+    # An arbitrary affected-test selection can contain both fixture lifetimes.
+    for suite in (showcase, rebuild):
+        assert distribution([str(shared), str(suite)]) == "worksteal"
+    weights = {rebuild: 208.0, showcase: 221.0, shared: 94.0, Path("tests/test_large.py"): 300.0}
+    shards = balance_shards(weights, total=3, capacity_aware=True)
+    assert sorted(p for shard in shards for p in shard) == sorted(weights)
+    assert next(shard for shard in shards if shared in shard) == sorted([shared, Path("tests/test_large.py")])
+
+
+def test_isolated_graph_timings_have_headroom_on_large_plans(tmp_path):
+    from scripts.pytest_ci_plan import plan_shards
+
+    files = [tmp_path / f"test_{index}.py" for index in range(640)]
+    for path in files:
+        path.touch()
+    weights = dict.fromkeys(files, 16.0)
+    shards = plan_shards(files, total=18, durations=weights)
+    # The serial budgets alone took 51 seconds in multiple hosted runs.
+    assert (min(map(len, shards[1:])) - len(shards[0])) * 16 / 4 >= 51
+    assert sorted(p for shard in shards for p in shard) == sorted(files)
