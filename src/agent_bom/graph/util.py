@@ -8,7 +8,7 @@ from typing import Any
 
 def _now_iso() -> str:
     """Current UTC time as ISO-8601 string."""
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat()
 
 
 def clean_graph_part(value: Any) -> str:

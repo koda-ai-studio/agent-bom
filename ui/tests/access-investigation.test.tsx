@@ -97,3 +97,17 @@ it("does not turn failed-only receipts without a total into a grant", () => {
   Object.assign(graph.edges[2]!.evidence!, {runtime_receipts:[{success_count:0,failure_count:3}]});
   expect(accessPaths(graph,"bucket",true,"Access",snapshotTime).paths.flat().some(e=>e.source==="role")).toBe(false);
 });
+
+it("keeps recorded role bindings one hop and out of effective access", () => {
+  const graph=result();
+  graph.edges=graph.edges.slice(0,3).map(e=>({...e,relationship:"role_binding",traversable:false,evidence:{
+    tier:"recorded",freshness:"fresh",source:"cloud-role-binding",
+    grant_receipts:[{provider:"azure",role_id:"reader",scope:"/subscriptions/a",binding_id:"one",conditional:true}],
+  }})) as typeof graph.edges;
+  expect(accessPaths(graph,"person",false,"Access",snapshotTime).paths).toHaveLength(0);
+  expect(accessPaths(graph,"person",false,"Bindings",snapshotTime).paths.map(p=>p.length)).toEqual([1,1]);
+  expect(accessPaths(graph,"bucket",true,"Bindings",snapshotTime).paths[0]?.[0]?.source).toBe("role");
+  graph.edges[0]!.traversable=true;
+  graph.edges[1]!.source_scan_id="elsewhere";
+  expect(accessPaths(graph,"person",false,"Bindings",snapshotTime).paths).toHaveLength(0);
+});

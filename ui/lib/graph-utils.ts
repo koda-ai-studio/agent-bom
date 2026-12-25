@@ -302,6 +302,7 @@ export const RELATIONSHIP_LEGEND_ORDER = [
   "protects",
   "stores",
   "has_permission",
+  "role_binding",
   // Runtime evidence
   "invoked",
   "called",
@@ -398,6 +399,7 @@ const RELATIONSHIP_DESCRIPTION_OVERRIDES: Record<string, string> = {
     "The same real-world asset was matched across environments or sources.",
   possibly_correlates_with:
     "Low-confidence cross-environment match — treat as a lead, not a fact.",
+  role_binding: "A provider recorded a role at this scope. Conditions and policies may restrict access.",
   recorded_activity:
     "Recorded runtime metadata; execution and permissions are unconfirmed. Excluded from attack-path traversal.",
   trace_step:

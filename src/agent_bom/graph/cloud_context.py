@@ -339,6 +339,7 @@ def _normalize_azure_inventory(inventory: dict[str, Any]) -> dict[str, Any]:
     identity_groups = [g for g in inventory.get("entra_groups", []) or [] if isinstance(g, dict)]
     return {
         **inventory,
+        "account_id": _clean_graph_part(inventory.get("account_id")) or _clean_graph_part(inventory.get("subscription_id")),
         "buckets": buckets,
         "security_groups": groups,
         "instances": instances,
@@ -420,6 +421,7 @@ def _normalize_gcp_inventory(inventory: dict[str, Any]) -> dict[str, Any]:
     identity_groups = [g for g in inventory.get("groups", []) or [] if isinstance(g, dict)]
     return {
         **inventory,
+        "account_id": _clean_graph_part(inventory.get("account_id")) or _clean_graph_part(inventory.get("project_id")),
         "buckets": buckets,
         "security_groups": groups,
         "instances": instances,

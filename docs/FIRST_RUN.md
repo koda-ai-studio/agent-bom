@@ -276,6 +276,15 @@ before changing a grant. Check policy conditions and denies at the provider.
 A limited result, missing link or modeled relationship cannot establish actual
 access. Rescan the same scope after a change and review alternate paths.
 
+For Azure and GCP, select **Bindings** to see direct role assignments from a
+fresh provider snapshot. Choose a project or subscription and **Incoming**,
+or a principal and **Outgoing**. Expand **Assignment references** for the role
+and binding IDs. A policy scope can appear even when the underlying asset
+was outside inventory coverage. **Defend** gives a read-only review step.
+Confirm conditions, denies and permitted callers at the provider before
+narrowing a role. Bindings never count as effective access or runtime use.
+Older snapshots need a new scan to populate this view.
+
 An activation receipt is written only after the exact graph and scan report
 are read back from both configured databases. A partial scan with exit status
 1 can activate retained evidence: the receipt records `scan_outcome: partial`,

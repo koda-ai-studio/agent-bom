@@ -400,6 +400,14 @@ _SPECS: tuple[RelationshipSpec, ...] = (
         (E.MANAGED_IDENTITY, E.SERVICE_ACCOUNT, E.SERVICE_PRINCIPAL),
         extra=((E.CREDENTIAL, E.ROLE),),
     ),
+    _spec(
+        R.ROLE_BINDING,
+        T.GOVERNANCE,
+        "governance",
+        (*_HUMAN_AND_WORKLOAD, E.MANAGED_IDENTITY, E.GROUP),
+        (E.ACCOUNT, E.CLOUD_RESOURCE, E.DATA_STORE, E.RESOURCE),
+        traversable=False,
+    ),
     _spec(R.SCOPED_TO, T.GOVERNANCE, "governance", (E.MANAGED_IDENTITY, E.ACCESS_GRANT, E.DRIFT_INCIDENT), (E.TOOL,)),
     _spec(
         R.GOVERNS,

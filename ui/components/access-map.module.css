@@ -24,8 +24,9 @@
 .link[data-active=true] svg {stroke-width:2.2}
 .link[data-active=false] svg {opacity:.65}
 .link.link button {
- position:absolute;left:50%; transform:translate(-50%,calc(-100% - 6px)); pointer-events:auto;
+ position:absolute;left:50%; transform:translate(-50%,-50%); pointer-events:auto;
  background:var(--surface);width:max-content;max-width:116px;font-size:11px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
  min-height:26px; padding:3px 6px;line-height:1.3; font-weight:550; z-index:2;
 }
 .link[data-active=true] button {border-color:currentColor}

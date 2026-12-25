@@ -71,3 +71,35 @@ it("starts on the first page and groups siblings without inventing links",async(
   expect(screen.getByText(/Branches 5–8 of 8/)).toBeVisible();
   expect(screen.queryByText(/limited-reader/)).toBeNull();
 });
+
+it("reviews direct assignments without requesting a traversable access path", async () => {
+  const graph = data(true);
+  const rows = Array.from({length:4},(_,i) => ({
+    provider:"azure", role_id:"role-"+i, role_name:"Reader "+i,
+    conditional:i===0, binding_id:"assignment-"+i, scope:"/subscriptions/team"
+  }));
+  graph.edges = graph.edges.slice(2,4).map((edge,i)=>({
+    ...edge, relationship:"role_binding", traversable:false,
+    evidence:{source:"cloud-role-binding", tier:"recorded",freshness:"fresh",grant_receipts:i?rows.slice(1,2):rows},
+  })) as typeof graph.edges;
+  Object.assign(graph.nodes[3]!, {entity_type:"account", dimensions:{surface:"identity"}});
+  const request=vi.spyOn(api,"queryGraph").mockResolvedValue(graph);
+  render(<AccessTrace page={page} root="data" reverse family="Bindings" select={vi.fn()}/>);
+  const map=within(await screen.findByRole("group",{name:"Branch map"}));
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({
+    traversable_only:false, max_depth:1, relationship_types:["role_binding"],
+  }),expect.anything());
+  expect(map.getByText("account")).toBeVisible();
+  expect(map.getByText("4 roles")).toHaveStyle({top:"37.5%"});
+  expect(map.getByText("Reader 1")).toHaveStyle({top:"62.5%"});
+  expect(map.getByText("4 roles")).toBeVisible();
+  expect(map.getByText("Reader 1")).toBeVisible();
+  const records=within(screen.getByRole("region",{name:"Recorded assignments"}));
+  expect(records.getByText(/Conditional/)).toBeVisible();
+  fireEvent.click(records.getByRole("button",{name:"Next roles"}));
+  expect(records.getByText(/Reader 3/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Defend"}));
+  expect(screen.getByText(/Open Access control/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Next path"}));
+  expect(screen.getByText(/1 recorded role/)).toBeVisible();
+});

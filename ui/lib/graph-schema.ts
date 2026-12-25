@@ -143,6 +143,7 @@ export enum RelationshipType {
   CALLED = "called",
   ACCESSED = "accessed",
   TRACE_STEP = "trace_step",
+  ROLE_BINDING = "role_binding",
   RECORDED_ACTIVITY = "recorded_activity",
   USED_CREDENTIAL = "used_credential",
   DELEGATED_TO = "delegated_to",
@@ -521,6 +522,7 @@ export const RELATIONSHIP_COLOR_MAP: Record<string, string> & Record<Relationshi
   [RelationshipType.CROSS_ACCOUNT_TRUST]: "#be123c",
   // Agent-identity governance relations.
   [RelationshipType.AUTHENTICATES_AS]: "#0891b2",
+  [RelationshipType.ROLE_BINDING]: "#0d9488",
   [RelationshipType.SCOPED_TO]: "#22d3ee",
   [RelationshipType.GOVERNS]: "#a16207",
   [RelationshipType.EXHIBITS_DRIFT]: "#fb923c",

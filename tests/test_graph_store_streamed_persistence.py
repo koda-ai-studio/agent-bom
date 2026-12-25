@@ -96,8 +96,11 @@ def test_snapshot_receipt_is_independent_of_sqlite_query_direction(tmp_path, nod
 
 def test_streaming_persist_matches_save_graph(tmp_path) -> None:
     """save_graph_streaming writes byte-identical rows to save_graph."""
+    from copy import deepcopy
+
+    # Compare identical observations, including their collection time.
     baseline = _sample_graph("s1")
-    streamed = _sample_graph("s1")
+    streamed = deepcopy(baseline)
 
     db_a = tmp_path / "a.db"
     db_b = tmp_path / "b.db"

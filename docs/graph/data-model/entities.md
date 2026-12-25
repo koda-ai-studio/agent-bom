@@ -224,10 +224,11 @@ Id formats:
 
 ## `resource`
 
-Emitted by: `api/fix_first_index_view.py`, `graph/activity_projection.py`, `graph/agent_projection.py`, `graph/builder_cloud_principals.py`, `graph/delta_digest.py`, `hardware_evidence.py`
+Emitted by: `api/fix_first_index_view.py`, `graph/activity_projection.py`, `graph/agent_projection.py`, `graph/builder_cloud_principals.py`, `graph/delta_digest.py`, `graph/role_bindings.py`, `hardware_evidence.py`
 
 Id formats:
 
+- `policy_scope:{provider}:{…}`
 - `stable_node_id(…) — UUIDv5`
 
 ## `role`

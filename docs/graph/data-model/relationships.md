@@ -502,6 +502,19 @@ Class `finding` · directed · not traversable · required evidence `source`, `t
 
 Emitted by: —
 
+## `role_binding`
+
+Class `governance` · directed · not traversable · required evidence `source`, `tier` · 24 pairs
+
+- `federated_identity` → `account`, `cloud_resource`, `data_store`, `resource`
+- `group` → `account`, `cloud_resource`, `data_store`, `resource`
+- `managed_identity` → `account`, `cloud_resource`, `data_store`, `resource`
+- `service_account` → `account`, `cloud_resource`, `data_store`, `resource`
+- `service_principal` → `account`, `cloud_resource`, `data_store`, `resource`
+- `user` → `account`, `cloud_resource`, `data_store`, `resource`
+
+Emitted by: `graph/role_bindings.py`
+
 ## `runs`
 
 Class `structural` · directed · traversable · required evidence `source`, `tier` · 4 pairs

@@ -135,6 +135,7 @@ RELATIONSHIP_LEGEND: list[LegendEntry] = [
     LegendEntry(key="used_credential", label="Used Credential (runtime)", color="#fbbf24"),
     LegendEntry(key="accessed", label="Accessed (runtime)", color="#3b82f6"),
     LegendEntry(key="delegated_to", label="Delegated To (runtime)", color="#a855f7"),
+    LegendEntry(key="role_binding", label="Role assignment (effective access unconfirmed)", color="#0d9488"),
     LegendEntry(key="recorded_activity", label="Recorded Activity (execution unconfirmed)", color="#64748b"),
     LegendEntry(key="trace_step", label="Trace Step (recorded)", color="#6366f1"),
     # Cross-environment correlation (#1892)

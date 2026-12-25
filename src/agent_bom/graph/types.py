@@ -81,6 +81,7 @@ class RelationshipType(str, Enum):
 
     # ── Agent-identity governance (control plane → graph) ──
     AUTHENTICATES_AS = "authenticates_as"  # agent → managed_identity
+    ROLE_BINDING = "role_binding"  # recorded cloud role at a scope, never an access path
     SCOPED_TO = "scoped_to"  # managed_identity/access_grant/drift_incident → tool
     GOVERNS = "governs"  # access_policy → agent/managed_identity/tool
     EXHIBITS_DRIFT = "exhibits_drift"  # agent ↔ drift_incident (bidirectional)

@@ -11,7 +11,7 @@ flowchart LR
     cloud["Cloud and platform providers<br/>17 built in"]
     traces["Trace connectors<br/>langfuse, langsmith"]
     findings["Finding sources<br/>19 FindingSource values"]
-    collectors["Edge collectors<br/>65 in SOURCE_TIERS"]
+    collectors["Edge collectors<br/>66 in SOURCE_TIERS"]
   end
   subgraph normalize["Normalization"]
     assettype["asset_type → EntityType<br/>50 spellings"]
@@ -43,7 +43,7 @@ flowchart LR
 - Cloud and platform providers (`cloud/__init__.py` `_PROVIDERS`): `aws`, `azure`, `coreweave`, `crusoe`, `databricks`, `gcp`, `huggingface`, `lambda`, `mlflow`, `nebius`, `ollama`, `openai`, `runpod`, `serving`, `snowflake`, `vastai`, `wandb`
 - Trace connectors (`trace_connectors.py`): `langfuse`, `langsmith`
 - Finding sources (`agent_bom.finding.FindingSource`): `IAC_SCAN`, `MCP_SCAN`, `CONTAINER`, `SBOM`, `CLOUD_CIS`, `CLOUD_SECURITY`, `PROXY`, `SAST`, `SKILL`, `BROWSER_EXT`, `EXTERNAL`, `FILESYSTEM`, `PROMPT_SCAN`, `SECRET_SCAN`, `GRAPH_ANALYSIS`, `DSPM`, `MODEL_SCAN`, `EVAL_SCAN`, `CRYPTO_SCAN`
-- Edge collectors (`graph/edge_evidence.py` `SOURCE_TIERS`): `access-advisor`, `agent_discovery`, `ai-inventory`, `aspm-overlay`, `asset-canonicalization`, `ast_analysis`, `authorization-evidence`, `aws-organizations`, `browser-extension-scan`, `ci_graph_overlay`, `cloud-audit-trail`, `cloud-cis`, `cloud-inventory`, `cloud-rbac`, `cloud-security`, `cloud_origin`, `cloud_principal`, `cloud_principal_trust`, `cnapp-overlay`, `code_graph_overlay`, `container-scan`, `cortex-agent-usage`, `crypto-scan`, `dspm`, `eval-scan`, `external-import`, `filesystem-scan`, `framework-agent`, `gcp-organizations`, `github-actions`, `governance-overlay`, `hardware-attestation-ingest`, `iac`, `kubernetes`, `mcp-audit`, `mcp-scan`, `model-scan`, `nhi-discovery`, `operator_reported_timestamps`, `persisted-runtime-activity`, `prompt-scan`, `repo-structure-overlay`, `repo-trust-overlay`, `runtime-feedback`, `runtime-identity`, `runtime-proxy`, `runtime-trace`, `sast`, `sbom-ingest`, `secret-scan`, `skill-audit`, `snowflake-cortex-agents`, `snowflake-cortex-observability`, `snowflake-exfil`, `snowflake-external-data`, `snowflake-governance`, `snowflake-integrations`, `snowflake-objects`, `snowflake-organizations`, `snowflake-pipeline`, `snowflake-services`, `source-ast`, `tpm-quote`, `vendor-inventory-export`, `warehouse-export`
+- Edge collectors (`graph/edge_evidence.py` `SOURCE_TIERS`): `access-advisor`, `agent_discovery`, `ai-inventory`, `aspm-overlay`, `asset-canonicalization`, `ast_analysis`, `authorization-evidence`, `aws-organizations`, `browser-extension-scan`, `ci_graph_overlay`, `cloud-audit-trail`, `cloud-cis`, `cloud-inventory`, `cloud-rbac`, `cloud-role-binding`, `cloud-security`, `cloud_origin`, `cloud_principal`, `cloud_principal_trust`, `cnapp-overlay`, `code_graph_overlay`, `container-scan`, `cortex-agent-usage`, `crypto-scan`, `dspm`, `eval-scan`, `external-import`, `filesystem-scan`, `framework-agent`, `gcp-organizations`, `github-actions`, `governance-overlay`, `hardware-attestation-ingest`, `iac`, `kubernetes`, `mcp-audit`, `mcp-scan`, `model-scan`, `nhi-discovery`, `operator_reported_timestamps`, `persisted-runtime-activity`, `prompt-scan`, `repo-structure-overlay`, `repo-trust-overlay`, `runtime-feedback`, `runtime-identity`, `runtime-proxy`, `runtime-trace`, `sast`, `sbom-ingest`, `secret-scan`, `skill-audit`, `snowflake-cortex-agents`, `snowflake-cortex-observability`, `snowflake-exfil`, `snowflake-external-data`, `snowflake-governance`, `snowflake-integrations`, `snowflake-objects`, `snowflake-organizations`, `snowflake-pipeline`, `snowflake-services`, `source-ast`, `tpm-quote`, `vendor-inventory-export`, `warehouse-export`
 
 ## Normalization
 
@@ -129,7 +129,7 @@ Top-level branches of `correlation_identity`, in evaluation order. The first bra
 | `package` | 5 | `canonical_package_id` | `stable_node_id(…) — UUIDv5` |
 | `policy` | 9 | — | `policy:aws:scp:{scp_id}`, `policy:gcp:orgpolicy:{constraint}` |
 | `provider` | 7 | — | `provider:{provider}` |
-| `resource` | 7 | `canonical_mcp_resource_id` | `stable_node_id(…) — UUIDv5` |
+| `resource` | 7 | `canonical_mcp_resource_id` | `policy_scope:{provider}:{…}`, `stable_node_id(…) — UUIDv5` |
 | `role` | 8 | — | — |
 | `server` | 2 | `canonical_mcp_server_id` | — |
 | `service_account` | 8 | — | — |
