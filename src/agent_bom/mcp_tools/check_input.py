@@ -45,7 +45,10 @@ def check_ecosystem(name: str, ecosystem: str, validate: Callable[[str], str]) -
     """Only a scoped npm package supplies an unambiguous registry here."""
     ecosystem = ecosystem.strip()
     if not ecosystem:
-        if not re.fullmatch(r"@[^/\s]+/[^/\s]+", name):
+        scope, _, package = name.partition("/")
+        if not scope.startswith("@") or len(scope) == 1 or not package:
+            return None
+        if "/" in package or name.count("@") != 1 or any(char.isspace() for char in name):
             return None
         ecosystem = "npm"
     try:

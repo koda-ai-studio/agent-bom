@@ -161,3 +161,12 @@ async def test_ambiguous_check_requires_ecosystem_before_any_lookup():
     assert error["code"].endswith("MISSING_REQUIRED")
     assert error["details"]["argument"] == "ecosystem"
     assert "pypi" in error["message"] and "npm" in error["message"]
+
+
+@pytest.mark.parametrize("name", ["@/tool", "@scope/", "@scope/one/two", "@scope/a b", "@scope/@tool", "@@scope/tool", "@" * 2048])
+def test_only_unambiguous_scoped_names_imply_npm(name):
+    from agent_bom.mcp_tools.check_input import check_ecosystem
+
+    assert check_ecosystem(name, "", str) is None
+    assert check_ecosystem("@scope/tool", "", str) == "npm"
+    assert check_ecosystem("requests", "pypi", str) == "pypi"
