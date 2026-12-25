@@ -2689,6 +2689,13 @@ async function scrollTo(page, y) {
   await page.waitForTimeout(350);
 }
 
+// Each page has its own context and filename. Do not tear down the shared
+// server on a failure until both independent theme checks have settled.
+async function captureThemes(captureTheme) {
+  const results = await Promise.allSettled(["dark", "light"].map(captureTheme));
+  for (const result of results) if (result.status === "rejected") throw result.reason;
+}
+
 async function fitReactFlow(page, { timeout = 30_000 } = {}) {
   await page.waitForSelector(".react-flow", { state: "attached", timeout });
   await page.waitForTimeout(250);
@@ -2742,7 +2749,7 @@ async function main() {
     }
     for (const [scope, preset] of SCOPE_SHOWCASE_PRESETS) {
       const fixture = buildScopeShowcase(scope);
-      for (const theme of ["dark", "light"]) {
+      await captureThemes(async (theme) => {
         const p = await newCapturePage(theme, { width: 1440, height: 900 }, fixture);
         await capture(p, `/graph?lens=estate&rollup=0&scan=${SCAN_ID}&capture=1`, `graph-${scope}-${theme}-live.png`, async p => {
           await p.getByRole("heading", { name: "Investigation", exact: true }).waitFor();
@@ -2787,10 +2794,10 @@ async function main() {
           repositoryVisualAudit: scope === "repository" ? fixture.edges : undefined,
           assertEdgeLabelsClearOfNodes: true, assertNoHorizontalOverflow: true });
         await p.close();
-      }
+      });
     }
     // Capture the shipped component workflow; fixture mappings are not assessments.
-    for (const theme of ["dark", "light"]) {
+    await captureThemes(async (theme) => {
       const componentPage = await newCapturePage(theme, { width: 1440, height: 900 });
       await capture(componentPage, `/inventory/packages?scan=${SCAN_ID}&capture=1`, `component-detail-${theme}-live.png`, async (p) => {
         await p.getByText("next@15.2.2", { exact: true }).first().click();
@@ -2835,7 +2842,7 @@ async function main() {
       await expect(componentPage.getByText("Supporting check detail was not recorded.", { exact: true })).toBeVisible();
       }
       await componentPage.close();
-    }
+    });
 
     const prepareCorrelationReceipts = async (proofPage) => {
       const workflow = proofPage.getByTestId("graph-correlation-workflow");
@@ -3216,7 +3223,7 @@ async function main() {
       correlationPathAssertions,
     );
     await referenceGraphPage.close();
-    for (const theme of ["dark", "light"]) {
+    await captureThemes(async (theme) => {
       const relationshipPage = await newCapturePage(theme, { width: 1440, height: 900 });
       await capture(relationshipPage,
         `/graph?capture=1&scan=${REFERENCE_CORRELATION_ID}&layers=${REFERENCE_RELATIONSHIP_LAYERS}`,
@@ -3234,8 +3241,8 @@ async function main() {
           assertEdgeLabelsClearOfNodes: true, assertNoHorizontalOverflow: true,
         });
       await relationshipPage.close();
-    }
-    for (const theme of ["light", "dark"]) {
+    });
+    await captureThemes(async (theme) => {
       const heroPage = await newCapturePage(theme, { width: 1600, height: 1000 });
       await capture(
         heroPage,
@@ -3259,7 +3266,7 @@ async function main() {
         },
       );
       await heroPage.close();
-    }
+    });
     const currentCanvasPage = await newCapturePage("dark", { width: 1512, height: 811 });
     await capture(
       currentCanvasPage,
@@ -3578,11 +3585,11 @@ async function main() {
       readySelector: '[data-testid="selected-exposure-path"]',
     });
     await capture(lightPage, CONTEXT_MAP_PAGE, "context-map-light-live.png", prepareContextNeighborhood, contextNeighborhoodAssertions);
-    for (const theme of ["dark", "light"]) {
+    await captureThemes(async (theme) => {
       const horizontalPage = await newCapturePage(theme, { width: 1760, height: 860 });
       await capture(horizontalPage, CONTEXT_MAP_PAGE, `context-map-horizontal-${theme}-live.png`, prepareHorizontalNeighborhood, contextNeighborhoodAssertions);
       await horizontalPage.close();
-    }
+    });
     await capture(lightPage, "/findings?capture=1", "findings-queue-light-live.png", async (findingsPage) => {
       await findingsPage.getByRole("row").filter({ hasText: "CVE-2025-29927" }).first().waitFor({ state: "visible", timeout: 10_000 });
       await scrollTo(findingsPage, 0);

@@ -481,3 +481,38 @@ def test_current_agent_context_reconciles_hosts_across_selected_sources(estate):
         == 1
     )
     assert not current("other-tenant").nodes
+
+
+def test_query_reports_only_contributing_edge_sources_for_current_generation(estate):
+    from starlette.testclient import TestClient
+
+    from agent_bom.api.server import app
+    from agent_bom.graph.edge import UnifiedEdge
+    from agent_bom.graph.types import RelationshipType
+    from tests.auth_helpers import disable_trusted_proxy_env, enable_trusted_proxy_env, proxy_headers
+
+    old = record(estate, 6, "repo-a", "old")
+    first = record(estate, 7, "repo-a", "a", "b", "c")
+    other = record(estate, 8, "repo-b", "other")
+    graph = estate[1].load_graph(tenant_id="history-tenant", scan_id=first)
+    for target, source in (("b", first), ("c", old)):
+        graph.add_edge(
+            UnifiedEdge(source="a", target=target, relationship=RelationshipType.DEPENDS_ON, source_scan_id=source, traversable=True)
+        )
+    estate[1].save_graph(graph)
+    enable_trusted_proxy_env()
+    try:
+        with TestClient(app, headers=proxy_headers(tenant="history-tenant")) as client:
+            query = {"roots": ["a"], "direction": "forward", "max_depth": 1}
+            response = client.post("/v1/graph/query", json=query)
+            assert response.status_code == 200, response.text
+            view = response.json()
+            assert view["scan_id"] == "current-estate:" + view["snapshot_generation"]
+            assert {e["source_scan_id"] for e in view["edges"]} == {first, old}
+            assert view.get("projection_source_scan_ids") == [first]
+            assert other not in view["projection_source_scan_ids"]
+            historical = client.post("/v1/graph/query", json={**query, "scan_id": first})
+            assert historical.status_code == 200
+            assert "projection_source_scan_ids" not in historical.json()
+    finally:
+        disable_trusted_proxy_env()

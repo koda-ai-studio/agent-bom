@@ -1158,12 +1158,10 @@ test("36-node snapshots default to real topology and forced roll-up still draws 
   await routeCockpit(page, 36);
 
   await page.goto(`/graph?scan=${scanId}`);
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('.react-flow__edge[data-id="agent:desktop->server:github:uses"]')).toHaveCount(1);
   await expect(page.getByText("Scope navigation", { exact: true })).toHaveCount(0);
-  expect(await page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
 
   await page.goto(`/graph?scan=${scanId}&rollup=1`);
-  await page.waitForLoadState("networkidle");
   await openEvidenceControls(page);
   await expect(page.getByText("Scope navigation", { exact: true })).toBeVisible();
   await expect(page.locator('[data-rollup-container="true"]')).toHaveCount(2);
@@ -1178,27 +1176,24 @@ test("200-node snapshots default to roll-up and explicit raw topology persists",
   await routeCockpit(page, 200);
 
   await page.goto(`/graph?scan=${scanId}`);
-  await page.waitForLoadState("networkidle");
   await openEvidenceControls(page);
   await expect(page.getByText("Scope navigation", { exact: true })).toBeVisible();
   await expect(page.getByText("2 nodes and scopes at this level · 200 nodes in snapshot", { exact: true })).toBeVisible();
 
   await page.goto(`/graph?scan=${scanId}&rollup=0`);
-  await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(/rollup=0/);
+  await expect(page.locator('.react-flow__edge[data-id="agent:desktop->server:github:uses"]')).toHaveCount(1);
   await expect(page.getByText("Scope navigation", { exact: true })).toHaveCount(0);
-  expect(await page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
 });
 
 test("empty forced roll-up preserves operator preference and falls back to real topology", async ({ page }) => {
   await routeCockpit(page, 36, { emptyRollup: true });
 
   await page.goto(`/graph?scan=${scanId}&rollup=1`);
-  await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(/rollup=1/);
   await openEvidenceControls(page);
   await expect(page.getByText(/Roll-up unavailable/i)).toBeVisible();
-  expect(await page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
+  await expect(page.locator('.react-flow__edge[data-id="agent:desktop->server:github:uses"]')).toHaveCount(1);
 });
 
 test("eligible roll-up shows a loading surface without raw-topology counts", async ({ page }) => {

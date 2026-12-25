@@ -151,6 +151,7 @@ class CurrentGraphStore:
         self._coverage: dict[str, dict[str, Any]] = {}
         self._cache: dict[str, tuple[str, tuple[tuple[str, str], ...], str]] = {}
         self._held_promotion_locks = threading.local()
+        self._projection_sources: dict[str, tuple[str, frozenset[str]]] = {}
         self._state_lock = threading.Lock()
         # Generations a live read scope resolved; retirement skips them.
         self._pins: dict[str, int] = {}
@@ -216,6 +217,16 @@ class CurrentGraphStore:
                 return execute(*args, **resolved)
 
         return read
+
+    def contributing_scans(self, *, tenant_id: str, scan_id: str, generation: str, candidates: set[str]) -> list[str]:
+        """Attest only sources represented on this page of the pinned projection."""
+        if not generation or scan_id != CURRENT_PREFIX + generation:
+            return []
+        with self._state_lock:
+            entry = self._projection_sources.get(tenant_id)
+        if not entry or entry[0] != scan_id:
+            return []
+        return sorted(entry[1].intersection(candidates))
 
     def current_view_coverage(self, *, tenant_id: str, scan_id: str) -> dict[str, Any]:
         return current_view_coverage(self, tenant_id=tenant_id, scan_id=scan_id)
@@ -488,14 +499,18 @@ class CurrentGraphStore:
             with self._state_lock:
                 full = tenant not in self._cache and len(self._cache) >= 128
                 evicted = (oldest := next(iter(self._cache)), self._cache.pop(oldest)[2]) if full else None
+                if evicted is not None:
+                    self._projection_sources.pop(evicted[0], None)
             if evicted is not None:
                 evict_projection(self, *evicted)
             coverage = coverage_entry(sorted(coverage_reasons))
+            sources = frozenset(scan for scan, revision in revisions if scan and revision)
             with self._state_lock:
                 if len(self._coverage) >= 256:
                     self._coverage.pop(next(iter(self._coverage)))
                 self._coverage[identity] = coverage
                 self._cache[tenant] = fingerprint, revisions, identity
+                self._projection_sources[tenant] = identity, sources
             self._stamp_promotion(tenant, identity)
             return self._pin(identity)
 

@@ -40,9 +40,6 @@ others), the MCP servers each one runs, and the packages, tools and credential
 variables behind them, then ranks findings by that reach.
 Open `agent-bom-report.html` for inventory, findings and fix guidance; run it
 again later to see what changed.
-Exit code `1` is a scan verdict, not a scanner error: a security gate tripped or
-coverage was incomplete, and the output says which
-([exit codes](site-docs/reference/exit-codes.md)).
 
 **Open the dashboard.** Scan a bundled sample, start the local server and open
 its graph in one step (Ctrl+C stops the server):
@@ -53,13 +50,19 @@ uvx --from 'agent-bom[ui]==0.116.0' agent-bom quickstart --run --open
 
 In **Explore connections**, follow **Cursor First-Run Workspace** to
 `browser-helper`. It provides `fetch_page_title` and references
-`BROWSER_SESSION_TOKEN`. This shows configured access. It does not prove the
-tool ran or used a credential.
+`BROWSER_SESSION_TOKEN`. Open the finding to review the configured access
+and the proposed fix.
 
 **Try your own project.** Stop the sample server. From your repository root,
 replace `quickstart --run --open` above with `quickstart --project . --run --open`.
 This reads project files, queries advisory services and saves a private report,
 graph and `activation.json`. [Review coverage and compare a rescan](docs/FIRST_RUN.md#activate-your-own-project-in-the-dashboard).
+
+**How decisions are made.** The [scanner and graph](docs/ARCHITECTURE.md)
+turn inventory and recorded relationships into findings and policy decisions
+without a model. [Optional AI enrichment](docs/AI_ENRICHMENT.md) adds advisory
+explanations with model provenance and prompt and response hashes.
+Review the underlying evidence before changing access.
 
 **Separate reference lab** · How could a public service reach customer records?
 
@@ -83,9 +86,9 @@ Gate pull requests with one line in a workflow:
 `uses: koda-ai-studio/agent-bom@v0` ([GitHub Action](site-docs/integrations/github-action.md)).
 
 No agents configured yet? `uvx agent-bom scan --demo --offline` scans a bundled sample.
-Exit `1` is expected there: the sample trips the security gate. Elsewhere, a
-non-zero exit can mean a security gate or incomplete assessment; inspect the
-report and coverage ([exit codes](site-docs/reference/exit-codes.md),
+Exit `1` is expected because the sample trips the security gate. On your own
+project, exit `1` can mean a security gate or incomplete assessment. Always
+inspect the report and coverage ([exit codes](site-docs/reference/exit-codes.md),
 [first-run guide](docs/FIRST_RUN.md)).
 
 Add `--offline` to the dashboard quickstart to stay off the network. Offline
@@ -99,6 +102,9 @@ on labelled sample data.
 
 <details>
 <summary>What each scan reads and what it does not establish</summary>
+
+The sample path shows a configured credential reference. It does not prove
+the tool ran or used the credential.
 
 `uvx agent-bom scan` reads the agent configuration files in known client
 locations on this machine; `uvx agent-bom scan --dry-run` lists every file and

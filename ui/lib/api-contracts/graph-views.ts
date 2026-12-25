@@ -177,6 +177,7 @@ export interface GraphQueryRequest {
 }
 
 export interface GraphQueryResponse extends Omit<UnifiedGraphData, "snapshot_generation"> {
+  projection_source_scan_ids?: string[] | undefined;
   depth_limited?: boolean;
   snapshot_generation?: string | null | undefined;
   roots: string[];

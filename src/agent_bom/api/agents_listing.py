@@ -108,6 +108,7 @@ def build_agent_list_query(
 def _facet_value(agent: dict[str, Any], facet: str) -> str:
     key = {"type": "agent_type", "status": "status", "source": "source"}[facet]
     value = agent.get(key)
+    value = getattr(value, "value", value)
     return str(value).strip().lower() if value not in (None, "") else _UNKNOWN
 
 
@@ -149,7 +150,7 @@ def agent_metrics(agent: dict[str, Any]) -> dict[str, int]:
 def _matches_search(agent: dict[str, Any], needle: str) -> bool:
     if not needle:
         return True
-    haystack = (agent.get("name"), agent.get("display_name"), agent.get("agent_type"), agent.get("source"), agent.get("canonical_id"))
+    haystack = (agent.get("name"), agent.get("display_name"), _facet_value(agent, "type"), agent.get("source"), agent.get("canonical_id"))
     return any(needle in str(value).lower() for value in haystack if value)
 
 

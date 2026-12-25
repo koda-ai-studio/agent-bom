@@ -1,3 +1,5 @@
+import { contradictsAccess } from "./access-receipts";
+import { sourceScans } from "./graph-scan-scope";
 import type { GraphQueryResponse } from "@/lib/api";
 import type { UnifiedEdge } from "@/lib/graph-schema";
 
@@ -8,7 +10,7 @@ export const relations = {
 export type Family = keyof typeof relations;
 function eligible(e: UnifiedEdge, at: number) {
   const proof = e.evidence;
-  if (proof?.freshness !== "fresh" || proof.blocked || ["failed","blocked","denied"].includes(String(proof.runtime_outcome).toLowerCase())) return false;
+  if (proof?.freshness !== "fresh" || contradictsAccess(proof)) return false;
   if ("decision" in proof && String(proof.decision).trim().toLowerCase() !== "allow") return false;
   const rows = proof.authorization_decisions;
   if (rows !== undefined && (!Array.isArray(rows) || !rows.length || rows.some(r => r?.decision !== "allow" && !(r?.decision === undefined && r?.action && r?.binding_ids?.length)))) return false;
@@ -19,13 +21,14 @@ function eligible(e: UnifiedEdge, at: number) {
 // the second grant an operator needs to review after revoking the first.
 export function accessPaths(graph: GraphQueryResponse, root: string, reverse: boolean, family: Family, at: number) {
   const nodes = new Map(graph.nodes.filter(n => n.status === "active" || n.status === "vulnerable").map(n => [n.id, n]));
+  const scans = sourceScans(graph);
   const adjacent = new Map<string, UnifiedEdge[]>();
   const paths: UnifiedEdge[][] = [];
   const from = reverse ? "target" : "source", to = reverse ? "source" : "target";
   let limited = false;
   for (const e of graph.edges) {
     if (!relations[family].includes(e.relationship) || !nodes.has(e.source) || !nodes.has(e.target)
-      || e.source_scan_id !== graph.scan_id || e.direction !== "directed" || !e.traversable || e.activity_id === 3
+      || !scans.has(e.source_scan_id ?? "") || e.direction !== "directed" || !e.traversable || e.activity_id === 3
       || !eligible(e, at)) continue;
     const list = adjacent.get(e[from]) ?? [];
     list.push(e);

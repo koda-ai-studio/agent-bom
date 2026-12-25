@@ -1,6 +1,7 @@
+import { sourceScans, type ScanScope } from "./graph-scan-scope";
 import type { UnifiedEdge, UnifiedGraphData, UnifiedNode } from "./graph-schema";
 
-type Snapshot = Pick<UnifiedGraphData, "nodes" | "edges" | "scan_id">;
+type Snapshot = Pick<UnifiedGraphData, "nodes" | "edges"> & ScanScope;
 const RULE = "AGENT_REACHES_PRIVILEGED";
 
 type Reference = {
@@ -42,11 +43,18 @@ export function credentialTrace(graph: Snapshot, root: string): CredentialTrace 
   const refs = finding?.attributes?.credential_node_ids;
   if (findings.length !== 1 || !finding || typeof findingId !== "string" || !findingId || !Array.isArray(refs)
     || !refs.every(id => typeof id === "string" && id.length > 0)) return null;
+  const scans = sourceScans(graph);
+  // A credential and its owner must be attested by the same assessment,
+  // even if a second scan contains identically named servers and keys.
+  const ownerScans = new Set(graph.edges.filter(e => e.source === root && e.target === finding.id
+    && e.relationship === "vulnerable_to" && e.evidence?.finding_id === findingId
+    && scans.has(e.source_scan_id ?? "")).map(e => e.source_scan_id));
+  if (ownerScans.size !== 1) return null;
   const expected = new Set<string>(refs);
   const associated = new Set<string>();
   const outgoing = new Map<string, UnifiedEdge[]>();
   for (const edge of graph.edges) {
-    if (edge.direction !== "directed" || !edge.traversable || edge.source_scan_id !== graph.scan_id) continue;
+    if (edge.direction !== "directed" || !edge.traversable || !ownerScans.has(edge.source_scan_id)) continue;
     const evidence = edge.evidence;
     if (evidence?.freshness && evidence.freshness !== "fresh") continue;
     const owners = evidence?.configured_by;

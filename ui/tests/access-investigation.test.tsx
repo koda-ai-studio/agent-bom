@@ -37,6 +37,9 @@ describe("access investigation", () => {
     { valid_to: "2020-01-01T00:00:00Z" }, { valid_from: "invalid" },
     { evidence: { freshness: "fresh", authorization_decisions: [{decision: "implicit_deny"}] } },
     { evidence: { freshness: "fresh", runtime_outcome: "failed" } },
+    { evidence: { freshness: "fresh", runtime_observed_state: "blocked" } },
+    { evidence: { freshness: "fresh", runtime_receipts: [{ decision: "explicit_deny" }] } },
+    { evidence: { freshness: "fresh", runtime_receipts: [{ count: 3, failure_count: 3 }] } },
     { activity_id: 3 }, { evidence: { freshness: "stale" } }, { evidence: { freshness: "fresh", blocked: true } },
     { evidence: { freshness: "fresh", decision: "explicit_deny" } }, { relationship: "trusts" },
   ])("omits ambiguous, stale and blocked edges %j", patch => {
@@ -60,4 +63,18 @@ describe("access investigation", () => {
     Object.assign(data.nodes[0]!, {status:"inactive"});
     expect(accessPaths(data,"bucket",true,"Configuration", snapshotTime).paths).toEqual([]);
   });
+});
+
+it("accepts only generation-bound contributing scans in current inventory", () => {
+  const generation = "a".repeat(32);
+  const graph = { ...result(), scan_id: "current-estate:" + generation, snapshot_generation: generation,
+    projection_source_scan_ids: ["s"] };
+  const paths = () => accessPaths(graph, "bucket", true, "Access", snapshotTime).paths;
+  expect(paths()).toHaveLength(4);
+  graph.edges[2]!.source_scan_id = "unrelated";
+  expect(paths()).toHaveLength(2);
+  graph.snapshot_generation = "mismatch";
+  expect(paths()).toHaveLength(0);
+  graph.scan_id = "other-scan";
+  expect(paths()).toHaveLength(0);
 });

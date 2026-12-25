@@ -364,3 +364,14 @@ def test_shared_remote_servers_count_unique_servers_on_every_surface(push_estate
     assert summary["mcp_server_configurations"] == configurations
     assert summary["mcp_servers"] < configurations
     assert summary["mcp_servers"] == graph_servers == counts["inventory_servers"] == counts["map_servers"]
+
+
+def test_live_agent_facets_use_the_same_wire_values_as_the_rows():
+    from agent_bom.api.agents_listing import _facet_value, _matches_search
+    from agent_bom.domain.inventory_types import AgentStatus, AgentType
+
+    agent = {"agent_type": AgentType.CLAUDE_DESKTOP, "status": AgentStatus.INSTALLED_NOT_CONFIGURED}
+    assert _facet_value(agent, "type") == "claude-desktop"
+    assert _facet_value(agent, "status") == "installed-not-configured"
+    assert _matches_search(agent, "claude-desktop")
+    assert not _matches_search(agent, "agenttype.")

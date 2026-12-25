@@ -95,7 +95,7 @@ function page(
     created_at: "2026-08-25T00:00:00Z",
     assets,
     filters: {},
-    pagination: { total: 93, offset: 0, limit: 100, next_cursor: hasMore ? cursor : "", has_more: hasMore, facet_filtered: true },
+    pagination: { total: 93, offset: 0, limit: 25, next_cursor: hasMore ? cursor : "", has_more: hasMore, facet_filtered: true },
     facets: facets(),
     facet_metadata: { basis: "whole_query", mode: "self_excluding", exact: true, scan_id: SNAPSHOT },
     completeness: {
@@ -162,7 +162,7 @@ describe("inventory API route scope", () => {
     expect(api.getInventoryAssets).toHaveBeenCalledWith({
       type: ASSET_KIND_BY_ID.agents.entityTypes,
       scanId: SNAPSHOT,
-      limit: 100,
+      limit: 25,
       offset: 0,
     });
     expect(api.getGraph).not.toHaveBeenCalled();
@@ -206,7 +206,7 @@ describe("inventory API route scope", () => {
       environment: "production",
       severity: "high",
       scanId: SNAPSHOT,
-      limit: 100,
+      limit: 25,
       cursor: "cursor-2",
     });
     expect(api.getGraph).not.toHaveBeenCalled();

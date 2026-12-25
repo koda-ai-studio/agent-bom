@@ -16,7 +16,8 @@ function MetadataRow({ label, value }: { label: string; value: string }) {
 
 export default function SettingsPage() {
   const { session, hasCapability, signOut } = useAuthState();
-  const identity = sessionPresentation(session, { demoData: useDemoDataView() });
+  const demoData = useDemoDataView();
+  const identity = sessionPresentation(session, { demoData });
   const memberships = session?.memberships ?? [];
   const activeMembership = memberships.find(membership => membership.active);
   // AuthMembership.display_name is the role's UI label, not the organization name.
@@ -26,7 +27,7 @@ export default function SettingsPage() {
     { href: "/connections", name: "Connections", description: "Connect sources and review collection status.", icon: Plug, visible: hasCapability("scan.run") },
     { href: "/audit#access", name: "Access & keys", description: "Review authentication policy and service keys.", icon: KeyRound, visible: hasCapability("keys.manage") },
     { href: "/audit", name: "Audit history", description: "Inspect recorded actions and attributable evidence.", icon: ScrollText, visible: hasCapability("audit.read") },
-    { href: "/self-posture", name: "Control plane security", description: "Review this deployment's safeguards.", icon: ShieldCheck, visible: hasCapability("policy.manage") },
+    { href: "/self-posture", name: "Control plane security", description: "Review this deployment's safeguards.", icon: ShieldCheck, visible: !demoData && hasCapability("policy.manage") },
   ].filter(item => item.visible);
 
   return <div className="mx-auto max-w-6xl space-y-6 pb-10">
