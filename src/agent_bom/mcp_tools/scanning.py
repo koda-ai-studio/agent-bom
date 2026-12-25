@@ -6,15 +6,14 @@ import asyncio
 import functools
 import json
 import logging
-import re
 
 from mcp.server.mcpserver.exceptions import ToolError
 
 from agent_bom.core.severity import normalize_severity, severity_at_or_above
 from agent_bom.evidence.malicious_basis import BLOCKING_VERDICTS, malicious_message, malicious_verdict_value
 from agent_bom.evidence.scan_run import scanner_warning_issues
-from agent_bom.mcp_errors import CODE_VALIDATION_MISSING_REQUIRED, mcp_error_json
 from agent_bom.mcp_server_scan import consume_repo_tree_iac, consume_repo_tree_inventory
+from agent_bom.mcp_tools.check_input import check_ecosystem, missing_check_ecosystem, normalize_check_package_spec
 from agent_bom.mcp_tools.check_lookup import (
     incomplete_lookup_reason,
     resolution_malware_reason,
@@ -46,36 +45,6 @@ from agent_bom.security import sanitize_error
 from agent_bom.vuln_freshness import accepted_scan_warnings
 
 logger = logging.getLogger(__name__)
-
-
-def normalize_check_package_spec(package: str, version: str | None = None) -> tuple[str, str]:
-    """Parse MCP/CLI check input into ``(name, version)``.
-
-    Accepts embedded ``name@version``, pip specifiers (``name==1.0``), and an
-    optional separate ``version`` argument for agent discoverability.
-    """
-    spec = package.strip()
-    if "@" not in spec:
-        _specifier = re.split(r"(===|==|~=|!=|>=|<=|>|<)", spec, maxsplit=1)
-        if len(_specifier) == 3:
-            spec = f"{_specifier[0].strip()}@{_specifier[2].strip()}"
-    if "@" in spec and not spec.startswith("@"):
-        name, parsed_version = spec.rsplit("@", 1)
-    elif spec.startswith("@") and spec.count("@") > 1:
-        last_at = spec.rindex("@")
-        name, parsed_version = spec[:last_at], spec[last_at + 1 :]
-    else:
-        name, parsed_version = spec, "latest"
-
-    explicit_version = (version or "").strip()
-    if explicit_version:
-        if parsed_version not in ("latest", "") and parsed_version != explicit_version:
-            raise ToolError(
-                f"Conflicting versions for {name!r}: package embeds {parsed_version!r} "
-                f"but version argument is {explicit_version!r}. Use one source."
-            )
-        parsed_version = explicit_version
-    return name, parsed_version
 
 
 async def scan_impl(
@@ -554,19 +523,6 @@ def _incomplete_scan_response(exc: Exception, offline: bool, _truncate_response)
     return IncompleteScanPayload(_truncate_response(json.dumps(envelope)))
 
 
-def _check_ecosystem(name: str, ecosystem: str, validate) -> str | None:
-    """Only a scoped npm package supplies an unambiguous registry here."""
-    ecosystem = ecosystem.strip()
-    if not ecosystem:
-        if not re.fullmatch(r"@[^/\s]+/[^/\s]+", name):
-            return None
-        ecosystem = "npm"
-    try:
-        return validate(ecosystem)
-    except ValueError as exc:
-        raise ToolError(sanitize_error(exc)) from exc
-
-
 async def check_impl(
     *,
     package: str,
@@ -584,13 +540,9 @@ async def check_impl(
         from agent_bom.scanners.package_check_result import PackageCheckResult, serialize_vulnerability
 
         name, parsed_version = normalize_check_package_spec(package, version)
-        eco = _check_ecosystem(name, ecosystem, _validate_ecosystem)
+        eco = check_ecosystem(name, ecosystem, _validate_ecosystem)
         if not eco:
-            return mcp_error_json(
-                CODE_VALIDATION_MISSING_REQUIRED,
-                "Specify ecosystem, for example pypi or npm. No registry was queried.",
-                details={"argument": "ecosystem"},
-            )
+            return missing_check_ecosystem()
         pkg = Pkg(name=name, version=parsed_version, ecosystem=eco)
         version = pkg.version
         result_warnings: list[str] = []
