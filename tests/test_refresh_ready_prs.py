@@ -99,7 +99,8 @@ esac
 
 @pytest.mark.skipif(not all(shutil.which(x) for x in ("ssh-agent", "ssh-add", "bash")), reason="requires Git SSH signing")
 @pytest.mark.parametrize("with_dco", [True, False])
-def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with_dco: bool):
+@pytest.mark.parametrize("update", ["none", "clean", "extra"])
+def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with_dco: bool, update: str):
     ed25519 = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
     serialization = pytest.importorskip("cryptography.hazmat.primitives.serialization")
     key = ed25519.Ed25519PrivateKey.generate()
@@ -123,6 +124,15 @@ def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with
     original = git("rev-parse", "HEAD")
     git("switch", "-q", "main")
     git("commit", "--allow-empty", "-qm", "Main update")
+    if update != "none":
+        git("switch", "-q", "topic")
+        git("merge", "--no-ff", "--no-commit", "main")
+        if update == "extra":
+            (origin / "extra").write_text("must survive")
+            git("add", "extra")
+        git("commit", "-qm", "Update branch")
+        original = git("rev-parse", "HEAD")
+        git("switch", "-q", "main")
     git("clone", "-q", str(origin), str(clone))
     git("switch", "-q", "topic", repo=clone)
     git("config", "user.name", "Example", repo=clone)
@@ -144,6 +154,11 @@ def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with
             env=env,
             timeout=25,
         )
+    if update == "extra":
+        assert result.returncode != 0 and b"merge changes" in result.stderr
+        assert git("rev-parse", "topic") == original
+        assert git("rev-parse", "HEAD", repo=clone) == original
+        return
     if not with_dco:
         assert result.returncode != 0 and b"Missing matching DCO" in result.stderr
         assert git("rev-parse", "topic") == original

@@ -22,7 +22,7 @@ import { CREATED_AT } from "./product-proof-fixtures.mjs";
 import { staticDemoDataKey, staticDemoQueryKey } from "../lib/static-demo-key.mjs";
 import { installStaticDemoRoutes } from "./static-demo-routes.mjs";
 import { startStaticDemoServer } from "./static-demo-server.mjs";
-import { runBatches, sharePending } from "./static-demo-batches.mjs";
+import { recordPages, runBatches, sharePending } from "./static-demo-batches.mjs";
 import { createStaticDemoCoverage } from "./static-demo-coverage.mjs";
 
 const UI_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -167,7 +167,7 @@ async function main() {
       await page.close();
     };
     // Establish canonical path responses before any filtered drill-downs.
-    await record([...routes, ...DEEP_LINKS]);
+    await recordPages(routes, DEEP_LINKS, record);
     await runBatches(ASSET_LINKS, record);
     // A redirecting page is in the demo only when the page it lands on is.
     const complete = (route) => !incomplete.has(route) && !WRITE_ONLY_ROUTES.has(route);

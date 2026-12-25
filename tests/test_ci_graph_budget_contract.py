@@ -45,3 +45,10 @@ def test_affected_matrix_and_execution_partition_the_same_isolated_budgets():
 
     isolated = next(step["run"] for step in jobs["test-smoke"]["steps"] if "-m graph_performance" in step.get("run", ""))
     assert set(ISOLATED_GRAPH_BUDGETS) == {word for word in isolated.split() if word.startswith("tests/")}
+
+
+def test_classifier_only_materializes_inputs_and_keeps_git_history():
+    checkout = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["changes"]["steps"][0]
+    paths = set(checkout["with"]["sparse-checkout"].splitlines())
+    assert {"src", "scripts", "tests"} <= paths
+    assert "docs/images" not in paths and "docs" not in paths

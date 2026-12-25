@@ -98,7 +98,7 @@ jobs:
                 }
               }
               if (failures) {
-                core.setFailed("See CONTRIBUTING.md → Signing your commits. Use git commit -s -S and update your PR branch.");
+                core.setFailed("See CONTRIBUTING.md → Signing your commits. Use git commit -s -S. Avoid Update branch. For an automatic merge, sync the PR locally and run scripts/refresh-pr-branch.sh from its clean branch.");
               } else {
                 core.info(`Verified signatures and matching DCO sign-offs on ${commits.length} commits.`);
               }
