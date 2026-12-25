@@ -585,7 +585,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Ratchets read trusted base files and the source gate uses a merge
+          # base. Keep all commits and fetch older file contents on demand.
           fetch-depth: 0
+          filter: blob:none
 
       - name: Documentation-only lint skip
         if: needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true'

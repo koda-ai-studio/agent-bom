@@ -28,8 +28,10 @@ def test_api_timing_budgets_run_without_competing_workers(job_name):
     assert "pytestmark = pytest.mark.graph_performance" in suite
 
 
-@pytest.mark.parametrize("workflow,job_name", [("ci.yml", "changes"), ("ci.yml", "test-smoke"), ("pr-security-gate.yml", "changes")])
-def test_diff_classification_keeps_ancestry_without_historical_blobs(workflow, job_name):
+@pytest.mark.parametrize(
+    "workflow,job_name", [("ci.yml", "changes"), ("ci.yml", "lint"), ("ci.yml", "test-smoke"), ("pr-security-gate.yml", "changes")]
+)
+def test_comparison_jobs_keep_ancestry_without_historical_blobs(workflow, job_name):
     job = yaml.safe_load((ROOT / ".github/workflows" / workflow).read_text())["jobs"][job_name]
     checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
     assert checkout["with"]["fetch-depth"] == 0
