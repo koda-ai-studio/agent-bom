@@ -107,6 +107,7 @@ export const RELATIONSHIP_SCOPE_MAP: Record<
     RelationshipType.PART_OF,
     RelationshipType.MEMBER_OF,
     RelationshipType.AUTHENTICATES_AS,
+    RelationshipType.ROLE_BINDING,
     RelationshipType.SCOPED_TO,
     RelationshipType.GOVERNS,
     RelationshipType.EXHIBITS_DRIFT,

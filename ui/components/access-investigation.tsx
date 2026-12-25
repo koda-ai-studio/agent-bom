@@ -64,7 +64,7 @@ function Investigation({ tenant, scan, initial }: { tenant: string | undefined; 
         {focus && <section className={s.panel} aria-label="Access investigation">
           <div className={s.line}>
             <div className={s.buttons} role="group" aria-label="Relationship type">
-              {(["Access", "Configuration"] as const).map(f =>
+              {(["Access", "Bindings", "Configuration"] as const).map(f =>
                 <button key={f} aria-pressed={family===f} onClick={() => setFamily(f)}>{f}</button>)}
             </div>
             <div className={s.buttons} role="group" aria-label="Trace direction">

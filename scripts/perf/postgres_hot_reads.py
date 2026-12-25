@@ -78,7 +78,9 @@ def _inventory_page(ids: HotReadIds) -> HotRead:
 
     finding_types = sorted(_FINDING_ENTITY_TYPE_VALUES)
     asset_types = sorted(_ASSET_TYPE_VALUES)
-    cte = _inventory_cte(finding_marks=",".join("%s" for _ in finding_types), asset_marks=",".join("%s" for _ in asset_types))
+    cte = _inventory_cte(
+        search_sql="", finding_marks=",".join("%s" for _ in finding_types), asset_marks=",".join("%s" for _ in asset_types)
+    )
     scope = (ids.tenant_id, ids.scan_id)
     sql = (
         cte + " SELECT id, entity_type, label, category_uid, class_uid, type_uid, status, risk_score, severity, severity_id,"

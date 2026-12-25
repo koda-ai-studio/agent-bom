@@ -31,13 +31,6 @@ from agent_bom.api.graph_store_support import _CREATE_PRESET_TABLE_SQLITE as _CR
 from agent_bom.api.graph_store_support import _DYNAMIC_RELATIONSHIP_VALUES as _DYNAMIC_RELATIONSHIP_VALUES
 from agent_bom.api.graph_store_support import _FINDING_ENTITY_TYPE_VALUES as _FINDING_ENTITY_TYPE_VALUES
 from agent_bom.api.graph_store_support import MAX_NODE_PAGE_OFFSET as MAX_NODE_PAGE_OFFSET
-from agent_bom.api.graph_store_support import (
-    SQLITE_INVENTORY_SEARCH_CLAUSE,
-    empty_snapshot_stats,
-    revision_cached_stats,
-    sqlite_member_edge_total,
-    sqlite_relationship_rows,
-)
 from agent_bom.api.graph_store_support import _assert_offset_within_cap as _assert_offset_within_cap
 from agent_bom.api.graph_store_support import _attach_sibling_relationships as _attach_sibling_relationships
 from agent_bom.api.graph_store_support import _drilldown_subtree_budget as _drilldown_subtree_budget
@@ -45,6 +38,13 @@ from agent_bom.api.graph_store_support import _escape_like_query as _escape_like
 from agent_bom.api.graph_store_support import _typed_containment_subtree as _typed_containment_subtree
 from agent_bom.api.graph_store_support import _unsupported_traversal_errors as _unsupported_traversal_errors
 from agent_bom.api.graph_store_support import decode_graph_cursor as decode_graph_cursor
+from agent_bom.api.graph_store_support import (
+    empty_snapshot_stats,
+    inventory_search,
+    revision_cached_stats,
+    sqlite_member_edge_total,
+    sqlite_relationship_rows,
+)
 from agent_bom.api.graph_store_support import encode_graph_cursor as encode_graph_cursor
 from agent_bom.api.graph_walk_batch import FrontierRowBatcher, walk_step
 from agent_bom.api.storage.sqlite_graph_search import scoped_search_expression
@@ -642,6 +642,8 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
             finding_types = sorted(_FINDING_ENTITY_TYPE_VALUES)
             finding_placeholders = ",".join("?" for _ in finding_types)
 
+            search_sql, search_params = inventory_search(search)
+
             def inventory_cte(*, facets: bool = False) -> str:
                 # Each facet scans the same qualified assets: materialize this narrow projection once, not node JSON per facet.
                 projection = "n.id, n.entity_type, n.label, n.attributes, n.data_sources" if facets else "n.*"
@@ -674,7 +676,7 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
                     FROM graph_nodes n
                     LEFT JOIN finding_rollup ON finding_rollup.asset_id = n.id
                     WHERE n.tenant_id = ? AND n.scan_id = ?
-                      AND n.entity_type IN ({asset_placeholders})
+                      AND n.entity_type IN ({asset_placeholders}) {search_sql}
                 ), assets AS {materialized} (
                     SELECT *, CASE finding_severity_rank
                         WHEN 5 THEN 'critical' WHEN 4 THEN 'high'
@@ -685,7 +687,7 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
             """  # nosec B608 - static projection/hint; all type and scope values are bound
 
             scope = [tenant_id, effective_scan_id]
-            cte_params: list[Any] = [*scope, *finding_types, *scope, *finding_types, *scope, *asset_types]
+            cte_params: list[Any] = [*scope, *finding_types, *scope, *finding_types, *scope, *asset_types, *search_params]
 
             normalized = {
                 "environment": environment.strip().lower(),
@@ -701,10 +703,6 @@ class SQLiteGraphStore(SQLiteGraphPagesMixin):
                     values = sorted(entity_types)
                     clauses.append(f"entity_type IN ({','.join('?' for _ in values)})")
                     params.extend(values)
-                if search.strip():
-                    clauses.append(SQLITE_INVENTORY_SEARCH_CLAUSE)
-                    token = f"%{_escape_like_query(search.strip().lower())}%"
-                    params.extend([token, token])
                 if normalized["environment"] and exclude != "environment":
                     clauses.append("inventory_environment = ?")
                     params.append(normalized["environment"])

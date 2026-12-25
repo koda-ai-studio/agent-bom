@@ -104,6 +104,7 @@ const RELATIONSHIP_SCOPE_MAP: Record<
     RelationshipType.CAN_ACCESS,
     RelationshipType.CROSS_ACCOUNT_TRUST,
     RelationshipType.AUTHENTICATES_AS,
+    RelationshipType.ROLE_BINDING,
     RelationshipType.SCOPED_TO,
     RelationshipType.GOVERNS,
     RelationshipType.EXHIBITS_DRIFT,

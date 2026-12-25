@@ -1,3 +1,4 @@
+import { roleBindings } from "./access-bindings";
 import { contradictsAccess } from "./access-receipts";
 import { sourceScans } from "./graph-scan-scope";
 import type { GraphQueryResponse } from "@/lib/api";
@@ -5,6 +6,7 @@ import type { UnifiedEdge } from "@/lib/graph-schema";
 
 export const relations = {
   Access: ["assumes", "member_of", "inherits", "can_access", "has_permission", "authenticates_as", "attached", "delegated_to", "scoped_to"],
+  Bindings: ["role_binding"],
   Configuration: ["uses", "provides_tool", "exposes_cred", "hosted_on", "depends_on", "part_of", "runs", "configures", "stores", "serves_model"],
 };
 export type Family = keyof typeof relations;
@@ -43,7 +45,7 @@ export function accessPaths(graph: GraphQueryResponse, root: string, reverse: bo
   let limited = false;
   for (const e of unique(graph.edges)) {
     if (!relations[family].includes(e.relationship) || !nodes.has(e.source) || !nodes.has(e.target)
-      || !scans.has(e.source_scan_id ?? "") || e.direction !== "directed" || !e.traversable || e.activity_id === 3
+      || !scans.has(e.source_scan_id ?? "") || e.direction !== "directed" || (family==="Bindings" ? !roleBindings(e).length : !e.traversable) || e.activity_id === 3
       || !eligible(e, at)) continue;
     const list = adjacent.get(e[from]) ?? [];
     list.push(e);
@@ -51,7 +53,7 @@ export function accessPaths(graph: GraphQueryResponse, root: string, reverse: bo
   }
   for (const list of adjacent.values()) list.sort((a,b) => a.id.localeCompare(b.id));
   function walk(id: string, visited: string[], path: UnifiedEdge[]) {
-    if (path.length === 3) return;
+    if (path.length === (family==="Bindings" ? 1 : 3)) return;
     for (const e of adjacent.get(id) ?? []) {
       if (visited.includes(e[to]) || (path.length && path[0]!.source_scan_id !== e.source_scan_id)) continue;
       if (paths.length >= 256) { limited = true; return; }
@@ -67,7 +69,16 @@ export function accessPaths(graph: GraphQueryResponse, root: string, reverse: bo
 
 export function reviewStep(path: UnifiedEdge[]) {
   const has = (verb: string) => path.some(e => e.relationship === verb);
+  if (has("role_binding")) {
+    const azure = roleBindings(path[0]!)[0]?.provider === "azure";
+    return azure
+      ? "Open Access control (IAM) at the recorded scope. Check role actions, conditions and deny assignments. Replace an unnecessary broad role with a narrower assignment."
+      : "Open the IAM policy at the recorded scope. Check the member, conditions, deny policies and principal access boundaries. Narrow the role or remove the unused member binding.";
+  }
   if (has("exposes_cred")) return "Check whether this server needs the key. Remove unused bindings and rotate the credential if exposure is confirmed.";
+  if (path.some(e => e.relationship==="assumes" && e.evidence?.reason==="ec2_instance_profile"))
+    return "Verify the EC2 instance profile and its IAM role. Compare required workload actions with the role policies before narrowing the grant. Membership does not prove role use.";
+  if (has("attached")) return "Check the attached policy, resource scope, boundaries and denies. Remove unused actions after confirming which workloads share this policy.";
   if (has("assumes")) return "Verify the role trust policy for this caller. Restrict who can assume the role and narrow its resource grants.";
   if (has("member_of")) return "Verify group membership and remove unnecessary access at the membership or group policy.";
   if (has("depends_on")) return "Verify the dependency and version in the build manifest. Remove unused dependencies and rebuild.";

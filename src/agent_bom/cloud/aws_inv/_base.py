@@ -493,6 +493,8 @@ def _permissions_used(groups: _ServiceGroups, extra: tuple[str, ...] = ()) -> tu
     ):
         if enabled:
             permissions.extend(group)
+    if groups.iam and groups.ec2:
+        permissions.append("iam:ListInstanceProfiles")
     return tuple(sorted(set(permissions)))
 
 

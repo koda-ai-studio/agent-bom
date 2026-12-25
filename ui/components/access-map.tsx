@@ -1,12 +1,20 @@
+import { AccessProvider } from "./access-provider";
 import { type CSSProperties } from "react";
 import { assetIcon } from "@/lib/asset-icon-registry";
+import { roleBindings } from "@/lib/access-bindings";
 import { evidenceLabel } from "@/lib/access-receipts";
 import type { UnifiedEdge, UnifiedNode } from "@/lib/graph-schema";
 import { branchLayout } from "@/lib/access-branches";
 import s from "./access-investigation.module.css";
 import m from "./access-map.module.css";
 
-export const verb = (edge: UnifiedEdge) => edge.relationship === "exposes_cred" ? "references key" : edge.relationship.replaceAll("_"," ");
+export function verb(edge: UnifiedEdge) {
+  const roles = roleBindings(edge);
+  if (roles.length > 1) return `${roles.length} roles`;
+  const first = roles[0];
+  if (first) return first.role_name || (first.provider === "gcp" ? first.role_id.split("/").at(-1) || "1 role" : "1 role");
+  return edge.relationship === "exposes_cred" ? "references key" : edge.relationship.replaceAll("_"," ");
+}
 
 export function AssetCard({node, root, select, active=true}:{
   node:UnifiedNode; root:string; select:(id:string)=>void; active?:boolean;
@@ -19,7 +27,7 @@ export function AssetCard({node, root, select, active=true}:{
     .filter(x => typeof x === "string" && x).join(" · ") || context || "Scope not recorded";
   return <button className={s.node} data-active={active} aria-pressed={id===root} onClick={()=>select(id)} title={[node.label,scope,id].join("\n")}>
     <Icon aria-hidden="true"/>
-    <small>{(d?.surface || node.entity_type).replaceAll("_"," ")}</small>
+    <small><AccessProvider provider={d?.cloud_provider || a?.cloud_provider}/>{node.entity_type.replaceAll("_"," ")}</small>
     <strong>{node.label}</strong>
     <span>{scope}</span>
   </button>;
@@ -39,7 +47,7 @@ export function AccessMap({routes,path,nodes,root,reverse,select,inspect,open}:{
           const edge=route[j], node=nodes.get(id)!;
           return <div key={id}>
             <button className={m.name} title={id} onClick={()=>select(id)}>{node.label}
-              <small>{[node.entity_type.replaceAll("_"," "),node.dimensions?.cloud_provider,node.attributes?.account_id,node.dimensions?.environment]
+              <small><AccessProvider provider={node.dimensions?.cloud_provider || node.attributes?.cloud_provider}/>{[node.entity_type.replaceAll("_"," "),node.dimensions?.cloud_provider,node.attributes?.account_id,node.dimensions?.environment]
                 .filter(x=>typeof x==="string" && x).join(" · ")}</small>
             </button>
             {edge && <button className={m.pill} onClick={()=>open(route,j)}
@@ -56,7 +64,8 @@ export function AccessMap({routes,path,nodes,root,reverse,select,inspect,open}:{
         const route=active?path:via[0]!;
         const step=route.indexOf(edge);
         const y1=middle(from),y2=middle(to);
-        const y=reverse?y1:y2;
+        // Symmetric control points put the curve midpoint halfway between rows.
+        const y=(y1+y2)/2;
         const basis=evidenceLabel(edge.evidence?.tier);
         return <div className={m.link} data-active={active} key={i} data-basis={basis}
           style={{gridColumn:2*to.level}}>
@@ -64,7 +73,7 @@ export function AccessMap({routes,path,nodes,root,reverse,select,inspect,open}:{
             <path d={`M0 ${100*y1} C50 ${100*y1} 50 ${100*y2} 100 ${100*y2}`} vectorEffect="non-scaling-stroke"/>
             <path d={`M94 ${100*y2-3} l5 3 -5 3`} vectorEffect="non-scaling-stroke"/>
           </svg>
-          <button aria-pressed={active && inspect===step}
+          <button title={verb(edge)} aria-pressed={active && inspect===step}
             aria-label={`Inspect link ${step+1} · ${nodes.get(edge.source)?.label} → ${nodes.get(edge.target)?.label} · ${verb(edge)} · ${basis}`}
             onClick={()=>open(route,step)} style={{top:`${100*y/routes.length}%`}}>
             {verb(edge)}

@@ -7,11 +7,10 @@ from typing import Any
 from agent_bom.api.graph_store import (
     _FINDING_ENTITY_TYPE_VALUES,
     _assert_offset_within_cap,
-    _escape_like_query,
     decode_graph_cursor,
     encode_graph_cursor,
 )
-from agent_bom.api.graph_store_support import revision_cached_stats
+from agent_bom.api.graph_store_support import inventory_search, revision_cached_stats
 from agent_bom.api.inventory_summary_stamp import read_inventory_summary
 from agent_bom.db.graph_drill_scopes import stored_relationship_counts
 from agent_bom.db.graph_revision import read_snapshot_identity
@@ -33,7 +32,7 @@ _INVENTORY_FACET_COLUMNS = {
 }
 
 
-def _inventory_cte(*, finding_marks: str, asset_marks: str) -> str:
+def _inventory_cte(*, finding_marks: str, asset_marks: str, search_sql: str) -> str:
     return f"""
                 WITH finding_links AS (
                     SELECT e.source_id AS asset_id, f.severity_id
@@ -62,7 +61,7 @@ def _inventory_cte(*, finding_marks: str, asset_marks: str) -> str:
                     FROM graph_nodes n
                     LEFT JOIN finding_rollup ON finding_rollup.asset_id = n.id
                     WHERE n.tenant_id = %s AND n.scan_id = %s
-                      AND n.entity_type IN ({asset_marks})
+                      AND n.entity_type IN ({asset_marks}) {search_sql}
                 ), assets AS (
                     SELECT *, CASE finding_severity_rank
                         WHEN 5 THEN 'critical' WHEN 4 THEN 'high' WHEN 3 THEN 'medium'
@@ -75,7 +74,6 @@ def _inventory_cte(*, finding_marks: str, asset_marks: str) -> str:
 def _inventory_where(
     *,
     entity_types: set[str] | None,
-    search: str,
     normalized: dict[str, str],
     min_severity_rank: int,
     exclude: str = "",
@@ -87,12 +85,6 @@ def _inventory_where(
         values = sorted(entity_types)
         clauses.append(f"entity_type IN ({','.join('%s' for _ in values)})")
         params.extend(values)
-    if search.strip():
-        clauses.append(
-            "(LOWER(label) LIKE %s ESCAPE '\\' OR LOWER((attributes::jsonb - '_agent_bom_canonical_id')::text) LIKE %s ESCAPE '\\')"
-        )
-        token = f"%{_escape_like_query(search.strip().lower())}%"
-        params.extend([token, token])
     if normalized["environment"] and exclude != "environment":
         clauses.append("inventory_environment = %s")
         params.append(normalized["environment"])
@@ -509,9 +501,10 @@ class PostgresGraphInventoryMixin(PostgresGraphQueryMixin):
         asset_types = sorted(asset_entity_types)
         finding_types = sorted(_FINDING_ENTITY_TYPE_VALUES)
         finding_marks = ",".join("%s" for _ in finding_types)
-        cte = _inventory_cte(finding_marks=finding_marks, asset_marks=",".join("%s" for _ in asset_types))
+        search_sql, search_params = inventory_search(search, postgres=True)
+        cte = _inventory_cte(search_sql=search_sql, finding_marks=finding_marks, asset_marks=",".join("%s" for _ in asset_types))
         scope = [tenant_id, effective_scan_id]
-        cte_params: list[Any] = [*scope, *finding_types, *scope, *finding_types, *scope, *asset_types]
+        cte_params: list[Any] = [*scope, *finding_types, *scope, *finding_types, *scope, *asset_types, *search_params]
         normalized = {
             "environment": environment.strip().lower(),
             "provider": provider.strip().lower(),
@@ -520,7 +513,6 @@ class PostgresGraphInventoryMixin(PostgresGraphQueryMixin):
         }
         filters: dict[str, Any] = {
             "entity_types": entity_types,
-            "search": search,
             "normalized": normalized,
             "min_severity_rank": min_severity_rank,
         }

@@ -40,6 +40,7 @@ SOURCE_TIERS: dict[str, str] = {
     "cloud_origin": _MODELED,
     "cloud_principal": _MODELED,
     "cloud_principal_trust": _MODELED,
+    "cloud-role-binding": _RECORDED,
     "cloud-rbac": _MODELED,
     "aws-organizations": _MODELED,
     "gcp-organizations": _MODELED,

@@ -8,6 +8,9 @@ const node = (id: string, label: string) => withSemanticLayer({ id, label, entit
 for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
   test(`canonical graph roots survive navigation ${theme} ${width}`, async ({ page }, testInfo) => {
     if (theme === "dark" && width === 1440) {
+      // Four navigations plus a full-page capture can exhaust the normal
+      // total under 6x CPU throttling. Keep each assertion's deadline intact.
+      test.setTimeout(60_000);
       // Exercise queued router commits while a completed query updates the drawer.
       const session = await page.context().newCDPSession(page);
       await session.send("Emulation.setCPUThrottlingRate", { rate: 6 });

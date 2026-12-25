@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { Activity, FileSearch, ListChecks } from "lucide-react";
-import { reviewStep } from "@/lib/access-investigation";
+import { AccessBindings } from "./access-bindings";
 import { activityRecords, evidenceLabel } from "@/lib/access-receipts";
 import type { UnifiedEdge, UnifiedNode } from "@/lib/graph-schema";
 import s from "./access-investigation.module.css";
 
-const panels = { Remediation: ListChecks, "Source evidence": FileSearch, Activity };
-export type PathView = keyof typeof panels;
+const panels = ["Roles", "Source evidence", "Activity", "Remediation"] as const;
+export type PathView = typeof panels[number];
 const text = (value: unknown) => typeof value === "string" ? value : "";
 
 function Fields({ entries }: { entries: [string, unknown][] }) {
@@ -30,25 +29,20 @@ function ActivityRecord({ edge }: {edge: UnifiedEdge}) {
   </>;
 }
 
-export function AccessPathReview({path, nodes, query, view, inspect, change, defend}: {
-  path: UnifiedEdge[]; nodes: Map<string, UnifiedNode>; query: URLSearchParams;
-  defend?:boolean; view: PathView; inspect: number | null; change: (value: PathView) => void;
+export function AccessPathReview({ref, path, nodes, query, view, inspect, change, reset, children}: {
+  ref?: React.Ref<HTMLElement>; path: UnifiedEdge[]; nodes: Map<string, UnifiedNode>; query: URLSearchParams;
+  children: React.ReactNode; reset: () => void; view: PathView; inspect: number | null; change: (value: PathView) => void;
 }) {
-  return <div className={s.review}>
-    <div className={s.line}>
-      <div className={s.tabs} role="group" aria-label="Path details">
-        {(Object.keys(panels) as PathView[]).map(key => {
-          if (defend && key==="Remediation") return null;
-          const Icon = panels[key];
-          return <button key={key} aria-pressed={view===key} onClick={() => change(key)}>
-            <Icon size={15} aria-hidden="true"/>{key}
-          </button>;
-        })}
-      </div>
-      <Link className={s.target} href={`/findings?${query}`}>Target findings ↗</Link>
+  return <aside ref={ref} className={s.review} aria-label="Path inspector">
+    <div className={s.tabs} role="group" aria-label="Path details">
+      {panels.map(key => key==="Roles" && path[0]?.relationship!=="role_binding" ? null :
+        <button key={key} aria-label={key} aria-pressed={view===key} onClick={() => change(key)}>
+          {key==="Source evidence" ? "Evidence" : key}
+        </button>)}
     </div>
-    <div aria-live="polite" className={s.detail}>
-      {view==="Remediation" ? <p>{reviewStep(path)} Rescan the same scope and check for alternative routes.</p> : <>
+    <div key={JSON.stringify([view, path.map(e => e.id), inspect])} aria-live="polite" className={s.detail} tabIndex={0}>
+      {view==="Roles" ? <AccessBindings edge={path[0]!}/> :
+        view==="Remediation" ? <section aria-label="Grant review">{children}</section> : <>
         {view==="Activity" && <p>Records apply to individual links. A policy decision alone cannot confirm an action ran.</p>}
         {path.map((edge,i) => {
           const proof = edge.evidence;
@@ -58,7 +52,7 @@ export function AccessPathReview({path, nodes, query, view, inspect, change, def
             {view==="Activity" ? <ActivityRecord edge={edge}/> : <>
               <Fields entries={[
                 ["Source", text(proof?.source) || "Source unavailable"], ["Basis", evidenceLabel(proof?.tier)],
-                ["Action", proof?.action], ["Privilege", proof?.privilege], ["Decision", proof?.decision],
+                ["Instance profile",proof?.instance_profile_arn], ["Action", proof?.action], ["Privilege", proof?.privilege], ["Decision", proof?.decision],
                 ["Last seen", edge.last_seen || "Time unknown"], ["Linked finding", proof?.finding_id],
               ]}/>
               <details><summary>Record identifiers</summary>
@@ -67,8 +61,9 @@ export function AccessPathReview({path, nodes, query, view, inspect, change, def
             </>}
           </section>;
         })}
-        {inspect !== null && <button onClick={() => change(view)}>Show all links</button>}
+        {inspect !== null && <button onClick={reset}>Show all links</button>}
       </>}
     </div>
-  </div>;
+    <Link className={s.target} href={`/findings?${query}`}>Target findings ↗</Link>
+  </aside>;
 }

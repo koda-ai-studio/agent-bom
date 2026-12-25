@@ -365,6 +365,16 @@ def _full_spec() -> dict[str, Any]:
             "describe_regions": {"Regions": [{"RegionName": "us-west-2"}, {"RegionName": "us-east-1"}, {"RegionName": ""}, {}]},
         },
         "iam": {
+            "page:list_instance_profiles": [
+                {
+                    "InstanceProfiles": [
+                        {
+                            "Arn": f"arn:aws:iam::{ACCOUNT}:instance-profile/web",
+                            "Roles": [{"Arn": f"arn:aws:iam::{ACCOUNT}:role/role-admin"}],
+                        }
+                    ]
+                }
+            ],
             "page:list_roles": [
                 {
                     "Roles": [

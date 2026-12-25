@@ -13,7 +13,7 @@ from typing import Any
 from agent_bom.graph.authorization_evidence import has_authoritative_authorization_evidence
 from agent_bom.graph.container import UnifiedGraph
 from agent_bom.graph.edge import UnifiedEdge
-from agent_bom.graph.identity_nodes import find_native_principal, identity_node_id, unresolved_principal_node_id
+from agent_bom.graph.identity_nodes import PrincipalIndex, identity_node_id, unresolved_principal_node_id
 from agent_bom.graph.node import NodeDimensions, UnifiedNode
 from agent_bom.graph.types import EntityType, RelationshipType
 from agent_bom.graph.util import clean_graph_part
@@ -67,7 +67,10 @@ class _Projection:
     resource_by_arm: dict[str, str] = field(default_factory=dict)
     group_members: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
 
+    principals: PrincipalIndex = field(init=False)
+
     def index(self) -> None:
+        self.principals = PrincipalIndex(self.graph, self.provider)
         for node in self.graph.nodes.values():
             if node.entity_type == EntityType.CLOUD_RESOURCE:
                 arm = clean_graph_part(node.attributes.get("resource_id"))
@@ -110,7 +113,7 @@ class _Projection:
     def add_assignment(self, principal: str, entry: dict[str, Any]) -> None:
         principal_type = entry["principal_type"]
         entity = _RBAC_PRINCIPAL_ENTITY.get(principal_type, EntityType.SERVICE_PRINCIPAL)
-        principal_node = find_native_principal(self.graph, self.provider, entity, principal)
+        principal_node = self.principals.find(entity, principal)
         if principal_node is None:
             principal_node = unresolved_principal_node_id(self.graph, self.provider, entity, principal)
             self.graph.add_node(
@@ -123,6 +126,7 @@ class _Projection:
                     dimensions=NodeDimensions(cloud_provider=self.provider, surface="identity"),
                 )
             )
+            self.principals.add(self.graph.nodes[principal_node])
         target = self.scope_target(entry["scope"])
         roles = entry["roles"]
         evidence = {

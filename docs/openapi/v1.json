@@ -42646,6 +42646,7 @@
           "can_access",
           "cross_account_trust",
           "authenticates_as",
+          "role_binding",
           "scoped_to",
           "governs",
           "exhibits_drift",

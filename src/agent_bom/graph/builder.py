@@ -562,7 +562,7 @@ def _add_cloud_inventory(graph: UnifiedGraph, inventory: Any, data_source: str) 
         graph,
         inventory,
         provider=provider,
-        instance_node_by_id=instance_node_by_id,
+        instance_nodes=instance_nodes,
     )
 
     # ── IAM / Entra groups → GROUP nodes + MEMBER_OF edges from members ──
@@ -631,8 +631,10 @@ def _add_inventory_principal(
     allow_heuristic_authorization: bool = True,
 ) -> None:
     """Emit one IAM role/user as an identity principal with policy + access edges."""
-    principal_type = _clean_graph_part(principal.get("principal_type")) or "user"
-    principal_id = _clean_graph_part(principal.get("arn")) or _clean_graph_part(principal.get("name"))
+    arn = _clean_graph_part(principal.get("arn"))
+    default_type = "iam-role" if provider == "aws" and ":iam::" in arn and ":role/" in arn else "user"
+    principal_type = _clean_graph_part(principal.get("principal_type")) or default_type
+    principal_id = arn or _clean_graph_part(principal.get("name"))
     principal_name = _clean_graph_part(principal.get("name")) or principal_id
     if not principal_id:
         return

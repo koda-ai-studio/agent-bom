@@ -16,14 +16,20 @@ export function AccessTrace({ page, root, reverse, family, select }: {
 }) {
   const [result, setResult] = useState<Trace | null>();
   const [index, setIndex] = useState(0);
-  const [view, change] = useState<PathView>("Remediation");
+  const [view, change] = useState<PathView>(family==="Bindings" ? "Roles" : "Source evidence");
   const [inspect, focus] = useState<number | null>(null);
   const [single, isolate] = useState(false);
-  const [defend, setDefend] = useState(false);
-  const review = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (defend) review.current?.scrollIntoView?.({ block: "nearest" });
-  }, [defend, inspect, index]);
+  const [layout, display] = useState<"both" | "graph" | "details">("both");
+  const inspector = useRef<HTMLElement>(null);
+  const expanded = layout!=="graph";
+  const canvas = layout!=="details";
+  const defend = view==="Remediation";
+  function show(next: PathView) {
+    change(next);
+    if (!expanded) display("both");
+    // Reveal the inspector only on explicit requests, after a hidden panel mounts.
+    requestAnimationFrame(() => inspector.current?.scrollIntoView?.({ block: "nearest" }));
+  }
   function go(next: number) {
     setIndex(next);
     focus(null);
@@ -33,8 +39,8 @@ export function AccessTrace({ page, root, reverse, family, select }: {
     const direction = reverse ? "reverse" : "forward";
     api.queryGraph({
       scan_id: page.scan_id, snapshot_generation: page.snapshot_generation!, roots: [root], direction,
-      max_nodes: 96, max_edges: 192, max_depth: 3, timeout_ms: 2500, relationship_types: relations[family],
-      include_roots: true, traversable_only: true, include_attack_paths: false,
+      max_nodes: 96, max_edges: 192, max_depth: family==="Bindings" ? 1 : 3, timeout_ms: 2500, relationship_types: relations[family],
+      include_roots: true, traversable_only: family!=="Bindings", include_attack_paths: false,
     }, { signal: controller.signal }).then(graph => {
       if (controller.signal.aborted) return;
       if (graph.scan_id !== page.scan_id || graph.tenant_id !== page.tenant_id || graph.snapshot_generation !== page.snapshot_generation
@@ -63,7 +69,7 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const assets = new Set([root,...visible.flatMap(e=>[e.source,e.target])]);
   function open(route:typeof paths[number], i:number) {
     setIndex(paths.indexOf(route));
-    change("Source evidence");
+    show("Source evidence");
     focus(i);
   }
   function showMap() {
@@ -77,7 +83,7 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const query = new URLSearchParams({ scan: graph.scan_id, asset: target });
   return <>
     <div className={s.line}>
-      <h2>{reverse ? "What reaches" : "What can be reached from"} {current.label}?</h2>
+      <h2>{family==="Bindings" ? (reverse ? "Who has a role on" : "Where are roles assigned to") : reverse ? "What reaches" : "What can be reached from"} {current.label}?</h2>
       {path && <div className={s.buttons}>
         <button disabled={!index} aria-label="Previous path" onClick={() => go(index-1)}><ChevronLeft size={16}/></button>
         <span aria-live="polite">Path {index+1} of {paths.length}{partial ? "+" : ""}</span>
@@ -85,21 +91,27 @@ export function AccessTrace({ page, root, reverse, family, select }: {
       </div>}
     </div>
     {partial && <p role="status" className={s.warn}>Partial view · More paths may exist. Select an intermediate node to continue.</p>}
+    {family === "Bindings" && <p className={s.warn}>Direct cloud assignments only. A role can be limited by conditions or denies. Effective access and runtime use remain unconfirmed.</p>}
     {family === "Access" && analysis?.status !== "complete" && <p className={s.warn}>
       Permission analysis {analysis?.status?.replaceAll("_", " ") ?? "unavailable"}
       {analysis?.observed?.incomplete_principals ? ` · ${analysis.observed.incomplete_principals} incomplete principals` : ""}. Review source grants.
     </p>}
     {path && <div className={s.line}>
       <div className={s.buttons} role="group" aria-label="Investigation mode">
-        <button aria-pressed={!defend} onClick={()=>setDefend(false)}>Scan</button>
-        <button aria-pressed={defend} onClick={()=>{setDefend(true);change("Source evidence");}}>Defend</button>
+        <button aria-pressed={!defend} onClick={()=>show(family==="Bindings" ? "Roles" : "Source evidence")}>Scan</button>
+        <button aria-pressed={defend} onClick={()=>show("Remediation")}>Defend</button>
       </div>
       {branches.length>1 && <div className={s.buttons} role="group" aria-label="Graph view">
         <button aria-pressed={map} onClick={showMap}>Map</button>
         <button aria-pressed={!map} onClick={()=>isolate(true)}>Selected path</button>
       </div>}
+      <div className={s.buttons}>
+        <button aria-expanded={canvas} onClick={()=>display(canvas ? "details" : "both")}>{canvas ? "Hide" : "Show"} graph</button>
+        <button aria-expanded={expanded} onClick={()=>expanded ? display("graph") : show(view)}>{expanded ? "Hide" : "Show"} details</button>
+      </div>
     </div>}
-    <div className={s.canvas}>
+    <div className={s.split}>
+    {canvas && <div className={s.canvas}>
       <div className={s.legend}>
         <strong>{assets.size} {assets.size===1?"asset":"assets"} · {links} {links===1?"link":"links"}</strong>
         {Array.from(new Set(visible.map(e => evidenceLabel(e.evidence?.tier)))).map(label =>
@@ -129,10 +141,13 @@ export function AccessTrace({ page, root, reverse, family, select }: {
         <small>Branches {start+1}–{start+pageRoutes.length} of {branches.length}{partial?"+":""} · {PAGE_SIZE} per page</small>
         <button disabled={start+PAGE_SIZE>=branches.length} onClick={()=>go(paths.indexOf(branches[start+PAGE_SIZE]!))}>Next branches</button>
       </div>}
+    </div>}
+    {path && expanded && <AccessPathReview ref={inspector} path={path} nodes={nodes} view={view} query={query}
+      inspect={inspect} change={change} reset={()=>focus(null)}>
+      {defend && <AccessDefense path={path} paths={paths} inspect={inspect} nodes={nodes} focus={focus} go={go}/>}
+    </AccessPathReview>}
     </div>
-    {path && defend && <section ref={review} aria-label="Grant review"><AccessDefense path={path} paths={paths} inspect={inspect} nodes={nodes} focus={focus} go={go}/></section>}
-    {path ? <AccessPathReview path={path} nodes={nodes} view={view} query={query} defend={defend}
-      inspect={inspect} change={value => { change(value); focus(null); }}/> : <p>No eligible {family.toLowerCase()} links in this direction. Switch direction or relationship type. Missing links cannot rule out access.</p>}
-    <small>Snapshot evidence · Fresh directed links · Up to 3 hops · Connections alone do not prove runtime use or effective authorization.</small>
+    {!path && <p>No eligible {family==="Bindings" ? "role assignments" : family.toLowerCase()+" links"} in this direction. Switch direction or relationship type. Missing evidence cannot rule out access.</p>}
+    {family!=="Bindings" && <small>Snapshot evidence · Fresh directed links · Up to 3 hops · Connections alone do not prove runtime use or effective authorization.</small>}
   </>;
 }

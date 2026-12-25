@@ -71,3 +71,72 @@ it("starts on the first page and groups siblings without inventing links",async(
   expect(screen.getByText(/Branches 5–8 of 8/)).toBeVisible();
   expect(screen.queryByText(/limited-reader/)).toBeNull();
 });
+
+it("reviews direct assignments without requesting a traversable access path", async () => {
+  const graph = data(true);
+  const rows = Array.from({length:4},(_,i) => ({
+    provider:"azure", role_id:"role-"+i, role_name:"Reader "+i,
+    conditional:i===0, binding_id:"assignment-"+i, scope:"/subscriptions/team"
+  }));
+  graph.edges = graph.edges.slice(2,4).map((edge,i)=>({
+    ...edge, relationship:"role_binding", traversable:false,
+    evidence:{source:"cloud-role-binding", tier:"recorded",freshness:"fresh",grant_receipts:i?rows.slice(1,2):rows},
+  })) as typeof graph.edges;
+  Object.assign(graph.nodes[3]!, {entity_type:"account", dimensions:{surface:"identity"}});
+  const request=vi.spyOn(api,"queryGraph").mockResolvedValue(graph);
+  render(<AccessTrace page={page} root="data" reverse family="Bindings" select={vi.fn()}/>);
+  const map=within(await screen.findByRole("group",{name:"Branch map"}));
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({
+    traversable_only:false, max_depth:1, relationship_types:["role_binding"],
+  }),expect.anything());
+  expect(map.getByText("account")).toBeVisible();
+  expect(map.getByText("4 roles")).toHaveStyle({top:"37.5%"});
+  expect(map.getByText("Reader 1")).toHaveStyle({top:"62.5%"});
+  expect(map.getByText("4 roles")).toBeVisible();
+  expect(map.getByText("Reader 1")).toBeVisible();
+  const records=within(screen.getByRole("region",{name:"Recorded assignments"}));
+  expect(screen.queryByText(/Open Access control/)).toBeNull();
+  expect(records.getByText(/Conditional/)).toBeVisible();
+  fireEvent.click(records.getByRole("button",{name:"Next roles"}));
+  expect(records.getByText(/Reader 3/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Defend"}));
+  expect(screen.getByText(/Open Access control/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Next path"}));
+  expect(screen.queryByRole("region",{name:"Recorded assignments"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Roles"}));
+  expect(screen.queryByText(/Open Access control/)).toBeNull();
+  expect(screen.getByText(/1 recorded role/)).toBeVisible();
+});
+
+it("collapses the inspector, reopens a selected link and keeps its context across views",async()=>{
+  const request=vi.spyOn(api,"queryGraph").mockResolvedValue(data(true));
+  render(<AccessTrace page={page} root="data" reverse family="Access" select={vi.fn()}/>);
+  const map=within(await screen.findByRole("group",{name:"Branch map"}));
+  fireEvent.click(screen.getByRole("button",{name:"Hide details"}));
+  expect(screen.queryByRole("group",{name:"Path details"})).toBeNull();
+  expect(screen.getByRole("button",{name:"Show details"})).toHaveAttribute("aria-expanded","false");
+  fireEvent.click(map.getByRole("button",{name:/backups → data/}));
+  expect(screen.getByText("policy-3")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Hide graph"}));
+  expect(screen.queryByRole("group",{name:"Branch map"})).toBeNull();
+  expect(screen.getByText("policy-3")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Show graph"}));
+  expect(screen.getByRole("group",{name:"Branch map"})).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Activity"}));
+  expect(screen.getAllByText(/No runtime record/)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button",{name:"Show all links"}));
+  expect(screen.getAllByText(/No runtime record/)).toHaveLength(2);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("reviews EC2 profile membership separately from runtime access",async()=>{
+  const graph=data(false);
+  graph.edges=[graph.edges[0]!];
+  Object.assign(graph.edges[0]!.evidence!,{reason:"ec2_instance_profile",instance_profile_arn:"profile-reference"});
+  vi.spyOn(api,"queryGraph").mockResolvedValue(graph);
+  render(<AccessTrace page={page} root="agent" reverse={false} family="Access" select={vi.fn()}/>);
+  expect(await screen.findByText("profile-reference")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Defend"}));
+  expect(screen.getByText(/EC2 instance profile/)).toBeVisible();
+  expect(screen.getByText(/does not prove role use/)).toBeVisible();
+});

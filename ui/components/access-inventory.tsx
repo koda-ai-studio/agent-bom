@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { AccessProvider } from "./access-provider";
 import type { InventoryAssetsResponse } from "@/lib/api";
 import { assetIcon } from "@/lib/asset-icon-registry";
 import s from "./access-investigation.module.css";
@@ -32,13 +34,21 @@ export function AccessInventory({ page, selection, update, focus, select }: {
     {page.assets.map(asset => {
       const Icon = assetIcon({entityType: asset.type, attributes: asset.attributes});
       const { account_id: account, owner } = asset.attributes ?? {};
-      return <button key={asset.id} title={asset.id} aria-pressed={asset.id===focus} className={s.row} onClick={() => select(asset.id)}>
+      const count = asset.finding_summary?.total;
+      const severity = asset.finding_summary?.top_severity;
+      return <div key={asset.id} className={s.item}>
+      <button title={asset.id} aria-pressed={asset.id===focus} className={s.row} onClick={() => select(asset.id)}>
         <Icon className="size-4" aria-hidden="true"/>
         <strong>{asset.name || asset.id}</strong>
         <span>{asset.type.replaceAll("_"," ")}</span>
-        <span>{[asset.provider, typeof account==="string" && account, asset.environment].filter(Boolean).join(" · ") || (typeof owner === "string" && owner) || asset.source || "Scope unknown"}</span>
+        <span><AccessProvider provider={asset.provider}/>{[asset.provider, typeof account==="string" && account, asset.environment].filter(Boolean).join(" · ") || (typeof owner === "string" && owner) || asset.source || "Scope unknown"}</span>
         <span>{asset.relationship_count} {asset.relationship_count === 1 ? "link" : "links"}</span>
-      </button>;
+      </button>
+      {Number.isSafeInteger(count) && count >= 0 &&
+        <Link className={s.findings} href={`/findings?${new URLSearchParams({scan:page.scan_id,asset:asset.id})}`}>
+          {count} {count===1 ? "finding" : "findings"}{count>0 && severity && severity!=="unknown" ? " · "+severity : ""}
+        </Link>}
+      </div>;
     })}
     <div className={s.buttons}>
       <button disabled={!cursors.length} onClick={() => update({...selection,cursors:cursors.slice(0,-1)})}>Previous</button>

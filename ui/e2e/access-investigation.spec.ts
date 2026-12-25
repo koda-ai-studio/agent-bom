@@ -82,10 +82,21 @@ for (const width of [390,1440]) {
     const map=trace.getByRole("group",{name:width===390?"Branch overview":"Branch map"});
     await expect(map.getByRole("button",{name:/Inspect link/})).toHaveCount(6);
     await map.getByRole("button",{name:/reader → bucket/}).click();
-    await expect(trace.getByText("policy-3",{exact:true})).toBeVisible();
+    await expect(trace.getByText("policy-3",{exact:true})).toBeInViewport();
+    // Return to the mode switch as a user would after reading a link on a narrow screen.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await trace.getByRole("button",{name:"Defend",exact:true}).click();
     await expect(trace.getByText("action-3",{exact:true}).first()).toBeVisible();
     await expect(trace.getByText("Read-only · No policies changed",{exact:true})).toBeInViewport();
+    await expect(trace.getByText("policy-3",{exact:true})).toHaveCount(0);
+    await trace.getByRole("button",{name:"Hide graph"}).click();
+    await expect(map).toHaveCount(0);
+    await expect(trace.getByText("Read-only · No policies changed")).toBeVisible();
+    await trace.getByRole("button",{name:"Show graph"}).click();
+    await trace.getByRole("button",{name:"Hide details"}).click();
+    await expect(trace.getByRole("complementary",{name:"Path inspector"})).toHaveCount(0);
+    await trace.getByRole("button",{name:"Show details"}).click();
+    await expect(trace.getByText("Read-only · No policies changed")).toBeInViewport();
     await trace.getByRole("button",{name:"Selected path"}).click();
     await expect(trace.getByText("writer",{exact:true})).toHaveCount(0);
     expect(await trace.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();

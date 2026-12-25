@@ -372,7 +372,10 @@
       ]
      },
      "privilege_level": "admin",
-     "created_at": "2026-01-02T03:04:05+00:00"
+     "created_at": "2026-01-02T03:04:05+00:00",
+     "instance_profile_arns": [
+      "arn:aws:iam::111122223333:instance-profile/web"
+     ]
     },
     {
      "principal_type": "iam-role",
@@ -1276,6 +1279,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -1358,6 +1362,7 @@
    "iam@None:paginate:list_attached_user_policies:{\"UserName\": \"bob\"}",
    "iam@None:paginate:list_user_policies:{\"UserName\": \"bob\"}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"bob\"}",
+   "iam@None:paginate:list_instance_profiles:{}",
    "rds@us-east-1:paginate:describe_db_instances:{}",
    "dynamodb@us-east-1:paginate:list_tables:{}",
    "dynamodb@us-east-1:describe_table:{\"TableName\": \"t1\"}",
@@ -1628,7 +1633,10 @@
       ]
      },
      "privilege_level": "admin",
-     "created_at": "2026-01-02T03:04:05+00:00"
+     "created_at": "2026-01-02T03:04:05+00:00",
+     "instance_profile_arns": [
+      "arn:aws:iam::111122223333:instance-profile/web"
+     ]
     },
     {
      "principal_type": "iam-role",
@@ -2524,6 +2532,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -2606,6 +2615,7 @@
    "iam@None:paginate:list_attached_user_policies:{\"UserName\": \"bob\"}",
    "iam@None:paginate:list_user_policies:{\"UserName\": \"bob\"}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"bob\"}",
+   "iam@None:paginate:list_instance_profiles:{}",
    "rds@eu-west-1:paginate:describe_db_instances:{}",
    "dynamodb@eu-west-1:paginate:list_tables:{}",
    "dynamodb@eu-west-1:describe_table:{\"TableName\": \"t1\"}",
@@ -2742,6 +2752,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -3227,6 +3238,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -3411,6 +3423,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -3605,6 +3618,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -5363,7 +5377,10 @@
       ]
      },
      "privilege_level": "admin",
-     "created_at": "2026-01-02T03:04:05+00:00"
+     "created_at": "2026-01-02T03:04:05+00:00",
+     "instance_profile_arns": [
+      "arn:aws:iam::111122223333:instance-profile/web"
+     ]
     },
     {
      "principal_type": "iam-role",
@@ -6858,6 +6875,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -6975,6 +6993,7 @@
    "iam@None:paginate:list_groups:{}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"alice\"}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"bob\"}",
+   "iam@None:paginate:list_instance_profiles:{}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-admin\"}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-ro\"}",
    "iam@None:paginate:list_roles:{}",
@@ -10731,7 +10750,10 @@
       ]
      },
      "privilege_level": "admin",
-     "created_at": "2026-01-02T03:04:05+00:00"
+     "created_at": "2026-01-02T03:04:05+00:00",
+     "instance_profile_arns": [
+      "arn:aws:iam::111122223333:instance-profile/web"
+     ]
     },
     {
      "principal_type": "iam-role",
@@ -12214,6 +12236,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -12331,6 +12354,7 @@
    "iam@None:paginate:list_groups:{}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"alice\"}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"bob\"}",
+   "iam@None:paginate:list_instance_profiles:{}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-admin\"}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-ro\"}",
    "iam@None:paginate:list_roles:{}",
@@ -12651,7 +12675,10 @@
       ]
      },
      "privilege_level": "admin",
-     "created_at": "2026-01-02T03:04:05+00:00"
+     "created_at": "2026-01-02T03:04:05+00:00",
+     "instance_profile_arns": [
+      "arn:aws:iam::111122223333:instance-profile/web"
+     ]
     },
     {
      "principal_type": "iam-role",
@@ -13547,6 +13574,7 @@
      "iam:ListGroupPolicies",
      "iam:ListGroups",
      "iam:ListGroupsForUser",
+     "iam:ListInstanceProfiles",
      "iam:ListRolePolicies",
      "iam:ListRoles",
      "iam:ListUserPolicies",
@@ -13631,6 +13659,7 @@
    "iam@None:paginate:list_groups:{}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"alice\"}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"bob\"}",
+   "iam@None:paginate:list_instance_profiles:{}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-admin\"}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-ro\"}",
    "iam@None:paginate:list_roles:{}",
@@ -13926,7 +13955,10 @@
        ]
       },
       "privilege_level": "admin",
-      "created_at": "2026-01-02T03:04:05+00:00"
+      "created_at": "2026-01-02T03:04:05+00:00",
+      "instance_profile_arns": [
+       "arn:aws:iam::111122223333:instance-profile/web"
+      ]
      },
      {
       "principal_type": "iam-role",
@@ -14821,6 +14853,7 @@
       "iam:ListGroupPolicies",
       "iam:ListGroups",
       "iam:ListGroupsForUser",
+      "iam:ListInstanceProfiles",
       "iam:ListRolePolicies",
       "iam:ListRoles",
       "iam:ListUserPolicies",
@@ -14907,6 +14940,7 @@
    "iam@None:paginate:list_groups:{}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"alice\"}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"bob\"}",
+   "iam@None:paginate:list_instance_profiles:{}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-admin\"}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-ro\"}",
    "iam@None:paginate:list_roles:{}",
@@ -15158,7 +15192,10 @@
        ]
       },
       "privilege_level": "admin",
-      "created_at": "2026-01-02T03:04:05+00:00"
+      "created_at": "2026-01-02T03:04:05+00:00",
+      "instance_profile_arns": [
+       "arn:aws:iam::111122223333:instance-profile/web"
+      ]
      },
      {
       "principal_type": "iam-role",
@@ -16062,6 +16099,7 @@
       "iam:ListGroupPolicies",
       "iam:ListGroups",
       "iam:ListGroupsForUser",
+      "iam:ListInstanceProfiles",
       "iam:ListRolePolicies",
       "iam:ListRoles",
       "iam:ListUserPolicies",
@@ -16148,6 +16186,7 @@
    "iam@None:paginate:list_groups:{}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"alice\"}",
    "iam@None:paginate:list_groups_for_user:{\"UserName\": \"bob\"}",
+   "iam@None:paginate:list_instance_profiles:{}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-admin\"}",
    "iam@None:paginate:list_role_policies:{\"RoleName\": \"role-ro\"}",
    "iam@None:paginate:list_roles:{}",
@@ -16398,7 +16437,10 @@
        ]
       },
       "privilege_level": "admin",
-      "created_at": "2026-01-02T03:04:05+00:00"
+      "created_at": "2026-01-02T03:04:05+00:00",
+      "instance_profile_arns": [
+       "arn:aws:iam::111122223333:instance-profile/web"
+      ]
      },
      {
       "principal_type": "iam-role",
@@ -17302,6 +17344,7 @@
       "iam:ListGroupPolicies",
       "iam:ListGroups",
       "iam:ListGroupsForUser",
+      "iam:ListInstanceProfiles",
       "iam:ListRolePolicies",
       "iam:ListRoles",
       "iam:ListUserPolicies",
@@ -17453,6 +17496,7 @@
       "iam:ListGroupPolicies",
       "iam:ListGroups",
       "iam:ListGroupsForUser",
+      "iam:ListInstanceProfiles",
       "iam:ListRolePolicies",
       "iam:ListRoles",
       "iam:ListUserPolicies",

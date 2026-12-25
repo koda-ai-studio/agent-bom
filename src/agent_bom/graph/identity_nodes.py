@@ -1,6 +1,7 @@
 """Stable identity node keys shared by cloud graph projections."""
 
 from agent_bom.graph.container import UnifiedGraph
+from agent_bom.graph.node import UnifiedNode
 from agent_bom.graph.types import EntityType
 
 _IDENTITY_NODE_PREFIX: dict[EntityType, str] = {
@@ -34,28 +35,37 @@ def principal_aliases(value: str) -> set[str]:
     return aliases
 
 
-def find_native_principal(graph: UnifiedGraph, provider: str, entity_type: EntityType, principal_id: str) -> str | None:
-    """Join only one compatible native identity; names and ambiguity confer no authority."""
-    accepted = {entity_type}
-    # Azure role assignments report managed identities as service principals.
-    if provider == "azure" and entity_type == EntityType.SERVICE_PRINCIPAL:
-        accepted.add(EntityType.MANAGED_IDENTITY)
-    normalized = principal_aliases(principal_id)
-    matches: list[str] = []
-    for node in graph.nodes.values():
-        if node.entity_type not in accepted or str(node.attributes.get("cloud_provider") or "").casefold() != provider:
-            continue
-        candidates: set[str] = set()
+class PrincipalIndex:
+    """Retain all native matches so an ambiguous alias can never select a principal."""
+
+    def __init__(self, graph: UnifiedGraph, provider: str) -> None:
+        self.provider = provider
+        self._matches: dict[tuple[EntityType, str], set[str]] = {}
+        for node in graph.nodes.values():
+            self.add(node)
+
+    def add(self, node: UnifiedNode) -> None:
+        if node.entity_type not in _IDENTITY_NODE_PREFIX or str(node.attributes.get("cloud_provider") or "").casefold() != self.provider:
+            return
         keys = ("principal_id", "directory_principal_id", "principal_email")
         if node.attributes.get("source") == "cloud-inventory":
-            # The inventory builder may synthesize principal_id from a display
-            # name when discovery has no native ID. That is not an auth alias.
+            # The inventory builder may synthesize principal_id from a display name.
             keys = ("principal_resource_id", "directory_principal_id", "principal_email")
         for key in keys:
-            candidates.update(principal_aliases(str(node.attributes.get(key) or "")))
-        if normalized & candidates:
-            matches.append(node.id)
-    return matches[0] if len(matches) == 1 else None
+            for alias in principal_aliases(str(node.attributes.get(key) or "")):
+                self._matches.setdefault((node.entity_type, alias), set()).add(node.id)
+
+    def find(self, entity_type: EntityType, principal_id: str) -> str | None:
+        accepted = {entity_type}
+        if self.provider == "azure" and entity_type == EntityType.SERVICE_PRINCIPAL:
+            accepted.add(EntityType.MANAGED_IDENTITY)
+        matches: set[str] = set()
+        for alias in principal_aliases(principal_id):
+            for kind in accepted:
+                matches.update(self._matches.get((kind, alias), ()))
+                if len(matches) > 1:
+                    return None
+        return next(iter(matches), None)
 
 
 def unresolved_principal_node_id(graph: UnifiedGraph, provider: str, entity_type: EntityType, principal_id: str) -> str:

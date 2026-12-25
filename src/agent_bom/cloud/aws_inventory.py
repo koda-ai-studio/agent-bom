@@ -92,6 +92,7 @@ from .aws_inv.edge import (  # noqa: F401 - facade re-export
     _discover_messaging,
     _discover_waf,
 )
+from .aws_inv.instance_profiles import attach_instance_profiles, complete_global_inventory
 from .aws_inv.network import (  # noqa: F401 - facade re-export
     _discover_ip_addresses,
     _discover_network_edge,
@@ -335,9 +336,7 @@ def discover_inventory_all_regions(
         region_list, lambda region: _discover_inventory_for(region_groups, region=region, profile=profile, session=session), warnings
     )
     resources = _merge_region_payloads(region_list, region_payloads, warnings=warnings, missing=missing)
-    for key in ("buckets", "roles", "users", "groups"):
-        resources[key] = _dedupe_inventory_items(global_payload.get(key, []) or [], "arn")
-
+    complete_global_inventory(session, resources, groups, global_payload, warnings, missing)
     return _ok_payload(
         account_id=global_payload.get("account_id"),
         region=f"multi:{','.join(region_list)}",
@@ -498,6 +497,8 @@ def _collect_inventory(
         found["instances"], found["security_groups"] = _discover_ec2(session, region, **ctx)
     if groups.iam:
         found["roles"], found["users"], found["groups"] = _discover_iam(session, **ctx)
+        if groups.ec2:
+            attach_instance_profiles(session, found, warnings, missing)
     if groups.data:
         found["rds_instances"] = _discover_rds(session, region, **ctx)
         found["dynamodb_tables"] = _discover_dynamodb(session, region, **ctx)

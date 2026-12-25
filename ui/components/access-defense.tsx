@@ -15,7 +15,7 @@ export function AccessDefense({path,paths,nodes,inspect,focus,go}:{
   const link=path[pos]!;
   const source=nodes.get(link.source)!, target=nodes.get(link.target)!;
   const action=text(link.evidence?.action) || text(link.evidence?.privilege);
-  const grants=[link.evidence?.authorization_decisions,link.evidence?.grant_receipts].flatMap(list=>
+  const grants=link.relationship==="role_binding" ? [] : [link.evidence?.authorization_decisions,link.evidence?.grant_receipts].flatMap(list=>
     Array.isArray(list)?list.slice(0,16).filter(item=>item && typeof item==="object"):[]);
   const owner=text(target.attributes?.owner) || "Unassigned";
   const alternatives=paths.filter(p => p[0]!.source===path[0]!.source && p.at(-1)!.target===path.at(-1)!.target
