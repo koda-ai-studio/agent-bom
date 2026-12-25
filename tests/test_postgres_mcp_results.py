@@ -41,3 +41,14 @@ def test_postgres_mcp_restart_rls_and_concurrent_eviction():
         ids = list(executor.map(lambda i: cache().put("owner", {"v": i}), range(12)))
     assert sum(cache().get("owner", key) is not None for key in ids) == 3
     assert cache().get("owner", rid) is None
+
+
+def test_postgres_scan_alias_is_bound_to_the_authenticated_owner_and_tenant():
+    tenant = "mcp-alias-" + uuid4().hex
+    cache = DurableScanResultStore(tenant_id=tenant, max_entries=3, ttl_seconds=60)
+    other = DurableScanResultStore(tenant_id=tenant + "-other", max_entries=3, ttl_seconds=60)
+    report = {"report": {"scan_id": "same-id"}}
+    rid = cache.put("owner", report)
+    assert cache.for_scan("owner", "same-id") == (rid, report)
+    assert cache.for_scan("other", "same-id") is None
+    assert other.for_scan("owner", "same-id") is None

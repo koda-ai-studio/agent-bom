@@ -75,8 +75,9 @@ def _register_exposure_paths(
         Ranking is ``ranking.order`` (evidence tier, KEV, severity, evidence confidence,
         composite risk, credential count); every path carries ``rank``, ``evidenceTier``,
         ``isKev``, ``severity``, ``evidenceConfidence`` and ``rankingFactors``. Totals,
-        filters and cursor pages match ``/v1/graph/attack-paths``. With ``result_id`` the
-        paths are that session scan result's, unfiltered and labelled ``session_scan_result``.
+        filters and cursor pages refer to the persisted estate. Without filters, the newest caller scan
+        or an exact scan_id or result_id selects session_scan_result. Page its full records
+        with scan(result_id=..., section="exposure_paths", offset=...).
         """
         return await execute_tool_async(
             "exposure_paths",

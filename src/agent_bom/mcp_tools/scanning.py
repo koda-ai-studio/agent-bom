@@ -13,6 +13,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from agent_bom.core.severity import normalize_severity, severity_at_or_above
 from agent_bom.evidence.malicious_basis import BLOCKING_VERDICTS, malicious_message, malicious_verdict_value
 from agent_bom.evidence.scan_run import scanner_warning_issues
+from agent_bom.mcp_errors import CODE_VALIDATION_MISSING_REQUIRED, mcp_error_json
 from agent_bom.mcp_server_scan import consume_repo_tree_iac, consume_repo_tree_inventory
 from agent_bom.mcp_tools.check_lookup import (
     incomplete_lookup_reason,
@@ -537,7 +538,7 @@ async def _store_and_render_json(result: dict, store: ResultStore, owner: str, o
             full = {"result_id": result_id, **redacted}
             return _truncate_response(json.dumps(full, indent=2, default=str))
         summary = build_scan_summary(redacted, result_id=result_id, ttl_seconds=store.ttl_seconds, offline=offline)
-        return _truncate_response(json.dumps({**summary, **untrusted_image_notice(result)}, indent=2, default=str))
+        return _truncate_response(json.dumps({**summary, **untrusted_image_notice(result)}, separators=(",", ":"), default=str))
 
     # Multi-MB reports: serialize, store, and bound off the event loop.
     return await asyncio.to_thread(_render_json_result)
@@ -553,10 +554,23 @@ def _incomplete_scan_response(exc: Exception, offline: bool, _truncate_response)
     return IncompleteScanPayload(_truncate_response(json.dumps(envelope)))
 
 
+def _check_ecosystem(name: str, ecosystem: str, validate) -> str | None:
+    """Only a scoped npm package supplies an unambiguous registry here."""
+    ecosystem = ecosystem.strip()
+    if not ecosystem:
+        if not re.fullmatch(r"@[^/\s]+/[^/\s]+", name):
+            return None
+        ecosystem = "npm"
+    try:
+        return validate(ecosystem)
+    except ValueError as exc:
+        raise ToolError(sanitize_error(exc)) from exc
+
+
 async def check_impl(
     *,
     package: str,
-    ecosystem: str = "npm",
+    ecosystem: str = "",
     version: str | None = None,
     offline: bool = False,
     _validate_ecosystem,
@@ -570,10 +584,13 @@ async def check_impl(
         from agent_bom.scanners.package_check_result import PackageCheckResult, serialize_vulnerability
 
         name, parsed_version = normalize_check_package_spec(package, version)
-        try:
-            eco = _validate_ecosystem(ecosystem)
-        except ValueError as exc:
-            raise ToolError(sanitize_error(exc)) from exc
+        eco = _check_ecosystem(name, ecosystem, _validate_ecosystem)
+        if not eco:
+            return mcp_error_json(
+                CODE_VALIDATION_MISSING_REQUIRED,
+                "Specify ecosystem, for example pypi or npm. No registry was queried.",
+                details={"argument": "ecosystem"},
+            )
         pkg = Pkg(name=name, version=parsed_version, ecosystem=eco)
         version = pkg.version
         result_warnings: list[str] = []

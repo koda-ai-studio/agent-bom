@@ -555,3 +555,15 @@ def test_cursor_resolves_aliases_in_its_pinned_snapshot_after_a_new_scan():
 
     asyncio.run(run())
     assert seen == [("scan-1", "node:scan-1")]
+
+
+@pytest.mark.asyncio
+async def test_default_estate_summary_caps_large_records(topology_store, monkeypatch):
+    from agent_bom.mcp_tools import exposure_queue
+
+    original = exposure_queue.summary_path
+    monkeypatch.setattr(exposure_queue, "summary_path", lambda path: {**original(path), "summary": "x" * 11000})
+    raw = await exposure_paths_impl(_get_graph_store=lambda: topology_store)
+    assert len(raw) <= 24000
+    page = json.loads(raw)
+    assert page["paths"] and page["pagination"]["next_cursor"]

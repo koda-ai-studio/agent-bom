@@ -202,3 +202,16 @@ def test_authenticated_http_workers_share_results_and_reject_rotated_tokens(tmp_
     status, result = page("rotated-credential", "rotated-credential")
     assert status == 200 and result["isError"]
     assert "Unknown or expired result_id" in result["content"][0]["text"]
+
+
+def test_lookup_by_scan_id_enforces_owner_tenant_and_expiry(tmp_path):
+    now = [100.0]
+    path = tmp_path / "results.db"
+    cache = store(path, clock=lambda: now[0])
+    result = {"report": {"scan_id": "shared"}}
+    rid = cache.put("caller", result)
+    assert cache.for_scan("caller", "shared") == (rid, result)
+    assert cache.for_scan("other", "shared") is None
+    assert store(path, "tenant-b", clock=lambda: now[0]).for_scan("caller", "shared") is None
+    now[0] += 60
+    assert cache.for_scan("caller", "shared") is None

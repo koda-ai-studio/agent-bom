@@ -143,6 +143,12 @@ def _huge_report(n_findings: int = 1500) -> dict[str, Any]:
 # ── 1. offline default ───────────────────────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _private_scan_results(monkeypatch, tmp_path):
+    # A mock report must never become the latest scan for another test on this worker.
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path / "private-scan-state"))
+
+
 @pytest.fixture
 def _clean_offline_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AGENT_BOM_OFFLINE", raising=False)
@@ -587,3 +593,18 @@ def test_section_page_of_ten_large_findings_is_bounded(huge_scan) -> None:
     body = json.loads(text)
     assert [item["id"] for item in body["items"]] == [f"finding-{i:05d}" for i in range(10)]
     assert body["next_offset"] == 10
+
+
+def test_scan_summary_keeps_handle_and_coverage_under_large_metadata():
+    from agent_bom.mcp_tools.scan_response import build_scan_summary
+
+    report = _huge_report(50)
+    report["warnings"] = ["warning" * 1000] * 60
+    report["coverage_warnings"] = ["partial coverage"]
+    payload = build_scan_summary(report, result_id="kept", ttl_seconds=60, offline=True)
+    assert len(json.dumps(payload, separators=(",", ":"))) <= 24000
+    assert payload["result_id"] == "kept"
+    assert payload["counts"]["findings"] == 50
+    assert payload["coverage_warnings"] == ["partial coverage"]
+    assert payload["sections"]["warnings"]["total"] == 60
+    assert payload["_truncated"] is True
