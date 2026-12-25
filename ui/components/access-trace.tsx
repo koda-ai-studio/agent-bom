@@ -1,14 +1,15 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AccessPathReview, type PathView } from "./access-path-review";
 import { evidenceLabel } from "@/lib/access-receipts";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, type GraphQueryResponse, type InventoryAssetsResponse } from "@/lib/api";
-import { assetIcon } from "@/lib/asset-icon-registry";
+import { branchRoutes, PAGE_SIZE } from "@/lib/access-branches";
+import { AccessMap, AssetCard, verb } from "./access-map";
+import { AccessDefense } from "./access-defense";
 import { accessPaths, type Family, relations } from "@/lib/access-investigation";
 import s from "./access-investigation.module.css";
 
 type Trace = ReturnType<typeof accessPaths> & { graph: GraphQueryResponse };
-const text = (value: unknown) => typeof value === "string" ? value : "";
 
 export function AccessTrace({ page, root, reverse, family, select }: {
   page: InventoryAssetsResponse; root: string; reverse: boolean; family: Family; select: (id: string) => void;
@@ -17,6 +18,12 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const [index, setIndex] = useState(0);
   const [view, change] = useState<PathView>("Remediation");
   const [inspect, focus] = useState<number | null>(null);
+  const [single, isolate] = useState(false);
+  const [defend, setDefend] = useState(false);
+  const review = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (defend) review.current?.scrollIntoView?.({ block: "nearest" });
+  }, [defend, inspect, index]);
   function go(next: number) {
     setIndex(next);
     focus(null);
@@ -47,6 +54,26 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const sequence = path ? [path[0]!.source, ...path.map(e => e.target)] : [root];
   const target = sequence.at(-1)!;
 
+  const branches = branchRoutes(paths,reverse);
+  const branch = path ? branches.indexOf(path) : -1;
+  const start = Math.max(0,Math.floor(branch/PAGE_SIZE)*PAGE_SIZE);
+  const pageRoutes = branches.slice(start,start+PAGE_SIZE);
+  const map = !single && branch>=0 && branches.length>1;
+  const visible = map ? pageRoutes.flat() : path ?? [];
+  const assets = new Set([root,...visible.flatMap(e=>[e.source,e.target])]);
+  function open(route:typeof paths[number], i:number) {
+    setIndex(paths.indexOf(route));
+    change("Source evidence");
+    focus(i);
+  }
+  function showMap() {
+    isolate(false);
+    if (branch<0 && path) {
+      const route=branches.find(p=>path.every(e=>p.includes(e)));
+      if (route) go(paths.indexOf(route));
+    }
+  }
+  const links=new Set(visible).size;
   const query = new URLSearchParams({ scan: graph.scan_id, asset: target });
   return <>
     <div className={s.line}>
@@ -62,38 +89,49 @@ export function AccessTrace({ page, root, reverse, family, select }: {
       Permission analysis {analysis?.status?.replaceAll("_", " ") ?? "unavailable"}
       {analysis?.observed?.incomplete_principals ? ` · ${analysis.observed.incomplete_principals} incomplete principals` : ""}. Review source grants.
     </p>}
+    {path && <div className={s.line}>
+      <div className={s.buttons} role="group" aria-label="Investigation mode">
+        <button aria-pressed={!defend} onClick={()=>setDefend(false)}>Scan</button>
+        <button aria-pressed={defend} onClick={()=>{setDefend(true);change("Source evidence");}}>Defend</button>
+      </div>
+      {branches.length>1 && <div className={s.buttons} role="group" aria-label="Graph view">
+        <button aria-pressed={map} onClick={showMap}>Map</button>
+        <button aria-pressed={!map} onClick={()=>isolate(true)}>Selected path</button>
+      </div>}
+    </div>}
     <div className={s.canvas}>
       <div className={s.legend}>
-        <strong>{sequence.length} {sequence.length === 1 ? "asset" : "assets"} · {path?.length ?? 0} {path?.length===1 ? "link" : "links"}</strong>
-        {Array.from(new Set(path?.map(e => evidenceLabel(e.evidence?.tier)))).map(label =>
+        <strong>{assets.size} {assets.size===1?"asset":"assets"} · {links} {links===1?"link":"links"}</strong>
+        {Array.from(new Set(visible.map(e => evidenceLabel(e.evidence?.tier)))).map(label =>
           <span key={label} data-basis={label}>{label}</span>)}
         {path && <small>Choose an asset to pivot or a link to inspect</small>}
       </div>
-    <div className={s.flow}>
+      {map && path ? <AccessMap routes={pageRoutes} nodes={nodes} path={path} root={root} reverse={reverse}
+        inspect={defend ? inspect ?? path.length-1 : inspect} select={select} open={open}/> :
+      <div className={s.flow}>
       {sequence.map((id, i) => {
-        const node = nodes.get(id)!, a = node.attributes, edge = path?.[i];
-        const Icon = assetIcon({ entityType: node.entity_type, attributes: a });
-        const scope = [node.dimensions?.cloud_provider || text(a?.cloud_provider), text(a?.account_id), text(a?.region), node.dimensions?.environment].filter(Boolean);
+        const edge = path?.[i];
         return <Fragment key={id}>
-          <button className={s.node} aria-pressed={id===root} onClick={() => select(id)} title={id}>
-            <Icon className="size-6" aria-hidden="true"/>
-            <small>{(node.dimensions?.surface || node.entity_type).replaceAll("_"," ")}</small>
-            <strong>{node.label}</strong>
-            <span>{scope.join(" · ") || "Scope not recorded"}</span>
-          </button>
-          {edge && <button className={s.edge} aria-pressed={inspect===i}
+          <AssetCard node={nodes.get(id)!} root={root} select={select}/>
+          {edge && <button className={s.edge} aria-pressed={(defend ? inspect ?? path!.length-1 : inspect)===i}
             aria-label={`Inspect link ${i+1} · ${edge.relationship.replaceAll("_"," ")}`}
             data-basis={evidenceLabel(edge.evidence?.tier)}
-            onClick={() => { change("Source evidence"); focus(i); }}>
-            <strong>{edge.relationship === "exposes_cred" ? "references key" : edge.relationship.replaceAll("_"," ")}</strong>
+            onClick={() => open(path!,i)}>
+            <strong>{verb(edge)}</strong>
             <ArrowRight size={18} aria-hidden="true"/>
             <small>{evidenceLabel(edge.evidence?.tier)}</small>
           </button>}
         </Fragment>;
       })}
+      </div>}
+      {map && <div className={s.pages}>
+        <button disabled={!start} onClick={()=>go(paths.indexOf(branches[start-PAGE_SIZE]!))}>Previous branches</button>
+        <small>Branches {start+1}–{start+pageRoutes.length} of {branches.length}{partial?"+":""} · {PAGE_SIZE} per page</small>
+        <button disabled={start+PAGE_SIZE>=branches.length} onClick={()=>go(paths.indexOf(branches[start+PAGE_SIZE]!))}>Next branches</button>
+      </div>}
     </div>
-    </div>
-    {path ? <AccessPathReview path={path} nodes={nodes} view={view} query={query}
+    {path && defend && <section ref={review} aria-label="Grant review"><AccessDefense path={path} paths={paths} inspect={inspect} nodes={nodes} focus={focus} go={go}/></section>}
+    {path ? <AccessPathReview path={path} nodes={nodes} view={view} query={query} defend={defend}
       inspect={inspect} change={value => { change(value); focus(null); }}/> : <p>No eligible {family.toLowerCase()} links in this direction. Switch direction or relationship type. Missing links cannot rule out access.</p>}
     <small>Snapshot evidence · Fresh directed links · Up to 3 hops · Connections alone do not prove runtime use or effective authorization.</small>
   </>;

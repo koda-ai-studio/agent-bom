@@ -21,8 +21,15 @@ export function useShellDeploymentContext(): DeploymentContextState {
   return shared ?? own;
 }
 
-export function useDemoDataView(): boolean {
-  const { counts } = useShellDeploymentContext();
+export function useDeploymentView() {
+  const { counts, loading, error } = useShellDeploymentContext();
   const captureMode = useCaptureMode();
-  return isDemoDataView({ captureMode, scanSources: counts?.scan_sources });
+  const demoData = isDemoDataView({ captureMode, scanSources: counts?.scan_sources });
+  // An unknown estate must not expose operator settings during the first paint.
+  const showOperatorControls = Boolean(counts && !loading && !error && !demoData);
+  return { demoData, showOperatorControls };
+}
+
+export function useDemoDataView(): boolean {
+  return useDeploymentView().demoData;
 }

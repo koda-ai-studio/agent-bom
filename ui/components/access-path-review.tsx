@@ -30,14 +30,15 @@ function ActivityRecord({ edge }: {edge: UnifiedEdge}) {
   </>;
 }
 
-export function AccessPathReview({path, nodes, query, view, inspect, change}: {
+export function AccessPathReview({path, nodes, query, view, inspect, change, defend}: {
   path: UnifiedEdge[]; nodes: Map<string, UnifiedNode>; query: URLSearchParams;
-  view: PathView; inspect: number | null; change: (value: PathView) => void;
+  defend?:boolean; view: PathView; inspect: number | null; change: (value: PathView) => void;
 }) {
   return <div className={s.review}>
     <div className={s.line}>
       <div className={s.tabs} role="group" aria-label="Path details">
         {(Object.keys(panels) as PathView[]).map(key => {
+          if (defend && key==="Remediation") return null;
           const Icon = panels[key];
           return <button key={key} aria-pressed={view===key} onClick={() => change(key)}>
             <Icon size={15} aria-hidden="true"/>{key}

@@ -12,7 +12,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { assertCaptureSnapshotScope, graphResponseWithPagination } from "./product-proof-scope.mjs";
-import { waitForOwnedServer } from "./product-proof-server.mjs";
+import { capturePair, waitForOwnedServer } from "./product-proof-server.mjs";
 import { fitViewportToContent } from "./product-proof-fit.mjs";
 import { CREATED_AT, intelSourcesFixture, loadOverviewProof } from "./product-proof-fixtures.mjs";
 import {
@@ -2692,8 +2692,7 @@ async function scrollTo(page, y) {
 // Each page has its own context and filename. Do not tear down the shared
 // server on a failure until both independent theme checks have settled.
 async function captureThemes(captureTheme) {
-  const results = await Promise.allSettled(["dark", "light"].map(captureTheme));
-  for (const result of results) if (result.status === "rejected") throw result.reason;
+  await capturePair(() => captureTheme("dark"), () => captureTheme("light"));
 }
 
 async function fitReactFlow(page, { timeout = 30_000 } = {}) {
@@ -2714,39 +2713,8 @@ async function fitReactFlow(page, { timeout = 30_000 } = {}) {
   await page.waitForTimeout(500);
 }
 
-async function main() {
-  await fs.mkdir(IMAGE_DIR, { recursive: true });
-  const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), "agent-bom-product-proof-"));
-  process.env.CAPTURE_STAGE_DIR = stageDir;
-  captureOutputDir = stageDir;
-  const server = await startServerIfNeeded();
-  let browser;
-  try {
-    await waitForOwnedServer(BASE_URL, server);
-    browser = await chromium.launch();
-    const newCapturePage = async (theme, viewport, fixtureGraph = graph) => {
-      // Pinned so recorded timestamps render the same on every capture machine.
-      const capturePage = await browser.newPage({ viewport, deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-US" });
-      await capturePage.clock.setFixedTime(REFERENCE_CAPTURE_NOW);
-      await installRoutes(capturePage, fixtureGraph);
-      // The home-page proof comes from the real offline demo API, including
-      // cross-domain findings and evaluated controls. Other workflow fixtures
-      // retain their own snapshots and IDs.
-      await capturePage.route("**/v1/**", (route) => {
-        const endpoint = new URL(route.request().url()).pathname;
-        const response = overviewProof.responses[endpoint];
-        if (new URL(capturePage.url()).pathname === "/" && response) return fulfill(route, response);
-        return route.fallback();
-      });
-      await capturePage.addInitScript((selectedTheme) => {
-        window.localStorage.setItem("agent-bom-theme", selectedTheme);
-      }, theme);
-      return capturePage;
-    };
-    if (process.env.GRAPH_QUALITY_OUTPUT) {
-      await runGraphQualityCapture({ newCapturePage, buildScopeShowcase, graph, baseUrl: BASE_URL, output: process.env.GRAPH_QUALITY_OUTPUT, fitReactFlow });
-      if (process.argv.includes("--graph-quality-only")) return;
-    }
+async function captureWorkflows(newCapturePage) {
+  const captureExamples = async () => {
     for (const [scope, preset] of SCOPE_SHOWCASE_PRESETS) {
       const fixture = buildScopeShowcase(scope);
       await captureThemes(async (theme) => {
@@ -2843,96 +2811,97 @@ async function main() {
       }
       await componentPage.close();
     });
+  };
+  const prepareCorrelationReceipts = async (proofPage) => {
+    const workflow = proofPage.getByTestId("graph-correlation-workflow");
+    await workflow.waitFor({ state: "visible", timeout: 30_000 });
+    await proofPage.getByTestId("graph-correlation-decision").waitFor({ state: "visible", timeout: 30_000 });
+    const workflowTop = await workflow.evaluate(
+      (element) => element.getBoundingClientRect().top + window.scrollY,
+    );
+    await proofPage.evaluate(({ top, offset }) => {
+      window.scrollTo({ top: top - offset, behavior: "instant" });
+    }, { top: workflowTop, offset: 108 });
+    await proofPage.waitForTimeout(500);
+  };
+  const correlationReceiptAssertions = {
+    // The card leads with the backend's top-ranked retained path; the crown-jewel path stays in the path list.
+    expectedText: ["Correlation result", "CVE-2023-4863", "Analysis complete", "Inspect source receipts"],
+    rejectedText: ["Exploitable Via", "Gateway block observed"],
+    expectedApiPaths: ["/v1/graph/snapshots", "/v1/graph/correlations"],
+    readySelector: '[data-testid="graph-correlation-decision"]',
+    assertNoHorizontalOverflow: true,
+    assertCollapsedDetailsWithin: '[data-testid="graph-correlation-workflow"]',
+    viewportSelectors: ["#demo-estate-watermark", '[data-testid="graph-correlation-decision"]'],
+  };
+  const prepareCorrelationPath = async (proofPage) => {
+    await proofPage.locator(".react-flow__node").first().waitFor({ state: "visible" });
+    await proofPage.getByRole("button", { name: "Expand findings (1 grouped)", exact: true }).click();
+    await fitReactFlow(proofPage);
+    // Every recorded direction is available on inspection; the Internet anchor is extra display context.
+    await assertRecordedDirections(proofPage, referenceOverview.edges);
+    await expect(proofPage.locator(".graph-relationship-label")).toHaveCount(0);
+    await scrollTo(proofPage, 0);
+  };
+  // At the 1440x900 README size, Fit all stops at the 11px product floor; one zoom step keeps names at the 12px README floor.
+  const prepareCorrelationGraphReadme = async (proofPage) => {
+    await prepareCorrelationPath(proofPage);
+    await proofPage.locator(".react-flow__controls-zoomin").first().click();
+    await proofPage.waitForTimeout(500);
+  };
+  // A phone opens on the ranked hop list, its readable sequential path view.
+  const prepareCorrelationPathList = async (proofPage) => {
+    const views = proofPage.getByRole("group", { name: "Investigation view" });
+    await views.waitFor({ state: "visible" });
+    await expect(views.getByRole("button", { name: "Paths", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await proofPage.getByTestId("graph-path-list").waitFor({ state: "visible" });
+    // The first frame is the top of the page, so no control row is cut off above the view switch.
+    await scrollTo(proofPage, 0);
+  };
+  const correlationPathAssertions = {
+    expectedText: ["CVE-2023-4863", "Modeled customer records", ...(referenceOverview.folded ? [/seen in \d+ sources?/i] : [])],
+    rejectedText: ["Exploitable Via"],
+    expectedApiPaths: ["/v1/graph/snapshots", "/v1/graph"],
+    readySelector: ".react-flow__node",
+    minGraphNodes: referenceOverview.nodes.length,
+    maxGraphNodes: referenceOverview.nodes.length,
+    minGraphEdges: referenceOverview.edges.length,
+    maxGraphEdges: referenceOverview.edges.length,
+    // The README shows this capture at full width; entity names stay at the legibility floor.
+    minGraphNodeFontPx: 12,
+    minGraphEdgeLabelFontPx: 12,
+    assertEdgeLabelsClearOfNodes: true,
+    assertNodeLabelsWithinBounds: true, assertNoSharedRelationshipRuns: true,
+    assertNoHorizontalOverflow: true,
+  };
+  const page = await newCapturePage(CAPTURE_THEME, { width: 1440, height: 980 });
 
-    const prepareCorrelationReceipts = async (proofPage) => {
-      const workflow = proofPage.getByTestId("graph-correlation-workflow");
-      await workflow.waitFor({ state: "visible", timeout: 30_000 });
-      await proofPage.getByTestId("graph-correlation-decision").waitFor({ state: "visible", timeout: 30_000 });
-      const workflowTop = await workflow.evaluate(
-        (element) => element.getBoundingClientRect().top + window.scrollY,
-      );
-      await proofPage.evaluate(({ top, offset }) => {
-        window.scrollTo({ top: top - offset, behavior: "instant" });
-      }, { top: workflowTop, offset: 108 });
-      await proofPage.waitForTimeout(500);
-    };
-    const correlationReceiptAssertions = {
-      // The card leads with the backend's top-ranked retained path; the crown-jewel path stays in the path list.
-      expectedText: ["Correlation result", "CVE-2023-4863", "Analysis complete", "Inspect source receipts"],
-      rejectedText: ["Exploitable Via", "Gateway block observed"],
-      expectedApiPaths: ["/v1/graph/snapshots", "/v1/graph/correlations"],
-      readySelector: '[data-testid="graph-correlation-decision"]',
-      assertNoHorizontalOverflow: true,
-      assertCollapsedDetailsWithin: '[data-testid="graph-correlation-workflow"]',
-      viewportSelectors: ["#demo-estate-watermark", '[data-testid="graph-correlation-decision"]'],
-    };
-    const prepareCorrelationPath = async (proofPage) => {
-      await proofPage.locator(".react-flow__node").first().waitFor({ state: "visible" });
-      await proofPage.getByRole("button", { name: "Expand findings (1 grouped)", exact: true }).click();
-      await fitReactFlow(proofPage);
-      // Every recorded direction is available on inspection; the Internet anchor is extra display context.
-      await assertRecordedDirections(proofPage, referenceOverview.edges);
-      await expect(proofPage.locator(".graph-relationship-label")).toHaveCount(0);
-      await scrollTo(proofPage, 0);
-    };
-    // At the 1440x900 README size, Fit all stops at the 11px product floor; one zoom step keeps names at the 12px README floor.
-    const prepareCorrelationGraphReadme = async (proofPage) => {
-      await prepareCorrelationPath(proofPage);
-      await proofPage.locator(".react-flow__controls-zoomin").first().click();
-      await proofPage.waitForTimeout(500);
-    };
-    // A phone opens on the ranked hop list, its readable sequential path view.
-    const prepareCorrelationPathList = async (proofPage) => {
-      const views = proofPage.getByRole("group", { name: "Investigation view" });
-      await views.waitFor({ state: "visible" });
-      await expect(views.getByRole("button", { name: "Paths", exact: true })).toHaveAttribute("aria-pressed", "true");
-      await proofPage.getByTestId("graph-path-list").waitFor({ state: "visible" });
-      // The first frame is the top of the page, so no control row is cut off above the view switch.
-      await scrollTo(proofPage, 0);
-    };
-    const correlationPathAssertions = {
-      expectedText: ["CVE-2023-4863", "Modeled customer records", ...(referenceOverview.folded ? [/seen in \d+ sources?/i] : [])],
-      rejectedText: ["Exploitable Via"],
-      expectedApiPaths: ["/v1/graph/snapshots", "/v1/graph"],
-      readySelector: ".react-flow__node",
-      minGraphNodes: referenceOverview.nodes.length,
-      maxGraphNodes: referenceOverview.nodes.length,
-      minGraphEdges: referenceOverview.edges.length,
-      maxGraphEdges: referenceOverview.edges.length,
-      // The README shows this capture at full width; entity names stay at the legibility floor.
-      minGraphNodeFontPx: 12,
-      minGraphEdgeLabelFontPx: 12,
-      assertEdgeLabelsClearOfNodes: true,
-      assertNodeLabelsWithinBounds: true, assertNoSharedRelationshipRuns: true,
-      assertNoHorizontalOverflow: true,
-    };
-    const page = await newCapturePage(CAPTURE_THEME, { width: 1440, height: 980 });
-
-    const preparePosture = async (dashboardPage) => {
-      const postureTab = dashboardPage.getByRole("tab", { name: "Posture", exact: true });
-      await expect(postureTab).toHaveAttribute("aria-selected", "true");
-      await dashboardPage.getByRole("tabpanel", { name: "Posture", exact: true }).waitFor({ state: "visible" });
-    };
-    const postureAssertions = {
-      expectedText: [/Posture score/i, /Open issues/i, /Top risks/i, /Assets & coverage/i],
-      expectedApiPaths: ["/v1/overview", "/v1/inventory/summary"], assertNoHorizontalOverflow: true,
-    };
-    const prepareExecutiveRisks = async (dashboardPage) => {
-      const riskTab = dashboardPage.getByRole("tab", { name: "Top risks", exact: true });
-      await riskTab.waitFor({ state: "visible" });
-      await riskTab.click();
-      await expect(riskTab).toHaveAttribute("aria-selected", "true");
-      const rows = dashboardPage.getByRole("group", { name: "Select a risk", exact: true }).getByRole("button");
-      await expect(rows).toHaveCount(2);
-      if (dashboardPage.viewportSize().width >= 1440) {
-        await dashboardPage.getByRole("region", { name: "Selected risk", exact: true }).waitFor({ state: "visible" });
-      }
-    };
-    const executiveRiskAssertions = {
-      expectedText: ["Same order as Investigation · top 2 advisories from 4 ranked paths", /Top risks/i, /Assets & coverage/i],
-      rejectedText: ["Severity unavailable"],
-      expectedApiPaths: ["/v1/overview", "/v1/inventory/summary", "/v1/graph/attack-paths"], assertNoHorizontalOverflow: true,
-    };
+  const preparePosture = async (dashboardPage) => {
+    const postureTab = dashboardPage.getByRole("tab", { name: "Posture", exact: true });
+    await expect(postureTab).toHaveAttribute("aria-selected", "true");
+    await dashboardPage.getByRole("tabpanel", { name: "Posture", exact: true }).waitFor({ state: "visible" });
+  };
+  const postureAssertions = {
+    expectedText: [/Posture score/i, /Open issues/i, /Top risks/i, /Assets & coverage/i],
+    expectedApiPaths: ["/v1/overview", "/v1/inventory/summary"], assertNoHorizontalOverflow: true,
+  };
+  const prepareExecutiveRisks = async (dashboardPage) => {
+    const riskTab = dashboardPage.getByRole("tab", { name: "Top risks", exact: true });
+    await riskTab.waitFor({ state: "visible" });
+    await riskTab.click();
+    await expect(riskTab).toHaveAttribute("aria-selected", "true");
+    const rows = dashboardPage.getByRole("group", { name: "Select a risk", exact: true }).getByRole("button");
+    await expect(rows).toHaveCount(2);
+    if (dashboardPage.viewportSize().width >= 1440) {
+      await dashboardPage.getByRole("region", { name: "Selected risk", exact: true }).waitFor({ state: "visible" });
+    }
+  };
+  const executiveRiskAssertions = {
+    expectedText: ["Same order as Investigation · top 2 advisories from 4 ranked paths", /Top risks/i, /Assets & coverage/i],
+    rejectedText: ["Severity unavailable"],
+    expectedApiPaths: ["/v1/overview", "/v1/inventory/summary", "/v1/graph/attack-paths"], assertNoHorizontalOverflow: true,
+  };
+  const captureDesktop = async () => {
     const overviewPage = await newCapturePage(CAPTURE_THEME, { width: 1440, height: 900 });
     await capture(overviewPage, "/?capture=1", "dashboard-live.png", async (dashboardPage) => {
       await preparePosture(dashboardPage);
@@ -3605,6 +3574,8 @@ async function main() {
       fitContentHeight: REMEDIATION_FIT,
     });
 
+  };
+  const captureMobile = async () => {
     const mobilePage = await newCapturePage("dark", { width: 390, height: 844 });
     await capture(mobilePage, "/?capture=1", "dashboard-mobile-live.png", preparePosture, postureAssertions);
     await capture(mobilePage, "/?capture=1", "dashboard-risks-mobile-live.png", prepareExecutiveRisks, executiveRiskAssertions);
@@ -3649,6 +3620,48 @@ async function main() {
       assertNoHorizontalOverflow: true,
     });
     await captureAgentArchitecture({ capture, newCapturePage });
+  };
+  // Only cross context boundaries. All interactions on one page stay ordered.
+  await capturePair(captureDesktop, async () => {
+    await captureExamples();
+    await captureMobile();
+  });
+}
+
+async function main() {
+  await fs.mkdir(IMAGE_DIR, { recursive: true });
+  const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), "agent-bom-product-proof-"));
+  process.env.CAPTURE_STAGE_DIR = stageDir;
+  captureOutputDir = stageDir;
+  const server = await startServerIfNeeded();
+  let browser;
+  try {
+    await waitForOwnedServer(BASE_URL, server);
+    browser = await chromium.launch();
+    const newCapturePage = async (theme, viewport, fixtureGraph = graph) => {
+      // Pinned so recorded timestamps render the same on every capture machine.
+      const capturePage = await browser.newPage({ viewport, deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-US" });
+      await capturePage.clock.setFixedTime(REFERENCE_CAPTURE_NOW);
+      await installRoutes(capturePage, fixtureGraph);
+      // The home-page proof comes from the real offline demo API, including
+      // cross-domain findings and evaluated controls. Other workflow fixtures
+      // retain their own snapshots and IDs.
+      await capturePage.route("**/v1/**", (route) => {
+        const endpoint = new URL(route.request().url()).pathname;
+        const response = overviewProof.responses[endpoint];
+        if (new URL(capturePage.url()).pathname === "/" && response) return fulfill(route, response);
+        return route.fallback();
+      });
+      await capturePage.addInitScript((selectedTheme) => {
+        window.localStorage.setItem("agent-bom-theme", selectedTheme);
+      }, theme);
+      return capturePage;
+    };
+    if (process.env.GRAPH_QUALITY_OUTPUT) {
+      await runGraphQualityCapture({ newCapturePage, buildScopeShowcase, graph, baseUrl: BASE_URL, output: process.env.GRAPH_QUALITY_OUTPUT, fitReactFlow });
+      if (process.argv.includes("--graph-quality-only")) return;
+    }
+    await captureWorkflows(newCapturePage);
     if (CAPTURE_ONLY) {
       console.log(`CAPTURE_ONLY preview frames: ${stageDir}`);
       return;

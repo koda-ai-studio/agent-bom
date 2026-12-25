@@ -1,0 +1,42 @@
+.viewport {overflow:auto; padding: 2px 16px 12px; overscroll-behavior-inline:contain}
+.grid {
+ display:grid;
+ grid-template-columns: repeat(calc(var(--graph-cols) - 1),minmax(166px,1fr) 124px) minmax(166px,1fr);
+ height:calc(var(--graph-rows) * 142px);
+ max-width:calc(var(--graph-cols) * 374px - 124px);
+ margin:auto;
+ grid-template-rows: 100%;
+}
+.cell,.link { grid-row:1; position:relative; min-width:0 }
+.cell { height:0; z-index:1 }
+.cell.cell button {
+ transform: translateY(-50%);width:100%;height:120px;max-width:none;
+ padding:11px; gap:5px 7px; grid-template-rows:28px auto 34px;
+ grid-template-columns:auto minmax(0,1fr);
+}
+.cell button[data-active=true] { border-color:color-mix(in srgb,var(--accent) 55%,var(--border-subtle)) }
+.cell button :is(strong,small,span) {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;overflow:hidden;line-height:1.28;grid-column:1/-1}
+.cell button strong {font-size:14px}
+.cell button small {grid-column:2; font-size:10px}
+.cell button svg {grid-row:1; width:28px;height:28px}
+.link { pointer-events:none; color:var(--ink) }
+.link svg { position:absolute; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.4 }
+.link[data-active=true] svg {stroke-width:2.2}
+.link[data-active=false] svg {opacity:.65}
+.link.link button {
+ position:absolute;left:50%; transform:translate(-50%,calc(-100% - 6px)); pointer-events:auto;
+ background:var(--surface);width:max-content;max-width:116px;font-size:11px;
+ min-height:26px; padding:3px 6px;line-height:1.3; font-weight:550; z-index:2;
+}
+.link[data-active=true] button {border-color:currentColor}
+.compact {display:none}
+@media(max-width:800px) {
+ .viewport {display:none}
+ .compact {display:grid; gap:8px;padding:10px}
+ .compact > div {border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface);padding:5px 8px}
+ .compact > div[data-active=true] {border-color:var(--accent)}
+ .compact.compact button {display:block;border:none;font-size:12px;line-height:1.35;min-height:30px;padding:4px;text-align:left}
+ .compact .name {font-weight:600}
+ .compact small {display:block;font-weight:400;font-size:11px}
+ .compact .pill {color:var(--text-secondary);margin-left:6px}
+}
