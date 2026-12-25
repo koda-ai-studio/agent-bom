@@ -189,3 +189,16 @@ it("does not carry a pending response into a new snapshot or offer a suppressed 
   rerender(<RankedCredentialTrace graph={graph} path={{ ...path, suppressed: true }} scanId="scan">Suppressed</RankedCredentialTrace>);
   expect(screen.queryByRole("button", { name: "Trace credential exposure" })).toBeNull();
 });
+
+it("traces the originating scan only when the current projection attests it", () => {
+  const generation = "c".repeat(32);
+  const graph = { ...snapshot(), scan_id: "current-estate:" + generation, snapshot_generation: generation,
+    tenant_id: "t", projection_source_scan_ids: ["scan"] };
+  expect(credentialTrace(graph, "a")?.paths).toHaveLength(2);
+  expect(credentialTrace({ ...graph, projection_source_scan_ids: [] }, "a")).toBeNull();
+  expect(credentialTrace({ ...graph, snapshot_generation: "wrong" }, "a")).toBeNull();
+  graph.projection_source_scan_ids.push("another");
+  graph.edges.pop(); // Drop the duplicate unmodified exposure before changing its source.
+  graph.edges[1]!.source_scan_id = "another";
+  expect(credentialTrace(graph, "a")?.paths.map(p => p.server.id)).toEqual(["t"]);
+});

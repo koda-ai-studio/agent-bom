@@ -61,3 +61,17 @@ describe("access investigation", () => {
     expect(accessPaths(data,"bucket",true,"Configuration", snapshotTime).paths).toEqual([]);
   });
 });
+
+it("accepts only generation-bound contributing scans in current inventory", () => {
+  const generation = "a".repeat(32);
+  const graph = { ...result(), scan_id: "current-estate:" + generation, snapshot_generation: generation,
+    projection_source_scan_ids: ["s"] };
+  const paths = () => accessPaths(graph, "bucket", true, "Access", snapshotTime).paths;
+  expect(paths()).toHaveLength(4);
+  graph.edges[2]!.source_scan_id = "unrelated";
+  expect(paths()).toHaveLength(2);
+  graph.snapshot_generation = "mismatch";
+  expect(paths()).toHaveLength(0);
+  graph.scan_id = "other-scan";
+  expect(paths()).toHaveLength(0);
+});

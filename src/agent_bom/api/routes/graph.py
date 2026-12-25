@@ -41,6 +41,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.responses import Response
 
+from agent_bom.api.current_graph import CURRENT_PREFIX, CurrentGraphStore
 from agent_bom.api.graph_contracts import _ATTACK_PATH_ITEM_OPENAPI_SCHEMA as _ATTACK_PATH_ITEM_OPENAPI_SCHEMA
 from agent_bom.api.graph_contracts import _ATTACK_PATHS_OPENAPI_RESPONSE as _ATTACK_PATHS_OPENAPI_RESPONSE
 from agent_bom.api.graph_contracts import _EXPOSURE_PATH_OPENAPI_SCHEMA as _EXPOSURE_PATH_OPENAPI_SCHEMA
@@ -117,7 +118,7 @@ from agent_bom.api.routes.graph_routes.schema_routes import _RESERVED_GRAPH_NODE
 from agent_bom.api.stores import _get_graph_store as _get_graph_store
 from agent_bom.cloud.runtime_graph_evidence import _enrich_loaded_graph_runtime_evidence as _enrich_loaded_graph_runtime_evidence
 from agent_bom.config import GRAPH_INVESTIGATION_NODE_BUDGET
-from agent_bom.graph import SEVERITY_RANK, GraphFilterOptions
+from agent_bom.graph import SEVERITY_RANK, GraphFilterOptions, UnifiedGraph
 from agent_bom.graph.completeness import graph_completeness
 from agent_bom.graph.exposure import _exposure_path_for_attack_path as _exposure_path_for_attack_path
 from agent_bom.graph.exposure import _exposure_ref_for_node as _exposure_ref_for_node
@@ -468,6 +469,20 @@ async def get_graph_paths(
 router.include_router(reads.search_router)
 
 
+def _projection_sources(store: object, identity: tuple[str, str] | None, graph: UnifiedGraph) -> dict[str, list[str]]:
+    if (
+        not identity
+        or graph.scan_id != identity[0]
+        or not identity[0].startswith(CURRENT_PREFIX)
+        or not isinstance(store, CurrentGraphStore)
+    ):
+        return {}
+    sources = store.contributing_scans(
+        tenant_id=graph.tenant_id, scan_id=identity[0], generation=identity[1], candidates={edge.source_scan_id for edge in graph.edges}
+    )
+    return {"projection_source_scan_ids": sources}
+
+
 @router.post("/graph/query", tags=["graph"])
 async def query_graph(request: Request, body: GraphQueryRequest) -> dict:
     """Run a bounded programmable traversal over the canonical graph."""
@@ -546,6 +561,7 @@ async def query_graph(request: Request, body: GraphQueryRequest) -> dict:
     payload = query_payload(
         body, filtered_graph, depth_by_node, truncated, depth_limited, attack_paths, budget, rel_types, identity[1] if identity else None
     )
+    payload.update(_projection_sources(graph_store, identity, filtered_graph))
     return {**payload, "budget_applied": budget_applied, "resolved_roots": resolved_roots}
 
 

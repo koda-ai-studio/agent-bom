@@ -76,7 +76,7 @@ const TRANSITIONS: Record<FleetLifecycleState, FleetLifecycleState[]> = {
   decommissioned: [],
 };
 
-const FLEET_PAGE_SIZE = 100;
+
 
 function trustColor(score: number): string {
   if (score >= 80) return "bg-emerald-500";
@@ -106,6 +106,7 @@ export default function FleetPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [stateFilter, setStateFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [pageSize, setPageSize] = useState(25);
   const [fleetTotal, setFleetTotal] = useState(0);
   const [fleetOffset, setFleetOffset] = useState(0);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -125,7 +126,7 @@ export default function FleetPage() {
       state: stateFilter === "all" ? undefined : stateFilter,
       search: search.trim() || undefined,
       include_quarantined: stateFilter !== "all",
-      limit: FLEET_PAGE_SIZE,
+      limit: pageSize,
       offset: fleetOffset,
     };
     void Promise.allSettled([api.listFleet(filters), api.getFleetStats()])
@@ -159,7 +160,7 @@ export default function FleetPage() {
         }
       })
       .finally(() => setLoading(false));
-  }, [fleetOffset, search, stateFilter]);
+  }, [fleetOffset, pageSize, search, stateFilter]);
 
   useEffect(() => {
     void load();
@@ -225,8 +226,8 @@ export default function FleetPage() {
   const filtered = agents;
   const pageStart = fleetTotal > 0 ? fleetOffset + 1 : 0;
   const pageEnd = fleetTotal > 0 ? Math.min(fleetOffset + agents.length, fleetTotal) : 0;
-  const pageNumber = Math.floor(fleetOffset / FLEET_PAGE_SIZE) + 1;
-  const totalPages = Math.max(1, Math.ceil(fleetTotal / FLEET_PAGE_SIZE));
+  const pageNumber = Math.floor(fleetOffset / pageSize) + 1;
+  const totalPages = Math.max(1, Math.ceil(fleetTotal / pageSize));
   const hiddenQuarantined = hiddenQuarantinedCount(stateFilter, search, stats?.by_state.quarantined ?? 0, stats?.total ?? 0, fleetTotal);
 
   return (
@@ -573,16 +574,24 @@ export default function FleetPage() {
         </div>
       )}
 
-      {!loading && fleetTotal > FLEET_PAGE_SIZE && (
+      {!loading && fleetTotal > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="text-xs">Rows per page{" "}
+          <select className="rounded border border-outline bg-surface p-1" value={pageSize}
+            onChange={e => { setFleetOffset(0); setPageSize(Number(e.target.value)); }}>
+            {[25, 50, 100].map(n => <option key={n}>{n}</option>)}
+          </select>
+        </label>
         <PaginationBar
           page={pageNumber}
           totalPages={totalPages}
-          onPrevious={() => setFleetOffset((current) => Math.max(0, current - FLEET_PAGE_SIZE))}
-          onNext={() => setFleetOffset((current) => current + FLEET_PAGE_SIZE)}
+          onPrevious={() => setFleetOffset((current) => Math.max(0, current - pageSize))}
+          onNext={() => setFleetOffset((current) => current + pageSize)}
           previousDisabled={fleetOffset === 0}
           nextDisabled={fleetOffset + agents.length >= fleetTotal}
           className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-3"
         />
+        </div>
       )}
     </div>
   );

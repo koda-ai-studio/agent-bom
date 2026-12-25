@@ -23,7 +23,7 @@ import {
   type InventoryModel,
 } from "@/lib/inventory";
 
-const INVENTORY_PAGE_SIZE = 100;
+const INVENTORY_PAGE_SIZE = 25;
 
 export type InventoryErrorKind = "network" | "auth" | "forbidden" | "empty" | "request";
 export type InventoryFilterKey = "search" | "type" | "source" | "provider" | "environment" | "severity" | "minSeverity";

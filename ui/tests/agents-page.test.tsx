@@ -456,3 +456,13 @@ describe("AgentsPage count scope", () => {
     );
   });
 });
+
+it("shows recorded package issues on a host without treating unscanned hosts as clean", async () => {
+  const rows = structuredClone(AGENTS);
+  Object.assign(rows[0]!.mcp_servers[0]!.packages[0]!, { vulnerabilities: [{}, {}, {}, {}] });
+  apiMock.listAgents.mockImplementation(pagingServer(rows as Row[]));
+  render(<AgentsPage />);
+  const row = await screen.findByTestId("agents-table");
+  expect(within(row).getByText("4")).toBeVisible();
+  expect(screen.getAllByTitle("Not scanned on this host").length).toBeGreaterThan(0);
+});

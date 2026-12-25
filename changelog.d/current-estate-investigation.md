@@ -1,0 +1,5 @@
+### Fixed
+
+- Trace credential exposure and access from the current inventory using source scans verified for the selected tenant and generation. Historical views remain pinned to a single scan.
+- Use readable agent filters, show recorded package vulnerability counts on discovered clients and keep deployment-only guidance out of demo views.
+- Start inventory and fleet tables at 25 rows, with page controls for larger fleets.

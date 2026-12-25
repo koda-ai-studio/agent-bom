@@ -75,6 +75,15 @@ describe("FleetPage protected actions", () => {
     });
   });
 
+  it("pages through the fleet and resets the cursor when the page size changes", async () => {
+    apiMock.listFleet.mockResolvedValue({ agents: [AGENT], total: 88 });
+    render(<FleetPage />);
+    fireEvent.click(await screen.findByRole("button", {name: /next/i}));
+    await waitFor(() => expect(apiMock.listFleet).toHaveBeenLastCalledWith(expect.objectContaining({limit: 25, offset: 25})));
+    fireEvent.change(await screen.findByLabelText("Rows per page"), {target: {value:"50"}});
+    await waitFor(() => expect(apiMock.listFleet).toHaveBeenLastCalledWith(expect.objectContaining({limit: 50, offset: 0})));
+  });
+
   it("keeps sync, lifecycle, and quarantine controls disabled for viewers", async () => {
     render(<FleetPage />);
     expect(screen.getByText("Developer endpoint evidence").closest("details")).not.toHaveAttribute("open");

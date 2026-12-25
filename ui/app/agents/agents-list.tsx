@@ -90,7 +90,12 @@ function agentColumns(scannedFindings: boolean): DataTableColumn<Agent>[] {
       align: "right",
       // Live host discovery runs no CVE scan, so a zero there would claim a clean agent.
       sortable: scannedFindings,
-      cell: (agent) => (scannedFindings ? <span className="tabular-nums">{agentFindingCount(agent)}</span> : <span title="Not scanned on this host">—</span>),
+      cell: (agent) => {
+        const count = agentFindingCount(agent);
+        return scannedFindings || count > 0
+          ? <span className="tabular-nums">{count}</span>
+          : <span title="Not scanned on this host">—</span>;
+      },
     },
     { key: "status", header: "Status", cell: (agent) => (isConfigured(agent) ? <ConfiguredPill /> : <NotConfiguredPill />) },
   ];

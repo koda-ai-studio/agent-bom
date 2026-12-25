@@ -85,7 +85,7 @@ export function AccessTrace({ page, root, reverse, family, select }: {
         {path.map(e => <p key={e.id}>
           <code>{e.source} → {e.relationship} → {e.target}</code><br/>
           {[text(e.evidence?.source) || "Source unavailable", text(e.evidence?.action), text(e.evidence?.privilege),
-            text(e.evidence?.decision), e.last_seen || "Time unknown", e.id].filter(Boolean).join(" · ")}
+            text(e.evidence?.decision), e.last_seen || "Time unknown", e.source_scan_id, e.id].filter(Boolean).join(" · ")}
         </p>)}
         {finding && <p>Linked finding · {finding}</p>}
       </details>

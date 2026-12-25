@@ -11,7 +11,7 @@ export function AccessInventory({ page, selection, update, focus, select }: {
   const next = page.pagination.next_cursor;
   return <section className={s.panel} aria-label="Asset inventory">
     <div className={s.line}>
-      <h2>{page.pagination.total.toLocaleString()} matching assets</h2>
+      <h2>{page.pagination.total.toLocaleString()} matching {page.pagination.total === 1 ? "asset" : "assets"}</h2>
       <small>Snapshot · {page.scan_id} · {page.created_at?.slice(0,10)}</small>
     </div>
     <form className={s.line} onSubmit={e => {
@@ -37,7 +37,7 @@ export function AccessInventory({ page, selection, update, focus, select }: {
         <strong>{asset.name || asset.id}</strong>
         <span>{asset.type.replaceAll("_"," ")}</span>
         <span>{[asset.provider, typeof account==="string" && account, asset.environment].filter(Boolean).join(" · ") || (typeof owner === "string" && owner) || asset.source || "Scope unknown"}</span>
-        <span>{asset.relationship_count} links</span>
+        <span>{asset.relationship_count} {asset.relationship_count === 1 ? "link" : "links"}</span>
       </button>;
     })}
     <div className={s.buttons}>
