@@ -1579,7 +1579,7 @@ jobs:
 
   # Full correctness on 3.13 for PRs and merge groups,
   # in parallel. scripts/pytest_ci_plan.py assigns every test module to
-  # exactly one shard, so the shards together run the full suite. Sixteen
+  # exactly one shard, so the shards together run the full suite. Eighteen
   # shards keep each one near three minutes, so the queue can merge in about
   # five; the demo-estate bootstrap suites are split into modules that each
   # fit one shard.
@@ -1599,7 +1599,26 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A single stalled connection held a shard for 135s before git
+      # retried. Limit only the first checkout. Failure of the second
+      # checkout or a mismatched event commit must fail the job.
+      - name: Check out shard source
+        id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - name: Retry incomplete checkout
+        if: steps.source.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify shard source
+        id: verified
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - uses: ./.github/actions/setup-python
         with:
@@ -1635,7 +1654,7 @@ jobs:
       # Keep the non-pytest guards too.
       - name: Graph accuracy fixture guard (#2259)
         if: >-
-          always() && matrix.shard == 0 && (
+          always() && steps.verified.outcome == 'success' && matrix.shard == 0 && (
             needs.changes.result != 'success' ||
             needs.changes.outputs.python == 'true'
           )
