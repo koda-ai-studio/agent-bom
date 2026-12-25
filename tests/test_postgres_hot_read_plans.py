@@ -141,7 +141,9 @@ def test_hot_reads_cover_findings_assets_graph_adjacency_and_report_lookup() -> 
     assert "gns.search_text LIKE %s" in reads["graph_node_search"].sql
     assert 'source_id COLLATE "C" = %s' in reads["graph_adjacency_out"].sql
     assert 'target_id COLLATE "C" = %s' in reads["graph_adjacency_in"].sql
-    assert "FROM assets WHERE" in reads["inventory_assets_page"].sql
+    inventory = reads["inventory_assets_page"]
+    assert "FROM assets WHERE" in inventory.sql
+    assert "LIKE" not in inventory.sql and inventory.params[-2:] == (101, 0)
     assert "FROM report_jobs WHERE job_id = %s AND tenant_id = %s" in reads["retained_report_lookup"].sql
 
 
