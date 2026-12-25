@@ -333,6 +333,9 @@ jobs:
           # check_version_alignment.py verifies PUBLISHED_VERSION names a real
           # release tag; the shallow docs-only checkout needs tags for that.
           fetch-tags: true
+          # Preserve blame, release tags and base lockfiles. Historical
+          # file contents are fetched only when a guard requests them.
+          filter: blob:none
 
       # Static guard against the two release-workflow startup_failure classes
       # that GitHub reports with no logs and actionlint does not model:
@@ -1602,7 +1605,8 @@ jobs:
       # A single stalled connection held a shard for 135s before git
       # retried. Limit only the first checkout. Failure of the second
       # checkout or a mismatched event commit must fail the job.
-      - name: Check out shard source
+      - &checkout-source
+        name: Check out source
         id: source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1610,13 +1614,15 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
 
-      - name: Retry incomplete checkout
+      - &retry-checkout
+        name: Retry incomplete checkout
         if: steps.source.outcome != 'success'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Verify shard source
+      - &verify-source
+        name: Verify source
         id: verified
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
@@ -1681,7 +1687,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
 
       - uses: ./.github/actions/setup-python
         with:

@@ -287,3 +287,21 @@ def test_full_shard_retries_only_checkout_and_checks_the_event_commit_before_loc
     for step in steps[3:]:
         if "always()" in step.get("if", ""):
             assert f"steps.{verify['id']}.outcome == 'success'" in step["if"]
+
+
+def test_security_preserves_history_and_tags_without_fetching_all_historical_blobs() -> None:
+    checkout = _ci()["jobs"]["security"]["steps"][0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    options = checkout["with"]
+    assert options["filter"] == "blob:none"
+    assert options["fetch-tags"] is True
+    assert options["fetch-depth"] == "${{ needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true' && 1 || 0 }}"
+
+
+def test_graph_budget_uses_the_same_verified_checkout_as_correctness() -> None:
+    jobs = _ci()["jobs"]
+    graph = jobs["graph-performance"]["steps"]
+    assert graph[:3] == jobs["test-shard"]["steps"][:3]
+    assert graph[3]["uses"] == "./.github/actions/setup-python"
+    assert not any(step.get("continue-on-error") for step in graph[1:])
+    assert "if" not in _step(jobs["graph-performance"], "Run measured graph scale assertion")
