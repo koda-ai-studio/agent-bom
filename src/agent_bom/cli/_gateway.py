@@ -307,9 +307,8 @@ def init_policy_cmd(template_name: str, output_path: Path, mode: str, output_for
     default="enforce",
     show_default=True,
     help=(
-        "Act on quarantined fleet agents: 'enforce' blocks every call from a quarantined agent, "
-        "'warn' audits it, 'off' stays advisory. Defaults to 'enforce' so quarantine actually "
-        "contains on this relay; the check fails open if the fleet store is unreachable."
+        "'enforce' blocks calls from quarantined agents and blocks calls if the fleet lookup fails. "
+        "'warn' audits both cases without blocking. 'off' skips this check."
     ),
 )
 @click.option(
