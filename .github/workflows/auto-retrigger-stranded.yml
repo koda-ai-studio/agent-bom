@@ -1,26 +1,8 @@
 name: Auto-Retrigger Stranded PRs
 
-# Permanent fix for the recurring "approved PR frozen behind main" and
-# "PR frozen after Update branch" patterns.
-#
-# Branch protection requires PR heads to include current main. When main moves,
-# approved auto-merge PRs can sit behind base until someone clicks Update
-# branch. If that update is performed by automation, the resulting commit can be
-# authored by GITHUB_TOKEN; GitHub Actions intentionally does NOT trigger
-# pull_request workflows from GITHUB_TOKEN-authored events (anti-loop guard), so
-# the PR can then end up with missing or stale check-runs on the current head.
-# Background: docs/operations/CI_RUNBOOK.md.
-#
-# This workflow polls regularly, runs immediately after main advances, and can
-# be dispatched on demand. It first refreshes same-repo auto-merge PRs that are
-# behind main, then retriggers any PR whose current head SHA is missing or has a
-# stale required check.
-#
-# Branch refresh and close/reopen retriggering still require a dedicated GitHub
-# App token or PAT. When that token is absent, this workflow falls back to
-# dispatching the required workflows for PR heads that already contain current
-# main. That fallback cannot update stale branches, but it prevents approved PRs
-# from sitting behind "expected" required contexts when no code fix is needed.
+# Trusted main can refresh approved heads with a repository-scoped GitHub
+# App installation token. The dispatch-only fallback cannot change branches.
+# See docs/operations/CI_RUNBOOK.md for identity and recovery configuration.
 
 on:
   push:
@@ -58,9 +40,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Only the main workflow may obtain a short-lived push credential. The
+  # installation can write repository contents but cannot close or approve PRs.
+  refresh:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.REFRESH_APP_CLIENT_ID != '' &&
+      (github.event_name != 'workflow_dispatch' || inputs.refresh_ready_prs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Obtain a repository-scoped installation token
+        id: installation
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.REFRESH_APP_CLIENT_ID }}
+          permission-contents: write
+      - name: Refresh approved branches with signed merges
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_TOKEN: ${{ steps.installation.outputs.token }}
+          REFRESH_ONLY: "true"
+          AUTOMATION_SSH_SIGNING_KEY: ${{ secrets.AUTOMATION_SSH_SIGNING_KEY }}
+          AUTOMATION_COMMIT_NAME: ${{ vars.REFRESH_SIGNER_NAME }}
+          AUTOMATION_COMMIT_EMAIL: ${{ vars.REFRESH_SIGNER_EMAIL }}
+          MIN_AGE_MINUTES: ${{ github.event_name == 'push' && '0' || inputs.min_age_minutes || '3' }}
+          PR_NUMBER: ${{ inputs.pr_number || '' }}
+        run: |
+          set -euo pipefail
+          : "${REFRESH_TOKEN:?Missing installation token}"
+          : "${AUTOMATION_SSH_SIGNING_KEY:?Missing signing key}"
+          : "${AUTOMATION_COMMIT_NAME:?Missing signing identity}"
+          : "${AUTOMATION_COMMIT_EMAIL:?Missing verified signer email}"
+          scripts/refresh_ready_prs.sh
+
   scan:
+    needs: refresh
     name: Scan and retrigger
-    if: github.ref == 'refs/heads/main'
+    if: "!cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure'"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -75,9 +99,9 @@ jobs:
 
       - name: Find and retrigger stranded PRs
         env:
-          GH_TOKEN: ${{ secrets.AUTOMATION_GITHUB_TOKEN || github.token }}
-          AUTOMATION_TOKEN_CONFIGURED: ${{ secrets.AUTOMATION_GITHUB_TOKEN != '' }}
-          AUTOMATION_SSH_SIGNING_KEY: ${{ secrets.AUTOMATION_SSH_SIGNING_KEY }}
+          GH_TOKEN: ${{ vars.REFRESH_APP_CLIENT_ID == '' && secrets.AUTOMATION_GITHUB_TOKEN || github.token }}
+          AUTOMATION_TOKEN_CONFIGURED: ${{ vars.REFRESH_APP_CLIENT_ID == '' && secrets.AUTOMATION_GITHUB_TOKEN != '' }}
+          AUTOMATION_SSH_SIGNING_KEY: ${{ vars.REFRESH_APP_CLIENT_ID == '' && secrets.AUTOMATION_SSH_SIGNING_KEY || '' }}
           REQUIRED_CHECKS: "Lint and Type Check,Test (Python 3.13),Build Package,Security Scan,CodeQL,Version Alignment,Dependency Review,UI Validate"
           MIN_AGE_MINUTES: ${{ inputs.min_age_minutes || '3' }}
           PR_NUMBER: ${{ inputs.pr_number || '' }}
@@ -86,8 +110,10 @@ jobs:
         run: |
           set -euo pipefail
 
+          [[ "$MIN_AGE_MINUTES" =~ ^(0|[1-9][0-9]{0,5})$ ]] || exit 1
+          [[ -z "$PR_NUMBER" || "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
           if [ "${AUTOMATION_TOKEN_CONFIGURED}" != "true" ]; then
-            echo "::warning::AUTOMATION_GITHUB_TOKEN is not configured; branch refresh and close/reopen retrigger are disabled."
+            echo "::notice::Dispatch-only recovery. This step never pushes or closes PRs."
             echo "::notice::Using GITHUB_TOKEN fallback to dispatch required CI for current PR heads with missing contexts."
 
             if [ -n "${PR_NUMBER}" ]; then

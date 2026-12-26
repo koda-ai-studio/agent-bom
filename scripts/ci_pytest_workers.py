@@ -53,6 +53,7 @@ SEEDED_READS = frozenset(
         "tests/test_agent_count_populations.py",
         "tests/test_mcp_graph_agent_parity.py",
         "tests/test_graph_demo_identity_contracts.py",
+        "tests/test_graph_export_canonical_parity.py",
         "tests/test_demo_estate_read_parity.py",
         "tests/test_demo_estate_bootstrap_reads.py",
         "tests/test_demo_graph_finding_node_parity.py",

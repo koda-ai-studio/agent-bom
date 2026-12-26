@@ -6,7 +6,7 @@
 # branch" path can leave canceled or missing checks. This script updates stale
 # same-repo PR heads and then invokes the stranded-check retrigger so required
 # checks attach to the new head. Refresh pushes must use a non-GITHUB_TOKEN
-# credential; GITHUB_TOKEN-authored pushes do not trigger pull_request checks.
+# credential for unattended pull_request checks.
 #
 # Usage:
 #   scripts/refresh_ready_prs.sh
@@ -23,11 +23,14 @@ REQUIRE_AUTO_MERGE="${REQUIRE_AUTO_MERGE:-true}"
 DRY_RUN="${DRY_RUN:-false}"
 REQUIRED_CHECK="${REQUIRED_CHECK:-Lint and Type Check}"
 REQUIRED_CHECKS="${REQUIRED_CHECKS:-${REQUIRED_CHECK}}"
-MAX_POLLS="${MAX_POLLS:-12}"
-POLL_SECONDS="${POLL_SECONDS:-5}"
 AUTOMATION_SSH_SIGNING_KEY="${AUTOMATION_SSH_SIGNING_KEY:-}"
 AUTOMATION_COMMIT_EMAIL="${AUTOMATION_COMMIT_EMAIL:-34316639+msaad00@users.noreply.github.com}"
 AUTOMATION_COMMIT_NAME="${AUTOMATION_COMMIT_NAME:-github-actions[bot]}"
+
+if [[ ! "$MIN_AGE_MINUTES" =~ ^(0|[1-9][0-9]{0,5})$ ]]; then
+  echo "Use whole minutes for the refresh delay." >&2
+  exit 1
+fi
 
 if ! command -v gh >/dev/null 2>&1; then
   echo "gh is required" >&2
@@ -77,7 +80,7 @@ push_url() {
   if [ -n "${GIT_PUSH_URL:-}" ]; then
     printf '%s\n' "${GIT_PUSH_URL}"
   elif [ -n "${GH_TOKEN:-}" ]; then
-    printf 'https://x-access-token:%s@github.com/%s.git\n' "${GH_TOKEN}" "${REPO}"
+    printf 'https://github.com/%s.git\n' "${REPO}"
   else
     printf 'git@github.com:%s.git\n' "${REPO}"
   fi
@@ -110,7 +113,7 @@ configure_signed_commits() {
 # errexit inside these functions. Stop explicitly before publishing on failure.
 refresh_pr_with_signed_merge() (
   local pr="$1" head_ref="$2" head_sha="$3"
-  local tmp_dir remote_url actual_head trailer
+  local tmp_dir remote_url actual_head trailer tree base merge current
 
   unset SSH_AGENT_PID SSH_AUTH_SOCK
   tmp_dir="$(mktemp -d)" || return 1
@@ -119,60 +122,68 @@ refresh_pr_with_signed_merge() (
 
   git -C "${tmp_dir}" init -q || return 1
   git -C "${tmp_dir}" remote add origin "${remote_url}" || return 1
-  git -C "${tmp_dir}" fetch --no-tags origin \
+  git -C "${tmp_dir}" -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags origin \
     "refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH}" \
     "refs/heads/${head_ref}:refs/remotes/origin/${head_ref}" || return 1
-  git -C "${tmp_dir}" switch -q --detach "origin/${head_ref}" || return 1
 
-  actual_head="$(git -C "${tmp_dir}" rev-parse HEAD)" || return 1
+  actual_head="$(git -C "${tmp_dir}" rev-parse "refs/remotes/origin/${head_ref}")" || return 1
   if [ "${actual_head}" != "${head_sha}" ]; then
     echo "PR #${pr}: head changed while preparing refresh (${head_sha} -> ${actual_head}); next run will retry."
     return 0
   fi
 
+  # Do not check out untrusted PR files into the signing environment.
+  base="$(git -C "${tmp_dir}" rev-parse "refs/remotes/origin/${BASE_BRANCH}")" || return 1
+  tree="$(git -C "${tmp_dir}" merge-tree --write-tree "$actual_head" "$base")" || return 1
   configure_signed_commits "${tmp_dir}" || return 1
-  git -C "${tmp_dir}" merge --no-ff --signoff -S -m "Merge branch '${BASE_BRANCH}' into ${head_ref}" "origin/${BASE_BRANCH}" || return 1
-  git -C "${tmp_dir}" verify-commit HEAD || return 1
-  trailer="$(git -C "${tmp_dir}" log -1 --format='%(trailers:key=Signed-off-by,valueonly)')" || return 1
+  merge="$(git -C "${tmp_dir}" commit-tree -S "$tree" -p "$actual_head" -p "$base" \
+    -m "Merge ${BASE_BRANCH} into PR #${pr}" \
+    -m "Signed-off-by: ${AUTOMATION_COMMIT_NAME} <${AUTOMATION_COMMIT_EMAIL}>")" || return 1
+  git -C "${tmp_dir}" verify-commit "$merge" || return 1
+  trailer="$(git -C "${tmp_dir}" log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$merge")" || return 1
   if [[ "${trailer}" != "${AUTOMATION_COMMIT_NAME} <${AUTOMATION_COMMIT_EMAIL}>" ]]; then
     echo "PR #${pr}: refresh commit lacks the signing identity's DCO trailer." >&2
     return 1
   fi
-  git -C "${tmp_dir}" push \
+  # Recheck eligibility after the fetch and signing window. A lease protects
+  # against subsequent head changes, but cannot protect queue membership.
+  # GraphQL variables must reach GitHub literally.
+  # shellcheck disable=SC2016
+  current="$(gh api graphql -F number="$pr" -f owner="${REPO%%/*}" -f name="${REPO#*/}" -f query='
+    query($owner:String!, $name:String!, $number:Int!) {
+      repository(owner:$owner,name:$name) {
+        pullRequest(number:$number) {
+          state isDraft isInMergeQueue headRefOid baseRefOid reviewDecision autoMergeRequest { enabledAt }
+        }
+      }
+    }' --jq '.data.repository.pullRequest')" || return 1
+  jq -e '(.isInMergeQueue | type) == "boolean"' <<< "$current" >/dev/null || return 1
+  if ! jq -e --arg head "$actual_head" --arg base "$base" --arg auto "$REQUIRE_AUTO_MERGE" '
+      .state == "OPEN" and .isDraft == false and .isInMergeQueue == false and
+      .headRefOid == $head and .baseRefOid == $base and .reviewDecision == "APPROVED" and
+      ($auto == "false" or .autoMergeRequest != null)' <<< "$current" >/dev/null; then
+    echo "PR #${pr}: no longer eligible. Leaving the branch unchanged."
+    return 0
+  fi
+  GH_TOKEN="${REFRESH_TOKEN:-${GH_TOKEN:-}}" git -C "${tmp_dir}" \
+    -c credential.helper= -c 'credential.helper=!gh auth git-credential' push \
     --force-with-lease="refs/heads/${head_ref}:${head_sha}" \
     origin \
-    "HEAD:refs/heads/${head_ref}"
+    "${merge}:refs/heads/${head_ref}" || return 1
+  echo "PR #${pr}: Published ${merge}. Check signatures, DCO and code-owner approval on this revision."
 )
-
-poll_head_change() {
-  local pr="$1"
-  local old_sha="$2"
-  local attempt
-  local new_sha
-
-  for ((attempt = 1; attempt <= MAX_POLLS; attempt++)); do
-    new_sha="$(gh api "repos/${REPO}/pulls/${pr}" --jq .head.sha)"
-    if [ "${new_sha}" != "${old_sha}" ]; then
-      printf '%s\n' "${new_sha}"
-      return 0
-    fi
-    sleep "${POLL_SECONDS}"
-  done
-
-  printf '%s\n' "${old_sha}"
-}
 
 refresh_pr() {
   local pr="$1"
   local info
-  local is_draft base_ref head_owner updated_at age_seconds auto_merge review head_sha head_ref
-  local repo_owner missing updated_sha now updated_epoch
+  local base_ref head_owner updated_at age_seconds auto_merge review head_sha head_ref
+  local repo_owner missing now updated_epoch
 
+  [[ "$pr" =~ ^[1-9][0-9]*$ ]] || return 1
   info="$(gh pr view "${pr}" \
     --repo "${REPO}" \
-    --json number,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,updatedAt,reviewDecision,autoMergeRequest,url)"
+    --json number,state,isCrossRepository,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,updatedAt,reviewDecision,autoMergeRequest,url)" || return 1
 
-  is_draft="$(jq -r '.isDraft' <<< "${info}")"
   base_ref="$(jq -r '.baseRefName' <<< "${info}")"
   head_owner="$(jq -r '.headRepositoryOwner.login' <<< "${info}")"
   updated_at="$(jq -r '.updatedAt' <<< "${info}")"
@@ -182,11 +193,13 @@ refresh_pr() {
   head_ref="$(jq -r '.headRefName' <<< "${info}")"
   repo_owner="${REPO%%/*}"
 
-  if [ "${is_draft}" = "true" ]; then
-    echo "PR #${pr}: draft, skipping."
+  if ! jq -e '.state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$info" >/dev/null ||
+     [[ "$head_ref" == "$BASE_BRANCH" || "$review" != "APPROVED" ]]; then
+    echo "PR #${pr}: only approved, open, same-repository topic branches can be refreshed."
     return 0
   fi
-
+  git check-ref-format "refs/heads/$head_ref" || return 1
+  [[ "$head_sha" =~ ^[a-f0-9]{40}$ ]] || return 1
   if [ "${base_ref}" != "${BASE_BRANCH}" ]; then
     echo "PR #${pr}: targets ${base_ref}, not ${BASE_BRANCH}; skipping."
     return 0
@@ -203,15 +216,19 @@ refresh_pr() {
   fi
 
   now="$(now_epoch)"
-  updated_epoch="$(date_epoch "${updated_at}")"
+  updated_epoch="$(date_epoch "${updated_at}")" || return 1
   age_seconds=$((now - updated_epoch))
   if [ "${age_seconds}" -lt $((60 * MIN_AGE_MINUTES)) ]; then
     echo "PR #${pr}: updated ${age_seconds}s ago, skipping until it settles."
     return 0
   fi
 
-  missing="$(commits_missing_from_head "${head_sha}" "$(base_sha)")"
+  local base
+  base="$(base_sha)" || return 1
+  missing="$(commits_missing_from_head "${head_sha}" "$base")" || return 1
+  [[ "$missing" =~ ^[0-9]+$ ]] || return 1
   if [ "${missing}" -eq 0 ]; then
+    if [[ "${REFRESH_ONLY:-false}" == true ]]; then return 0; fi
     echo "PR #${pr}: already contains current ${BASE_BRANCH}; checking for stranded CI."
     REQUIRED_CHECKS="${REQUIRED_CHECKS}" scripts/retrigger_stranded_pr.sh "${pr}"
     return 0
@@ -223,24 +240,13 @@ refresh_pr() {
     return 0
   fi
 
-  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}" || return 1
-
-  updated_sha="$(poll_head_change "${pr}" "${head_sha}")"
-  if [ "${updated_sha}" = "${head_sha}" ]; then
-    echo "PR #${pr}: head did not advance after update request; next run will retry."
-    return 0
-  fi
-
-  echo "PR #${pr}: head advanced ${head_sha} -> ${updated_sha}; pull_request checks should attach from the automation token push."
-
-  if [ "${review}" != "APPROVED" ]; then
-    echo "PR #${pr}: refreshed, but review decision is ${review}; auto-merge will wait for review."
-  fi
+  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}"
 }
 
 checked=0
 refreshed=0
 
+prs="$(list_prs)"
 while IFS= read -r pr; do
   [ -n "${pr}" ] || continue
   checked=$((checked + 1))
@@ -249,7 +255,7 @@ while IFS= read -r pr; do
   else
     echo "PR #${pr}: refresh failed, continuing." >&2
   fi
-done < <(list_prs)
+done <<< "$prs"
 
 echo
 echo "Summary: ${checked} PR(s) inspected, ${refreshed} completed without fatal errors."
