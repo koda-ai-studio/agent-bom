@@ -10,6 +10,8 @@ const { proxyMock, gatewayMock, replaceMock, navigation } = vi.hoisted(() => ({
   gatewayMock: vi.fn(() => <div>gateway surface</div>),
 }));
 
+vi.mock("@/app/runtime/defender/Defender", () => ({ default: () => <div>Investigation</div> }));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: replaceMock }),
   useSearchParams: () => new URLSearchParams(navigation.query),
@@ -48,9 +50,9 @@ describe("RuntimePage", () => {
   });
 
   it.each([
-    ["proxy", "ArrowRight", "gateway"], ["proxy", "ArrowLeft", "gateway"],
-    ["gateway", "ArrowRight", "proxy"], ["gateway", "ArrowLeft", "proxy"],
-    ["gateway", "Home", "proxy"], ["proxy", "End", "gateway"],
+    ["proxy", "ArrowRight", "gateway"], ["proxy", "ArrowLeft", "defender"],
+    ["gateway", "ArrowRight", "defender"], ["gateway", "ArrowLeft", "proxy"],
+    ["gateway", "Home", "proxy"], ["proxy", "End", "defender"],
   ])("navigates %s with %s to %s without losing focus", (from, key, next) => {
     navigation.query = `tab=${from}`;
     const view = render(<RuntimePage />);
@@ -60,7 +62,7 @@ describe("RuntimePage", () => {
     expect(replaceMock).toHaveBeenCalledWith(`/runtime?tab=${next}`);
     navigation.query = `tab=${next}`;
     view.rerender(<RuntimePage />);
-    const nextTab = screen.getByRole("tab", { name: next === "proxy" ? "Proxy" : "Gateway" });
+    const nextTab = screen.getByRole("tab", { name: new RegExp(next, "i") });
     expect(nextTab).toHaveFocus();
     expect(nextTab).toHaveAttribute("tabindex", "0");
     expect(nextTab).toHaveAttribute("aria-selected", "true");

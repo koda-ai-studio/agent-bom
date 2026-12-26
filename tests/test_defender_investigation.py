@@ -1,0 +1,177 @@
+"""Exercise the control plane with a real ledger and fleet, no provider traffic."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agent_bom.api.fleet_store import FleetAgent, FleetLifecycleState, InMemoryFleetStore
+from agent_bom.api.gateway_activity_store import InMemoryGatewayActivityStore, set_gateway_activity_store
+from agent_bom.api.policy_store import InMemoryPolicyStore
+from agent_bom.api.server import app
+from agent_bom.api.stores import set_fleet_store, set_policy_store
+from tests.test_gateway_activity_ledger import _record
+
+URL = "/v1/gateway/defender"
+
+
+@pytest.fixture
+def incident():
+    ledger = InMemoryGatewayActivityStore(max_events_per_tenant=25)
+    fleet = InMemoryFleetStore()
+    policies = InMemoryPolicyStore()
+    for agent in ("agent-a", "agent-b"):
+        fleet.put(
+            FleetAgent(
+                agent_id=agent, name="shared", agent_type="custom", tenant_id="default", lifecycle_state=FleetLifecycleState.APPROVED
+            )
+        )
+    ledger.append_batch([_record("foreign", tenant_id="other")])
+    ledger.append_batch(
+        [
+            _record("evt-1", tenant_id="default"),
+            _record("evt-2", tenant_id="default", agent_id="agent-b"),
+            _record("evt-3", tenant_id="default", event_type="gateway.tool_call.blocked", decision="deny"),
+        ]
+    )
+    set_gateway_activity_store(ledger)
+    set_fleet_store(fleet)
+    set_policy_store(policies)
+    try:
+        yield TestClient(app), ledger, fleet, policies
+    finally:
+        set_gateway_activity_store(None)
+        set_fleet_store(None)
+        set_policy_store(None)
+
+
+def ref(row):
+    return {"ordinal": row["ingest_ordinal"], "digest": row["event_digest"]}
+
+
+def test_defender_reads_bounded_tenant_history_and_prevents_stale_replay(incident):
+    client, ledger, *_ = incident
+    result = client.get(URL, params={"limit": 2})
+    assert result.status_code == 200, result.text
+    data = result.json()
+    assert [e["event_id"] for e in data["events"]] == ["evt-3", "evt-2"]
+    ledger.append_batch([_record("evt-4", tenant_id="default")])
+    older = client.get(URL, params={"before": data["older_than"]}).json()
+    assert [e["event_id"] for e in older["events"]] == ["evt-1"]
+    assert older["older_than"] is None
+    chosen = ref(data["events"][0])
+    assert client.post(URL + "/retest", json={**chosen, "ordinal": 2}).status_code == 409
+    assert client.post(URL + "/retest", json={**chosen, "tenant_id": "other"}).status_code == 422
+    assert client.get(URL, params={"limit": 999999}).status_code == 422
+
+
+def test_quarantine_retest_requires_exact_policy_and_live_fleet_state(incident):
+    client, _, _, policies = incident
+    events = client.get(URL).json()["events"]
+
+    def probe(i=0):
+        response = client.post(URL + "/retest", json=ref(events[i]))
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert probe()["outcome"] == "not_quarantined"
+    assert client.post("/v1/fleet/agent-a/quarantine").status_code == 200
+    proof = probe()
+    assert proof["outcome"] == "policy_verified"
+    assert proof["agent_id"] == "agent-a"
+    assert proof["tool"] == "read_file"
+    assert proof["control_allowed"] and proof["target_denied"]
+    assert probe(1)["outcome"] == "not_quarantined"
+    policy = policies.list_policies(tenant_id="default")[0]
+    policy.bound_agents = ["agent-b"]
+    policies.put_policy(policy)
+    assert probe()["outcome"] == "inconclusive"
+    assert client.put("/v1/fleet/agent-a/state", json={"state": "approved"}).status_code == 200
+    assert probe()["outcome"] == "not_quarantined"
+
+
+def test_ai_prioritizes_only_available_checks_without_identifiers(incident, monkeypatch):
+    from agent_bom.ai_components import providers
+    from agent_bom.api.routes import defender
+
+    client, *_ = incident
+    payload = ref(client.get(URL).json()["events"][0])
+    calls = []
+
+    async def select(prompt, model, **kwargs):
+        calls.append(prompt)
+        assert kwargs["budget"].max_calls == 1
+        return '{"order":["identity","policy","activity"]}'
+
+    monkeypatch.setattr(providers, "_call_llm", select)
+    monkeypatch.setattr(defender, "control_plane_decision", lambda _: type("Decision", (), {"enabled": False})())
+    assert client.post(URL + "/brief", json=payload).status_code == 409
+    assert not calls
+    monkeypatch.setattr(defender, "control_plane_decision", lambda _: type("Decision", (), {"enabled": True})())
+    monkeypatch.setattr(defender, "control_plane_model", lambda _: "ollama/test")
+    monkeypatch.setattr(defender, "consume_explain_allowance", lambda _: None)
+    result = client.post(URL + "/brief", json=payload)
+    assert result.status_code == 200, result.text
+    assert result.json()["order"] == ["identity", "policy", "activity"]
+    assert len(calls) == 1 and "agent-a" not in calls[0] and "read_file" not in calls[0]
+
+    async def invalid(*args, **kwargs):
+        return '{"order":["quarantine","policy","activity"]}'
+
+    monkeypatch.setattr(providers, "_call_llm", invalid)
+    assert client.post(URL + "/brief", json=payload).status_code == 503
+
+
+def test_contain_requires_pinned_event_and_current_exact_fleet_target(incident):
+    client, ledger, fleet, policies = incident
+    event = client.get(URL).json()["events"][0]
+    agent = fleet.get("agent-a", tenant_id="default")
+    target = {**ref(event), "agent_id": "agent-a", "updated_at": agent.updated_at}
+    for changed in ({"agent_id": "agent-b"}, {"updated_at": "stale"}, {"digest": "0" * 64}):
+        assert client.post(URL + "/contain", json={**target, **changed}).status_code == 409
+    assert not policies.list_policies(tenant_id="default")
+    assert client.post(URL + "/contain", json=target).status_code == 200
+    assert client.post(URL + "/contain", json=target).status_code == 409
+    assert client.post(URL + "/retest", json=ref(event)).json()["outcome"] == "policy_verified"
+    ledger.append_batch([_record(f"recent-{i}", tenant_id="default") for i in range(26)])
+    assert client.post(URL + "/retest", json=ref(event)).status_code == 409
+
+
+def test_viewer_and_development_evidence_cannot_change_fleet(incident, monkeypatch):
+    client, ledger, fleet, policies = incident
+    ledger.append_batch([_record("dev", tenant_id="default", development_mode=True)])
+    agent = fleet.get("agent-a", tenant_id="default")
+    dev, normal = client.get(URL).json()["events"][:2]
+    target = {"agent_id": "agent-a", "updated_at": agent.updated_at}
+    assert client.post(URL + "/contain", json={**ref(dev), **target}).status_code == 409
+    monkeypatch.setenv("AGENT_BOM_NO_AUTH_ROLE", "viewer")
+    for path in ("/retest", "/brief", "/contain"):
+        body = {**ref(normal), **(target if path == "/contain" else {})}
+        assert client.post(URL + path, json=body).status_code == 403
+    assert not policies.list_policies(tenant_id="default")
+
+
+def test_retest_never_verifies_a_disabled_or_monitor_only_policy(incident):
+    from agent_bom.api.policy_store import PolicyMode
+
+    client, _, _, policies = incident
+    selected = ref(client.get(URL).json()["events"][0])
+    assert client.post("/v1/fleet/agent-a/quarantine").status_code == 200
+    policy = policies.list_policies(tenant_id="default")[0]
+    policy.enabled = False
+    policies.put_policy(policy)
+    assert client.post(URL + "/retest", json=selected).json()["outcome"] == "inconclusive"
+    policy.enabled = True
+    policy.mode = PolicyMode.AUDIT
+    policies.put_policy(policy)
+    assert client.post(URL + "/retest", json=selected).json()["outcome"] == "inconclusive"
+
+
+def test_retest_rejects_ambiguous_additional_bindings(incident):
+    client, _, _, policies = incident
+    selected = ref(client.get(URL).json()["events"][0])
+    assert client.post("/v1/fleet/agent-a/quarantine").status_code == 200
+    policy = policies.list_policies(tenant_id="default")[0]
+    policy.bound_environments = ["production"]
+    policies.put_policy(policy)
+    assert client.post(URL + "/retest", json=selected).json()["outcome"] == "inconclusive"

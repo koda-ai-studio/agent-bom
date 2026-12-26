@@ -143,6 +143,7 @@ function ActivityFeed({ onActivity, tenantId, preview, initialFilter, initialSea
         <p className="mt-1 text-xs text-[var(--text-secondary)]" role="status">{messages[state]}</p>
       </div>
       <div className="flex flex-wrap gap-2">
+        {!preview && <Link className="graph-page-action" href="/runtime?tab=defender">Open Defender</Link>}
         {preview ? <Link className="graph-page-action" href={activityHref}>Open live activity</Link> : <button className="graph-page-action" onClick={() => setFrozen(value => value ? null : events)}>{frozen ? `Resume · ${pending} new in buffer` : "Pause view"}</button>}
         {!preview && !anonymousRead && <button className="graph-page-action" onClick={() => setHistory(value => !value)}>{history ? "Return to recent activity" : "Browse retained history"}</button>}
         {state === "gap" ? <button className="graph-page-action" onClick={() => reconnect(true)}>Start a new retained window</button> :
