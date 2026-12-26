@@ -142,7 +142,7 @@ def contain(request: Request, body: DefenderContain) -> dict[str, bool]:
         resource=f"gateway-activity/{body.ordinal}",
         event_digest=body.digest,
     )
-    fleet_routes.quarantine_fleet_agent(request, agent.agent_id)
+    fleet_routes.apply_quarantine(request, agent.agent_id, reviewed_at=body.updated_at)
     return {"retest_required": True}
 
 

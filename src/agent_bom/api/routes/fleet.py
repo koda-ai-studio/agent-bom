@@ -21,6 +21,7 @@ from typing import Annotated, Any, TypeVar, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from agent_bom.api import audit_log
 from agent_bom.api.current_graph import refuse_unpinned_read_while_seeding
 from agent_bom.api.fleet_counts import distinct_counts as _distinct_counts
 from agent_bom.api.fleet_stats import fleet_stats_payload
@@ -328,7 +329,6 @@ def sync_fleet(request: Request, body: PushPayload | None = None) -> dict[str, A
     New agents -> state=DISCOVERED. Existing agents -> counts updated.
     Trust scores are recomputed for all synced agents.
     """
-    from agent_bom.api.audit_log import log_action
     from agent_bom.api.fleet_store import FleetAgent, FleetLifecycleState, discovered_fleet_identity, match_discovered_fleet_agent
     from agent_bom.discovery import discover_all
     from agent_bom.fleet.trust_scoring import compute_trust_score
@@ -546,7 +546,7 @@ def sync_fleet(request: Request, body: PushPayload | None = None) -> dict[str, A
         "updated": updated_count,
         "source_id": source_id,
     }
-    log_action(
+    audit_log.log_action(
         "fleet.sync",
         actor=actor,
         resource="fleet/sync",
@@ -571,7 +571,6 @@ def sync_fleet(request: Request, body: PushPayload | None = None) -> dict[str, A
 @router.put("/fleet/{agent_id}/state", tags=["fleet"])
 def update_fleet_state(request: Request, agent_id: str, body: StateUpdate) -> dict[str, Any]:
     """Update agent lifecycle state."""
-    from agent_bom.api.audit_log import log_action
     from agent_bom.api.fleet_store import FleetLifecycleState
 
     try:
@@ -589,7 +588,7 @@ def update_fleet_state(request: Request, agent_id: str, body: StateUpdate) -> di
         raise HTTPException(status_code=404, detail="Fleet agent not found")
     was_quarantined = agent.lifecycle_state == FleetLifecycleState.QUARANTINED
     store.update_state(agent_id, new_state, tenant_id=tenant_id)
-    log_action(
+    audit_log.log_action(
         "fleet.state_update",
         actor=actor,
         resource=f"fleet/{agent_id}",
@@ -598,10 +597,7 @@ def update_fleet_state(request: Request, agent_id: str, body: StateUpdate) -> di
     )
     result: dict[str, Any] = {"agent_id": agent_id, "lifecycle_state": new_state.value}
 
-    # Releasing an agent has to reverse containment, not just relabel it.
-    # Quarantine mints an enforce-mode deny-all policy; leaving the state
-    # without disabling it left the agent blocked forever on the control-plane
-    # policy path. Reuses _quarantine_policy_id so the two sides cannot drift.
+    # Release must also disable the matching deny policy.
     if was_quarantined and new_state != FleetLifecycleState.QUARANTINED:
         disabled = _disable_quarantine_policy(agent.agent_id, tenant_id=tenant_id, actor=actor)
         if disabled is not None:
@@ -611,7 +607,6 @@ def update_fleet_state(request: Request, agent_id: str, body: StateUpdate) -> di
 
 def _disable_quarantine_policy(agent_id: str, *, tenant_id: str, actor: str) -> str | None:
     """Disable the agent's quarantine deny policy; return its id when one was found."""
-    from agent_bom.api.audit_log import log_action
 
     policy_store = _get_policy_store()
     policy = policy_store.get_policy(_quarantine_policy_id(tenant_id, agent_id), tenant_id=tenant_id)
@@ -620,7 +615,7 @@ def _disable_quarantine_policy(agent_id: str, *, tenant_id: str, actor: str) -> 
     policy.enabled = False
     policy.updated_at = datetime.now(timezone.utc).isoformat()
     policy_store.put_policy(policy)
-    log_action(
+    audit_log.log_action(
         "gateway.policy_updated",
         actor=actor,
         resource=f"gateway-policy/{policy.policy_id}",
@@ -651,9 +646,12 @@ def quarantine_fleet_agent(request: Request, agent_id: str) -> dict[str, Any]:
     Requires the ``policy_write`` permission because it mints a gateway
     enforcement policy.
     """
-    from agent_bom.api.audit_log import log_action
+    return apply_quarantine(request, agent_id)
+
+
+def apply_quarantine(request: Request, agent_id: str, *, reviewed_at: str | None = None) -> dict[str, Any]:
+    """A reviewed action must claim that revision before any policy write."""
     from agent_bom.api.fleet_store import FleetLifecycleState
-    from agent_bom.api.policy_store import GatewayPolicy, GatewayRule, PolicyMode
 
     tenant_id = require_request_tenant_id(request)
     actor = getattr(request.state, "api_key_name", "") or "system"
@@ -662,9 +660,12 @@ def quarantine_fleet_agent(request: Request, agent_id: str) -> dict[str, Any]:
     if agent is None:
         raise HTTPException(status_code=404, detail="Fleet agent not found")
 
-    # 1) Quarantine the fleet agent (fail-closed lifecycle state).
-    fleet_store.update_state(agent_id, FleetLifecycleState.QUARANTINED, tenant_id=tenant_id)
-    log_action(
+    if reviewed_at is not None:
+        if not fleet_store.quarantine_if_current(agent_id, tenant_id=tenant_id, updated_at=reviewed_at):
+            raise HTTPException(409, "Fleet revision changed. Review the current record.")
+    elif not fleet_store.update_state(agent_id, FleetLifecycleState.QUARANTINED, tenant_id=tenant_id):
+        raise HTTPException(409, "Fleet record unavailable.")
+    audit_log.log_action(
         "fleet.quarantine",
         actor=actor,
         resource=f"fleet/{agent_id}",
@@ -673,7 +674,14 @@ def quarantine_fleet_agent(request: Request, agent_id: str) -> dict[str, Any]:
         lifecycle_state=FleetLifecycleState.QUARANTINED.value,
     )
 
-    # 2) Create or re-enable a gateway DENY policy bound to this agent's identity.
+    return _install_quarantine_policy(agent, tenant_id=tenant_id, actor=actor)
+
+
+def _install_quarantine_policy(agent: Any, *, tenant_id: str, actor: str) -> dict[str, Any]:
+    """Bind the deny policy only after the fleet store accepts quarantine."""
+    from agent_bom.api.fleet_store import FleetLifecycleState
+    from agent_bom.api.policy_store import GatewayPolicy, GatewayRule, PolicyMode
+
     policy_store = _get_policy_store()
     now = datetime.now(timezone.utc).isoformat()
     policy_name = _quarantine_policy_name(agent.agent_id)
@@ -709,7 +717,7 @@ def quarantine_fleet_agent(request: Request, agent_id: str) -> dict[str, Any]:
         policy_store.put_policy(policy)
         policy_action = "gateway.policy_created"
 
-    log_action(
+    audit_log.log_action(
         policy_action,
         actor=actor,
         resource=f"gateway-policy/{policy.policy_id}",
@@ -723,7 +731,7 @@ def quarantine_fleet_agent(request: Request, agent_id: str) -> dict[str, Any]:
     )
 
     return {
-        "agent_id": agent_id,
+        "agent_id": agent.agent_id,
         "lifecycle_state": FleetLifecycleState.QUARANTINED.value,
         "gateway_policy": {
             "policy_id": policy.policy_id,
@@ -739,7 +747,6 @@ def quarantine_fleet_agent(request: Request, agent_id: str) -> dict[str, Any]:
 @router.put("/fleet/{agent_id}", tags=["fleet"])
 def update_fleet_agent(request: Request, agent_id: str, body: FleetAgentUpdate) -> dict[str, Any]:
     """Update agent metadata (owner, environment, tags, notes)."""
-    from agent_bom.api.audit_log import log_action
 
     store = _get_fleet_store()
     tenant_id = require_request_tenant_id(request)
@@ -757,7 +764,7 @@ def update_fleet_agent(request: Request, agent_id: str, body: FleetAgentUpdate) 
         agent.notes = body.notes
     agent.updated_at = datetime.now(timezone.utc).isoformat()
     store.put(agent)
-    log_action(
+    audit_log.log_action(
         "fleet.agent_update",
         actor=actor,
         resource=f"fleet/{agent_id}",

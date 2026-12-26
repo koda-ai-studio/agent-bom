@@ -142,6 +142,20 @@ class SnowflakeFleetOperations:
             )
             return [{"tenant_id": r[0], "agent_count": r[1]} for r in cur.fetchall()]
 
+    def quarantine_if_current(self, agent_id: str, *, tenant_id: str, updated_at: str) -> bool:
+        stamp = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """UPDATE fleet_agents SET lifecycle_state = 'quarantined', updated_at = %s,
+                       data = OBJECT_INSERT(OBJECT_INSERT(data::OBJECT, 'lifecycle_state', 'quarantined', TRUE),
+                                            'updated_at', %s, TRUE)
+                   WHERE agent_id = %s AND tenant_id = %s AND data:updated_at::STRING = %s
+                     AND lifecycle_state IN ('approved', 'discovered', 'pending_review')""",
+                (stamp, stamp, agent_id, tenant_id, updated_at),
+            )
+            return bool(cur.rowcount == 1)
+
     def update_state(self, agent_id: str, state: FleetLifecycleState, *, tenant_id: str) -> bool:
         # agent_id is unique only WITHIN a tenant. The row access policy allows
         # all rows while agent_bom_tenant_access is empty (its post-init state),

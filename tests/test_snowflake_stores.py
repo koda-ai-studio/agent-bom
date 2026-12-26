@@ -508,6 +508,17 @@ class TestSnowflakeFleetStore:
             updated_at=datetime.now(timezone.utc).isoformat(),
         )
 
+    @pytest.mark.parametrize("rows", [0, 1])
+    @patch("agent_bom.api.snowflake_store._sf_connect")
+    def test_claim_reviewed_quarantine(self, mock_connect, rows):
+        store = self._make_store()
+        cur = _mock_cursor(rowcount=rows)
+        mock_connect.return_value = _mock_connection(cur)
+        assert store.quarantine_if_current("a", tenant_id="alpha", updated_at="revision") is (rows == 1)
+        sql, args = cur.execute.call_args.args
+        assert "UPDATE fleet_agents" in sql and "tenant_id = %s" in sql and "data:updated_at::STRING = %s" in sql
+        assert args[2:] == ("a", "alpha", "revision")
+
     @patch("agent_bom.api.snowflake_store._sf_connect")
     def test_init_creates_table(self, mock_connect):
         conn = _mock_connection()

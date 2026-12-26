@@ -18,6 +18,7 @@ from agent_bom.api.postgres_common import (
     _tenant_connection,
 )
 from agent_bom.api.storage_schema import ensure_postgres_schema_version
+from agent_bom.platform_invariants import now_utc_iso
 
 if TYPE_CHECKING:
     # Imported lazily at runtime (inside methods) to avoid a circular import
@@ -256,6 +257,19 @@ class PostgresFleetStore:
             rows = conn.execute("SELECT tenant_id, COUNT(*) as cnt FROM fleet_agents GROUP BY tenant_id ORDER BY tenant_id").fetchall()
             return [{"tenant_id": r[0], "agent_count": r[1]} for r in rows]
 
+    def quarantine_if_current(self, agent_id: str, *, tenant_id: str, updated_at: str) -> bool:
+        stamp = now_utc_iso()
+        with _tenant_connection(self._pool) as conn:
+            result = conn.execute(
+                """UPDATE fleet_agents SET lifecycle_state = 'quarantined', updated_at = %s,
+                       data = data || jsonb_build_object('lifecycle_state', 'quarantined', 'updated_at', %s::text)
+                   WHERE agent_id = %s AND tenant_id = %s AND tenant_id = abom_current_tenant()
+                     AND updated_at = %s AND lifecycle_state IN ('approved', 'discovered', 'pending_review')""",
+                (stamp, stamp, agent_id, tenant_id, updated_at),
+            )
+            conn.commit()
+            return bool(result.rowcount == 1)
+
     def update_state(self, agent_id: str, state: FleetLifecycleState, *, tenant_id: str) -> bool:
         # agent_id is unique only WITHIN a tenant, so every predicate on it must
         # carry the tenant too. Leaning on RLS alone would let a maintenance
@@ -279,10 +293,11 @@ class PostgresFleetStore:
                     raw = row[0] if isinstance(row[0], str) else json.dumps(row[0])
                     data = json.loads(raw)
                     data["lifecycle_state"] = state.value
+                    data["updated_at"] = now_utc_iso()
                     conn.execute(
                         # nosec B608 - same module constant, same bound parameters.
-                        f"UPDATE fleet_agents SET data = %s WHERE {_TENANT_SCOPED_AGENT}",  # nosec B608
-                        (json.dumps(data), agent_id, tenant_id),
+                        f"UPDATE fleet_agents SET data = %s, updated_at = %s WHERE {_TENANT_SCOPED_AGENT}",  # nosec B608
+                        (json.dumps(data), data["updated_at"], agent_id, tenant_id),
                     )
             conn.commit()
             return bool(cursor.rowcount > 0)

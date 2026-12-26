@@ -175,3 +175,20 @@ def test_retest_rejects_ambiguous_additional_bindings(incident):
     policy.bound_environments = ["production"]
     policies.put_policy(policy)
     assert client.post(URL + "/retest", json=selected).json()["outcome"] == "inconclusive"
+
+
+def test_decommission_after_review_prevents_policy_creation(incident, monkeypatch):
+    from agent_bom.api.routes import defender
+
+    client, _, fleet, policies = incident
+    event = client.get(URL).json()["events"][0]
+    current = fleet.get("agent-a", tenant_id="default")
+    request = {**ref(event), "agent_id": "agent-a", "updated_at": current.updated_at}
+
+    def concurrent_change(*args, **kwargs):
+        fleet.update_state("agent-a", FleetLifecycleState.DECOMMISSIONED, tenant_id="default")
+
+    monkeypatch.setattr(defender, "log_action", concurrent_change)
+    assert client.post(URL + "/contain", json=request).status_code == 409
+    assert fleet.get("agent-a", tenant_id="default").lifecycle_state == FleetLifecycleState.DECOMMISSIONED
+    assert not policies.list_policies(tenant_id="default")

@@ -75,3 +75,15 @@ Select a branch to see its reported identity, policy, reason and event identifie
 4. Check live enforcement independently. Confirm the expected policy revision reached the gateway and review fresh audit records. Cloud grants and credentials require separate review. To roll back after owner approval, restore the previous lifecycle in Fleet, check the quarantine policy is disabled and verify normal traffic.
 
 The API reads the authenticated tenant’s gateway ledger at `GET /v1/gateway/defender`. Administrative operations pin an ingestion ordinal and event digest. The digest binds the selection to a retained record. It does not authenticate its producer.
+
+### What each data source enables
+
+| Input | Join or check | Available action |
+|---|---|---|
+| Gateway record | Tenant, source, session, reported agent and identity, development context | Review a branch and inspect its provenance. Missing session, agent or source keeps the record separate. |
+| Fleet record | Exact tenant and agent ID | Show the current owner and lifecycle. A display name or alias cannot authorize containment. |
+| Reviewed revision | Event ordinal and digest, fleet update time and eligible lifecycle | Request quarantine. The fleet store checks the revision during the write, so two concurrent requests cannot both claim it. |
+| Enforcing quarantine policy | Exact policy ID, single agent binding, unrestricted deny rule, current quarantined state | Test the recorded tool against the target and an unrelated control. Extra restrictions leave the outcome inconclusive. |
+| Optional AI provider | Tenant opt-in and a configured model | Reorder the same three checks. Missing output or a model error leaves the manual workflow available. |
+
+The activity ledger and fleet store have independent update times. Fleet identity is current context, not a reconstruction of ownership at event time. Recheck ownership after a handoff. A scan, vulnerability match or modeled access path alone cannot initiate containment.

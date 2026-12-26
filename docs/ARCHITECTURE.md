@@ -1,5 +1,7 @@
 # Architecture
 
+AI supply-chain BOM: supported agents, MCP servers and AI packages, and what each one can reach.
+
 Start with a scan to see which agents, tools and packages are present. Add the
 control plane for shared evidence. Route calls through a gateway when you need
 runtime policy enforcement. Defender is a view in that control plane. It uses
