@@ -10,6 +10,17 @@ export const relations = {
   Configuration: ["member_of", "uses", "provides_tool", "exposes_cred", "hosted_on", "depends_on", "part_of", "runs", "configures", "stores", "serves_model"],
 };
 export type Family = keyof typeof relations;
+export type TraceGraph = Pick<GraphQueryResponse,"nodes" | "edges" | "scan_id" | "tenant_id" | "created_at" | "stats">
+  & Partial<Pick<GraphQueryResponse,"projection_source_scan_ids" | "snapshot_generation" | "truncated" | "depth_limited" | "completeness">>;
+
+function supportsGrant(row: unknown) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  const { decision, action, binding_ids: ids } = row as Record<string,unknown>;
+  if (decision !== undefined) return decision === "allow";
+  return typeof action === "string" && !!action.trim() && Array.isArray(ids) && ids.length > 0
+    && ids.every(id => typeof id === "string" && id.trim());
+}
+
 function eligible(e: UnifiedEdge, at: number) {
   const proof = e.evidence;
   // Effective-permission summaries reference the same grants via source_edge_ids.
@@ -18,7 +29,7 @@ function eligible(e: UnifiedEdge, at: number) {
   if (proof?.freshness !== "fresh" || contradictsAccess(proof)) return false;
   if ("decision" in proof && String(proof.decision).trim().toLowerCase() !== "allow") return false;
   const rows = proof.authorization_decisions;
-  if (rows !== undefined && (!Array.isArray(rows) || !rows.length || rows.some(r => r?.decision !== "allow" && !(r?.decision === undefined && r?.action && r?.binding_ids?.length)))) return false;
+  if (rows !== undefined && (!Array.isArray(rows) || !rows.length || !rows.every(supportsGrant))) return false;
   return (e.valid_from == null || Date.parse(e.valid_from) <= at) && (e.valid_to == null || Date.parse(e.valid_to) > at);
 }
 
@@ -36,7 +47,7 @@ function unique<T extends {id: string}>(rows: T[]) {
 
 // Keep alternative paths to the same endpoint. A global visited set would hide
 // the second grant an operator needs to review after revoking the first.
-export function accessPaths(graph: GraphQueryResponse, root: string, reverse: boolean, family: Family, at: number) {
+export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, family: Family, at: number) {
   const nodes = new Map(unique(graph.nodes).filter(n => n.status === "active" || n.status === "vulnerable").map(n => [n.id, n]));
   const scans = sourceScans(graph);
   const adjacent = new Map<string, UnifiedEdge[]>();
@@ -63,17 +74,19 @@ export function accessPaths(graph: GraphQueryResponse, root: string, reverse: bo
     adjacent.set(e[from], list);
   }
   for (const list of adjacent.values()) list.sort((a,b) => a.id.localeCompare(b.id));
-  function walk(id: string, visited: string[], path: UnifiedEdge[]) {
-    if (path.length === (family==="Bindings" ? 1 : 3)) return;
+  // Reserve space for direct links in both directions before expanding
+  // alternate routes. A dense first branch must not hide another principal.
+  const depth = family === "Bindings" ? 1 : 3;
+  const queue: {id:string; visited:string[]; path:UnifiedEdge[]}[] = [{id:root,visited:[root],path:[]}];
+  expand: for (const {id, visited, path} of queue) {
     for (const e of adjacent.get(id) ?? []) {
       if (visited.includes(e[to]) || (path.length && path[0]!.source_scan_id !== e.source_scan_id)) continue;
-      if (paths.length >= 256) { limited = true; return; }
+      if (paths.length >= 256) { limited = true; break expand; }
       const next = reverse ? [e, ...path] : [...path, e];
       paths.push(next);
-      walk(e[to], [...visited, e[to]], next);
+      if (next.length < depth) queue.push({id:e[to], visited:[...visited,e[to]], path:next});
     }
   }
-  walk(root, [root], []);
   paths.sort((a,b) => b.length - a.length);
   return { nodes, paths, limited, unverified };
 }

@@ -134,6 +134,7 @@
   .edge svg { width: 18px; transform: rotate(90deg); }
 }
 @media (max-width: 640px) {
+  .workspace select.sampleAsset { flex-basis: 100%; }
   .legend { padding: 10px 12px 0; }
   .legend small { display: none; }
   .workspace .target { border: none; padding: 6px; min-height: 30px; }

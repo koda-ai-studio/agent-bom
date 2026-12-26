@@ -16,7 +16,8 @@ const AttackPathInvestigationContent = dynamic(() => import("./attack-path-conte
   loading: () => <GraphPanelSkeleton title="Loading attack paths" detail="Preparing the recorded path investigation." />,
 });
 
-const AccessInvestigation = dynamic(() => import("@/components/access-investigation"), {
+const AccessInvestigation = dynamic(() => process.env.NEXT_PUBLIC_STATIC_DEMO === "1"
+  ? import("@/components/access-sample") : import("@/components/access-investigation"), {
   ssr: false,
   loading: () => <GraphPanelSkeleton title="Loading access investigation" detail="Reading the selected inventory." />,
 });

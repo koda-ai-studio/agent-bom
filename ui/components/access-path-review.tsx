@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isStaticDemo, STATIC_DEMO_QUICKSTART_URL } from "@/lib/static-demo";
 import { AccessBindings } from "./access-bindings";
 import { activityRecords, evidenceLabel } from "@/lib/access-receipts";
 import type { UnifiedEdge, UnifiedNode } from "@/lib/graph-schema";
@@ -64,6 +65,7 @@ export function AccessPathReview({ref, path, nodes, query, view, inspect, change
         {inspect !== null && <button onClick={reset}>Show all links</button>}
       </>}
     </div>
-    <Link className={s.target} href={`/findings?${query}`}>Target findings ↗</Link>
+    {isStaticDemo() ? <a className={s.target} href={STATIC_DEMO_QUICKSTART_URL}>Try your own scan ↗</a> :
+    <Link className={s.target} href={`/findings?${query}`}>Target findings ↗</Link>}
   </aside>;
 }

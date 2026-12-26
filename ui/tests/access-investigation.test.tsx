@@ -132,3 +132,30 @@ it("does not treat failed runtime outcome fields as proof of access", () => {
   Object.assign(graph.edges[2]!.evidence!, {runtime_receipts:[{outcome:"denied", action:"read"}]});
   expect(accessPaths(graph,"role",false,"Access",snapshotTime).paths).toHaveLength(0);
 });
+
+it.each([false, true])("keeps every direct link before expanding a crowded branch (reverse=%s)", reverse => {
+  const data = result();
+  const edges: [string,string][] = [["root","a"],["root","z"]];
+  for (let i=0;i<16;i++) {
+    edges.push(["a","mid"+i]);
+    for (let j=0;j<10;j++) edges.push(["mid"+i,"leaf"+j]);
+  }
+  data.nodes = Array.from(new Set(edges.flat()), id => ({...data.nodes[0]!,id}));
+  data.edges = edges.map(([from,to]) => ({
+    ...data.edges[0]!, id:from+"-"+to, source:reverse?to:from, target:reverse?from:to,
+  }));
+  // Multiple distinct grants to the same account produce many paths within the 192-link query budget.
+  data.edges.push({...data.edges[0]!,id:"root-a-alternative"});
+  const trace = accessPaths(data,"root",reverse,"Access",snapshotTime);
+  expect(trace.limited).toBe(true);
+  expect(trace.paths).toHaveLength(256);
+  expect(trace.paths.filter(p=>p.length===1).map(p=>p[0]!.id)).toEqual(["root-a","root-a-alternative","root-z"]);
+  expect(trace.paths.filter(p=>p.length===2)).toHaveLength(32);
+});
+
+it.each([{invalid:[" "]}, {invalid:[null]}, {invalid:"not-a-list"}])("rejects malformed binding evidence %j", ({invalid}) => {
+  const data = result();
+  const edge = data.edges[2]!;
+  Object.assign(edge.evidence!, {authorization_decisions:[{action:"storage.get",binding_ids:invalid}]});
+  expect(accessPaths(data,"bucket",true,"Access",snapshotTime).paths.flat()).not.toContain(edge);
+});
