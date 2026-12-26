@@ -9,13 +9,25 @@ the same gateway records and fleet controls, with no extra service to deploy.
 
 ## System overview
 
-| Operator question | Where to look | What the evidence supports |
-|---|---|---|
-| What do we own? | Scan → Inventory | Assets observed in the selected scope. Check collection gaps before treating anything as absent. |
-| What could reach it? | Graph → Access | Recorded relationships and modeled paths. Inspect the source and direction of each hop. |
-| What did the gateway see? | Runtime → Gateway | Submitted decisions. An allowed call can still fail upstream. |
-| What needs a response? | Runtime → Defender | Select a session, inspect the reported identity and policy, then confirm the exact agent in Fleet. |
-| Did containment work? | Defender → Response & retest | The isolated policy must deny the target and allow a control. Check fresh gateway logs separately for live enforcement. |
+| Workflow | Start with | What it gives you | What to verify next |
+|---|---|---|---|
+| Discovery and inventory | Local project, authorized cloud connector or fleet sync | Observed assets, sources and ownership where recorded | Check account, region, collection time and gaps in scope. |
+| Application security | Scan a repository, image, infrastructure configuration or SBOM | Findings and reports for developers and CI | Match the component, ecosystem and installed version to the affected range. |
+| Vulnerability management | Findings and advisory data | Affected versions, available fixes and prioritization signals such as KEV and EPSS | Check advisory freshness and reachability evidence. Rescan the same scope after a fix. |
+| Security graph | A persisted scan or connected inventory | Recorded relationships, modeled paths and context for each hop | Inspect source and direction. A grant alone does not establish use. |
+| Runtime enforcement | Configure a proxy or gateway and route calls through it | Policy decisions and runtime evidence | Distinguish audit from enforcement. An allowed call can fail upstream. |
+| Investigation and response | Runtime → Defender with submitted gateway activity | Session branches, exact fleet matches, administrator-confirmed quarantine and a policy retest | Confirm identity independently. Verify the target denial and control allowance, then check live gateway logs. |
+
+### How the evidence connects
+
+A lockfile can establish that an application includes an affected package.
+A deployment record can link that application to a workload. A role binding
+can link the workload to a principal at a recorded scope. Check the source
+for every link. If an identity is missing, keep the path incomplete.
+
+Gateway decisions supply a separate observation. Correlate the tenant, caller,
+source, session and trace before acting. A package finding cannot quarantine
+an agent. A policy retest cannot close a package finding.
 
 A standalone scan needs no running dashboard. The Next.js dashboard calls the
 REST API. The API checks tenant and permissions before reading the activity

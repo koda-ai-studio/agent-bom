@@ -7,6 +7,13 @@
 
 `agent-bom` keeps the public ClawHub surface intentionally small.
 
+For a first run, open the [scan skill](https://clawhub.ai/msaad00/skills/agent-bom-scan)
+and check that its publisher is `msaad00` and its source is this repository.
+Choose a project you are authorized to inspect. Review the report's coverage
+before acting on a finding. If a registry search returns several publishers,
+use the owner-qualified reference, for example
+[`@msaad00/agent-bom-vulnerability-intel`](https://clawhub.ai/msaad00/skills/agent-bom-vulnerability-intel).
+
 Published skills:
 - `agent-bom-scan`
 - `agent-bom-registry`
