@@ -663,3 +663,60 @@ def test_findings_envelope_omits_scope_completeness_without_a_scope_filter() -> 
     resp = client.get("/v1/findings?limit=5&include_facets=false", headers=_AUTH)
     assert resp.status_code == 200, resp.text
     assert "scope_completeness" not in resp.json()
+
+
+def test_slow_first_batch_keeps_a_continuation_even_when_the_first_row_misses(monkeypatch) -> None:
+    """Expiration during hydration must not turn a sparse page into end-of-list."""
+    from types import SimpleNamespace
+
+    from agent_bom.api.storage import finding_current_reads, hub_filters
+
+    findings = _no_match_findings(12)
+    findings[-1]["provider"] = "aws"
+    _seed_sqlite_bulk(findings)
+    now = 0.0
+    fetch = finding_current_reads.fetch_page
+    calls = 0
+
+    def delayed(*args, **kwargs):
+        nonlocal now, calls
+        calls += 1
+        batch = fetch(*args, **kwargs)
+        if calls == 1:
+            now += 10.0
+        return batch
+
+    monkeypatch.setattr(hub_filters, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(finding_current_reads, "fetch_page", delayed)
+    client = TestClient(app)
+    query = "/v1/findings?provider=aws&limit=3&include_facets=false"
+    page = client.get(query, headers=_AUTH).json()
+    assert page["findings"] == []
+    assert page["scope_completeness"]["reason"] == "deadline"
+    assert page["next_cursor"]
+    assert page["scope_completeness"]["scanned_rows"] == 1
+    resumed = client.get(query + "&cursor=" + page["next_cursor"], headers=_AUTH)
+    assert resumed.status_code == 200
+    assert [item["id"] for item in resumed.json()["findings"]] == [findings[-1]["id"]]
+    assert not resumed.json().get("next_cursor")
+
+
+def test_expired_deadline_never_starts_a_new_scope_read() -> None:
+    from agent_bom.api.storage.hub_filters import collect_scope_filtered_page
+
+    def forbidden(*args):
+        raise AssertionError("an expired budget must not trigger storage reads")
+
+    metadata: dict[str, object] = {}
+    assert collect_scope_filtered_page(
+        forbidden,
+        predicate=lambda _: True,
+        page_limit=5,
+        start_cursor=None,
+        sort="effective_reach",
+        batch_size=10,
+        deadline_monotonic=0,
+        metadata=metadata,
+    ) == ([], None)
+    assert metadata["reason"] == "deadline"
+    assert metadata["scanned_rows"] == 0

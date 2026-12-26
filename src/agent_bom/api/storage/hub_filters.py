@@ -143,7 +143,7 @@ def collect_scope_filtered_page(
     scanned_rows = 0
     bounded = False
     bound_reason = ""
-    deadline = deadline_monotonic or (time.monotonic() + scope_filter_deadline_seconds())
+    deadline = deadline_monotonic if deadline_monotonic is not None else time.monotonic() + scope_filter_deadline_seconds()
     last_scanned: dict[str, Any] | None = None
     while len(matches) <= page_limit:
         if scanned_rows >= scan_budget:
@@ -156,7 +156,10 @@ def collect_scope_filtered_page(
             break
         items, batch_next = fetch_batch(batch_cursor, min(batch_size, scan_budget - scanned_rows))
         for current_row, enriched in items:
-            if scanned_rows >= scan_budget or time.monotonic() >= deadline:
+            # A fetch started within budget can finish after the deadline.
+            # Check its first row before stopping so an empty partial page
+            # can resume without skipping an unevaluated match.
+            if scanned_rows >= scan_budget or (scanned_rows and time.monotonic() >= deadline):
                 bounded = True
                 bound_reason = "scan_budget" if scanned_rows >= scan_budget else "deadline"
                 break
