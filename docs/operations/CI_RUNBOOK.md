@@ -344,17 +344,44 @@ It first runs:
 scripts/refresh_ready_prs.sh
 ```
 
-The script only refreshes same-repo, non-draft PRs targeting `main`. By default
-it further limits writes to PRs with auto-merge already enabled, so exploratory
-branches are left alone. Branch refresh and close/reopen retrigger require
-`AUTOMATION_GITHUB_TOKEN`, a dedicated GitHub App token or PAT with repo
-pull-request/write access. Do not use `GITHUB_TOKEN` for refresh or
-close/reopen recovery when unattended CI is required: GitHub token-authored
-PR events can require manual workflow approval. Verify the current-head runs
-and approval banner before deciding that a workflow is missing.
+The preferred setup uses a private GitHub App with [workload
+federation](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps)
+when available. The App authenticates a push. A separate SSH signing identity signs
+the merge and supplies the matching DCO trailer.
 
-If `AUTOMATION_GITHUB_TOKEN` is not configured, the workflow now uses a
-lower-privilege fallback:
+1. An organization owner creates a private GitHub App with only **Contents**
+   read/write and the mandatory metadata read permission. Disable webhooks.
+   Install it on this repository only. Do not allow branch protection bypass.
+2. In the App's **Workload federation** settings trust only this repository,
+   `.github/workflows/auto-retrigger-stranded.yml`, branch `main`, with selected
+   events `push`, `schedule` and `workflow_dispatch`. The action requests a
+   short-lived installation token scoped to this repository.
+3. Register a dedicated SSH **signing** public key on the authorized automation
+   account. Set the matching private key as Actions secret
+   `AUTOMATION_SSH_SIGNING_KEY` and repository variables `REFRESH_SIGNER_NAME`
+   and `REFRESH_SIGNER_EMAIL` to the authorized signer and verified email.
+   Confirm the account can make the DCO certification. Set Actions variable
+   `REFRESH_APP_CLIENT_ID` to the App client ID last. No App private key or
+   personal token is needed in this mode.
+4. Dispatch **Auto-Retrigger Stranded PRs** from `main` against an approved,
+   behind, same-repository auto-merge PR. Check both parents of the refresh
+   commit and the **Commit signatures and DCO** result on its SHA. Reapprove if
+   stale reviews were dismissed. Do not use the web **Update branch** button.
+5. To roll back, remove `REFRESH_APP_CLIENT_ID` and revoke the federation
+   policy. Remove any legacy automation token for dispatch-only operation.
+
+A push to main checks approved PRs immediately. Scheduled recovery waits for
+the configured minimum age. Unapproved, cross-repository, draft and queued
+heads stay untouched. The refresh computes the merge without checking out PR
+files, rechecks approval, queue and both revisions, and leases the push against
+the observed head. Missing keys, merge conflicts or a failed signature check
+stop publication. A queue transition after the final check can still race a
+push. A failed refresh requires inspection before retrying.
+
+Without the App, an existing `AUTOMATION_GITHUB_TOKEN` can still support
+legacy refresh and close/reopen recovery. App mode never uses this token.
+With neither credential, or for missing workflows after App refresh, use
+dispatch-only recovery:
 
 ```sh
 scripts/dispatch_required_ci.sh <PR_NUMBER>
@@ -436,11 +463,11 @@ Ordinary PR updates start their own checks. The recovery workflow runs
 the trusted scripts on `main` only. It checks for missing or stale required
 checks after `main` advances, every 15 minutes, and on manual dispatch.
 Once this workflow is on the
-default branch and `AUTOMATION_GITHUB_TOKEN` is configured, eligible stranded
+default branch and a refresh credential is configured, eligible stranded
 PRs can recover automatically. The fallback schedule is every 15 minutes and
 GitHub may delay it; there is no five-minute recovery guarantee.
 
-When the automation token is absent, the workflow falls back to
+When both refresh credentials are absent, the workflow falls back to
 `scripts/dispatch_required_ci.sh` and dispatches required workflows for current
 same-repo PR heads. This is less powerful than branch refresh, but it is enough
 for PRs that are already rebased and only missing required status contexts.
@@ -448,9 +475,8 @@ for PRs that are already rebased and only missing required status contexts.
 Operator-side troubleshooting if a strand persists past ~10 minutes:
 
 - Did the workflow itself run? `gh run list --workflow=auto-retrigger-stranded.yml --limit 5`
-- Is `AUTOMATION_GITHUB_TOKEN` configured? Without it the workflow can dispatch
-  required checks for current heads, but cannot refresh stale branches or use
-  the close/reopen retrigger path.
+- Check the App client ID, workflow trust and signing identity. Without either
+  App or legacy token the workflow can only dispatch missing checks.
 - Was the PR younger than `MIN_AGE_MINUTES` (3 min by default)? It's intentionally
   skipped to give the initial `pull_request` workflow a chance to start.
 - Did `gh api commits/{sha}/check-runs` return zero, or did branch protection
@@ -568,7 +594,8 @@ that adds their times instead of comparing them. A max refresh retains modules
 not measured by the later run, and never changes which tests are selected.
 
 Python weights use the per-module maximum from merge-group runs `44926518668`
-and `44928011052`; Postgres weights use run `44923307491`. Refresh Python from
+and `44928011052`; Postgres weights use the maximum across runs
+`51887340895`, `51882298933` and `51884421114`. Refresh Python from
 only the main correctness step, excluding shard zero's later isolated timing
 gates. These weights estimate work, not guaranteed queue latency. The two
 samples prevent one unusually fast fixture setup from hiding an expensive
@@ -576,6 +603,6 @@ module; a new real merge-group run is still required to qualify wall time.
 
 UI unit tests run in two independent shards and the required Python context
 checks their aggregate result. Browser tests use test-level sharding across
-eight runners. Docs, Compose and Helm checks share the lint runner and retain
+twelve runners. Docs, Compose and Helm checks share the lint runner and retain
 their original path conditions. Stranded-PR recovery only cancels superseded
 `pull_request` or `merge_group` runs, leaving manual and scheduled runs intact.

@@ -13,13 +13,33 @@ LOCAL = Path("scripts/refresh-pr-branch.sh").resolve()
 
 
 def test_refresh_requires_signatures_and_automation_signoff():
-    assert "merge --no-ff --signoff -S" in AUTOMATION.read_text()
+    assert "commit-tree -S" in AUTOMATION.read_text()
+    assert "Signed-off-by:" in AUTOMATION.read_text()
+    assert "switch -q --detach" not in AUTOMATION.read_text()
+    assert "x-access-token:" not in AUTOMATION.read_text()
     assert "rebase --gpg-sign" in LOCAL.read_text()
     assert "Update branch" in Path(".github/PULL_REQUEST_TEMPLATE.md").read_text()
 
 
 @pytest.mark.skipif(not all(shutil.which(x) for x in ("ssh-agent", "ssh-add", "jq", "bash")), reason="requires Git SSH signing and jq")
-@pytest.mark.parametrize("scenario", ["merge", "no-key", "conflict", "verification-failed"])
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "merge",
+        "no-key",
+        "conflict",
+        "verification-failed",
+        "unapproved",
+        "cross-repo",
+        "closed",
+        "base",
+        "changed-head",
+        "no-op",
+        "queued",
+        "approval-lost",
+        "queue-unknown",
+    ],
+)
 def test_automatic_refresh_only_publishes_verified_merges(tmp_path: Path, scenario: str):
     ed25519 = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
     serialization = pytest.importorskip("cryptography.hazmat.primitives.serialization")
@@ -32,8 +52,6 @@ def test_automatic_refresh_only_publishes_verified_merges(tmp_path: Path, scenar
         "GH_REPO": "example/repo",
         "GIT_PUSH_URL": str(tmp_path),
         "PR_NUMBER": "7",
-        "MAX_POLLS": "1",
-        "POLL_SECONDS": "0",
         "AUTOMATION_COMMIT_NAME": "Test Bot",
         "AUTOMATION_COMMIT_EMAIL": "bot@example.org",
     }
@@ -59,14 +77,30 @@ def test_automatic_refresh_only_publishes_verified_merges(tmp_path: Path, scenar
         """#!/usr/bin/env bash
 case "$*" in
   "pr view "*) printf '{"isDraft":false,"baseRefName":"main","headRepositoryOwner":{"login":"example"},
-"autoMergeRequest":{},"headRefName":"topic","headRefOid":"%s",
+"state":"OPEN","isCrossRepository":false,"autoMergeRequest":{},"headRefName":"topic","headRefOid":"%s",
 "updatedAt":"2025-01-01T00:00:00Z","reviewDecision":"APPROVED"}' "$(git rev-parse topic)" ;;
+  "api graphql"*) printf '{"isInMergeQueue":false,"state":"OPEN","isDraft":false,"reviewDecision":"APPROVED",
+"autoMergeRequest":{},"headRefOid":"%s","baseRefOid":"%s"}' "$(git rev-parse topic)" "$(git rev-parse main)" ;;
   *compare*) echo 1 ;;
-  *pulls*) git rev-parse topic ;;
+  *pulls*) touch polled; git rev-parse topic ;;
   *) git rev-parse main ;;
 esac
 """
     )
+    replacements = {
+        "queued": ('isInMergeQueue":false', 'isInMergeQueue":true'),
+        "approval-lost": ('false,"reviewDecision":"APPROVED"', 'false,"reviewDecision":"REVIEW_REQUIRED"'),
+        "queue-unknown": ('isInMergeQueue":false', 'isInMergeQueue":null'),
+        "unapproved": ("APPROVED", "REVIEW_REQUIRED"),
+        "cross-repo": ('isCrossRepository":false', 'isCrossRepository":true'),
+        "closed": ("OPEN", "CLOSED"),
+        "base": ('"headRefName":"topic"', '"headRefName":"main"'),
+        "changed-head": ('"$(git rev-parse topic)"', '"$(git rev-parse main)"'),
+        "no-op": ("echo 1", "echo 0"),
+    }
+    if scenario in replacements:
+        gh.write_text(gh.read_text().replace(*replacements[scenario]))
+        env["REFRESH_ONLY"] = "true"
     gh.chmod(0o700)
     if scenario == "verification-failed":
         # A failed verification must stop the push even inside a conditional shell function.
@@ -79,6 +113,12 @@ esac
             serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption()
         ).decode()
     result = subprocess.run(["bash", str(AUTOMATION)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=25)
+    if scenario in replacements:
+        assert result.returncode == (1 if scenario == "queue-unknown" else 0), result.stderr
+        assert git("rev-parse", "topic") == original
+        assert not (tmp_path / "polled").exists()
+        assert "Published" not in result.stdout
+        return
     if scenario != "merge":
         assert result.returncode != 0
         assert git("rev-parse", "topic") == original
@@ -91,6 +131,7 @@ esac
         + "\n"
     )
     git("config", "gpg.ssh.allowedSignersFile", str(allowed))
+    assert "Published " + git("rev-parse", "topic") in result.stdout
     assert git("rev-parse", "topic^1") == original
     assert git("rev-parse", "topic^2") == git("rev-parse", "main")
     assert git("log", "-1", "--format=%G?", "topic") == "G"
@@ -166,3 +207,33 @@ def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with
     assert result.returncode == 0, result.stderr
     assert git("rev-parse", "topic~2") == git("rev-parse", "main")
     assert git("log", "--format=%G?", "origin/main..HEAD", repo=clone).splitlines() == ["G", "G"]
+
+
+def test_keyless_refresh_limits_issuer_and_token_to_main_and_the_current_repo():
+    import yaml
+
+    workflow = yaml.load(Path(".github/workflows/auto-retrigger-stranded.yml").read_text(), Loader=yaml.BaseLoader)
+    job = workflow["jobs"]["refresh"]
+    assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert "vars.REFRESH_APP_CLIENT_ID" in job["if"]
+    assert job["permissions"] == {"contents": "read", "pull-requests": "read", "id-token": "write"}
+    mint = next(s for s in job["steps"] if "create-github-app-token@" in s.get("uses", ""))
+    assert len(mint["uses"].split("@")[1]) == 40
+    assert mint["with"] == {"client-id": "${{ vars.REFRESH_APP_CLIENT_ID }}", "permission-contents": "write"}
+    refresh = job["steps"][-1]
+    assert refresh["env"]["REFRESH_ONLY"] == "true"
+    assert refresh["env"]["REFRESH_TOKEN"] == "${{ steps.installation.outputs.token }}"
+    assert refresh["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert "AUTOMATION_GITHUB_TOKEN" not in str(job)
+    assert "id-token" not in workflow["jobs"]["scan"]["permissions"]
+
+
+@pytest.mark.parametrize("variable,value", [("PR_NUMBER", "topic"), ("MIN_AGE_MINUTES", "1+1")])
+def test_refresh_rejects_non_numeric_inputs_before_github(tmp_path: Path, variable: str, value: str):
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\ntouch called\nexit 1\n")
+    gh.chmod(0o700)
+    env = {"PATH": str(tmp_path) + os.pathsep + os.environ["PATH"], "GH_REPO": "example/repo", "PR_NUMBER": "7", variable: value}
+    result = subprocess.run(["bash", str(AUTOMATION)], cwd=tmp_path, env=env, capture_output=True, timeout=5)
+    assert result.returncode != 0
+    assert not (tmp_path / "called").exists()
