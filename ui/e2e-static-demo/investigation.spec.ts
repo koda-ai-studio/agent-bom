@@ -214,6 +214,14 @@ for (const width of [1440,390]) {
     await expect(panel).toContainText("Branches");
     await expect(panel).toContainText("2 links");
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
+    if (width === 1440) {
+      const mark = panel.locator('img[data-protocol-mark="mcp"]:visible').first();
+      await expect(mark).toBeVisible();
+      await mark.evaluate((img: HTMLImageElement) => img.decode());
+      const box = (await mark.boundingBox())!;
+      expect(box.width).toBeLessThanOrEqual(28);
+      expect(box.height).toBeLessThanOrEqual(28);
+    }
     await page.screenshot({path:testInfo.outputPath("branches.png")});
     await panel.getByRole("button",{name:"← Back"}).click();
     await expect(panel.getByRole("heading")).toContainText("Developer Copilot");
