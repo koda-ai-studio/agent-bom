@@ -27,3 +27,11 @@ it("keeps finding rollups and pivots scoped to the asset, with a local brand mar
   render(<AssetCard root="x" node={{id:"a",entity_type:"role",label:"reader",attributes:{cloud_provider:"azure"}} as unknown as UnifiedNode} select={select}/>);
   expect(screen.getByAltText("azure logo")).toHaveAttribute("src","/logos/azure.svg");
 });
+
+it("shows account and region on a compact role, with broad privilege labeled as an estimate",()=>{
+  render(<AssetCard root="r" select={vi.fn()} node={{id:"r",entity_type:"role",label:"batch",attributes:{
+    cloud_provider:"aws",account_id:"123456789012",region:"us-east-1",privilege_level:"write"
+  }} as unknown as UnifiedNode}/>);
+  expect(screen.getByText(/123456789012 · us-east-1/)).toBeVisible();
+  expect(screen.getByText(/write estimate/i)).toBeVisible();
+});

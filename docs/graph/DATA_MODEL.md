@@ -85,7 +85,7 @@ Consumed by: **FU** Attack-path fusion · **HO** Host compromise (attack-path fu
 | `authenticates_as` | `authority` | governance | directed | yes | `agent`, `credential` | `managed_identity`, `role`, `service_account`, `service_principal` | 7 | FU | 4 |
 | `belongs_to` | `structural` | aspm | directed | yes | `cloud_resource`, `config_file`, `container`, `credential`, `misconfiguration`, `package` (+3 more) | `application`, `code_module` | 11 | — | 3 |
 | `called` | `runtime` | runtime | directed | yes | `agent`, `tool_call` | `server`, `tool` | 4 | CR, RT | 2 (+1 demo) |
-| `can_access` | `authority` | identity | directed | yes | `account`, `agent`, `application`, `cloud_resource`, `cluster`, `container` (+10 more) | `agent`, `api_gateway`, `cloud_resource`, `cluster`, `config_file`, `container` (+10 more) | 184 | FU, LT, MT | 5 (+2 demo) |
+| `can_access` | `authority` | identity | directed | yes | `account`, `agent`, `application`, `cloud_resource`, `cluster`, `container` (+10 more) | `agent`, `api_gateway`, `cloud_resource`, `cluster`, `config_file`, `container` (+10 more) | 184 | FU, LT, MT | 4 (+2 demo) |
 | `configures` | `structural` | code_topology | directed | yes | `config_file` | `agent`, `ci_job`, `server`, `tool` | 4 | — | 2 |
 | `contains` | `structural` | inventory | directed | yes | `access_policy`, `account`, `agent`, `api_gateway`, `application`, `ci_job` (+20 more) | `access_policy`, `account`, `agent`, `api_gateway`, `application`, `ci_job` (+22 more) | 100 | FU, BR | 18 (+4 demo) |
 | `correlates_with` | `correlation` | correlation | bidirectional | no | `agent`, `code_module`, `server` | `agent`, `data_store`, `server` | 5 | — | 2 |

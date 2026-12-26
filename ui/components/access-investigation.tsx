@@ -23,6 +23,7 @@ export default function AccessInvestigation() {
 function Investigation({ tenant, scan, initial }: { tenant: string | undefined; scan: string | undefined; initial: string }) {
   const [selection, setSelection] = useState<Selection>({ search: "", provider: "", type: "", environment: "", cursors: [] });
   const [root, select] = useState(initial);
+  const [history, remember] = useState<{id:string; family:Family; reverse:boolean}[]>([]);
   const [page, setPage] = useState<InventoryAssetsResponse | null>();
   const [reverse, setReverse] = useState(true);
   const [family, setFamily] = useState<Family>("Access");
@@ -45,7 +46,21 @@ function Investigation({ tenant, scan, initial }: { tenant: string | undefined; 
   }, [tenant, scanId, scope, selection, refresh]);
   const first = page?.assets.find(a => a.relationship_count && ["data_store","cloud_resource","role","agent"].includes(a.type));
   const focus = root || first?.id || page?.assets[0]?.id;
+  function pivot(id:string) {
+    if (!focus || id===focus) return;
+    remember(previous=>[...previous.slice(-19),{id:focus, family, reverse}]);
+    select(id);
+  }
+  function back() {
+    const previous=history.at(-1);
+    if (!previous) return;
+    select(previous.id);
+    setReverse(previous.reverse);
+    setFamily(previous.family);
+    remember(history.slice(0,-1));
+  }
   function update(next: Selection) {
+    remember([]);
     if (page?.snapshot_generation) pin({ id: page.scan_id, generation: page.snapshot_generation });
     select("");
     setPage(undefined);
@@ -68,13 +83,14 @@ function Investigation({ tenant, scan, initial }: { tenant: string | undefined; 
                 <button key={f} aria-pressed={family===f} onClick={() => setFamily(f)}>{f}</button>)}
             </div>
             <div className={s.buttons} role="group" aria-label="Trace direction">
+              {history.length>0 && <button onClick={back} aria-label="Back to previous asset">← Back</button>}
               <button aria-pressed={reverse} onClick={() => setReverse(true)}>Incoming</button>
               <button aria-pressed={!reverse} onClick={() => setReverse(false)}>Outgoing</button>
             </div>
           </div>
-          <AccessTrace key={JSON.stringify([page.tenant_id,page.scan_id,page.snapshot_generation,focus,family,reverse])} page={page} root={focus} reverse={reverse} family={family} select={select}/>
+          <AccessTrace key={JSON.stringify([page.tenant_id,page.scan_id,page.snapshot_generation,focus,family,reverse])} page={page} root={focus} reverse={reverse} family={family} select={pivot}/>
         </section>}
-        <AccessInventory page={page} selection={selection} update={update} focus={focus} select={select}/>
+        <AccessInventory page={page} selection={selection} update={update} focus={focus} select={pivot}/>
       </>}
   </main>;
 }

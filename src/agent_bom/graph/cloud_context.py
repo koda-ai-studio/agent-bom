@@ -54,6 +54,22 @@ def _first_cloud_scope_value(scope: dict[str, Any], *keys: str) -> tuple[str, st
     return "", ""
 
 
+def inventory_principal_scope(principal: Mapping[str, Any], provider: str, account_node: str) -> tuple[str, dict[str, str]]:
+    """Keep native AWS scope visible, with no membership edge on conflicting evidence."""
+    if provider != "aws":
+        return account_node, {}
+    collected = account_node.removeprefix("account:aws:")
+    recorded = _clean_graph_part(principal.get("account_id"))
+    arn = _clean_graph_part(principal.get("arn"))
+    if arn.startswith("arn:"):
+        match = re.fullmatch(r"arn:aws(?:-[a-z0-9-]+)?:iam::([0-9]{12}):(?:role|user|group)/.+", arn)
+        if not match or (recorded and recorded != match[1]):
+            return "", {}
+        recorded = match[1]
+    owner = recorded or collected
+    return (account_node if collected == owner else ""), ({"account_id": owner} if owner else {})
+
+
 def _policy_entries(principal: dict[str, Any]) -> list[dict[str, Any]]:
     raw_policies = principal.get("policies") or principal.get("attached_policies") or principal.get("policy_ids") or []
     if isinstance(raw_policies, (str, bytes)):

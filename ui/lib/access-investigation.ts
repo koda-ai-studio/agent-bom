@@ -7,9 +7,20 @@ import type { UnifiedEdge } from "@/lib/graph-schema";
 export const relations = {
   Access: ["assumes", "member_of", "inherits", "can_access", "has_permission", "authenticates_as", "attached", "delegated_to", "scoped_to"],
   Bindings: ["role_binding"],
-  Configuration: ["uses", "provides_tool", "exposes_cred", "hosted_on", "depends_on", "part_of", "runs", "configures", "stores", "serves_model"],
+  Configuration: ["member_of", "uses", "provides_tool", "exposes_cred", "hosted_on", "depends_on", "part_of", "runs", "configures", "stores", "serves_model"],
 };
 export type Family = keyof typeof relations;
+export type TraceGraph = Pick<GraphQueryResponse,"nodes" | "edges" | "scan_id" | "tenant_id" | "created_at" | "stats">
+  & Partial<Pick<GraphQueryResponse,"projection_source_scan_ids" | "snapshot_generation" | "truncated" | "depth_limited" | "completeness">>;
+
+function supportsGrant(row: unknown) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  const { decision, action, binding_ids: ids } = row as Record<string,unknown>;
+  if (decision !== undefined) return decision === "allow";
+  return typeof action === "string" && !!action.trim() && Array.isArray(ids) && ids.length > 0
+    && ids.every(id => typeof id === "string" && id.trim());
+}
+
 function eligible(e: UnifiedEdge, at: number) {
   const proof = e.evidence;
   // Effective-permission summaries reference the same grants via source_edge_ids.
@@ -18,7 +29,7 @@ function eligible(e: UnifiedEdge, at: number) {
   if (proof?.freshness !== "fresh" || contradictsAccess(proof)) return false;
   if ("decision" in proof && String(proof.decision).trim().toLowerCase() !== "allow") return false;
   const rows = proof.authorization_decisions;
-  if (rows !== undefined && (!Array.isArray(rows) || !rows.length || rows.some(r => r?.decision !== "allow" && !(r?.decision === undefined && r?.action && r?.binding_ids?.length)))) return false;
+  if (rows !== undefined && (!Array.isArray(rows) || !rows.length || !rows.every(supportsGrant))) return false;
   return (e.valid_from == null || Date.parse(e.valid_from) <= at) && (e.valid_to == null || Date.parse(e.valid_to) > at);
 }
 
@@ -36,35 +47,48 @@ function unique<T extends {id: string}>(rows: T[]) {
 
 // Keep alternative paths to the same endpoint. A global visited set would hide
 // the second grant an operator needs to review after revoking the first.
-export function accessPaths(graph: GraphQueryResponse, root: string, reverse: boolean, family: Family, at: number) {
+export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, family: Family, at: number) {
   const nodes = new Map(unique(graph.nodes).filter(n => n.status === "active" || n.status === "vulnerable").map(n => [n.id, n]));
   const scans = sourceScans(graph);
   const adjacent = new Map<string, UnifiedEdge[]>();
   const paths: UnifiedEdge[][] = [];
   const from = reverse ? "target" : "source", to = reverse ? "source" : "target";
   let limited = false;
+  let unverified = 0;
   for (const e of unique(graph.edges)) {
     if (!relations[family].includes(e.relationship) || !nodes.has(e.source) || !nodes.has(e.target)
       || !scans.has(e.source_scan_id ?? "") || e.direction !== "directed" || (family==="Bindings" ? !roleBindings(e).length : !e.traversable) || e.activity_id === 3
       || !eligible(e, at)) continue;
+    // A role lives in an account. That relationship is inventory context,
+    // unlike membership in a group that can convey permissions.
+    if (e.relationship === "member_of" && (nodes.get(e.target)?.entity_type === "account") !== (family === "Configuration")) continue;
+    // Historical inventories expanded broad labels into every resource.
+    // Retain the snapshot but never follow these links as resource grants.
+    if (e.relationship === "can_access" && e.evidence?.source === "cloud-inventory"
+        && ["admin_privilege","write_privilege"].includes(String(e.evidence.basis))) {
+      unverified++;
+      continue;
+    }
     const list = adjacent.get(e[from]) ?? [];
     list.push(e);
     adjacent.set(e[from], list);
   }
   for (const list of adjacent.values()) list.sort((a,b) => a.id.localeCompare(b.id));
-  function walk(id: string, visited: string[], path: UnifiedEdge[]) {
-    if (path.length === (family==="Bindings" ? 1 : 3)) return;
+  // Reserve space for direct links in both directions before expanding
+  // alternate routes. A dense first branch must not hide another principal.
+  const depth = family === "Bindings" ? 1 : 3;
+  const queue: {id:string; visited:string[]; path:UnifiedEdge[]}[] = [{id:root,visited:[root],path:[]}];
+  expand: for (const {id, visited, path} of queue) {
     for (const e of adjacent.get(id) ?? []) {
       if (visited.includes(e[to]) || (path.length && path[0]!.source_scan_id !== e.source_scan_id)) continue;
-      if (paths.length >= 256) { limited = true; return; }
+      if (paths.length >= 256) { limited = true; break expand; }
       const next = reverse ? [e, ...path] : [...path, e];
       paths.push(next);
-      walk(e[to], [...visited, e[to]], next);
+      if (next.length < depth) queue.push({id:e[to], visited:[...visited,e[to]], path:next});
     }
   }
-  walk(root, [root], []);
   paths.sort((a,b) => b.length - a.length);
-  return { nodes, paths, limited };
+  return { nodes, paths, limited, unverified };
 }
 
 export function reviewStep(path: UnifiedEdge[]) {

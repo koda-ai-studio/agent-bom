@@ -29,6 +29,11 @@ Local scans need no account. Teams can self-host the dashboard.
 
 ## Quick start
 
+**[Trace access in the browser](https://koda-ai-studio.github.io/agent-bom/demo/security-graph?lens=access).**
+Follow a simulated service account through a role to Developer Copilot.
+Choose **Defend** to review a change or **Compare configurations** to see
+which agents share a server. The sample is read-only.
+
 **Scan this machine.** With [uv installed](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash

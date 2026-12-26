@@ -192,3 +192,41 @@ for (const theme of ["dark", "light"]) for (const width of [1440, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`component-findings-${theme}-${width}.png`), fullPage: true });
   });
 }
+
+for (const width of [1440,390]) {
+  test(`trace sample access and compare configurations without an API at ${width}`, async ({page},testInfo)=>{
+    const unexpected:string[]=[];
+    page.on("request", request=>{
+      if (!["GET","HEAD"].includes(request.method()) || new URL(request.url()).origin !== server.origin || new URL(request.url()).pathname.includes("/v1/")) unexpected.push(request.method()+" "+request.url());
+    });
+    await page.setViewportSize({width,height:860});
+    await page.goto(url("/security-graph?lens=access"));
+    const panel = page.getByRole("region",{name:"Access investigation"});
+    await expect(panel.getByRole("heading")).toContainText("Developer Copilot");
+    await expect(panel).toContainText("prod-ai-admin");
+    await expect(panel).toContainText("jit-prod-reviewer");
+    await expect(panel).toContainText("Simulated snapshot");
+    await page.screenshot({path:testInfo.outputPath("trace.png")});
+    await panel.getByRole("button",{name:"Defend"}).click();
+    await expect(panel.getByRole("region",{name:"Grant review"})).toContainText("No policies changed");
+    await expect(panel.getByRole("link",{name:/Try your own scan/})).toBeVisible();
+    await panel.getByRole("button",{name:"Compare configurations"}).click();
+    await expect(panel).toContainText("Branches");
+    await expect(panel).toContainText("2 links");
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
+    if (width === 1440) {
+      const mark = panel.locator('img[data-protocol-mark="mcp"]:visible').first();
+      await expect(mark).toBeVisible();
+      await mark.evaluate((img: HTMLImageElement) => img.decode());
+      const box = (await mark.boundingBox())!;
+      expect(box.width).toBeLessThanOrEqual(28);
+      expect(box.height).toBeLessThanOrEqual(28);
+    }
+    await page.screenshot({path:testInfo.outputPath("branches.png")});
+    await panel.getByRole("button",{name:"← Back"}).click();
+    await expect(panel.getByRole("heading")).toContainText("Developer Copilot");
+    await page.goto(url("/security-graph?lens=access&scan=another-snapshot"));
+    await expect(page.getByText("This snapshot is unavailable in the sample.")).toBeVisible();
+    expect(unexpected).toEqual([]);
+  });
+}

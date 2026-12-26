@@ -256,7 +256,15 @@ export function buildGraph() {
     tenant_id: "default",
     created_at: CREATED_AT,
     nodes,
-    edges,
+    // Only this fixed sample records every simulated link at snapshot creation.
+    edges: edges.map(edge => ({
+      ...edge,
+      source_scan_id: edge.source_scan_id ?? SCAN_ID,
+      evidence: {
+        ...edge.evidence,
+        freshness: edge.evidence.freshness ?? (edge.last_seen === CREATED_AT ? "fresh" : "unknown"),
+      },
+    })),
     attack_paths: attackPaths,
     interaction_risks: [],
     stats,

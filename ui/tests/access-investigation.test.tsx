@@ -111,3 +111,51 @@ it("keeps recorded role bindings one hop and out of effective access", () => {
   graph.edges[1]!.source_scan_id="elsewhere";
   expect(accessPaths(graph,"person",false,"Bindings",snapshotTime).paths).toHaveLength(0);
 });
+
+it("separates account placement and old privilege guesses from permission paths in both directions", () => {
+  const graph = result();
+  const membership = graph.edges[2]!;
+  membership.relationship = "member_of";
+  Object.assign(graph.nodes[3]!, {entity_type:"account"});
+  Object.assign(graph.edges[3]!.evidence!, { source:"cloud-inventory", basis:"write_privilege" });
+  graph.edges = [membership, graph.edges[3]!];
+  for (const [root, reverse] of [["bucket", true], ["role", false], ["peer", false]] as const) {
+    expect(accessPaths(graph, root, reverse, "Access", snapshotTime).paths).toHaveLength(0);
+  }
+  expect(accessPaths(graph, "bucket", true, "Configuration", snapshotTime).paths).toEqual([[membership]]);
+  Object.assign(graph.nodes[3]!, {entity_type:"group"});
+  expect(accessPaths(graph, "role", false, "Access", snapshotTime).paths).toEqual([[membership]]);
+});
+
+it("does not treat failed runtime outcome fields as proof of access", () => {
+  const graph = result();
+  Object.assign(graph.edges[2]!.evidence!, {runtime_receipts:[{outcome:"denied", action:"read"}]});
+  expect(accessPaths(graph,"role",false,"Access",snapshotTime).paths).toHaveLength(0);
+});
+
+it.each([false, true])("keeps every direct link before expanding a crowded branch (reverse=%s)", reverse => {
+  const data = result();
+  const edges: [string,string][] = [["root","a"],["root","z"]];
+  for (let i=0;i<16;i++) {
+    edges.push(["a","mid"+i]);
+    for (let j=0;j<10;j++) edges.push(["mid"+i,"leaf"+j]);
+  }
+  data.nodes = Array.from(new Set(edges.flat()), id => ({...data.nodes[0]!,id}));
+  data.edges = edges.map(([from,to]) => ({
+    ...data.edges[0]!, id:from+"-"+to, source:reverse?to:from, target:reverse?from:to,
+  }));
+  // Multiple distinct grants to the same account produce many paths within the 192-link query budget.
+  data.edges.push({...data.edges[0]!,id:"root-a-alternative"});
+  const trace = accessPaths(data,"root",reverse,"Access",snapshotTime);
+  expect(trace.limited).toBe(true);
+  expect(trace.paths).toHaveLength(256);
+  expect(trace.paths.filter(p=>p.length===1).map(p=>p[0]!.id)).toEqual(["root-a","root-a-alternative","root-z"]);
+  expect(trace.paths.filter(p=>p.length===2)).toHaveLength(32);
+});
+
+it.each([{invalid:[" "]}, {invalid:[null]}, {invalid:"not-a-list"}])("rejects malformed binding evidence %j", ({invalid}) => {
+  const data = result();
+  const edge = data.edges[2]!;
+  Object.assign(edge.evidence!, {authorization_decisions:[{action:"storage.get",binding_ids:invalid}]});
+  expect(accessPaths(data,"bucket",true,"Access",snapshotTime).paths.flat()).not.toContain(edge);
+});

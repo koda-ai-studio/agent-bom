@@ -25,6 +25,8 @@ const headersForNextServer =
     : securityHeaders;
 
 const nextConfig: NextConfig = {
+  // Inline both values so live builds discard the sample-only investigation.
+  env: { NEXT_PUBLIC_STATIC_DEMO: process.env.NEXT_PUBLIC_STATIC_DEMO === "1" ? "1" : "0" },
   // Reuse application modules across routes instead of emitting
   // another copy in each page chunk. Keep Next's framework/runtime groups intact.
   webpack(config, { dev, isServer }) {

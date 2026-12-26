@@ -14,6 +14,7 @@ export function AccessDefense({path,paths,nodes,inspect,focus,go}:{
   const pos=inspect ?? path.length-1;
   const link=path[pos]!;
   const source=nodes.get(link.source)!, target=nodes.get(link.target)!;
+  const placement = link.relationship==="member_of" && target.entity_type==="account";
   const action=text(link.evidence?.action) || text(link.evidence?.privilege);
   const grants=link.relationship==="role_binding" ? [] : [link.evidence?.authorization_decisions,link.evidence?.grant_receipts].flatMap(list=>
     Array.isArray(list)?list.slice(0,16).filter(item=>item && typeof item==="object"):[]);
@@ -29,7 +30,9 @@ export function AccessDefense({path,paths,nodes,inspect,focus,go}:{
     </div>
     <strong>{source.label} → {target.label}</strong>
     <p>{evidenceLabel(link.evidence?.tier)} · {text(link.evidence?.source) || "Source unknown"} · Target owner · {owner}</p>
-    <p>{action && <>Review <b>{action}</b> on this target. </>}{reviewStep([link])}</p>
+    <p>{action && <>Review <b>{action}</b> on this target. </>}{placement
+      ? "Verify this identity in the recorded account. Account membership alone grants no resource access. Review the identity’s policies and bindings before changing permissions."
+      : reviewStep([link])}</p>
     {grants.map((record,i)=>{
       const ids=Array.isArray(record.binding_ids)?record.binding_ids.slice(0,16).map(text).filter(Boolean):[];
       const details=[text(record.provider),text(record.action),text(record.privilege),text(record.resource),text(record.object_fqn),...ids].filter(Boolean);

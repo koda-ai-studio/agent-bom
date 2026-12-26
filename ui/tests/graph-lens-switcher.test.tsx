@@ -56,3 +56,11 @@ describe("Investigation navigation", () => {
     expect(Object.fromEntries(new URL(buildInvestigationLensHref("/security-graph?lens=identity&scope=identity", context), "http://fixture").searchParams)).toEqual({ scan: "s/1", agent: "a", cve: "CVE-1", package: "pkg", root: "a:1", q: "Agent 1", investigate: "1", lens: "identity", scope: "identity" });
   });
 });
+
+it("makes Trace access discoverable in the read-only public demo", () => {
+  vi.stubEnv("NEXT_PUBLIC_STATIC_DEMO","1");
+  try {
+    render(<GraphLensSwitcher />);
+    expect(screen.getByRole("button",{name:"Trace access"})).toBeVisible();
+  } finally { vi.unstubAllEnvs(); }
+});

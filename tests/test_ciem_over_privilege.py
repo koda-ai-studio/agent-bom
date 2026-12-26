@@ -118,7 +118,6 @@ def test_builder_bridges_usage_evidence_into_over_privilege_finding() -> None:
         principal,
         provider="aws",
         account_node_id="",
-        resource_ids=[],
         data_sources=["cloud-inventory"],
     )
 
@@ -171,7 +170,6 @@ def test_builder_omits_edges_when_access_advisor_unavailable() -> None:
         principal,
         provider="aws",
         account_node_id="",
-        resource_ids=[],
         data_sources=["cloud-inventory"],
     )
     advisor_edges = [e for e in g.edges if isinstance(e.evidence, dict) and e.evidence.get("access_advisor")]

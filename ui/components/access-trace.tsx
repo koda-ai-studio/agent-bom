@@ -2,19 +2,43 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { AccessPathReview, type PathView } from "./access-path-review";
 import { evidenceLabel } from "@/lib/access-receipts";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { api, type GraphQueryResponse, type InventoryAssetsResponse } from "@/lib/api";
+import { api, type InventoryAssetsResponse } from "@/lib/api";
 import { branchRoutes, PAGE_SIZE } from "@/lib/access-branches";
 import { AccessMap, AssetCard, verb } from "./access-map";
 import { AccessDefense } from "./access-defense";
-import { accessPaths, type Family, relations } from "@/lib/access-investigation";
+import { accessPaths, type Family, type TraceGraph, relations } from "@/lib/access-investigation";
 import s from "./access-investigation.module.css";
 
-type Trace = ReturnType<typeof accessPaths> & { graph: GraphQueryResponse };
+type Trace = ReturnType<typeof accessPaths> & { graph: TraceGraph };
 
 export function AccessTrace({ page, root, reverse, family, select }: {
   page: InventoryAssetsResponse; root: string; reverse: boolean; family: Family; select: (id: string) => void;
 }) {
   const [result, setResult] = useState<Trace | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const direction = reverse ? "reverse" : "forward";
+    api.queryGraph({
+      scan_id: page.scan_id, snapshot_generation: page.snapshot_generation!, roots: [root], direction,
+      max_nodes: 96, max_edges: 192, max_depth: family==="Bindings" ? 1 : 3, timeout_ms: 2500, relationship_types: relations[family],
+      include_roots: true, traversable_only: family!=="Bindings", include_attack_paths: false,
+    }, { signal: controller.signal }).then(graph => {
+      if (controller.signal.aborted) return;
+      if (graph.scan_id !== page.scan_id || graph.tenant_id !== page.tenant_id || graph.snapshot_generation !== page.snapshot_generation
+        || graph.roots.length !== 1 || graph.roots[0] !== root || graph.direction !== direction) return setResult(null);
+      setResult({ ...accessPaths(graph, root, reverse, family, Date.parse(page.created_at || "")), graph });
+    }).catch(() => { if (!controller.signal.aborted) setResult(null); });
+    return () => controller.abort();
+  }, [page, root, reverse, family]);
+
+  if (result === undefined) return <p role="status">Tracing {family.toLowerCase()} links…</p>;
+  if (!result || !result.nodes.has(root)) return <p role="alert">This asset or snapshot is unavailable. Refresh the inventory or choose an active asset.</p>;
+  return <TracePanel result={result} root={root} reverse={reverse} family={family} select={select}/>;
+}
+
+export function TracePanel({result, root, reverse, family, select, sample}: {
+  result: Trace; root: string; reverse: boolean; family: Family; select: (id: string) => void; sample?: boolean;
+}) {
   const [index, setIndex] = useState(0);
   const [view, change] = useState<PathView>(family==="Bindings" ? "Roles" : "Source evidence");
   const [inspect, focus] = useState<number | null>(null);
@@ -34,24 +58,6 @@ export function AccessTrace({ page, root, reverse, family, select }: {
     setIndex(next);
     focus(null);
   }
-  useEffect(() => {
-    const controller = new AbortController();
-    const direction = reverse ? "reverse" : "forward";
-    api.queryGraph({
-      scan_id: page.scan_id, snapshot_generation: page.snapshot_generation!, roots: [root], direction,
-      max_nodes: 96, max_edges: 192, max_depth: family==="Bindings" ? 1 : 3, timeout_ms: 2500, relationship_types: relations[family],
-      include_roots: true, traversable_only: family!=="Bindings", include_attack_paths: false,
-    }, { signal: controller.signal }).then(graph => {
-      if (controller.signal.aborted) return;
-      if (graph.scan_id !== page.scan_id || graph.tenant_id !== page.tenant_id || graph.snapshot_generation !== page.snapshot_generation
-        || graph.roots.length !== 1 || graph.roots[0] !== root || graph.direction !== direction) return setResult(null);
-      setResult({ ...accessPaths(graph, root, reverse, family, Date.parse(page.created_at || "")), graph });
-    }).catch(() => { if (!controller.signal.aborted) setResult(null); });
-    return () => controller.abort();
-  }, [page, root, reverse, family]);
-
-  if (result === undefined) return <p role="status">Tracing {family.toLowerCase()} links…</p>;
-  if (!result || !result.nodes.has(root)) return <p role="alert">This asset or snapshot is unavailable. Refresh the inventory or choose an active asset.</p>;
   const { nodes, paths, graph, limited } = result;
   const path = paths[index];
   const current = nodes.get(root)!;
@@ -83,16 +89,22 @@ export function AccessTrace({ page, root, reverse, family, select }: {
   const query = new URLSearchParams({ scan: graph.scan_id, asset: target });
   return <>
     <div className={s.line}>
-      <h2>{family==="Bindings" ? (reverse ? "Who has a role on" : "Where are roles assigned to") : reverse ? "What reaches" : "What can be reached from"} {current.label}?</h2>
+      <h2>{family==="Bindings" ? (reverse ? "Who has a role on" : "Where are roles assigned to")
+        : family==="Configuration" ? (reverse ? "What links to" : "What is linked from")
+        : reverse ? "What reaches" : "What can be reached from"} {current.label}?</h2>
       {path && <div className={s.buttons}>
         <button disabled={!index} aria-label="Previous path" onClick={() => go(index-1)}><ChevronLeft size={16}/></button>
         <span aria-live="polite">Path {index+1} of {paths.length}{partial ? "+" : ""}</span>
         <button disabled={index+1 >= paths.length} aria-label="Next path" onClick={() => go(index+1)}><ChevronRight size={16}/></button>
       </div>}
     </div>
+    {result.unverified > 0 && <p role="status" className={s.warn}>
+      Privilege estimates hidden · Rescan with resource grants to verify access.
+    </p>}
     {partial && <p role="status" className={s.warn}>Partial view · More paths may exist. Select an intermediate node to continue.</p>}
+    {family === "Access" && current.entity_type === "account" && <p className={s.warn}>See Configuration for identities in this account. Placement alone does not grant access.</p>}
     {family === "Bindings" && <p className={s.warn}>Direct cloud assignments only. A role can be limited by conditions or denies. Effective access and runtime use remain unconfirmed.</p>}
-    {family === "Access" && analysis?.status !== "complete" && <p className={s.warn}>
+    {!sample && family === "Access" && analysis?.status !== "complete" && <p className={s.warn}>
       Permission analysis {analysis?.status?.replaceAll("_", " ") ?? "unavailable"}
       {analysis?.observed?.incomplete_principals ? ` · ${analysis.observed.incomplete_principals} incomplete principals` : ""}. Review source grants.
     </p>}
