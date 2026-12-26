@@ -152,3 +152,26 @@ def test_isolated_graph_timings_have_headroom_on_large_plans(tmp_path):
     # The serial budgets alone took 51 seconds in multiple hosted runs.
     assert (min(map(len, shards[1:])) - len(shards[0])) * 16 / 4 >= 51
     assert sorted(p for shard in shards for p in shard) == sorted(files)
+
+
+def test_export_cache_and_independent_estate_builds_do_not_share_a_single_runner():
+    from scripts.ci_pytest_workers import distribution
+    from scripts.pytest_ci_plan import DURATIONS_FILE, discover_test_files, load_durations, plan_shards
+
+    # Run 51984312130, shard 14. These five suites alone took 519 worker-seconds.
+    heavy = {
+        "tests/test_demo_estate_suppression_parity.py": 167,
+        "tests/test_serving_evidence_views.py": 111,
+        "tests/test_demo_estate_one_count_source.py": 101,
+        "tests/test_graph_export_canonical_parity.py": 85,
+        "tests/test_demo_store_isolation.py": 55,
+    }
+    files = discover_test_files(ROOT / "tests")
+    shards = plan_shards(files, total=18, durations=load_durations(DURATIONS_FILE))
+    loads = [sum(heavy.get(p.relative_to(ROOT).as_posix(), 0) for p in shard) for shard in shards]
+    assert sum(loads) == sum(heavy.values())
+    assert max(loads) <= sum(heavy.values()) / 2, loads
+    # The showcase cache is process-local. Keep its readers on one worker.
+    export = "tests/test_graph_export_canonical_parity.py"
+    assert distribution([export]) == "loadfile"
+    assert distribution([export, "tests/test_demo_estate_suppression_parity.py"]) == "worksteal"

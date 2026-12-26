@@ -594,7 +594,8 @@ that adds their times instead of comparing them. A max refresh retains modules
 not measured by the later run, and never changes which tests are selected.
 
 Python weights use the per-module maximum from merge-group runs `44926518668`
-and `44928011052`; Postgres weights use the maximum across runs
+and `44928011052`, with shard 14 refreshed using `--max-existing` from
+run `51984312130`. Postgres weights use the maximum across runs
 `51887340895`, `51882298933` and `51884421114`. Refresh Python from
 only the main correctness step, excluding shard zero's later isolated timing
 gates. These weights estimate work, not guaranteed queue latency. The two
