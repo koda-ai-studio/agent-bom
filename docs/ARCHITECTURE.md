@@ -1,14 +1,27 @@
 # Architecture
 
-AI supply-chain BOM: supported agents, MCP servers and AI packages, and what each one can reach.
-
-agent-bom is one Python package (`src/agent_bom/`) with four entry points that
-share the same scanners, graph and stores, plus a separate Next.js UI (`ui/`)
-that talks to the REST API over HTTPS. The product story (intake → scan →
-evidence → control → artifacts) is in [the evidence workflow](#end-to-end-evidence-workflow);
-the repository map is in [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md).
+Start with a scan to see which agents, tools and packages are present. Add the
+control plane for shared evidence. Route calls through a gateway when you need
+runtime policy enforcement. Defender is a view in that control plane. It uses
+the same gateway records and fleet controls, with no extra service to deploy.
 
 ## System overview
+
+| Operator question | Where to look | What the evidence supports |
+|---|---|---|
+| What do we own? | Scan → Inventory | Assets observed in the selected scope. Check collection gaps before treating anything as absent. |
+| What could reach it? | Graph → Access | Recorded relationships and modeled paths. Inspect the source and direction of each hop. |
+| What did the gateway see? | Runtime → Gateway | Submitted decisions. An allowed call can still fail upstream. |
+| What needs a response? | Runtime → Defender | Select a session, inspect the reported identity and policy, then confirm the exact agent in Fleet. |
+| Did containment work? | Defender → Response & retest | The isolated policy must deny the target and allow a control. Check fresh gateway logs separately for live enforcement. |
+
+A standalone scan needs no running dashboard. The Next.js dashboard calls the
+REST API. The API checks tenant and permissions before reading the activity
+ledger or changing Fleet. Optional AI can order evidence checks. Only an
+administrator can request quarantine from Defender.
+[Investigate a decision and review rollback](SELF_GOVERNANCE.md#investigate-a-gateway-decision).
+
+### Service boundaries
 
 Arrows are Python imports or calls in the current source, except the dashed
 UI arrow, which is HTTPS.
@@ -56,6 +69,8 @@ flowchart TB
 | MCP server | `agent-bom mcp server` | MCP transport auth and strict tool arguments | local or control-plane stores, by mode |
 | REST API + UI | `agent-bom serve` or Helm | middleware: authentication (API key, OIDC, SAML, trusted proxy), RBAC (`rbac.py`), tenant scope, body and rate limits, audit | SQLite single node; Postgres with row-level security for shared deployments |
 | Gateway / proxy | `agent-bom proxy …` or `agent-bom gateway serve` | listener auth, policy, detectors, rate limits, audit | runtime audit stores; optional control-plane sink |
+
+See the [end-to-end evidence workflow](#end-to-end-evidence-workflow) and [repository map](PROJECT_STRUCTURE.md).
 
 ## Layers and dependency rules
 
