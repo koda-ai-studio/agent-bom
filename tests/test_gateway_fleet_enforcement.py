@@ -2,7 +2,7 @@
 
 The fleet roster's QUARANTINED lifecycle state was advisory-only — an operator
 could quarantine a compromised or under-review agent but it kept relaying. These
-tests cover the opt-in enforcement: `enforce` blocks every call from a
+tests cover the enforcement modes: `enforce` blocks every call from a
 quarantined agent, `warn` audits it, `off` stays advisory, and a fleet-store
 failure blocks in enforce mode.
 """
@@ -116,19 +116,34 @@ def test_off_is_advisory_no_block():
     assert resp.status_code == 200 and resp.json().get("result") == {"ok": True}
 
 
-def test_fleet_store_failure_fails_closed():
+@pytest.mark.parametrize("mode", ["enforce", "warn", "off"])
+def test_fleet_store_failure_respects_enforcement_mode(mode):
+    lookups = []
+    audit: list[dict[str, Any]] = []
+
     class _Boom:
         def get(self, *a, **k):
+            lookups.append(True)
             raise RuntimeError("store down")
 
         def list_by_tenant(self, *a, **k):
             return []
 
     set_fleet_store(_Boom())
-    client = TestClient(create_gateway_app(_settings("enforce")))
+    client = TestClient(create_gateway_app(_settings(mode, audit=audit)))
     resp = client.post("/mcp/filesystem", json=_call("token-a"))
-    assert _is_blocked(resp)
-    assert resp.json()["error"]["data"]["policy_source"] == "fleet_lookup_unavailable"
+    events = [e for e in audit if e.get("action") in {"gateway.fleet_warned", "gateway.fleet_blocked"}]
+    if mode == "enforce":
+        assert _is_blocked(resp)
+        assert resp.json()["error"]["data"]["policy_source"] == "fleet_lookup_unavailable"
+    else:
+        assert resp.status_code == 200 and resp.json().get("result") == {"ok": True}
+    if mode == "off":
+        assert not events and not lookups
+    else:
+        assert lookups and len(events) == 1
+        assert events[0]["action"] == ("gateway.fleet_blocked" if mode == "enforce" else "gateway.fleet_warned")
+        assert events[0]["reason"] == "fleet identity lookup unavailable"
 
 
 # ── Identity revocation for non-managed callers (JWT / opaque tokens) ──────────

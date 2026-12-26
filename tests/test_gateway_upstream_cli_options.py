@@ -65,3 +65,12 @@ def test_help_documents_flags_defaults_and_environment():
     for key in OPTIONS:
         assert "--" + key.replace("_", "-") in result.output
         assert "AGENT_BOM_GATEWAY_" + key.upper() in "".join(result.output.split())
+
+
+def test_fleet_help_distinguishes_quarantine_and_lookup_failure():
+    result = CliRunner().invoke(gateway_group, ["serve", "--help"])
+    assert result.exit_code == 0
+    option = " ".join(result.output.split("--fleet-enforcement", 1)[1].split("--", 1)[0].split())
+    assert "'enforce' blocks calls from quarantined agents and blocks calls if the fleet lookup fails" in option
+    assert "'warn' audits both cases without blocking" in option
+    assert "'off' skips this check" in option
