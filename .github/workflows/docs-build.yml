@@ -52,7 +52,7 @@ jobs:
 
       - name: Install Playwright browser
         working-directory: ui
-        run: npx playwright install chromium
+        run: npx playwright install chromium --only-shell
 
       - name: Record demo sample data from product-proof fixtures
         working-directory: ui
@@ -62,13 +62,19 @@ jobs:
         working-directory: ui
         run: node scripts/static-demo-leak-scan.mjs out
 
-      - name: Click through the demo with no API behind it
+      # Both checks serve the finished export on independent loopback
+      # ports. Wait for both and block publication on either failure.
+      - name: Verify offline demo navigation and investigation
         working-directory: ui
-        run: node scripts/verify-static-demo.mjs --out out --base-path /agent-bom/demo
-
-      - name: Browser checks on the demo's investigation journey
-        working-directory: ui
-        run: npm run test:static-demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/verify-static-demo.mjs --out out --base-path /agent-bom/demo &
+          walk=$!
+          status=0
+          npm run test:static-demo || status=$?
+          wait "$walk" || status=$?
+          exit "$status"
 
       - name: Place demo under the docs site
         run: |

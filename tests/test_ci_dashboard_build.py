@@ -95,7 +95,7 @@ def test_standalone_reuses_only_type_metadata_from_main():
     build = next(s for s in steps if s.get("id") == "build")
     assert steps.index(restore) < steps.index(build) < steps.index(save)
     assert "npm ci" in build["run"] and "npm run build" in build["run"]
-    assert save["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    assert save["if"] == "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')"
     assert save["with"]["path"] == restore["with"]["path"] == "ui/.next/cache/.tsbuildinfo"
     prefix = restore["with"]["restore-keys"].strip()
     assert "runner.os" in prefix and "ui/package-lock.json" in prefix and "ui/tsconfig.json" in prefix

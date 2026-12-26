@@ -322,8 +322,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Bound the first fetch, even when the connection never makes progress.
+      # Only the checkout can retry. Both paths require the same source.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: source
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &security-history
           # The Docker base-image policy gate uses `git blame --porcelain` to
           # read the commit timestamp of `# pending-digest` markers and reject
           # them past 24h. A shallow checkout (the default fetch-depth=1) makes
@@ -333,6 +338,19 @@ jobs:
           # check_version_alignment.py verifies PUBLISHED_VERSION names a real
           # release tag; the shallow docs-only checkout needs tags for that.
           fetch-tags: true
+          # Preserve blame, release tags and base lockfiles. Historical
+          # file contents are fetched only when a guard requests them.
+          filter: blob:none
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Retry incomplete security checkout
+        if: steps.source.outcome != 'success'
+        with: *security-history
+
+      - &verify-source
+        name: Verify source
+        id: verified
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       # Static guard against the two release-workflow startup_failure classes
       # that GitHub reports with no logs and actionlint does not model:
@@ -585,7 +603,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Ratchets read trusted base files and the source gate uses a merge
+          # base. Keep all commits and fetch older file contents on demand.
           fetch-depth: 0
+          filter: blob:none
 
       - name: Documentation-only lint skip
         if: needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true'
@@ -1037,8 +1058,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+      # Queue-proven pushes skip this build. Let the existing nightly build
+      # on main refresh incremental type data without another runner.
       - name: Save dashboard type metadata
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ui/.next/cache/.tsbuildinfo
@@ -1574,7 +1597,7 @@ jobs:
 
   # Full correctness on 3.13 for PRs and merge groups,
   # in parallel. scripts/pytest_ci_plan.py assigns every test module to
-  # exactly one shard, so the shards together run the full suite. Sixteen
+  # exactly one shard, so the shards together run the full suite. Eighteen
   # shards keep each one near three minutes, so the queue can merge in about
   # five; the demo-estate bootstrap suites are split into modules that each
   # fit one shard.
@@ -1594,7 +1617,26 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A single stalled connection held a shard for 135s before git
+      # retried. Limit only the first checkout. Failure of the second
+      # checkout or a mismatched event commit must fail the job.
+      - &checkout-source
+        name: Check out source
+        id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - &retry-checkout
+        name: Retry incomplete checkout
+        if: steps.source.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - *verify-source
 
       - uses: ./.github/actions/setup-python
         with:
@@ -1630,7 +1672,7 @@ jobs:
       # Keep the non-pytest guards too.
       - name: Graph accuracy fixture guard (#2259)
         if: >-
-          always() && matrix.shard == 0 && (
+          always() && steps.verified.outcome == 'success' && matrix.shard == 0 && (
             needs.changes.result != 'success' ||
             needs.changes.outputs.python == 'true'
           )
@@ -1657,7 +1699,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
 
       - uses: ./.github/actions/setup-python
         with:
@@ -2049,8 +2093,10 @@ jobs:
             uv run alembic -c deploy/supabase/postgres/alembic.ini upgrade head
 
       # init.sql requires the cluster roles created by provisioning and migration.
+      # Keep this serial proof off the runner that rebuilds the entire
+      # demo estate. Partition 2 had the most headroom across eight runs.
       - name: Verify populated tenant job key upgrades
-        if: matrix.partition == 1
+        if: matrix.partition == 2
         env:
           AGENT_BOM_TEST_ADMIN_URL: postgresql://postgres:testpass@127.0.0.1:5432/postgres
         run: uv run pytest tests/test_jobs_key_migration.py -q --tb=short

@@ -252,3 +252,68 @@ def test_only_result_checks_use_lightweight_runners() -> None:
         assert job["permissions"] == {"contents": "read"}
         assert job["timeout-minutes"] <= 5
         assert all("run" in step and "uses" not in step for step in job["steps"])
+
+
+def test_dashboard_type_metadata_can_only_be_seeded_by_trusted_main_builds() -> None:
+    job = _ci()["jobs"]["ui-standalone"]
+    save = next(step for step in job["steps"] if step.get("name") == "Save dashboard type metadata")
+    for event in EVENTS:
+        for context in _contexts(event):
+            if event == "schedule":
+                assert _runs(job, context)
+            for ref in ("refs/heads/main", "refs/heads/other", "refs/pull/17/merge"):
+                context["github"].ref = ref
+                trusted = ref == "refs/heads/main" and event in ("push", "schedule")
+                assert _runs(save, context) == trusted
+
+
+def test_full_shard_retries_only_checkout_and_checks_the_event_commit_before_local_actions() -> None:
+    steps = _ci()["jobs"]["test-shard"]["steps"]
+    first, retry, verify, setup = steps[:4]
+    assert first["timeout-minutes"] == 1
+    assert first["continue-on-error"] is True
+    assert first["uses"].startswith("actions/checkout@")
+    assert retry["uses"] == first["uses"]
+    assert retry["with"] == first["with"] == {"persist-credentials": False}
+    assert "if" not in first
+    for outcome in ("success", "failure", "skipped"):
+        steps_context = SimpleNamespace(**{first["id"]: SimpleNamespace(outcome=outcome)})
+        assert _runs(retry, {"steps": steps_context}) == (outcome != "success")
+    assert verify["run"].strip() == 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"'
+    assert "if" not in verify and "if" not in setup
+    assert setup["uses"] == "./.github/actions/setup-python"
+    assert not any(s.get("continue-on-error") for s in steps[1:])
+    assert "if" not in _step(_ci()["jobs"]["test-shard"], "Run full correctness shard")
+    for step in steps[3:]:
+        if "always()" in step.get("if", ""):
+            assert f"steps.{verify['id']}.outcome == 'success'" in step["if"]
+
+
+def test_security_preserves_history_and_tags_without_fetching_all_historical_blobs() -> None:
+    checkout = _ci()["jobs"]["security"]["steps"][0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    options = checkout["with"]
+    assert options["filter"] == "blob:none"
+    assert options["fetch-tags"] is True
+    assert options["fetch-depth"] == "${{ needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true' && 1 || 0 }}"
+
+
+def test_graph_budget_uses_the_same_verified_checkout_as_correctness() -> None:
+    jobs = _ci()["jobs"]
+    graph = jobs["graph-performance"]["steps"]
+    assert graph[:3] == jobs["test-shard"]["steps"][:3]
+    assert graph[3]["uses"] == "./.github/actions/setup-python"
+    assert not any(step.get("continue-on-error") for step in graph[1:])
+    assert "if" not in _step(jobs["graph-performance"], "Run measured graph scale assertion")
+
+
+def test_security_checkout_retry_keeps_the_same_history_and_cannot_skip_scanners() -> None:
+    jobs = _ci()["jobs"]
+    steps = jobs["security"]["steps"]
+    first, retry, verify = steps[:3]
+    assert first["id"] == "source" and "if" not in first
+    assert first["timeout-minutes"] == 1 and first["continue-on-error"] is True
+    assert retry["uses"] == first["uses"] and retry["with"] == first["with"]
+    assert retry["if"] == "steps.source.outcome != 'success'"
+    assert verify == jobs["test-shard"]["steps"][2]
+    assert not any(step.get("continue-on-error") for step in steps[1:])

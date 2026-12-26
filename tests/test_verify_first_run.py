@@ -259,3 +259,32 @@ def test_server_lifecycle_owns_python_instead_of_a_console_launcher(tmp_path, mo
     assert calls[0][1]["env"] == env
     verify_first_run._stop_server(child)
     assert stopped == ["terminate", "wait"]
+
+
+@pytest.mark.parametrize(("failures", "probes", "success"), [(0, 1, True), (1, 2, True), (2, 2, False)])
+def test_browser_setup_repairs_missing_libraries_once_and_requires_launch(failures, probes, success):
+    import subprocess
+    from pathlib import Path
+
+    import yaml
+
+    workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/first-run.yml").read_text())
+    steps = workflow["jobs"]["journey"]["steps"]
+    install = next(step for step in steps if step.get("name") == "Install browser test driver")
+    assert "chromium.launch()" in install["run"]
+    stub = """
+    FIRST_RUN_PYTHON=driver
+    attempts=0
+    driver() {
+        if [[ "$1" == "-m" ]]; then echo "$*"; return; fi
+        attempts=$((attempts + 1))
+        echo launch
+        (( attempts > failures ))
+    }
+    """
+    result = subprocess.run(["bash", "-euc", f"failures={failures}\n" + stub + install["run"]], capture_output=True, text=True)
+    expected = ["-m playwright install chromium --only-shell", "launch"]
+    if probes == 2:
+        expected.extend(["-m playwright install --with-deps chromium --only-shell", "launch"])
+    assert result.stdout.splitlines() == expected
+    assert (result.returncode == 0) == success

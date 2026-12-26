@@ -81,7 +81,23 @@ jobs:
               env.write(f"FIRST_RUN_PYTHON={python}\n")
           PY
       - name: Install browser test driver
-        run: '"$FIRST_RUN_PYTHON" -m playwright install --with-deps chromium'
+        run: |
+          set -euo pipefail
+          "$FIRST_RUN_PYTHON" -m playwright install chromium --only-shell
+          # Host provisioning can take minutes on Windows. Check the actual
+          # headless browser first. Never retry or skip the journey itself.
+          probe() {
+            "$FIRST_RUN_PYTHON" - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as playwright:
+              with playwright.chromium.launch() as browser:
+                  browser.new_page().close()
+          PY
+          }
+          if ! probe; then
+            "$FIRST_RUN_PYTHON" -m playwright install --with-deps chromium --only-shell
+            probe
+          fi
       - name: Verify uvx repository scan, incomplete evidence and browser handoff
         run: |
           "$FIRST_RUN_PYTHON" scripts/verify_first_run.py \
