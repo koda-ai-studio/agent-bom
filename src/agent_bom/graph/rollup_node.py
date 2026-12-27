@@ -101,7 +101,7 @@ class ScopeIndex:
             "issue_count": len(kept),
             "severity_counts": dict(Counter(row["severity"] for row in kept)),
             "exclude_node_ids": list(exclude_node_ids),
-            "sole_finding": {"label": kept[0]["label"], "severity": kept[0]["severity"]} if len(kept) == 1 else None,
+            "sole_finding": {field: kept[0][field] for field in ("issue_key", "label", "severity")} if len(kept) == 1 else None,
         }
 
 

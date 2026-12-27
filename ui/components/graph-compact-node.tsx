@@ -8,7 +8,7 @@ import { NAME_LINES, PHONE_NAME_LINES } from "@/lib/graph-caption-geometry";
 import { stacksOnPhone } from "@/lib/graph-portrait-layout";
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { Handle, Position, useNodeId, useUpdateNodeInternals } from "@xyflow/react";
-import { Crown, Diamond, FolderGit2 } from "lucide-react";
+import { Crown, Diamond, FolderGit2, Laptop } from "lucide-react";
 import { GraphInternetGlobe } from "@/components/graph-internet-globe";
 import type { LineageNodeData } from "@/components/lineage-nodes";
 import { GraphPackageGlyph } from "@/components/graph-package-glyph";
@@ -28,7 +28,7 @@ import { compactScopeCaption } from "@/lib/graph-compact-scope";
 import { ANCHOR_GLYPH_SCALE, COMPACT_GLYPH_SCALE, PHONE_GLYPH_SCALE } from "@/lib/graph-compact-glyph";
 
 /** Presentation flags shared with the bounded story layout. */
-export type CompactNodePresentation = { pathPresentation?: boolean | undefined; scopeAdmin?: {label: string; inspect: () => void} | undefined; scopeFindingLabel?: boolean | undefined; scopePeers?: { id: string; label: string; inspect: () => void }[] | undefined; scopePorts?: boolean | undefined; captionAbove?: boolean | undefined; phoneLinear?: boolean | undefined; roomyName?: boolean | undefined; connectedScope?: boolean | undefined; readingFocus?: boolean | undefined };
+export type CompactNodePresentation = { sampleOrigin?: boolean | undefined; pathPresentation?: boolean | undefined; scopeAdmin?: {label: string; inspect: () => void} | undefined; scopeFindingLabel?: boolean | undefined; scopePeers?: { id: string; label: string; inspect: () => void }[] | undefined; scopePorts?: boolean | undefined; captionAbove?: boolean | undefined; phoneLinear?: boolean | undefined; roomyName?: boolean | undefined; connectedScope?: boolean | undefined; readingFocus?: boolean | undefined };
 
 export type CompactNodeTone = { data: LineageNodeData; borderClass: string; bgClass: string; ringClass: string; iconClass: string; source?: boolean; target?: boolean };
 
@@ -101,6 +101,7 @@ function statedTypeLine(data: LineageNodeData, title: string): string {
   const caption = data.evidenceFlow ? mcpNodeCaption(data, title) : null;
   if (data.nodeType === "misconfiguration" && data.attributes?.finding_kind === "iac") return "IaC finding";
   // A recorded agent type (workflow, assistant, ...) says more than the generic client role.
+  if (data.sampleOrigin) return "Local sample";
   if (data.pathPresentation && data.attributes?.tool_class === "shell") return "Shell command execution";
   if (data.pathPresentation && data.entityType === "credential") return "Exposed credential reference";
   if (data.nodeType === "agent" && data.agentType) return topologyAgentTypeLabel(data.agentType);
@@ -203,15 +204,15 @@ export function CompactGraphNode({ data, borderClass, bgClass, ringClass, iconCl
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [nodeId, updateNodeInternals, data.phoneLayout, data.phoneSide, data.phoneLinear, data.label]);
   const repository = graphRepositoryContext(data);
-  const Icon = repository ? FolderGit2 : nodeGlyph(data.nodeType, data.attributes, data.entityType, data.dimensions?.cloud_provider);
-  // The path view names the provider in its type line; a corner mark there would sit on the crown.
-  const provider = repository?.source ?? (showsProviderMark(data) && !data.pathPresentation ? entitySource(data) : null);
+  const Icon = data.sampleOrigin ? Laptop : repository ? FolderGit2 : nodeGlyph(data.nodeType, data.attributes, data.entityType, data.dimensions?.cloud_provider);
+  // Keep the provider beside the asset, clear of top-centre classification markers.
+  const provider = repository?.source ?? (showsProviderMark(data) && !data.sampleOrigin ? entitySource(data) : null);
   const severity = findingSeverity(data);
   const { badges, ring } = nodeBadges(data);
   const anchor = isInternetAnchor(data);
   const outline = ["role", "credential", "policy", "accessPolicy"].includes(data.nodeType) ? borderClass.replace(/\bborder-dashed\b/g, "") : borderClass;
   const glyph = anchor ? ANCHOR_GLYPH : data.phoneLayout ? PHONE_GLYPH : data.readingFocus ? glyphSize(1) : GLYPH, icon = data.phoneLayout ? PHONE_ICON : ICON;
-  const fullTitle = typeof data.attributes?.display_title === "string" && data.attributes.display_title.trim() ? data.attributes.display_title : data.label;
+  const fullTitle = data.sampleOrigin ? "Sample workspace" : typeof data.attributes?.display_title === "string" && data.attributes.display_title.trim() ? data.attributes.display_title : data.label;
   // A prose finding draws its short preview; the full title stays in the tooltip, drawer and assistive text.
   const preview = ["misconfiguration", "vulnerability"].includes(data.nodeType) ? prosePreview(fullTitle, data.roomyName && (!data.phoneLayout || data.phoneLinear)) : fullTitle;
   const scope = data.rollup ? compactScopeCaption(data.rollup) : null;
@@ -228,7 +229,8 @@ export function CompactGraphNode({ data, borderClass, bgClass, ringClass, iconCl
       {anchor ? <GraphInternetGlobe />
         : <GraphPackageGlyph ecosystem={data.nodeType === "package" ? badges.find(badge => badge.kind === "ecosystem")?.value : undefined}
           fallback={<Icon aria-hidden="true" style={{ width: icon, height: icon }} className={iconClass} strokeWidth={1.6} />} />}
-      {provider && <GraphProviderMark source={provider} attributes={repository ? undefined : data.attributes} className="graph-provider-mark-node graph-provider-mark-compact absolute" />}
+      {provider && <GraphProviderMark source={provider} attributes={repository ? undefined : data.attributes} className="graph-provider-mark-node graph-provider-mark-compact absolute"
+        style={data.pathPresentation ? { left: "-30%", right: "auto", top: "-27%", width: "60%", height: "60%" } : {}} />}
       <Markers data={data} />
       <FindingDisclosure data={data} />
       {held && <span data-testid="graph-held-connections" className="sr-only">{held}</span>}

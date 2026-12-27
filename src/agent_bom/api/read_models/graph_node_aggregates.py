@@ -26,6 +26,7 @@ class GraphRollupAggregate(ReadModel):
 class GraphSoleFinding(ReadModel):
     """The one disclosed issue, named so a path can say what it is without another read."""
 
+    issue_key: str | None = None
     label: str
     severity: str
 

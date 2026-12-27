@@ -207,3 +207,14 @@ it("leaves a downward link from below the caption, not from the icon, so it neve
   expect(down.closest(".graph-entity-glyph")).toBeNull();
   expect(down.parentElement?.hasAttribute("data-compact-node")).toBe(true);
 });
+
+it("identifies a path asset by its recorded vendor, never by the asset name", () => {
+  const Renderer = lineageNodeTypes.serverNode;
+  const data = { label: "AWS production", nodeType: "server" as const, semanticLayout: true, pathPresentation: true, scopePorts: true };
+  const { container, rerender } = render(<ReactFlowProvider><Renderer data={data} /></ReactFlowProvider>);
+  expect(container.querySelector("[data-agent-source]")).toBeNull();
+  rerender(<ReactFlowProvider><Renderer data={{ ...data, attributes: { cloud_provider: "aws" } }} /></ReactFlowProvider>);
+  expect(container.querySelector('[data-agent-source="aws"]')).not.toBeNull();
+  rerender(<ReactFlowProvider><Renderer data={{ ...data, attributes: { cloud_provider: "aws", vendor: "azure" } }} /></ReactFlowProvider>);
+  expect(container.querySelector("[data-agent-source]")).toBeNull();
+});

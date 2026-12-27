@@ -30931,6 +30931,17 @@
         "additionalProperties": true,
         "description": "The one disclosed issue, named so a path can say what it is without another read.",
         "properties": {
+          "issue_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Key"
+          },
           "label": {
             "title": "Label",
             "type": "string"

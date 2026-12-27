@@ -32,6 +32,14 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
       await expect(canvas.locator('[data-finding-disclosure][data-finding-count-severity="critical"]')).toHaveCount(0);
       await expect(canvas.locator('.react-flow__node[data-id="tool:exec"]')).toBeVisible();
       await expect(canvas.locator('.react-flow__node[data-id="cred:aws"]')).toBeVisible();
+      const collapse = page.getByRole("button", { name: "Collapse findings", exact: true });
+      await expect(canvas.getByText("CVE-2024-37891", { exact: true })).toBeVisible();
+      await collapse.click();
+      await expect(canvas.locator('[data-graph-entity="finding-group"]')).toHaveCount(0);
+      await expect(canvas.locator('[data-internet-anchor]')).toHaveCount(1);
+      await expect(canvas.locator('[data-relationship="can_access"]')).toHaveCount(1);
+      await page.getByRole("button", { name: "Expand findings", exact: true }).click();
+      await expect(canvas.getByText("CVE-2024-37891", { exact: true })).toBeVisible();
       const uses = canvas.locator('.react-flow__edge').filter({ has: page.locator('[data-relationship="uses"]') }).first();
       await expect(uses.locator(".react-flow__edge-path")).toHaveCSS("stroke", theme === "dark" ? "rgb(139, 150, 170)" : "rgb(107, 119, 140)");
       await uses.focus();

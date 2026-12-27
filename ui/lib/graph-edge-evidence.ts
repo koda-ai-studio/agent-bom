@@ -37,6 +37,12 @@ function enveloped(evidence: Record<string, unknown>) {
 export function graphEdgeEvidence(evidence: Record<string, unknown>) {
   // Prefer the recorded envelope; the heuristics below serve pre-envelope snapshots.
   const envelope = enveloped(evidence);
+  // Inventory can establish a shared server without observing which
+  // credential a tool used. Preserve explicit runtime and denial evidence.
+  if (evidence.mapping_method === "server_scope_conservative" && (!envelope || envelope.mode === "static")
+    && evidence.blocked !== true && evidence.runtime_observed_state !== "blocked") {
+    return { label: "Inferred from shared server", mode: "inferred" as const, source: text(evidence.source), blocked: false };
+  }
   if (envelope) return envelope;
   const labels = new Set<string>();
   for (const value of [evidence.evidence_tier, evidence.evidence_basis, evidence.basis]) {
