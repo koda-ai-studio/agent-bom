@@ -65,3 +65,16 @@ it("explains that changing layers leaves an estate rollup and restores focus on 
   fireEvent.keyDown(window, {key: "Escape"});
   expect(toggle).toHaveFocus();
 });
+
+it("distinguishes hidden layers from no matches while moving out of a rollup", () => {
+  const filters = createExpandedGraphFilters();
+  const {rerender} = render(<GraphViewControls filters={filters} agentNames={[]} onChange={vi.fn()} estateSummary />);
+  fireEvent.click(screen.getByRole("button", {name: "View & layers"}));
+  expect(screen.getAllByText(/open filtered topology/)).toHaveLength(1);
+  const layers = {...filters.layers};
+  for (const key of Object.keys(layers) as Array<keyof typeof layers>) layers[key] = false;
+  rerender(<GraphViewControls filters={{...filters, layers}} agentNames={[]} onChange={vi.fn()} validValues={valid([])} />);
+  expect(screen.getByRole("button", {name: /^Layers/})).toHaveTextContent(`0/${Object.keys(layers).length} selected`);
+  expect(screen.getByRole("status")).toHaveTextContent("All layers hidden");
+  expect(screen.queryByText(/No layers match/)).not.toBeInTheDocument();
+});

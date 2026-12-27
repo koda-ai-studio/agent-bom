@@ -27,6 +27,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
   const [tab, setTab] = useState<"filters" | "evidence">("filters");
   const panelId = useId();
   const titleId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -44,7 +45,6 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
   }, [open]);
   const selected = graphScopePresetForFilters(filters);
   const agent = filters.agentName ?? agentNames[0] ?? null;
-  const trigger = useRef<HTMLButtonElement>(null);
   const context = estateSummary ? (
     <span>Estate summary · {filters.severity ? `${filters.severity}+ severity` : "all severities"}. Choose a view or layer to open filtered topology.</span>
   ) : focusedPath ? (
@@ -74,7 +74,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           <SlidersHorizontal className="h-3.5 w-3.5 max-sm:hidden" aria-hidden="true" />
           View &amp; layers
         </button>
-        <div className="sr-only" aria-label="Active graph filters">
+        {(!open || !context || tab === "evidence") && <div className="sr-only" aria-label="Active graph filters">
           {context ?? <>
           <span>{graphScopeLabelForFilters(filters)}</span>
           <span>Layers {layerSelection(filters, validValues?.layers)}</span>
@@ -84,7 +84,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           {filters.vulnOnly && <span>Vulnerable only</span>}
           <span>Depth {filters.maxDepth} · {filters.pageSize} ranked nodes</span>
           </>}
-        </div>
+        </div>}
         <button type="button" onClick={onReset} className="graph-chip-neutral inline-flex min-h-[38px] items-center text-xs" aria-label="Reset view" title="Reset view">
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="sr-only">Reset view</span>
@@ -111,7 +111,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           </div>}
           <div id={`${titleId}-panel`} role={children ? "tabpanel" : undefined} aria-labelledby={children ? `${titleId}-tab-${tab}` : undefined} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
             {tab === "filters" || !children ? <>
-              {context && <p className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-secondary">{context}</p>}
+              {context && <p aria-label="Active graph filters" className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-secondary">{context}</p>}
               <section aria-labelledby={`${titleId}-views`} className="space-y-1.5">
                 <h3 id={`${titleId}-views`} className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">View</h3>
                 <div className="flex flex-wrap gap-1" aria-label="Graph scope presets">
