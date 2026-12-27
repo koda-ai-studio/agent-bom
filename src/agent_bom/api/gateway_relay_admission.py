@@ -327,7 +327,15 @@ async def enforce_fleet_containment(runtime: RelayRuntime, ctx: RelayContext) ->
     if not fleet_reason:
         return None
     detail = "agent quarantined in fleet roster" if fleet_reason == "fleet_quarantine" else "fleet identity lookup unavailable"
-    base = {"upstream": ctx.upstream.name, "tenant_id": ctx.tenant_id, "source_agent": ctx.source_agent, "reason": detail}
+    base = {
+        "upstream": ctx.upstream.name,
+        "tenant_id": ctx.tenant_id,
+        "source_agent": ctx.source_agent,
+        "reason": detail,
+        "policy_source": fleet_reason,
+        "tool": ctx.event_tool,
+        "trace_id": ctx.trace_meta["trace_id"],
+    }
     if mode != "enforce":
         await runtime.audit({"action": "gateway.fleet_warned", **base})
         return None

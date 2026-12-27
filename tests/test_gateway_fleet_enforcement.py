@@ -144,6 +144,7 @@ def test_fleet_store_failure_respects_enforcement_mode(mode):
         assert lookups and len(events) == 1
         assert events[0]["action"] == ("gateway.fleet_blocked" if mode == "enforce" else "gateway.fleet_warned")
         assert events[0]["reason"] == "fleet identity lookup unavailable"
+        assert events[0]["policy_source"] == "fleet_lookup_unavailable"
 
 
 # ── Identity revocation for non-managed callers (JWT / opaque tokens) ──────────
@@ -587,3 +588,21 @@ def test_quarantine_lookup_is_case_sensitive(store_kind, tmp_path):
     assert find_fleet_agent(store, "default", "Agent-Mixed-Case") is not None
     for identifier in ("agent-mixed-case", "AGENT-MIXED-CASE", "  agent-mixed-case  "):
         assert find_fleet_agent(store, "default", identifier) is None
+
+
+@pytest.mark.parametrize("mode", ["enforce", "warn"])
+def test_fleet_event_preserves_tool_and_trace_without_arguments(mode):
+    from agent_bom.runtime.gateway_events import canonicalize_gateway_enforcement_event
+
+    _seed_fleet()
+    audit = []
+    client = TestClient(create_gateway_app(_settings(mode, audit=audit)))
+    client.post("/mcp/filesystem", json=_call("token-a"))
+    (raw,) = [item for item in audit if item.get("action", "").startswith("gateway.fleet_")]
+    event = canonicalize_gateway_enforcement_event(raw)
+    assert event["tool"] == "read_file"
+    assert event["agent_id"] == "agent-a"
+    assert event["policy_source"] == "fleet_quarantine"
+    assert event["decision"] == ("deny" if mode == "enforce" else "allow")
+    assert raw["trace_id"] and event["trace_id"] == raw["trace_id"]
+    assert "/tmp/x" not in repr(raw) and "token-a" not in repr(raw)
