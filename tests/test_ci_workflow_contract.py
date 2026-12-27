@@ -1072,6 +1072,7 @@ def test_ui_first_failure_diagnostics_survive_without_retries() -> None:
     assert upload["with"]["retention-days"] <= 3
     assert set(upload["with"]["path"].splitlines()) == {
         "ui/test-results/**/trace.zip",
+        "ui/test-results/**/paint-budget.json",
         "ui/test-results/**/test-failed-*.png",
         "ui/test-results/**/error-context.md",
     }

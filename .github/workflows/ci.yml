@@ -1249,6 +1249,7 @@ jobs:
           name: ui-failure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
           path: |
             ui/test-results/**/trace.zip
+            ui/test-results/**/paint-budget.json
             ui/test-results/**/test-failed-*.png
             ui/test-results/**/error-context.md
           retention-days: 3

@@ -8,9 +8,11 @@ import inspect
 import logging
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import types
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -368,11 +370,12 @@ def _reset_runtime_state() -> None:
         mcp_server._caller_rate_windows.clear()
 
     # Only the worker's private database, never an environment-supplied path.
-    store = getattr(sys.modules.get("agent_bom.mcp_tools.scan_response"), "SCAN_RESULTS", None)
+    # A separate MCP server or reloaded module can write through a different
+    # store. Preserve the schema for every instance that has cached readiness.
     path = Path(_TEST_STATE_DIR) / "mcp-scan-results.db"
-    if path in getattr(store, "_sqlite_ready", ()):
-        store._sqlite_ready.discard(path)
-        path.unlink(missing_ok=True)
+    if path.is_file() and not path.is_symlink():
+        with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db, db:
+            db.execute("DELETE FROM mcp_scan_results")
     try:
         state_dir = Path(os.environ["AGENT_BOM_STATE_DIR"])
         (state_dir / "killswitch.json").unlink(missing_ok=True)
