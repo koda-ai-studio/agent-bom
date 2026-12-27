@@ -172,7 +172,8 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const packages = panel.getByRole("checkbox", {name: "Packages"});
     await packages.click();
     await expect(layers).toHaveText(/1\/2 on/);
-    await expect(page.locator(".react-flow__node")).toHaveCount(1);
+    await expect(page.getByRole("heading", {name: "CVE-2023-4863"})).toBeVisible();
+    await expect(page.locator('a[href="/findings?scan=snapshot&cve=CVE-2023-4863"]')).toBeVisible();
     await page.screenshot({path: info.outputPath(`layers-${theme}-${width}.png`), animations: "disabled"});
     await packages.click();
     await expect(page.locator(".react-flow__node")).toHaveCount(2);
