@@ -2,13 +2,40 @@
 
 AI supply-chain BOM: supported agents, MCP servers and AI packages, and what each one can reach.
 
-agent-bom is one Python package (`src/agent_bom/`) with four entry points that
-share the same scanners, graph and stores, plus a separate Next.js UI (`ui/`)
-that talks to the REST API over HTTPS. The product story (intake → scan →
-evidence → control → artifacts) is in [the evidence workflow](#end-to-end-evidence-workflow);
-the repository map is in [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md).
+Start with a scan to see which agents, tools and packages are present. Add the
+control plane for shared evidence. Route calls through a gateway when you need
+runtime policy enforcement. Defender is a view in that control plane. It uses
+the same gateway records and fleet controls, with no extra service to deploy.
 
 ## System overview
+
+| Workflow | Start with | What it gives you | What to verify next |
+|---|---|---|---|
+| Discovery and inventory | Local project, authorized cloud connector or fleet sync | Observed assets, sources and ownership where recorded | Check account, region, collection time and gaps in scope. |
+| Application security | Scan a repository, image, infrastructure configuration or SBOM | Findings and reports for developers and CI | Match the component, ecosystem and installed version to the affected range. |
+| Vulnerability management | Findings and advisory data | Affected versions, available fixes and prioritization signals such as KEV and EPSS | Check advisory freshness and reachability evidence. Rescan the same scope after a fix. |
+| Security graph | A persisted scan or connected inventory | Recorded relationships, modeled paths and context for each hop | Inspect source and direction. A grant alone does not establish use. |
+| Runtime enforcement | Configure a proxy or gateway and route calls through it | Policy decisions and runtime evidence | Distinguish audit from enforcement. An allowed call can fail upstream. |
+| Investigation and response | Runtime → Defender with submitted gateway activity | Session branches, exact fleet matches, administrator-confirmed quarantine and a policy retest | Confirm identity independently. Verify the target denial and control allowance, then check live gateway logs. |
+
+### How the evidence connects
+
+A lockfile can establish that an application includes an affected package.
+A deployment record can link that application to a workload. A role binding
+can link the workload to a principal at a recorded scope. Check the source
+for every link. If an identity is missing, keep the path incomplete.
+
+Gateway decisions supply a separate observation. Correlate the tenant, caller,
+source, session and trace before acting. A package finding cannot quarantine
+an agent. A policy retest cannot close a package finding.
+
+A standalone scan needs no running dashboard. The Next.js dashboard calls the
+REST API. The API checks tenant and permissions before reading the activity
+ledger or changing Fleet. Optional AI can order evidence checks. Only an
+administrator can request quarantine from Defender.
+[Investigate a decision and review rollback](SELF_GOVERNANCE.md#investigate-a-gateway-decision).
+
+### Service boundaries
 
 Arrows are Python imports or calls in the current source, except the dashed
 UI arrow, which is HTTPS.
@@ -56,6 +83,8 @@ flowchart TB
 | MCP server | `agent-bom mcp server` | MCP transport auth and strict tool arguments | local or control-plane stores, by mode |
 | REST API + UI | `agent-bom serve` or Helm | middleware: authentication (API key, OIDC, SAML, trusted proxy), RBAC (`rbac.py`), tenant scope, body and rate limits, audit | SQLite single node; Postgres with row-level security for shared deployments |
 | Gateway / proxy | `agent-bom proxy …` or `agent-bom gateway serve` | listener auth, policy, detectors, rate limits, audit | runtime audit stores; optional control-plane sink |
+
+See the [end-to-end evidence workflow](#end-to-end-evidence-workflow) and [repository map](PROJECT_STRUCTURE.md).
 
 ## Layers and dependency rules
 

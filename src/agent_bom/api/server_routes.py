@@ -21,6 +21,7 @@ from agent_bom.api.routes.compliance import router as _compliance_router
 from agent_bom.api.routes.connectors import router as _connectors_router
 from agent_bom.api.routes.credentials import router as _credentials_router
 from agent_bom.api.routes.datasets import router as _datasets_router
+from agent_bom.api.routes.defender import router as _defender_router
 from agent_bom.api.routes.demo_estate import router as _demo_estate_router
 from agent_bom.api.routes.discovery import router as _discovery_router
 from agent_bom.api.routes.enterprise import router as _enterprise_router
@@ -81,6 +82,7 @@ def register_domain_routes(application: FastAPI) -> None:
         _connectors_router,
         _credentials_router,
         _datasets_router,
+        _defender_router,
         _demo_estate_router,
         _discovery_router,
         _entitlements_router,

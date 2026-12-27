@@ -380,3 +380,26 @@ def test_sqlite_store_can_be_built_from_a_plain_temp_file():
         assert store.get(SHARED_ID, tenant_id="tenant-a") is not None
     finally:
         path.unlink(missing_ok=True)
+
+
+def test_only_one_concurrent_quarantine_claim_per_tenant_and_revision(store):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    agent = _agent("tenant-a")
+    store.put(agent)
+    store.put(agent.model_copy(update={"tenant_id": "tenant-b"}))
+    revision = agent.updated_at
+    barrier = Barrier(2)
+
+    def claim():
+        barrier.wait(timeout=10)
+        return store.quarantine_if_current(SHARED_ID, tenant_id="tenant-a", updated_at=revision)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(claim) for _ in range(2)]
+    assert sorted(item.result() for item in results) == [False, True]
+    assert store.get(SHARED_ID, tenant_id="tenant-a").lifecycle_state == FleetLifecycleState.QUARANTINED
+    assert store.get(SHARED_ID, tenant_id="tenant-b").lifecycle_state == agent.lifecycle_state
+    store.update_state(SHARED_ID, FleetLifecycleState.APPROVED, tenant_id="tenant-a")
+    assert not store.quarantine_if_current(SHARED_ID, tenant_id="tenant-a", updated_at=revision)

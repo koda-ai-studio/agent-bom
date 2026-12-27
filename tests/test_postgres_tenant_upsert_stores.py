@@ -129,3 +129,27 @@ def test_api_key_id_of_another_tenant_is_rejected_and_not_moved() -> None:
     with _as_tenant(tenant_a):
         kept = store.get(key_a.key_id)
         assert kept is not None and (kept.name, kept.tenant_id) == ("renamed by a", tenant_a)
+
+
+def test_fleet_quarantine_requires_tenant_and_current_revision():
+    from agent_bom.api.fleet_store import FleetAgent, FleetLifecycleState
+    from agent_bom.api.postgres_fleet_store import PostgresFleetStore
+
+    store = PostgresFleetStore()
+    a, b = _tenants("review")
+    agent_id = uuid4().hex
+    agent = FleetAgent(agent_id=agent_id, agent_type="custom", name="shared", tenant_id=a)
+    for tenant in (a, b):
+        with _as_tenant(tenant):
+            store.put(agent.model_copy(update={"tenant_id": tenant}))
+    with _as_tenant(a):
+        assert not store.quarantine_if_current(agent_id, tenant_id=b, updated_at=agent.updated_at)
+        assert store.quarantine_if_current(agent_id, tenant_id=a, updated_at=agent.updated_at)
+        assert not store.quarantine_if_current(agent_id, tenant_id=a, updated_at=agent.updated_at)
+        changed = store.get(agent_id, tenant_id=a)
+        assert changed.lifecycle_state == FleetLifecycleState.QUARANTINED
+        assert changed.updated_at != agent.updated_at
+        store.update_state(agent_id, FleetLifecycleState.APPROVED, tenant_id=a)
+        assert not store.quarantine_if_current(agent_id, tenant_id=a, updated_at=agent.updated_at)
+    with _as_tenant(b):
+        assert store.get(agent_id, tenant_id=b).lifecycle_state == agent.lifecycle_state

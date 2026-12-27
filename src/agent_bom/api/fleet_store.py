@@ -235,6 +235,19 @@ class InMemoryFleetStore:
                 counts[a.tenant_id] = counts.get(a.tenant_id, 0) + 1
             return [{"tenant_id": tid, "agent_count": cnt} for tid, cnt in sorted(counts.items())]
 
+    def quarantine_if_current(self, agent_id: str, *, tenant_id: str, updated_at: str) -> bool:
+        with self._lock:
+            agent = self._agents.get((normalize_tenant_id(tenant_id), agent_id))
+            if (
+                not agent
+                or agent.updated_at != updated_at
+                or agent.lifecycle_state.value not in {"approved", "discovered", "pending_review"}
+            ):
+                return False
+            agent.lifecycle_state = FleetLifecycleState.QUARANTINED
+            agent.updated_at = now_utc_iso()
+            return True
+
     def update_state(self, agent_id: str, state: FleetLifecycleState, *, tenant_id: str) -> bool:
         with self._lock:
             agent = self._agents.get((normalize_tenant_id(tenant_id), agent_id))
@@ -570,6 +583,18 @@ class SQLiteFleetStore:
     def list_tenants(self) -> list[dict[str, Any]]:
         rows = self._conn.execute("SELECT tenant_id, COUNT(*) FROM fleet_agents GROUP BY tenant_id ORDER BY tenant_id").fetchall()
         return [{"tenant_id": r[0], "agent_count": r[1]} for r in rows]
+
+    def quarantine_if_current(self, agent_id: str, *, tenant_id: str, updated_at: str) -> bool:
+        stamp = now_utc_iso()
+        with self._conn as conn:
+            result = conn.execute(
+                """UPDATE fleet_agents SET lifecycle_state = 'quarantined', updated_at = ?,
+                       data = json_set(data, '$.lifecycle_state', 'quarantined', '$.updated_at', ?)
+                   WHERE agent_id = ? AND tenant_id = ? AND updated_at = ?
+                     AND lifecycle_state IN ('approved', 'discovered', 'pending_review')""",
+                (stamp, stamp, agent_id, normalize_tenant_id(tenant_id), updated_at),
+            )
+            return result.rowcount == 1
 
     def update_state(self, agent_id: str, state: FleetLifecycleState, *, tenant_id: str) -> bool:
         # agent_id is unique only WITHIN a tenant, so the predicate must carry

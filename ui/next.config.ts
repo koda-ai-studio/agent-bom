@@ -80,6 +80,17 @@ const nextConfig: NextConfig = {
         priority: 2,
         reuseExistingChunk: true,
       };
+      // Six client chunks repeated Link. Split out its URL helpers with
+      // it so webpack does not duplicate them in every consumer instead.
+      config.optimization.splitChunks.cacheGroups.clientLinks = {
+        test: /[\\/]node_modules[\\/]next[\\/]dist[\\/](?:client[\\/](?:app-dir[\\/]link|use-merged-ref)|shared[\\/]lib[\\/](?:utils|router[\\/]utils[\\/](?:format-url|is-local-url)))\.js$/,
+        name: "client-links",
+        minChunks: 2,
+        minSize: 0,
+        enforce: true,
+        priority: 2,
+        reuseExistingChunk: true,
+      };
       // Four independent graph, scan and chart chunks include the same D3
       // color conversion tables. Keep these together across lazy routes.
       config.optimization.splitChunks.cacheGroups.chartColors = {

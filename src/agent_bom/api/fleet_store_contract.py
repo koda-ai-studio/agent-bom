@@ -57,6 +57,9 @@ class FleetStore(Protocol):
 
     # ``agent_id`` is unique only WITHIN a tenant, so the tenant is a required
     # keyword: an unscoped state change is a cross-tenant write.
+    def quarantine_if_current(self, agent_id: str, *, tenant_id: str, updated_at: str) -> bool:
+        """Claim one reviewed revision. Reject stale, missing and retired records."""
+
     def update_state(self, agent_id: str, state: FleetLifecycleState, *, tenant_id: str) -> bool:
         """Set an agent's lifecycle state; return whether it existed."""
 

@@ -167,6 +167,11 @@ Agents and MCP servers, models and AI platforms, dependencies, code, containers
 and IaC, cloud and data platforms, and a runtime MCP proxy and gateway. Exports
 are SARIF, CycloneDX, SPDX, JSON and HTML.
 
+[Choose a workflow](docs/ARCHITECTURE.md#system-overview) for discovery,
+application security, vulnerability management, graph investigation, runtime
+enforcement or incident response. The guide shows which evidence each step
+needs and what to verify before acting.
+
 <details>
 <summary>Coverage by area</summary>
 
