@@ -1854,7 +1854,7 @@ jobs:
           uv run pytest tests/test_image_keyless_verification.py -q
 
   postgres-integration:
-    name: Postgres Integration Contract (${{ matrix.partition }}/5)
+    name: Postgres Integration Contract (${{ matrix.partition }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 12
     # The suites run serially against one database, so they are split across
@@ -1864,7 +1864,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partition: [0, 1, 2, 3, 4]
+        partition: [0, 1, 2, 3, 4, 5]
     needs: changes
     # PRs and merge groups prove live Postgres/RLS.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.prose_only != 'true') && needs.changes.outputs.queue_proven != 'true' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.postgres != 'false') }}
@@ -2273,12 +2273,12 @@ jobs:
             tests/test_graph_node_aliases.py
             tests/test_graph_alias_boundaries.py
           )
-          mapfile -t TESTS < <(uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.partition }}" --total 5 --durations tests/.ci-postgres-durations.json --files "${SUITES[@]}")
+          mapfile -t TESTS < <(uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.partition }}" --total 6 --durations tests/.ci-postgres-durations.json --files "${SUITES[@]}")
           if [ "${#TESTS[@]}" -eq 0 ]; then
             echo "::error::Postgres partition ${{ matrix.partition }} selected no suites" >&2
             exit 1
           fi
-          echo "Postgres partition ${{ matrix.partition }}/5: ${#TESTS[@]} suites"
+          echo "Postgres partition ${{ matrix.partition }}/6: ${#TESTS[@]} suites"
           uv run pytest -n 0 -v --tb=short --durations=15 "${TESTS[@]}"
 
   # 3b. Alpine/musl compatibility test
