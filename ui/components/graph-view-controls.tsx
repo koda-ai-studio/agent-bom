@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode, type ComponentProps } from "react";
+import { layerSelection } from "@/components/graph-filter-groups";
 import { RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import {
   FilterPanel,
@@ -26,12 +27,13 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
   const [tab, setTab] = useState<"filters" | "evidence">("filters");
   const panelId = useId();
   const titleId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return;
     sheet.current?.focus();
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
     // Working anywhere else on the page puts the sheet away; its own toolbar (toggle, reset) keeps it open.
     const outside = (event: PointerEvent) => {
       const target = event.target as Node | null;
@@ -43,7 +45,11 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
   }, [open]);
   const selected = graphScopePresetForFilters(filters);
   const agent = filters.agentName ?? agentNames[0] ?? null;
-  const layers = Object.values(filters.layers);
+  const context = estateSummary ? (
+    <span>Estate summary · {filters.severity ? `${filters.severity}+ severity` : "all severities"}. Choose a view or layer to open filtered topology.</span>
+  ) : focusedPath ? (
+    <span>Focused path · all hop layers shown. Choose a view or layer to return to filtered topology.</span>
+  ) : null;
   const presets = [
     { id: "immediate", label: "Immediate", create: () => createImmediateGraphFilters(agent) },
     { id: "relevant", label: "Relevant paths", create: () => createFocusedGraphFilters(agent) },
@@ -59,6 +65,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
       <div className="flex flex-wrap items-start gap-2 py-1 max-sm:gap-1 max-sm:py-0.5">
         <button
           type="button"
+          ref={trigger}
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen(!open)}
@@ -67,21 +74,17 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           <SlidersHorizontal className="h-3.5 w-3.5 max-sm:hidden" aria-hidden="true" />
           View &amp; layers
         </button>
-        <div className="sr-only" aria-label="Active graph filters">
-          {estateSummary ? (
-            <span>Estate summary · {filters.severity ? `${filters.severity}+ severity` : "all severities"}. Choose a view or layer to open filtered topology.</span>
-          ) : focusedPath ? (
-            <span>Focused path · all hop layers shown. Choose a view or layer to return to filtered topology.</span>
-          ) : <>
+        {(!open || !context || tab === "evidence") && <div className="sr-only" aria-label="Active graph filters">
+          {context ?? <>
           <span>{graphScopeLabelForFilters(filters)}</span>
-          <span>{layers.filter(Boolean).length}/{layers.length} layers</span>
+          <span>Layers {layerSelection(filters, validValues?.layers)}</span>
           {filters.severity && <span>{filters.severity}+ severity</span>}
           {filters.relationshipScope !== "all" && <span>{filters.relationshipScope} relationships</span>}
           {filters.runtimeMode !== "all" && <span>{filters.runtimeMode} evidence</span>}
           {filters.vulnOnly && <span>Vulnerable only</span>}
           <span>Depth {filters.maxDepth} · {filters.pageSize} ranked nodes</span>
           </>}
-        </div>
+        </div>}
         <button type="button" onClick={onReset} className="graph-chip-neutral inline-flex min-h-[38px] items-center text-xs" aria-label="Reset view" title="Reset view">
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="sr-only">Reset view</span>
@@ -94,7 +97,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           className="fixed bottom-0 left-0 top-16 z-50 flex w-[400px] flex-col border-r border-outline bg-surface shadow-2xl outline-none max-sm:top-auto max-sm:h-[70dvh] max-sm:w-full max-sm:rounded-t-xl max-sm:border-r-0 max-sm:border-t">
           <div className="flex items-center justify-between gap-2 border-b border-outline px-4 py-3">
             <h2 id={titleId} className="text-sm font-semibold text-foreground">View &amp; layers</h2>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close view and layers" className="rounded-md p-1.5 text-ink-secondary hover:bg-surface-muted hover:text-foreground">
+            <button type="button" onClick={() => { setOpen(false); trigger.current?.focus(); }} aria-label="Close view and layers" className="rounded-md p-1.5 text-ink-secondary hover:bg-surface-muted hover:text-foreground">
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -108,6 +111,7 @@ export function GraphViewControls({ filters, onChange, agentNames, validValues, 
           </div>}
           <div id={`${titleId}-panel`} role={children ? "tabpanel" : undefined} aria-labelledby={children ? `${titleId}-tab-${tab}` : undefined} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
             {tab === "filters" || !children ? <>
+              {context && <p aria-label="Active graph filters" className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-secondary">{context}</p>}
               <section aria-labelledby={`${titleId}-views`} className="space-y-1.5">
                 <h3 id={`${titleId}-views`} className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">View</h3>
                 <div className="flex flex-wrap gap-1" aria-label="Graph scope presets">

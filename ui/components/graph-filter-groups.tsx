@@ -6,10 +6,18 @@ import type { FilterState } from "@/components/lineage-filter";
 
 export type FilterGroupId = "layers" | "severity" | "edges" | "traversal" | "agent";
 
+/** Count only layer types compatible with the other active filters. */
+export function layerSelection(filters: FilterState, available?: ReadonlySet<LineageNodeType>) {
+  const all = Object.keys(filters.layers) as LineageNodeType[];
+  if (!all.some(key => filters.layers[key])) return `0/${all.length} selected`;
+  const keys = all.filter(key => !available || available.has(key));
+  return keys.length ? `${keys.filter(key => filters.layers[key]).length}/${keys.length} on` : "No matches";
+}
+
 /** Each filter group with its current value, shown on its pill. */
-export function filterGroups(filters: FilterState, agentNames: readonly string[]): { id: FilterGroupId; label: string; summary: string }[] {
+export function filterGroups(filters: FilterState, agentNames: readonly string[], available?: ReadonlySet<LineageNodeType>): { id: FilterGroupId; label: string; summary: string }[] {
   return [
-    { id: "layers", label: "Layers", summary: `${Object.values(filters.layers).filter(Boolean).length} on` },
+    { id: "layers", label: "Layers", summary: layerSelection(filters, available) },
     { id: "severity", label: "Severity", summary: filters.severity ? `${filters.severity}+` : "all" },
     { id: "edges", label: "Edges", summary: filters.relationshipScope },
     { id: "traversal", label: "Traversal", summary: `depth ${filters.maxDepth}` },
@@ -65,9 +73,13 @@ export function LayerChoices({ layers, checked, present, query, onToggle }: {
           </label>
         ))}
       </div>
-      {!needle && (absent.length > 0 || showAbsent) && (
-        <button type="button" onClick={() => setShowAbsent(!showAbsent)} className="text-[11px] text-ink-secondary underline underline-offset-2 hover:text-foreground">
-          {showAbsent ? "Hide layers not in this graph" : `+${absent.length} layers not in this graph`}
+      {needle && !shown.length && <p role="status">No matching layer names. Try a different search.</p>}
+      {!needle && (!layers.some(layer => checked(layer.key))
+        ? <p role="status">All layers hidden. Choose a layer or Show all.</p>
+        : !shown.length && <p role="status">No layers match the current filters. Try changing severity or traversal.</p>)}
+      {!needle && absent.length > 0 && (
+        <button type="button" aria-expanded={showAbsent} onClick={() => setShowAbsent(!showAbsent)} className="text-[11px] text-ink-secondary underline underline-offset-2 hover:text-foreground">
+          {showAbsent ? "Hide layers outside current filters" : `+${absent.length} layers outside current filters`}
         </button>
       )}
     </div>

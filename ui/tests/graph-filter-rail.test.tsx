@@ -38,11 +38,43 @@ describe("View & layers rail", () => {
     expect(screen.getByRole("checkbox", { name: "Agents" })).toBeVisible();
     expect(screen.getByRole("checkbox", { name: "Packages" })).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: "Datasets" })).not.toBeInTheDocument();
-    const more = screen.getByRole("button", { name: /not in this graph/ });
+    const more = screen.getByRole("button", { name: /outside current filters/ });
     fireEvent.click(more);
     expect(screen.getByRole("checkbox", { name: "Datasets" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /Hide layers not in this graph/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Hide layers outside current filters/ }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Filter graph layers" }), { target: { value: "Data" } });
     expect(screen.getByRole("checkbox", { name: "Datasets" })).toBeVisible();
   });
+});
+
+it("counts only matching layers and distinguishes an empty search from a filtered graph", () => {
+  const filters = createExpandedGraphFilters(null);
+  filters.layers.package = false;
+  render(<FilterPanel filters={filters} onChange={vi.fn()} agentNames={[]} variant="panel" validValues={valid(["agent", "server", "package"])} />);
+  expect(screen.getByRole("button", {name: /^Layers/})).toHaveTextContent("2/3 on");
+  expect(screen.getByRole("button", {name: /outside current filters/})).toHaveAttribute("aria-expanded", "false");
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter graph layers" }), {target: {value: "unmatched-layer"}});
+  expect(screen.getByRole("status")).toHaveTextContent("No matching layer names");
+});
+
+it("explains that changing layers leaves an estate rollup and restores focus on Escape", () => {
+  render(<GraphViewControls filters={createExpandedGraphFilters()} estateSummary onChange={vi.fn()} agentNames={[]} />);
+  const toggle = screen.getByRole("button", {name: "View & layers"});
+  fireEvent.click(toggle);
+  expect(within(screen.getByRole("dialog")).getByText(/open filtered topology/)).toBeVisible();
+  fireEvent.keyDown(window, {key: "Escape"});
+  expect(toggle).toHaveFocus();
+});
+
+it("distinguishes hidden layers from no matches while moving out of a rollup", () => {
+  const filters = createExpandedGraphFilters();
+  const {rerender} = render(<GraphViewControls filters={filters} agentNames={[]} onChange={vi.fn()} estateSummary />);
+  fireEvent.click(screen.getByRole("button", {name: "View & layers"}));
+  expect(screen.getAllByText(/open filtered topology/)).toHaveLength(1);
+  const layers = {...filters.layers};
+  for (const key of Object.keys(layers) as Array<keyof typeof layers>) layers[key] = false;
+  rerender(<GraphViewControls filters={{...filters, layers}} agentNames={[]} onChange={vi.fn()} validValues={valid([])} />);
+  expect(screen.getByRole("button", {name: /^Layers/})).toHaveTextContent(`0/${Object.keys(layers).length} selected`);
+  expect(screen.getByRole("status")).toHaveTextContent("All layers hidden");
+  expect(screen.queryByText(/No layers match/)).not.toBeInTheDocument();
 });

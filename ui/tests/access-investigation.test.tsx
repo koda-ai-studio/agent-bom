@@ -159,3 +159,37 @@ it.each([{invalid:[" "]}, {invalid:[null]}, {invalid:"not-a-list"}])("rejects ma
   Object.assign(edge.evidence!, {authorization_decisions:[{action:"storage.get",binding_ids:invalid}]});
   expect(accessPaths(data,"bucket",true,"Access",snapshotTime).paths.flat()).not.toContain(edge);
 });
+
+describe("configuration paths through a shared server", () => {
+  const pathGraph = (owners: unknown) => {
+    const factory = result();
+    const link = (source: string, target: string, relationship: string) => ({
+      ...factory.edges[0]!, source, target, relationship, id: source + target,
+      evidence: { ...factory.edges[0]!.evidence, ...(relationship === "exposes_cred" ? { configured_by: owners } : {}) },
+    });
+    return { ...factory,
+      nodes: ["owner", "peer", "shared", "slot"].map(id => ({
+        ...factory.nodes[0]!, id, entity_type: id === "shared" ? "server" : id === "slot" ? "credential" : "agent",
+      })),
+      edges: [link("owner","shared","uses"), link("peer","shared","uses"), link("shared","slot","exposes_cred")],
+    };
+  };
+  it("attributes the reference only to its configuring agent in both directions", () => {
+    const graph = pathGraph(["owner"]);
+    const find = (id: string, reverse = false) => accessPaths(graph,id,reverse,"Configuration",snapshotTime).paths;
+    expect(find("peer")).toEqual([[graph.edges[1]]]);
+    expect(find("owner")[0]).toEqual([graph.edges[0],graph.edges[2]]);
+    expect(find("slot",true)).toEqual([[graph.edges[0],graph.edges[2]], [graph.edges[2]]]);
+    expect(find("shared")).toEqual([[graph.edges[2]]]);
+  });
+  it("retains two explicit contributors and rejects a malformed ownership list", () => {
+    const inbound = (owners: unknown) => accessPaths(pathGraph(owners),"slot",true,"Configuration",snapshotTime)
+      .paths.filter(path => path.length === 2).map(path => path[0]!.source);
+    expect(inbound(["peer", "owner"])).toEqual(["owner", "peer"]);
+    expect(inbound("owner")).toEqual([]);
+    expect(inbound(["owner", null])).toEqual([]);
+    expect(inbound([])).toEqual([]);
+    expect(inbound(undefined)).toEqual([]);
+    expect(accessPaths(pathGraph([]),"slot",true,"Configuration",snapshotTime).unassignedReference).toBe(true);
+  });
+});

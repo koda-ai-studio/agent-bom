@@ -104,3 +104,41 @@ for (const width of [390,1440]) {
     expect(errors).toEqual([]);
   });
 }
+
+for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
+  test(`a shared server only traces back to the configuring agent at ${width}px in ${theme}`, async ({page}, info) => {
+    await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
+    await page.setViewportSize({width, height: 940});
+    const {graph, errors} = await installAgentScopeFixture(page);
+    const scope = {scan_id: graph.scan_id, tenant_id: graph.tenant_id, snapshot_generation: "v1"};
+    const nodes = [
+      ["owner", "Deploy agent", "agent"], ["peer", "Review agent", "agent"],
+      ["shared", "Build server", "server"], ["ref", "Credential reference", "credential"],
+    ].map(([id, label, entity_type]) => ({id, label, entity_type, status: "active", dimensions: {}, attributes: {}}));
+    const edges = [
+      ["owner", "shared", "uses"], ["peer", "shared", "uses"], ["shared", "ref", "exposes_cred"],
+    ].map(([source, target, relationship]) => ({
+      id: source, source, target, relationship, direction: "directed", traversable: true, source_scan_id: scope.scan_id,
+      evidence: {freshness: "fresh", tier: "static_scan", ...(source === "shared" ? {configured_by: ["owner"]} : {})},
+    }));
+    const empty = {buckets: []};
+    await page.route("**/v1/inventory/assets**", route => route.fulfill({json: {
+      ...scope, assets: [{id: "ref", name: "Credential reference", type: "credential", relationship_count: 1}],
+      facets: {provider: empty, type: empty, environment: empty}, pagination: {limit: 6, total: 1},
+    }}));
+    await page.route("**/v1/graph/query", route => {
+      const {roots, direction} = route.request().postDataJSON();
+      return route.fulfill({json: {...scope, nodes, edges, roots, direction, stats: {}}});
+    });
+    await page.goto(`/security-graph?lens=access&scan=${graph.scan_id}`);
+    const trace = page.getByRole("region", {name: "Access investigation"});
+    await trace.getByRole("button", {name: "Configuration", exact: true}).click();
+    await expect(trace).toContainText("Some credential links stop at the server");
+    await expect(trace).toContainText("Deploy agent");
+    await expect(trace).toContainText("Path 1 of 2");
+    await expect(trace).not.toContainText("Review agent");
+    expect(await trace.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+    await page.screenshot({path: info.outputPath(`shared-${theme}-${width}.png`)});
+    expect(errors).toEqual([]);
+  });
+}
