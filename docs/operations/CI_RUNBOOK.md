@@ -338,7 +338,15 @@ the signed local-rebase workflow in `AGENTS.md`, revalidate, and push once with
 
 `.github/workflows/auto-retrigger-stranded.yml` runs on pushes to `main`, on a
 15-minute schedule and on manual dispatch from `main`.
-It first runs:
+Enable auto-merge on an approved branch instead of clicking **Update branch**.
+For a stale same-repository branch, `request-signed-refresh.yml` compares the
+event commit IDs without checking out code. It requests a refresh on `main`
+with fallback CI disabled. Only the existing trusted workflow can sign.
+If approval comes later, dispatch the main workflow with the PR number and
+`refresh_only=true` or wait for its scheduled pass. This cannot repair an
+existing merge without a matching DCO trailer.
+
+The main workflow first runs
 
 ```sh
 scripts/refresh_ready_prs.sh

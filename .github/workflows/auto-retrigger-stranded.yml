@@ -27,6 +27,11 @@ on:
         required: false
         default: true
         type: boolean
+      refresh_only:
+        description: "Check for a signed refresh without dispatching fallback CI"
+        required: false
+        default: false
+        type: boolean
       refresh_ready_prs:
         description: "Refresh approved auto-merge PRs that are behind main"
         required: false
@@ -84,7 +89,7 @@ jobs:
   scan:
     needs: refresh
     name: Scan and retrigger
-    if: "!cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure'"
+    if: "!cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure' && !inputs.refresh_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
