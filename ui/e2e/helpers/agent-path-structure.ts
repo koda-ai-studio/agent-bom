@@ -43,7 +43,9 @@ export async function assertAgentPathStructure(page: Page) {
     return pairs.every(([source, target]) => target!.startsWith("display:scope-findings:") ? Math.abs(bounds[source!] - bounds[target!]) < 1 : bounds[source!] < bounds[target!]);
   }).toBe(true);
   for (const [index, edge] of edges.entries()) {
-    const color = index < 5 ? "--graph-edge-exposure" : edge.source === "role:prod-admin" ? "--graph-edge-risk" : "--graph-edge-structure";
+    const color = edge.target === "display:scope-findings:container:copilot-portal" ? "--severity-ring-critical"
+      : edge.target === "display:scope-findings:server:filesystem" ? "--severity-ring-medium"
+      : index < 5 ? "--graph-edge-exposure" : edge.source === "role:prod-admin" ? "--graph-edge-risk" : "--graph-edge-structure";
     const path = canvas.locator(`[data-id="${edge.id}"] .react-flow__edge-path`);
     expect(await path.evaluate((element, token) => (element as SVGElement).style.stroke === `var(${token})`, color)).toBe(true);
   }
@@ -74,7 +76,7 @@ export async function assertAgentPathStructure(page: Page) {
   }
   await expect(canvas.locator('[data-id="store:ai-training"] [data-compact-marker="sensitive"]')).toHaveAttribute("aria-label", /Recorded critical asset · data classification: confidential/);
   await expect(canvas.locator('[data-id="cred:aws"] [data-compact-marker]')).toHaveCount(0);
-  await expect(canvas.locator('[data-id="store:ai-training"] .graph-provider-mark-node')).toHaveCount(0);
+  await expect(canvas.locator('[data-id="store:ai-training"] .graph-provider-mark-node[data-agent-source="aws"]')).toBeVisible();
   for (const edge of edges.slice(0, 5)) expect(await canvas.locator(`[data-id="${edge.id}"] .react-flow__edge-path`).evaluate(element => (element as SVGElement).style.strokeDasharray)).toBe("");
   for (const id of ["container:copilot-portal", "server:github"]) {
     const name = canvas.locator(`.react-flow__node[data-id="${id}"] [data-semantic-name]`);

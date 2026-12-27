@@ -46,3 +46,9 @@ describe("graphEdgeEvidence", () => {
 it.each(["external-import", "kubernetes", "authorization-evidence"])("does not promote %s recorded inventory into runtime activity", source => {
   expect(graphEdgeEvidence({ tier: "recorded", source })).toMatchObject({ mode: "recorded", label: "Recorded observation", blocked: false });
 });
+
+it("distinguishes conservative server-level mappings from an observed tool call", () => {
+  const mapping = { source: "agent_discovery", tier: "static_scan", mapping_method: "server_scope_conservative" };
+  expect(graphEdgeEvidence(mapping)).toMatchObject({ mode: "inferred", label: "Inferred from shared server" });
+  expect(graphEdgeEvidence({ ...mapping, tier: "runtime_observed", blocked: true })).toMatchObject({ mode: "runtime", blocked: true });
+});

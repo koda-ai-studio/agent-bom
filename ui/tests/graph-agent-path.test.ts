@@ -166,7 +166,7 @@ it("draws the reference lab as one tree: Internet, endpoint, host, agent, identi
   expect(result.edges.filter(edge => !edge.data?.displayOnly).every(edge => graph.edges.some(record => record.id === edge.id))).toBe(true);
 });
 
-it("routes a credential to the tool's outer port without crossing the tool caption", () => {
+it("keeps both a server's direct tool link and its credential branch moving forward", () => {
   const { graph } = sample();
   const root = "agent:developer-copilot";
   const ids = new Set([root, "server:filesystem", "tool:exec", "cred:aws"]);
@@ -186,7 +186,13 @@ it("routes a credential to the tool's outer port without crossing the tool capti
   flow.edges.push({ ...extra, data: { relationship: extra.relationship } });
   const result = agentPathGraph(graph, flow, root, () => {});
   const via = result.edges.find(edge => edge.id === "via");
-  expect(via).toMatchObject({ source: "cred:aws", target: "tool:exec", targetHandle: "context", data: { outsideColumn: true } });
+  expect(via).toMatchObject({ source: "cred:aws", target: "tool:exec", targetHandle: "scope-in-2", data: { outsideColumn: false } });
+  const pos = (id: string) => result.nodes.find(node => node.id === id)!.position;
+  expect(pos("server:filesystem").x).toBeLessThan(pos("cred:aws").x);
+  expect(pos("cred:aws").x).toBeLessThan(pos("tool:exec").x);
+  expect(pos("server:filesystem").y).toBe(pos("tool:exec").y);
+  expect(pos("cred:aws").y).toBeGreaterThan(pos("tool:exec").y);
+  expect(result.edges.find(edge => edge.data?.relationship === "provides_tool")).toMatchObject({ source: "server:filesystem", target: "tool:exec" });
   expect(result.edges.find(edge => edge.data?.relationship === "uses")?.data?.labelVisibility).toBe("show");
 });
 

@@ -180,25 +180,28 @@ export function GraphAgentConnections({ scanId, rootId, generation, onInspect, o
     label={labels.get(rootId) ?? rootId} onInspect={onInspect} onClose={() => setDirect(false)} />;
   const assetCount = flow.nodes.filter(node => !node.data.displayOnly).length;
   const connectionList = narrow || flow.nodes.length > 14 || ((neighbors || !pathAvailable) && (graph.nodes.length > 7 || graph.edges.length > 7 || flow.nodes.some(node => node.position.y > 400)));
+  const sample = graph.nodes.some(node => node.id === rootId && node.attributes?.source === "bundled-first-run-sample");
   return <>
-    {graph.nodes.some(node => node.id === rootId && node.attributes?.source === "bundled-first-run-sample") &&
-      <section aria-label="Sample workspace" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-outline bg-surface px-4 py-2 text-xs">
-        <p className="text-ink-secondary"><strong className="text-foreground">Sample workspace</strong> · Offline quickstart skips package vulnerability checks. Review scan coverage before interpreting results.</p>
+    {(sample || trace) && <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-outline bg-surface px-4 py-2">
+    {sample &&
+      <section aria-label="Sample workspace" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+        <p className="text-ink-secondary"><strong className="text-foreground">Sample</strong> · Offline quickstart skips package vulnerability checks.</p>
         <details className="min-w-0">
           <summary className="cursor-pointer font-medium underline underline-offset-4">Scan your project</summary>
           <p className="mt-2">Stop the sample server. Run this from your repository root to query advisory services and save a private report and graph.</p>
           <code className="mt-1 block select-all whitespace-normal break-words">agent-bom quickstart --project . --run --open</code>
         </details>
       </section>}
-    {trace && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline bg-surface px-4 py-2 text-sm">
+    {trace && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <button ref={trigger} type="button" onClick={() => setInvestigating(true)}
-        className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2">
+        className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2">
         Trace credential exposure
       </button>
       <span className="text-xs text-ink-secondary">{trace.paths.length} of {trace.total} references traced · Static configuration</span>
     </div>}
+    </div>}
     <div role="toolbar" aria-label="Agent connections view" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-outline px-4 py-2">
-      <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{partial ? " · partial neighborhood" : ""}.</p></div>
+      <div className="flex min-w-0 flex-[1_1_12rem] flex-wrap items-center gap-x-3 gap-y-1"><GraphScopeBreadcrumb label={scope} /><p className="text-xs text-ink-secondary">Showing {assetCount} assets · {visibleEdges.length} recorded connections{partial ? " · partial neighborhood" : ""}.</p></div>
       {browse && <button type="button" className="graph-page-action text-xs" onClick={() => setDirect(true)}>Browse direct connections</button>}
       {hasBranches && !connectionList && view === "graph" && <button type="button" className="graph-page-action text-xs"
         aria-expanded={showFindings} onClick={() => setShowFindings(value => !value)}>
