@@ -66,6 +66,8 @@ function shiftedCosts(current, timings) {
   return costs;
 }
 
+const isPaint = location => location.startsWith("e2e/graph-paint-budget.spec.ts:");
+
 /** Return worker seconds per current location, including repeated cases. */
 export function units(listed, timings) {
   const known = Object.values(timings).filter(Number.isFinite).sort((a, b) => a - b);
@@ -77,7 +79,7 @@ export function units(listed, timings) {
     // Timings total every parameterization. Unknown cases cost one median each.
     const elapsed = shifted.get(location) ?? timings[location] ?? median * count;
     // Paint runs alone before the four concurrent Playwright workers start.
-    const slots = location.startsWith("e2e/graph-paint-budget.spec.ts:") ? 4 : 1;
+    const slots = isPaint(location) ? 4 : 1;
     return { location, seconds: elapsed * slots };
   });
 }
@@ -90,7 +92,23 @@ export function plan(unitList, shards) {
   const catalog = unit => unit.location.startsWith("e2e/route-catalog-accessibility.spec.ts:") ? 2
     : Number(unit.location.startsWith("e2e/route-catalog-smoke.spec.ts:"));
   const ordered = [...unitList].sort((a, b) => catalog(b) - catalog(a) || b.seconds - a.seconds || a.location.localeCompare(b.location));
+  // A paint-bearing shard starts Playwright twice. Share the isolated
+  // invocation only if the cost fits and the parallel phase keeps work.
+  const paint = ordered.filter(unit => isPaint(unit.location));
+  const seconds = list => list.reduce((sum, unit) => sum + unit.seconds, 0);
+  const companion = ordered.findLast(unit => !catalog(unit) && !isPaint(unit.location));
+  const batch = new Set();
+  if (paint.length > 1 && companion && ordered.length - paint.length >= shards
+      && ordered.filter(catalog).length < shards
+      && seconds(paint) + companion.seconds <= seconds(ordered) / shards) {
+    for (const unit of [...paint, companion]) {
+      batch.add(unit);
+      bins[0].seconds += unit.seconds;
+      bins[0].locations.push(unit.location);
+    }
+  }
   for (const unit of ordered) {
+    if (batch.has(unit)) continue;
     const bin = bins.reduce((best, candidate) => (candidate.seconds < best.seconds ? candidate : best));
     bin.seconds += unit.seconds;
     bin.locations.push(unit.location);

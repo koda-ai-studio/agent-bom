@@ -93,3 +93,14 @@ it("keeps full-route smoke away from accessibility sweeps when a runner is free"
   const bins: Bin[] = plan([...jobs,...heavy,smoke],12);
   expect(bins.filter(bin=>bin.locations.some(name=>name.includes("route-catalog-")))).toHaveLength(9);
 });
+
+it("shares one isolated paint invocation when it fits alongside regular tests", () => {
+  const paint = [20, 2, 2, 2].map((seconds, i) => ({ location: `e2e/graph-paint-budget.spec.ts:${10+i}`, seconds }));
+  const regular = Array.from({length: 20}, (_, i) => ({ location: `e2e/a.spec.ts:${i+1}`, seconds: 4 }));
+  const bins: Bin[] = plan([...paint, ...regular], 3);
+  expect(bins.filter(b => b.locations.some(l => l.includes("graph-paint")))).toHaveLength(1);
+  expect(bins.every(b => b.locations.some(l => l.includes("a.spec.ts")))).toBe(true);
+  expect(bins.flatMap(b => b.locations).sort()).toEqual([...regular, ...paint].map(u => u.location).sort());
+  const expensive = paint.map(u => ({...u, seconds: 50}));
+  expect(plan([...expensive, ...regular], 3).filter((b: Bin) => b.locations.some(l => l.includes("graph-paint"))).length).toBeGreaterThan(1);
+});
