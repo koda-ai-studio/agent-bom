@@ -175,3 +175,24 @@ def test_export_cache_and_independent_estate_builds_do_not_share_a_single_runner
     export = "tests/test_graph_export_canonical_parity.py"
     assert distribution([export]) == "loadfile"
     assert distribution([export, "tests/test_demo_estate_suppression_parity.py"]) == "worksteal"
+
+
+def test_slow_rebuild_shard_does_not_repeat_the_recorded_cluster():
+    from scripts.pytest_ci_plan import DURATIONS_FILE, discover_test_files, load_durations, plan_shards
+
+    # Replay worker-seconds from shard 7 of run 52186531395. The planner
+    # uses a separate run, so this checks distribution on unseen timings.
+    observed = {
+        "tests/test_demo_estate_bootstrap_rebuild.py": 166.11,
+        "tests/test_push_ingest_digest_processes.py": 99.53,
+        "tests/test_serving_change_detection.py": 77.45,
+        "tests/test_postgres_ci_suite_coverage.py": 58.60,
+        "tests/graph/test_snapshot_paths.py": 24.70,
+        "tests/api/test_inventory_revision_cache.py": 25.82,
+        "tests/test_skill_audit_accuracy_gate.py": 18.46,
+    }
+    files = discover_test_files(ROOT / "tests")
+    shards = plan_shards(files, total=18, durations=load_durations(DURATIONS_FILE))
+    loads = [sum(observed.get(path.relative_to(ROOT).as_posix(), 0) for path in shard) for shard in shards]
+    # Distribute at least a third of the former cluster to other runners.
+    assert max(loads) <= sum(observed.values()) * 2 / 3, loads
