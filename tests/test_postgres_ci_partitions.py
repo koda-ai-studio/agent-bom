@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from scripts.pytest_ci_plan import load_durations, plan_shards
+from scripts.pytest_ci_plan import estimate_seconds, load_durations, plan_shards
 
 ROOT = Path(__file__).resolve().parents[1]
 STEP = "Run real Postgres storage contract"
@@ -57,6 +57,11 @@ def test_postgres_partitions_run_every_listed_suite_exactly_once() -> None:
     assert all(partitions)
     assigned = [path.relative_to(ROOT).as_posix() for partition in partitions for path in partition]
     assert sorted(assigned) == listed
+
+    # Leave room for database startup, migration proofs and runner variability
+    # inside the five-minute pipeline budget. Use the planner's fallback for new files.
+    seconds = estimate_seconds(files, durations)
+    assert max(sum(seconds[path] for path in partition) for partition in partitions) <= 165
 
 
 def test_postgres_partition_job_name_shows_its_index() -> None:
