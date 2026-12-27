@@ -13393,6 +13393,17 @@
             "title": "Record Hash",
             "type": "string"
           },
+          "resolved_by_scan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By Scan Id"
+          },
           "severity": {
             "anyOf": [
               {

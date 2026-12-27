@@ -27,7 +27,7 @@ for (const width of [390,1440]) for (const theme of ["light","dark"]) {
           return route.fulfill({json:{tenant_id:"workspace",event_id:"event-2",agent_id:"ledger-reader",tool:"export_records",outcome:"not_quarantined"}});
         }
         return route.fulfill({json:{tenant_id:"workspace",durable:true,more:false,records:saved ? [{
-          id:"receipt",ordinal:4,event_id:"event-2",agent_id:"ledger-reader",tool:"export_records",finding_id:"issue-a",
+          id:"receipt",resolved_by_scan_id:"scan-b",ordinal:4,event_id:"event-2",agent_id:"ledger-reader",tool:"export_records",finding_id:"issue-a",
           record_hash:"2".repeat(64),captured_at:"2026-06-08T11:36:30Z",decision:"deny",outcome:"not_quarantined"
         }] : []}});
       }
@@ -62,6 +62,7 @@ for (const width of [390,1440]) for (const theme of ["light","dark"]) {
     await expect(panel.getByRole("link",{name:"issue-a"})).toHaveAttribute("href","/findings?finding=issue-a");
     await panel.getByRole("button",{name:"Review event #4"}).click();
     await expect(panel.getByText("Current owner · Finance")).toBeVisible();
+    await expect(panel.getByText(/Finding resolved by scan · scan-b/)).toBeVisible();
     await page.screenshot({path:info.outputPath("cases.png")});
     await panel.getByRole("button",{name:"Activity",exact:true}).click();
     await panel.getByText("Response & retest").click();

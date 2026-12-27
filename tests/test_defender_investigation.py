@@ -196,16 +196,22 @@ def test_decommission_after_review_prevents_policy_creation(incident, monkeypatc
 
 
 def test_case_receipt_survives_reopen_and_rejects_unrelated_evidence(incident, tmp_path, monkeypatch):
-    from agent_bom.api import audit_log, mcp_reads
+    from agent_bom.api import audit_log, scan_finding_read
 
     client, _, _, _ = incident
     db = str(tmp_path / "audit.db")
     monkeypatch.setattr(audit_log, "_audit_log", audit_log.SQLiteAuditLog(db))
-    monkeypatch.setattr(
-        mcp_reads,
-        "persisted_finding",
-        lambda tenant, key: {"finding_id": key, "severity": "high"} if (tenant, key) == ("default", "issue-a") else None,
-    )
+    rows = [
+        {
+            "finding_id": "issue-a",
+            "severity": "high",
+            "status": "resolved",
+            "resolved_at": "2026-12-24T00:00:00Z",
+            "resolved_by_scan_id": "scan-b",
+        }
+    ]
+    monkeypatch.setattr(scan_finding_read, "iter_tenant_scan_spine_findings", lambda tenant, **kw: rows if tenant == "default" else [])
+    monkeypatch.setattr(scan_finding_read, "_bulk_ingested_findings_for_tenant", lambda tenant: [])
     selection = ref(client.get(URL).json()["events"][0])
     endpoint = URL + "/cases"
     assert client.get(endpoint).status_code == 200
@@ -222,5 +228,16 @@ def test_case_receipt_survives_reopen_and_rejects_unrelated_evidence(incident, t
     case = records[0]
     assert case["finding_id"] == "issue-a" and case["outcome"] == "policy_verified"
     assert case["event_id"] == "evt-3" and case["record_hash"] == selection["digest"]
+    assert case["resolved_by_scan_id"] == "scan-b"
     assert case["agent_id"] == "agent-a" and case["policy_id"]
     assert client.get(endpoint, params={"offset": 1}).json()["records"] == []
+    rows.append(dict(rows[0]))
+    assert client.post(endpoint, json={**selection, "finding_id": "issue-a"}).status_code == 409
+    rows.pop()
+    rows[0]["status"] = "reopened"
+    assert client.post(endpoint, json={**selection, "finding_id": "issue-a"}).status_code == 200
+    assert client.get(endpoint).json()["records"][0]["resolved_by_scan_id"] is None
+    bulk = dict(rows.pop(), status="resolved")
+    monkeypatch.setattr(scan_finding_read, "_bulk_ingested_findings_for_tenant", lambda tenant: [bulk])
+    assert client.post(endpoint, json={**selection, "finding_id": "issue-a"}).status_code == 200
+    assert client.get(endpoint).json()["records"][0]["resolved_by_scan_id"] is None

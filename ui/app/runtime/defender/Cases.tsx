@@ -55,7 +55,10 @@ function Evidence({item,tenant}:{item:RecordRow; tenant:string}) {
     <strong>Current owner · {owner}</strong>
     <p>{event === undefined ? "Checking event…" : event ? "Matched ledger event · "+event.source_id+" · "+event.event_timestamp : "Original event unavailable or changed. Historical receipt only."}</p>
     <p>Event {item.event_id} · Policy {item.policy_id || "unavailable"}</p>
-    <p>Confirm the caller in Fleet, review the finding with its owner and rescan the affected scope. A policy check cannot confirm live enforcement or a fixed finding.</p>
+    {item.resolved_by_scan_id
+      ? <p>Finding resolved by scan · {item.resolved_by_scan_id}. Check finding history for later changes.</p>
+      : <p>Resolution unverified. Confirm the caller with the Fleet owner, rescan the same scope and retest.</p>}
+    <p>The isolated policy check cannot confirm live enforcement.</p>
     {event && <LinkFinding row={event} owner={owner} initial={item.finding_id} key={item.id}/>}
   </div>;
 }
