@@ -187,38 +187,40 @@ function buildVulnReachSet(
   edges: UnifiedEdge[],
   findingKind?: FilterState["findingKind"],
 ): Set<string> {
-  const reach = new Set<string>();
   const seeds = nodes.filter(
     (n) =>
       findingKind === "iac"
         ? n.entity_type === EntityType.MISCONFIGURATION && n.attributes?.finding_kind === "iac"
         : n.entity_type === EntityType.VULNERABILITY || n.entity_type === EntityType.MISCONFIGURATION,
   );
-  if (seeds.length === 0) return reach;
-  const adj = new Map<string, Set<string>>();
-  for (const e of edges) {
-    if (!adj.has(e.source)) adj.set(e.source, new Set());
-    if (!adj.has(e.target)) adj.set(e.target, new Set());
-    adj.get(e.source)!.add(e.target);
-    adj.get(e.target)!.add(e.source);
+  return neighborhood(nodes, edges, seeds);
+}
+
+/** Undirected context only. Never infer an access grant or walk through an unloaded node. */
+function neighborhood(nodes: UnifiedNode[], edges: UnifiedEdge[], seeds: UnifiedNode[], depth = Infinity) {
+  const reached = new Set(seeds.map(node => node.id));
+  if (!reached.size || reached.size === nodes.length || depth <= 0) return reached;
+  const neighbors = new Map(nodes.map(node => [node.id, new Set<string>()]));
+  for (const edge of edges) {
+    const source = neighbors.get(edge.source), target = neighbors.get(edge.target);
+    if (!source || !target) continue;
+    source.add(edge.target);
+    target.add(edge.source);
   }
-  const queue: string[] = [];
-  for (const s of seeds) {
-    if (!reach.has(s.id)) {
-      reach.add(s.id);
-      queue.push(s.id);
-    }
-  }
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    for (const neighbor of adj.get(current) ?? []) {
-      if (!reach.has(neighbor)) {
-        reach.add(neighbor);
-        queue.push(neighbor);
+  // Advance one breadth at a time, visiting each node at most once across all roots.
+  const queue = [...reached];
+  let cursor = 0;
+  for (let hop = 0; hop < depth && cursor < queue.length; hop++) {
+    const end = queue.length;
+    while (cursor < end) {
+      for (const next of neighbors.get(queue[cursor++]!)!) {
+        if (reached.has(next)) continue;
+        reached.add(next);
+        queue.push(next);
       }
     }
   }
-  return reach;
+  return reached;
 }
 
 function relationshipScopePasses(
@@ -242,72 +244,6 @@ function runtimeModePasses(
 }
 
 // ───────────────────────────────────────────────────────────────────────
-// Agent reachability — used by both severity-via-agent and the agent filter
-// ───────────────────────────────────────────────────────────────────────
-
-interface ReachIndex {
-  /** node id → set of agent names that can reach it. */
-  agentsReaching: Map<string, Set<string>>;
-}
-
-/**
- * Build a precomputed index: for each agent, BFS the *bidirectional*
- * adjacency over the supplied edges and stamp every reached node with
- * that agent's name. Result is symmetric — i.e. a vulnerability is "in
- * agent X's neighborhood" iff X reaches it via some path.
- *
- * The traversal is intentionally direction-agnostic because the operator
- * mental model is "show me everything connected to agent X", not
- * "follow only USES → PROVIDES_TOOL".
- */
-function buildAgentReachIndex(
-  nodes: UnifiedNode[],
-  edges: UnifiedEdge[],
-  maxDepth: number,
-): ReachIndex {
-  const agents = nodes.filter((n) => n.entity_type === EntityType.AGENT);
-  const adj = new Map<string, Set<string>>();
-  for (const e of edges) {
-    if (!adj.has(e.source)) adj.set(e.source, new Set());
-    if (!adj.has(e.target)) adj.set(e.target, new Set());
-    adj.get(e.source)!.add(e.target);
-    adj.get(e.target)!.add(e.source);
-  }
-
-  const agentsReaching = new Map<string, Set<string>>();
-  for (const agent of agents) {
-    const visited = new Set<string>([agent.id]);
-    const queue: Array<[string, number]> = [[agent.id, 0]];
-    while (queue.length > 0) {
-      const [current, depth] = queue.shift()!;
-      // Stamp this agent on the visited node.
-      if (!agentsReaching.has(current)) agentsReaching.set(current, new Set());
-      agentsReaching.get(current)!.add(agent.label || agent.id);
-      if (depth >= maxDepth) continue;
-      for (const neighbor of adj.get(current) ?? []) {
-        if (!visited.has(neighbor)) {
-          visited.add(neighbor);
-          queue.push([neighbor, depth + 1]);
-        }
-      }
-    }
-  }
-  return { agentsReaching };
-}
-
-function nodeIsInAgentNeighborhood(
-  node: UnifiedNode,
-  agentName: string | null,
-  index: ReachIndex,
-): boolean {
-  if (!agentName) return true;
-  return index.agentsReaching.get(node.id)?.has(agentName) ?? false;
-}
-
-// ───────────────────────────────────────────────────────────────────────
-// Core filter pass
-// ───────────────────────────────────────────────────────────────────────
-
 interface FilterPassOptions {
   /** Skip the severity predicate (used to compute valid severities). */
   skipSeverity?: boolean;
@@ -341,8 +277,12 @@ function passNodes(
   edgeSubset: UnifiedEdge[],
   filters: FilterState,
   opts: FilterPassOptions,
-): { nodes: UnifiedNode[]; reachIndex: ReachIndex } {
-  const reachIndex = buildAgentReachIndex(nodes, edgeSubset, filters.maxDepth);
+): { nodes: UnifiedNode[] } {
+  const scope = opts.skipAgent || !filters.agentName ? null : neighborhood(
+    nodes, edgeSubset,
+    nodes.filter(node => node.entity_type === EntityType.AGENT && (node.label || node.id) === filters.agentName),
+    filters.maxDepth,
+  );
   const vulnReach = filters.vulnOnly
     ? buildVulnReachSet(nodes, edgeSubset)
     : null;
@@ -354,15 +294,9 @@ function passNodes(
     if (!opts.skipSeverity && !severityPasses(n, filters.severity))
       return false;
     if (!vulnOnlyPasses(n, filters.vulnOnly, vulnReach)) return false;
-    if (
-      !opts.skipAgent &&
-      !nodeIsInAgentNeighborhood(n, filters.agentName, reachIndex)
-    ) {
-      return false;
-    }
-    return true;
+    return !scope || scope.has(n.id);
   });
-  return { nodes: filtered, reachIndex };
+  return { nodes: filtered };
 }
 
 function pruneEdgesToNodes(
@@ -446,8 +380,8 @@ export function computeValidValues(
   filters: FilterState,
 ): FilterValidValues {
   // Severity — drop severity, keep the rest.
-  const sevPassEdges = passEdges(edges, filters, {});
-  const { nodes: sevNodes } = passNodes(nodes, sevPassEdges, filters, {
+  const scopedEdges = passEdges(edges, filters, {});
+  const { nodes: sevNodes } = passNodes(nodes, scopedEdges, filters, {
     skipSeverity: true,
   });
   const severities = new Set<string>();
@@ -458,32 +392,17 @@ export function computeValidValues(
     severities.add(String(n.severity).toLowerCase());
   }
 
-  // Agents — drop agent, keep the rest. We collect *agent names* whose
-  // neighborhood (with current other filters) is non-empty.
-  const agentPassEdges = passEdges(edges, filters, {});
-  const { nodes: agentSurvivors, reachIndex: agentReach } = passNodes(
-    nodes,
-    agentPassEdges,
-    filters,
-    { skipAgent: true },
-  );
+  // An agent sees a surviving node within N undirected hops exactly when the
+  // same agent is within N hops of any survivor. Walk from all survivors once.
+  const { nodes: survivors } = passNodes(nodes, scopedEdges, filters, { skipAgent: true });
+  const candidates = neighborhood(nodes, scopedEdges, survivors, filters.maxDepth);
   const agents = new Set<string>();
-  // For each agent name in the graph, check if at least one survivor is
-  // in its neighborhood.
-  const allAgentNames: string[] = [];
-  for (const n of nodes) {
-    if (n.entity_type === EntityType.AGENT) allAgentNames.push(n.label || n.id);
-  }
-  for (const name of allAgentNames) {
-    const hasNeighbor = agentSurvivors.some((s) =>
-      agentReach.agentsReaching.get(s.id)?.has(name),
-    );
-    if (hasNeighbor) agents.add(name);
+  for (const node of nodes) {
+    if (node.entity_type === EntityType.AGENT && candidates.has(node.id)) agents.add(node.label || node.id);
   }
 
   // Layers — drop layer filter, see which entity-types survive.
-  const layerPassEdges = passEdges(edges, filters, {});
-  const { nodes: layerSurvivors } = passNodes(nodes, layerPassEdges, filters, {
+  const { nodes: layerSurvivors } = passNodes(nodes, scopedEdges, filters, {
     skipLayer: true,
   });
   const layers = new Set<LineageNodeType>();

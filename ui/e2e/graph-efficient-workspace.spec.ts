@@ -156,3 +156,30 @@ for (const theme of ["light", "dark"]) test(`three evidence sources stay readabl
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("graph-view-sheet")).toHaveCount(0);
 });
+
+for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
+  test(`layer selection and traversal retain the snapshot at ${width}px in ${theme}`, async ({page}, info) => {
+    await page.setViewportSize({width, height: 940});
+    await page.addInitScript(value => localStorage.setItem("agent-bom-theme", value), theme);
+    await fixture(page, graph);
+    await page.goto("/graph?scan=snapshot&rollup=0&layers=package,vulnerability");
+    await expect(page.locator(".react-flow__node")).toHaveCount(2);
+    const toggle = page.getByRole("button", {name: "View & layers", exact: true});
+    await toggle.click();
+    const panel = page.getByTestId("graph-view-sheet");
+    const layers = panel.getByRole("button", {name: /^Layers/});
+    await expect(layers).toHaveText(/2\/2 on/);
+    const packages = panel.getByRole("checkbox", {name: "Packages"});
+    await packages.click();
+    await expect(layers).toHaveText(/1\/2 on/);
+    await expect(page.locator(".react-flow__node")).toHaveCount(1);
+    await page.screenshot({path: info.outputPath(`layers-${theme}-${width}.png`), animations: "disabled"});
+    await packages.click();
+    await expect(page.locator(".react-flow__node")).toHaveCount(2);
+    await panel.getByRole("button", {name: /^Traversal/}).click();
+    await panel.getByRole("combobox", {name: "Graph traversal depth"}).selectOption("2");
+    await page.keyboard.press("Escape");
+    await expect(toggle).toBeFocused();
+    await expect(page).toHaveURL(/scan=snapshot/);
+  });
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { filterGroups, FilterGroupPills, LayerChoices, type FilterGroupId } from "@/components/graph-filter-groups";
+import { filterGroups, layerSelection, FilterGroupPills, LayerChoices, type FilterGroupId } from "@/components/graph-filter-groups";
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 
@@ -599,7 +599,7 @@ export function FilterPanel({
           : "w-48 bg-surface backdrop-blur-sm border-r border-outline p-3 space-y-4 overflow-y-auto text-xs text-ink-secondary"
       }
     >
-      {panel ? <FilterGroupPills selected={group} onSelect={setGroup} groups={filterGroups(filters, agentNames)} /> : <div
+      {panel ? <FilterGroupPills selected={group} onSelect={setGroup} groups={filterGroups(filters, agentNames, validValues?.layers)} /> : <div
         className="flex items-center justify-between -mt-1 -mx-1 mb-1"
       >
         <span className="text-[10px] uppercase tracking-[0.2em] text-ink-tertiary px-1">
@@ -623,7 +623,7 @@ export function FilterPanel({
         bare={panel}
         open={shows("layers", openSections.layers)}
         onToggle={() => toggleSection("layers")}
-        summary={`${Object.values(filters.layers).filter(Boolean).length} visible`}
+        summary={layerSelection(filters, validValues?.layers)}
       >
         <div className="space-y-2">
           <input
