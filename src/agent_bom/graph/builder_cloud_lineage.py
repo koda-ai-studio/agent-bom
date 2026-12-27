@@ -260,11 +260,11 @@ def _add_lineage_scope_edges(graph: UnifiedGraph, lineage: _CloudLineage, agent_
 
 def _add_principal_policies(graph: UnifiedGraph, lineage: _CloudLineage, principal: dict[str, Any], principal_node_id: str) -> None:
     principal_type = principal.get("principal_type", "")
-    for policy in _policy_entries(principal):
+    for policy in _policy_entries(principal, owner_node_id=principal_node_id):
         policy_node_id = _add_identity_node(
             graph,
             EntityType.POLICY,
-            policy["id"],
+            policy["node_key"],
             lineage.provider,
             lineage.data_sources,
             label=policy["name"],

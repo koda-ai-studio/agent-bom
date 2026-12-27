@@ -676,8 +676,8 @@ def _add_inventory_principal(
         )
 
     # Attached policies (privilege already classified by the scanner).
-    for policy in _policy_entries(principal):
-        policy_node_id = _identity_node_id(EntityType.POLICY, provider, policy["id"])
+    for policy in _policy_entries(principal, owner_node_id=principal_node_id):
+        policy_node_id = _identity_node_id(EntityType.POLICY, provider, policy["node_key"])
         graph.add_node(
             UnifiedNode(
                 id=policy_node_id,
@@ -798,11 +798,11 @@ def _add_inventory_group(
         )
 
     # Group-attached policies (privilege already classified by the scanner).
-    for policy in _policy_entries(group):
+    for policy in _policy_entries(group, owner_node_id=group_node_id):
         policy_node_id = _add_identity_node(
             graph,
             EntityType.POLICY,
-            policy["id"],
+            policy["node_key"],
             provider,
             data_sources,
             label=policy["name"],

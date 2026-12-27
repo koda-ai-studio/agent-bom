@@ -10,6 +10,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from agent_bom.canonical_ids import canonical_id
 from agent_bom.cloud.aws_iam_evidence import EvidenceCompleteness, normalize_iam_policy_document
 from agent_bom.cloud.normalization import coerce_bool_or_none
 from agent_bom.graph.container import UnifiedGraph
@@ -70,7 +71,7 @@ def inventory_principal_scope(principal: Mapping[str, Any], provider: str, accou
     return (account_node if collected == owner else ""), ({"account_id": owner} if owner else {})
 
 
-def _policy_entries(principal: dict[str, Any]) -> list[dict[str, Any]]:
+def _policy_entries(principal: dict[str, Any], *, owner_node_id: str = "") -> list[dict[str, Any]]:
     raw_policies = principal.get("policies") or principal.get("attached_policies") or principal.get("policy_ids") or []
     if isinstance(raw_policies, (str, bytes)):
         raw_policies = [raw_policies]
@@ -96,6 +97,12 @@ def _policy_entries(principal: dict[str, Any]) -> list[dict[str, Any]]:
             policy_name = policy_id
         if policy_id:
             entry: dict[str, Any] = {"id": policy_id, "name": policy_name or policy_id, "privilege_level": privilege_level}
+            # Inline IDs are local to one principal. Keep the recorded ID for
+            # evidence and use the account- and type-scoped owner for joins.
+            if owner_node_id and isinstance(raw_policy, dict) and raw_policy.get("attachment_type") == "inline":
+                entry["node_key"] = "inline:" + canonical_id("inline-policy", owner_node_id, policy_id)
+            else:
+                entry["node_key"] = policy_id
             if isinstance(document, dict) and document:
                 entry["policy_document"] = document
             policies.append(entry)

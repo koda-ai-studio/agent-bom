@@ -150,3 +150,44 @@ def test_scanned_benign_read_only_policy_not_flagged_admin_end_to_end() -> None:
     role = next(n for n in graph.nodes.values() if n.entity_type == EntityType.ROLE)
     assert role.attributes.get("admin_equivalent") is not True
     assert role.attributes.get("admin_equivalence_basis") == "policy_evaluation"
+
+
+def test_inline_policies_with_the_same_local_id_keep_their_own_principal_and_document() -> None:
+    from copy import deepcopy
+
+    first = _inventory_report(_ALLOW_STAR)["cloud_inventory"]
+    second = _inventory_report(_READ_ONLY)["cloud_inventory"]
+    second["account_id"] = "123456789012"
+    second["roles"][0]["arn"] = "arn:aws:iam::123456789012:role/batch-helper-role"
+    group = deepcopy(second["roles"][0])
+    group.update(principal_type="group", arn="arn:aws:iam::123456789012:group/batch-helper-role")
+    second["groups"] = [group]
+    for inventories in ([first, second], [second, first]):
+        graph = build_unified_graph_from_report({"cloud_inventory": inventories})
+        attached = [edge for edge in graph.edges if edge.relationship.value == "attached"]
+        assert len(attached) == 3
+        assert len({edge.target for edge in attached}) == 3
+        assert len({graph.nodes[edge.target].canonical_id for edge in attached}) == 3
+        for edge in attached:
+            owner = graph.nodes[edge.source]
+            policy = graph.nodes[edge.target]
+            assert policy.attributes["policy_id"] == "batch-helper-role/inline-utility"
+            privileged = "111122223333" in owner.id
+            assert policy.attributes["policy_document"] == (_ALLOW_STAR if privileged else _READ_ONLY)
+            if owner.entity_type == EntityType.ROLE:
+                assert bool(owner.attributes.get("admin_equivalent")) == privileged
+
+
+def test_managed_policy_keeps_one_identity_across_owners() -> None:
+    from copy import deepcopy
+
+    report = _inventory_report(_READ_ONLY)
+    roles = report["cloud_inventory"]["roles"]
+    arn = "arn:aws:iam::111122223333:policy/shared"
+    roles[0]["policies"][0].update(policy_id=arn, attachment_type="managed")
+    roles.append(deepcopy(roles[0]))
+    roles[1].update(name="other", arn="arn:aws:iam::111122223333:role/other")
+    graph = build_unified_graph_from_report(report)
+    links = [edge for edge in graph.edges if edge.relationship.value == "attached"]
+    assert len({edge.source for edge in links}) == 2
+    assert {edge.target for edge in links} == {"policy:aws:" + arn}
