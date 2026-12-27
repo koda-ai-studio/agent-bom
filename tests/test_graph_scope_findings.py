@@ -111,6 +111,7 @@ def test_scope_disclosure_auth_tenants_and_revision_pinning(tmp_path, monkeypatc
         # A scope with exactly one disclosed issue names it, so a path can say what was found.
         assert child["finding_disclosure"]["issue_count"] == 1
         sole = child["finding_disclosure"]["sole_finding"]
+        assert sole["issue_key"]
         assert sole["label"] and sole["severity"] in child["finding_disclosure"]["severity_counts"]
         assert client.get("/v1/graph/scope-findings", params={**params, "offset": 1}, headers=headers).status_code == 422
         second = client.get(
@@ -269,9 +270,17 @@ def test_disclosure_names_a_scope_s_only_finding():
     from agent_bom.graph.rollup_node import ScopeIndex
 
     index = ScopeIndex(_nested_estate(2))
-    assert index.disclosure("p0")["sole_finding"] == {"label": "CVE-2025-0000", "severity": "high"}
+    assert index.disclosure("p0")["sole_finding"] == {
+        "issue_key": index.findings("p0")[0]["issue_key"],
+        "label": "CVE-2025-0000",
+        "severity": "high",
+    }
     assert index.disclosure("server")["sole_finding"] is None
-    assert index.disclosure("server", ("p1",))["sole_finding"] == {"label": "CVE-2025-0000", "severity": "high"}
+    assert index.disclosure("server", ("p1",))["sole_finding"] == {
+        "issue_key": index.findings("p0")[0]["issue_key"],
+        "label": "CVE-2025-0000",
+        "severity": "high",
+    }
 
 
 def test_scope_findings_pages_reuse_one_disclosure_and_refuse_unknown_params(tmp_path, monkeypatch):

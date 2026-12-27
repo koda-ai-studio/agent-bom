@@ -144,7 +144,7 @@ it("draws the reference lab as one tree: Internet, endpoint, host, agent, identi
   flow.nodes = flow.nodes.map(node => {
     const findings = table.scope_findings[node.id] ?? [];
     return { ...node, data: { ...node.data, findingAggregate: table.node_aggregates[node.id]?.aggregate, onExploreFindings: () => {},
-      soleFinding: findings.length === 1 ? { label: findings[0].label, severity: findings[0].severity } : undefined } };
+      soleFinding: findings.length === 1 ? { issue_key: findings[0].issue_key, label: findings[0].label, severity: findings[0].severity } : undefined } };
   });
   const result = agentPathGraph(graph, flow, root, () => {});
   const pos = (id: string) => result.nodes.find(node => node.id === id)!.position;
@@ -216,4 +216,33 @@ it("checks shared-server shortcuts without scanning every link for each pair", (
   const view = scopeEvidenceGraph(graph, root);
   expect(view.edges).toHaveLength(edges.length);
   expect(reads).toBeLessThan(edges.length * 20);
+});
+
+it.each([true, false])("keeps independent scopes with identical issue titles (keys available: %s)", (hasKeys) => {
+  const { graph, flow } = sample();
+  const owners = ["agent:developer-copilot", "server:filesystem"];
+  for (const owner of owners) {
+    const node = flow.nodes.find(node => node.id === owner)!;
+    node.data.findingAggregate = counts.node_aggregates["server:filesystem"].aggregate;
+    node.data.soleFinding = { issue_key: hasKeys ? owner : undefined, label: "Overly broad access", severity: "high" };
+  }
+  const view = agentPathGraph(graph, flow, owners[0]!, () => {});
+  expect(view.nodes.filter(node => node.data.label === "Overly broad access").map(node => node.data.displayTargetId)).toEqual(owners);
+});
+
+it("places the sole recorded platform before the agent, with no implied Internet boundary", () => {
+  const { graph } = sample();
+  const root = "agent:developer-copilot";
+  const server = "server:filesystem";
+  const source = "provider:bundled-first-run-sample";
+  graph.nodes = graph.nodes.filter(node => node.id === root || node.id === server);
+  graph.nodes.push({ ...graph.nodes[0]!, entity_type: "provider", id: source, label: "bundled-first-run-sample", attributes: {} });
+  graph.edges = graph.edges.filter(edge => edge.source === root && edge.target === server);
+  graph.edges.push({ ...graph.edges[0]!, source, target: root, relationship: "platform_for", id: "platform" });
+  const flow = buildUnifiedFlowGraph(graph, { layers: createExpandedGraphFilters().layers, severity: null, agentName: null, vulnOnly: false, maxDepth: 32 });
+  const view = agentPathGraph(graph, flow, root, () => {});
+  const position = (id: string) => view.nodes.find(node => node.id === id)!.position;
+  expect(position(source).x).toBeLessThan(position(root).x);
+  expect(position(source).y).toBe(position(root).y);
+  expect(view.nodes.some(node => node.id === "display:internet")).toBe(false);
 });

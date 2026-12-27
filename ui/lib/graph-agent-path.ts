@@ -63,6 +63,13 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
   const impact = edges.filter(edge => edge.source === rankedServers[0] && ["provides_tool", "exposes_cred"].includes(String(edge.data?.relationship)));
   const tool = impact.find(edge => records.get(edge.target)?.attributes.tool_class === "shell")?.target ?? impact[0]?.target;
   const entryIds = entry === "identity" ? [...(assumption ? [assumption.source] : []), ...(access ? [access.source] : [])] : exposedHost ? [INTERNET_ANCHOR_ID, exposedHost] : fronted ? [INTERNET_ANCHOR_ID, fronted.source, fronted.target] : internetExposure(byId.get(root)?.data.attributes) === true ? [INTERNET_ANCHOR_ID] : [];
+  // Only a single explicit incoming platform can lead a local reading.
+  // This is association context, never evidence of network ingress.
+  if (entry === "exposure" && !entryIds.length) {
+    const platforms = edges.filter(edge => edge.target === root && edge.data?.relationship === "platform_for"
+      && records.get(edge.source)?.entity_type === "provider");
+    if (platforms.length === 1) entryIds.push(platforms[0]!.source);
+  }
   // An exposed credential's recorded access ends the story at the data it opens, crown jewels first.
   const reach = edges.filter(edge => edge.data?.relationship === "can_access" && impact.some(link => link.target === edge.source));
   const jewel = (id: string) => (records.get(id)?.attributes.risk_context as { crown_jewel?: unknown } | undefined)?.crown_jewel === true;
@@ -75,14 +82,15 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
   for (const edge of [...impact, ...reach]) if (!tail.includes(edge.target)) branchLanes.set(edge.target, 1);
   for (const server of rankedServers.slice(own ? 0 : 1)) branchLanes.set(server, 1);
 
-  // One occurrence is drawn once: a lone finding already shown on an earlier card is not repeated on a branch.
+  // The API already excludes nested issues by stable issue key. Different
+  // scopes can legitimately have identical finding titles.
   const shown = new Set<string>();
   for (const owner of [...(hub && entry === "exposure" ? [hub] : []), root, ...rankedServers]) {
     const asset = byId.get(owner)!, aggregate = asset.data.findingAggregate;
     if (!aggregate?.issue_count || !asset.data.onExploreFindings) continue;
-    const sole = aggregate.issue_count === 1 ? asset.data.soleFinding?.label : undefined;
-    if (sole && shown.has(sole)) continue;
-    if (sole) shown.add(sole);
+    const key = aggregate.issue_count === 1 && asset.data.soleFinding?.issue_key;
+    if (key && shown.has(key)) continue;
+    if (key) shown.add(key);
     const id = `display:scope-findings:${owner}`;
     const group: Node<LineageNodeData> = { id, type: "findingGroupNode", position: { x: 0, y: 0 }, data: {
       label: aggregate.issue_count === 1 && asset.data.soleFinding ? asset.data.soleFinding.label : `Findings (${aggregate.issue_count})`, nodeType: "misconfiguration", displayOnly: true, displayTargetId: owner,
@@ -116,18 +124,23 @@ export function agentPathGraph(graph: UnifiedGraphData, flow: Flow, root: string
     && edges.filter(edge => !edge.data?.displayOnly).length <= 6;
   return {
     nodes: nodes.map(node => ({ ...node, position: layout.positions.get(node.id)!, style: { ...node.style, width: 152, "--graph-node-card-width": "152px" },
-      data: { ...node.data, scopePorts: true, scopeFindingLabel: false, pathPresentation: true,
+      data: { ...node.data, scopePorts: true,
+        ...(node.id === "provider:bundled-first-run-sample" && records.get(root)?.attributes.source === "bundled-first-run-sample"
+          ? { sampleOrigin: true } : {}),
+        scopeFindingLabel: false, pathPresentation: true,
         ...(node.id === root && entry === "exposure" && access ? { scopeAdmin: { label: records.get(access.source)!.label, inspect: selectIdentity ?? (() => inspect(access.source, records.get(access.source)!.label)) } } : {}),
         readingFindingsGroup: nodes.some(group => group.type === "findingGroupNode" && group.data.displayTargetId === node.id),
         semanticLayout: true, roomyName: node.id === INTERNET_ANCHOR_ID, internetAnchored: exposure, readingFocus: node.id === root } })),
     edges: edges.map(edge => {
       const privilege = edge.id === access?.id;
       const onPath = exposure && pathPairs.has(`${edge.source}\0${edge.target}`);
-      const color = privilege ? "var(--graph-edge-risk)" : onPath ? "var(--graph-edge-exposure)" : "var(--graph-edge-structure)";
+      const severity = byId.get(edge.source)?.data.findingAggregate;
+      const rating = edge.data?.relationship === "finding_group" && issueSeverity(severity);
+      const color = rating ? `var(--severity-ring-${rating})` : privilege ? "var(--graph-edge-risk)" : onPath ? "var(--graph-edge-exposure)" : "var(--graph-edge-structure)";
       const from = layout.positions.get(edge.source)!, to = layout.positions.get(edge.target)!;
       const disclosure = edge.data?.relationship === "finding_group", below = to.y > from.y;
       if (disclosure) return { ...edge, type: "smoothstep", sourceHandle: below ? "context-down" : "context-up", targetHandle: below ? "from-above" : "from-below",
-        style: { ...edge.style, opacity: 1, stroke: color, strokeWidth: 2 },
+        style: { ...edge.style, opacity: 0.78, stroke: color, strokeWidth: 1.7 },
         data: { ...edge.data, exposurePath: false, directOverview: true, directionEmphasis: false, quietLabel: true, labelVisibility: "auto" } };
       // Enter on the outer side of the column. Crossing between opposite
       // sides would put the line through the upper card's caption.
