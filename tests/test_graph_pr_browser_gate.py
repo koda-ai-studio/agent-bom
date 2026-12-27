@@ -71,7 +71,7 @@ def test_recovery_does_not_execute_pull_request_code_with_automation_credentials
     assert set(workflow["on"]) == {"push", "schedule", "workflow_dispatch"}
     assert workflow["on"]["push"]["branches"] == ["main"]
     job = workflow["jobs"]["scan"]
-    assert job["if"] == "!cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure'"
+    assert job["if"] == "!cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure' && !inputs.refresh_only"
     assert job["steps"][0]["with"]["persist-credentials"] == "false"
 
 
