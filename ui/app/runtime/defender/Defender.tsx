@@ -5,6 +5,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, RefreshCw, ShieldCheck, UserRoun
 import { useAuthState } from "@/components/auth-provider";
 import { get } from "@/lib/api-transport";
 import { root, sessions, signal, when, type WindowData } from "./model";
+import { Cases } from "./Cases";
 import { Review } from "./Review";
 import s from "./defender.module.css";
 
@@ -14,6 +15,9 @@ export default function Defender() {
 }
 
 function Window({ tenant }: { tenant: string | undefined }) {
+  const {hasCapability} = useAuthState();
+  const [saved, switchView] = useState(false);
+  const history = saved && hasCapability("fleet.manage");
   const [query, load] = useState<{before?: number}>({});
   const [data, setData] = useState<WindowData>();
   const [failed, fail] = useState(false);
@@ -39,13 +43,14 @@ function Window({ tenant }: { tenant: string | undefined }) {
   return <section className={s.panel} aria-label="Defender investigation">
     <header className={s.bar}>
       <h2><ShieldCheck size={18}/> Defender</h2>
-      {data && <span>{data.events.length} records · {query.before ? "Older window" : "Latest window"} · {data.tenant_id}</span>}
+      {!history && data && <span>{data.events.length} records · {query.before ? "Older window" : "Latest window"} · {data.tenant_id}</span>}
       <div className={s.actions}>
-        <button onClick={() => open()}><RefreshCw size={14}/>{query.before ? "Newest" : "Refresh"}</button>
-        <button disabled={!data?.older_than} onClick={() => open(data?.older_than ?? undefined)}>Older <ChevronRight size={14}/></button>
+        {hasCapability("fleet.manage") && <button onClick={()=>switchView(!saved)}>{history ? "Activity" : "Investigations"}</button>}
+        {!history && <><button onClick={() => open()}><RefreshCw size={14}/>{query.before ? "Newest" : "Refresh"}</button>
+        <button disabled={!data?.older_than} onClick={() => open(data?.older_than ?? undefined)}>Older <ChevronRight size={14}/></button></>}
       </div>
     </header>
-    {failed ? <p role="alert">Cannot verify activity. Check gateway read access and refresh the latest window.</p>
+    {history && (tenant || data?.tenant_id) ? <Cases tenant={(tenant || data?.tenant_id)!}/> : failed ? <p role="alert">Cannot verify activity. Check gateway read access and refresh the latest window.</p>
       : !data ? <p role="status">Reading gateway evidence…</p>
       : !data.events.length ? <p>No retained decisions. Connect a gateway and submit activity to start investigating.</p>
       : <Investigation data={data}/>}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { findingAssetName } from "@/lib/finding-drawer-heading";
 import { findingAssetKind } from "@/lib/finding-exposure";
 import type { EnrichedVuln } from "@/lib/findings-view";
@@ -28,6 +29,7 @@ export function FindingAffectedAsset({ vuln }: { vuln: EnrichedVuln }) {
               </div>
             ))}
           </dl>
+          {vuln.finding_id && <Link className="underline" href={"/runtime?tab=defender&finding="+encodeURIComponent(vuln.finding_id)}>Review gateway activity</Link>}
         </details>
       ) : null}
     </>

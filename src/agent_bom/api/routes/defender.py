@@ -15,6 +15,7 @@ from agent_bom.ai_components import providers
 from agent_bom.ai_components.ai_policy import control_plane_decision, control_plane_model
 from agent_bom.ai_components.call_audit import ai_call_scope
 from agent_bom.ai_components.call_state import _AI_RUN_ID, AICallBudget, EnrichmentTask
+from agent_bom.api import audit_log, mcp_reads
 from agent_bom.api.ai_call_sink import ensure_ai_call_sink
 from agent_bom.api.ai_explain_limits import consume_explain_allowance
 from agent_bom.api.audit_log import log_action
@@ -252,3 +253,78 @@ async def prioritize(request: Request, body: DefenderSelection) -> DefenderPlan:
         raise HTTPException(429, "AI review is busy.") from exc
     except Exception as exc:
         raise HTTPException(503, "AI review unavailable. Use the standard review order.") from exc
+
+
+_CASE = "gateway.defender_case"
+
+
+class DefenderCaseSelection(DefenderSelection):
+    finding_id: str = Field(min_length=1, max_length=512, pattern=r"^[^\x00-\x1f]+$")
+
+
+class DefenderCase(BaseModel):
+    id: str
+    captured_at: str
+    finding_id: str
+    ordinal: int
+    record_hash: str
+    event_id: str
+    agent_id: str
+    tool: str
+    decision: str
+    outcome: str
+    policy_id: str | None = None
+    severity: str | None = None
+    source_id: str | None = None
+
+
+class DefenderCases(BaseModel):
+    tenant_id: str
+    durable: bool
+    records: list[DefenderCase]
+    more: bool
+
+
+@router.post("/cases", dependencies=[_ADMIN])
+def save_case(request: Request, body: DefenderCaseSelection) -> DefenderRetest:
+    """Record an analyst association and a fresh isolated check. Never change the finding or live policy."""
+    tenant = require_request_tenant_id(request)
+    row = _selected(tenant, body)
+    finding = mcp_reads.persisted_finding(tenant, body.finding_id)
+    if not finding or body.finding_id not in (finding.get("finding_id"), finding.get("id")):
+        raise HTTPException(404, "Finding record unavailable in this tenant.")
+    result = _probe(tenant, row)
+    log_action(
+        _CASE,
+        actor=getattr(request.state, "api_key_name", "") or "operator",
+        tenant_id=tenant,
+        resource=f"gateway-activity/{body.ordinal}",
+        ordinal=body.ordinal,
+        record_hash=body.digest,
+        finding_id=body.finding_id,
+        severity=finding.get("severity"),
+        source_id=row["source_id"],
+        decision=row["decision"],
+        agent_id=result.agent_id,
+        event_id=result.event_id,
+        tool=result.tool,
+        outcome=result.outcome,
+        policy_id=result.policy_id,
+    )
+    return result
+
+
+@router.get("/cases", dependencies=[_ADMIN])
+def case_history(request: Request, offset: int = Query(0, ge=0, le=2**31 - 1)) -> DefenderCases:
+    """Tenant audit history. Each result is evidence at capture time only."""
+    tenant = require_request_tenant_id(request)
+    store = audit_log.get_audit_log()
+    entries = store.list_entries(action=_CASE, tenant_id=tenant, offset=offset, limit=11)
+    records = []
+    for entry in entries[:10]:
+        if entry.action != _CASE or entry.details.get("tenant_id") != tenant:
+            raise HTTPException(409, "Case scope changed.")
+        records.append(DefenderCase.model_validate({**entry.details, "id": entry.entry_id, "captured_at": entry.timestamp}))
+    return DefenderCases(
+        tenant_id=tenant, durable=not isinstance(store, audit_log.InMemoryAuditLog), records=records, more=len(entries) > 10
+    )

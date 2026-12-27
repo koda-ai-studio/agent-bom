@@ -9000,6 +9000,113 @@ components:
           type: string
       title: DecisionBody
       type: object
+    DefenderCase:
+      properties:
+        agent_id:
+          title: Agent Id
+          type: string
+        captured_at:
+          title: Captured At
+          type: string
+        decision:
+          title: Decision
+          type: string
+        event_id:
+          title: Event Id
+          type: string
+        finding_id:
+          title: Finding Id
+          type: string
+        id:
+          title: Id
+          type: string
+        ordinal:
+          title: Ordinal
+          type: integer
+        outcome:
+          title: Outcome
+          type: string
+        policy_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Policy Id
+        record_hash:
+          title: Record Hash
+          type: string
+        severity:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Severity
+        source_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Id
+        tool:
+          title: Tool
+          type: string
+      required:
+      - id
+      - captured_at
+      - finding_id
+      - ordinal
+      - record_hash
+      - event_id
+      - agent_id
+      - tool
+      - decision
+      - outcome
+      title: DefenderCase
+      type: object
+    DefenderCaseSelection:
+      additionalProperties: false
+      properties:
+        digest:
+          pattern: ^[a-f0-9]{64}$
+          title: Digest
+          type: string
+        finding_id:
+          maxLength: 512
+          minLength: 1
+          pattern: ^[^\x00-\x1f]+$
+          title: Finding Id
+          type: string
+        ordinal:
+          maximum: 9007199254740991.0
+          minimum: 1.0
+          title: Ordinal
+          type: integer
+      required:
+      - ordinal
+      - digest
+      - finding_id
+      title: DefenderCaseSelection
+      type: object
+    DefenderCases:
+      properties:
+        durable:
+          title: Durable
+          type: boolean
+        more:
+          title: More
+          type: boolean
+        records:
+          items:
+            $ref: '#/components/schemas/DefenderCase'
+          title: Records
+          type: array
+        tenant_id:
+          title: Tenant Id
+          type: string
+      required:
+      - tenant_id
+      - durable
+      - records
+      - more
+      title: DefenderCases
+      type: object
     DefenderContain:
       additionalProperties: false
       properties:
@@ -46814,6 +46921,129 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
           description: Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE)
       summary: Prioritize
+      tags:
+      - gateway
+  /v1/gateway/defender/cases:
+    get:
+      description: Tenant audit history. Each result is evidence at capture time only.
+      operationId: case_history_v1_gateway_defender_cases_get
+      parameters:
+      - in: query
+        name: offset
+        required: false
+        schema:
+          default: 0
+          maximum: 2147483647
+          minimum: 0
+          title: Offset
+          type: integer
+      - in: header
+        name: X-Agent-Bom-Role
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Agent-Bom-Role
+      - in: header
+        name: X-Agent-Bom-Tenant-ID
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Agent-Bom-Tenant-Id
+      - in: header
+        name: X-Agent-Bom-Proxy-Secret
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Agent-Bom-Proxy-Secret
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefenderCases'
+          description: Successful Response
+        4XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: 'Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED,
+            403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413
+            PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429
+            RATE_LIMITED'
+        5XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE)
+      summary: Case History
+      tags:
+      - gateway
+    post:
+      description: Record an analyst association and a fresh isolated check. Never
+        change the finding or live policy.
+      operationId: save_case_v1_gateway_defender_cases_post
+      parameters:
+      - in: header
+        name: X-Agent-Bom-Role
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Agent-Bom-Role
+      - in: header
+        name: X-Agent-Bom-Tenant-ID
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Agent-Bom-Tenant-Id
+      - in: header
+        name: X-Agent-Bom-Proxy-Secret
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Agent-Bom-Proxy-Secret
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DefenderCaseSelection'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefenderRetest'
+          description: Successful Response
+        4XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: 'Client error envelope. Codes: 400 BAD_REQUEST, 401 AUTH_FAILED,
+            403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT, 413
+            PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 422 VALIDATION_ERROR, 429
+            RATE_LIMITED'
+        5XX:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Server error envelope (INTERNAL_ERROR, SERVICE_UNAVAILABLE)
+      summary: Save Case
       tags:
       - gateway
   /v1/gateway/defender/contain:
