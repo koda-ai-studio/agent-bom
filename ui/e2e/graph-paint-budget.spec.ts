@@ -5,6 +5,10 @@ import { installGraphPaintMeasurement } from "./helpers/graph-paint-measurement"
 import { readFileSync, writeFileSync } from "node:fs";
 import { withSemanticLayer } from "./helpers/graph-rollup-mocks";
 
+// Keep DOM snapshots, network timing and explicit screenshots. Streaming
+// every frame to the trace competes with the compositor being measured.
+test.use({ trace: { mode: "retain-on-failure", screenshots: false, snapshots: true } });
+
 const stamp = "2026-10-15T00:00:00Z";
 const node = (id:string, entity_type:string) => withSemanticLayer({id,label:id,entity_type,severity:"none",status:"active",risk_score:0,
   attributes:{},dimensions:{},data_sources:["synthetic-paint-budget"],compliance_tags:[]});

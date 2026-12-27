@@ -106,3 +106,9 @@ def test_shared_browser_plan_is_required_and_validated(plan: str) -> None:
     valid = "b.spec.ts:2" in plan
     assert result.returncode == 0 if valid else result.returncode != 0
     assert result.stdout == ("e2e/b.spec.ts:2\n" if valid else "")
+
+
+def test_isolated_browser_budget_measures_without_screencast():
+    spec = (ROOT / "ui/e2e/graph-paint-budget.spec.ts").read_text()
+    assert 'trace: { mode: "retain-on-failure", screenshots: false' in spec
+    assert "toBeLessThan(2000)" in spec
