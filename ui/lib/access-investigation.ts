@@ -45,6 +45,22 @@ function unique<T extends {id: string}>(rows: T[]) {
   return [...seen.values()];
 }
 
+// Paths are already ordered from source to target, even on reverse walks.
+// A server can reference a key without every client configuring it.
+function attributedCredentials(path: UnifiedEdge[], nodes: ReadonlyMap<string, { entity_type: string }>) {
+  for (let i = 0; i < path.length; i++) {
+    const edge = path[i]!;
+    if (edge.relationship !== "exposes_cred") continue;
+    const owners = edge.evidence?.configured_by;
+    for (let j = 0; j <= i; j++) {
+      const source = path[j]!.source;
+      if (nodes.get(source)?.entity_type !== "agent") continue;
+      if (!Array.isArray(owners) || !owners.every(id => typeof id === "string" && id.trim()) || !owners.includes(source)) return false;
+    }
+  }
+  return true;
+}
+
 // Keep alternative paths to the same endpoint. A global visited set would hide
 // the second grant an operator needs to review after revoking the first.
 export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, family: Family, at: number) {
@@ -55,6 +71,7 @@ export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, f
   const from = reverse ? "target" : "source", to = reverse ? "source" : "target";
   let limited = false;
   let unverified = 0;
+  let unassignedReference = false;
   for (const e of unique(graph.edges)) {
     if (!relations[family].includes(e.relationship) || !nodes.has(e.source) || !nodes.has(e.target)
       || !scans.has(e.source_scan_id ?? "") || e.direction !== "directed" || (family==="Bindings" ? !roleBindings(e).length : !e.traversable) || e.activity_id === 3
@@ -81,14 +98,18 @@ export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, f
   expand: for (const {id, visited, path} of queue) {
     for (const e of adjacent.get(id) ?? []) {
       if (visited.includes(e[to]) || (path.length && path[0]!.source_scan_id !== e.source_scan_id)) continue;
-      if (paths.length >= 256) { limited = true; break expand; }
       const next = reverse ? [e, ...path] : [...path, e];
+      if (family === "Configuration" && !attributedCredentials(next, nodes)) {
+        unassignedReference = true;
+        continue;
+      }
+      if (paths.length >= 256) { limited = true; break expand; }
       paths.push(next);
       if (next.length < depth) queue.push({id:e[to], visited:[...visited,e[to]], path:next});
     }
   }
   paths.sort((a,b) => b.length - a.length);
-  return { nodes, paths, limited, unverified };
+  return { nodes, paths, limited, unverified, unassignedReference };
 }
 
 export function reviewStep(path: UnifiedEdge[]) {
