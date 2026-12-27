@@ -68,3 +68,22 @@ def test_new_tenant_first_canvas_read_is_served_while_the_child_is_slow(estate, 
     assert body["scan_id"].startswith("current-estate:")
     assert body["nodes"] == [] and body["edges"] == []
     assert "freshness" not in body["collection_coverage"]
+
+
+def test_empty_tenant_not_queued_behind_unrelated_rebuilds(estate, empty_estate_client, private_build_queue, monkeypatch):  # noqa: F811
+    import threading
+
+    from agent_bom.api import stores
+
+    monkeypatch.setattr(stores, "_store", estate[0])
+    monkeypatch.setattr(stores, "_graph_store", estate[1])
+    monkeypatch.setenv("AGENT_BOM_CURRENT_GRAPH_BUILD_WAIT_MS", "500")
+    release = threading.Event()
+    busy = [private_build_queue.executor.submit(release.wait, 6) for _ in range(2)]
+    try:
+        response = empty_estate_client.get("/v1/graph?limit=100&view=canvas", headers=proxy_headers(role="analyst", tenant="brand-new"))
+        assert response.status_code == 200, response.text
+        assert response.json()["nodes"] == []
+        assert not any(task.done() for task in busy)
+    finally:
+        release.set()

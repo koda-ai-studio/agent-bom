@@ -150,6 +150,8 @@ ROUTE_POLICIES: tuple[RoutePolicy, ...] = (
     RoutePolicy("POST", "/v1/datasets/", "analyst", "eval:write"),
     RoutePolicy("POST", "/v1/evaluations", "analyst", "eval:write"),
     RoutePolicy("POST", "/v1/graph/explain", "analyst", "ai:invoke"),
+    RoutePolicy("GET", "/v1/gateway/defender/cases", "admin", "audit:read", exact=True),
+    RoutePolicy("POST", "/v1/gateway/defender/cases", "admin", "gateway.policy:write", exact=True),
     RoutePolicy("POST", "/v1/gateway/defender/contain", "admin", "fleet:write", exact=True),
     RoutePolicy("POST", "/v1/gateway/defender/retest", "admin", "gateway.policy:read", exact=True),
     RoutePolicy("POST", "/v1/gateway/defender/brief", "admin", "ai:invoke", exact=True),

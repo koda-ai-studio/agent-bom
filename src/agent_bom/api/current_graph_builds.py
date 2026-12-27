@@ -92,6 +92,11 @@ def current_view_coverage(store: Any, *, tenant_id: str, scan_id: str) -> dict[s
     return cast(dict[str, Any], coverage)
 
 
+# One lazy, process-wide lane for prepared reads with no source scans.
+# Keep admission, tenant coalescing and request deadlines on the same queue.
+_EMPTY_READS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="empty-current-graph")
+
+
 class CurrentBuildQueue:
     """Coalesce by backing-store wrapper and tenant; bound running and queued work.
 
@@ -128,7 +133,8 @@ class CurrentBuildQueue:
     def _start(self, key: tuple[Any, str], prepared: tuple[Any, ...] | None) -> Future[str]:
         """Start one build; callers hold ``lock``."""
         store, tenant = key
-        future = submit_tenant_bound(self.executor, tenant, _build, store, tenant, prepared)
+        executor = _EMPTY_READS if prepared is not None and len(prepared) == 5 and prepared[1] == [] else self.executor
+        future = submit_tenant_bound(executor, tenant, _build, store, tenant, prepared)
         self.pending[key] = future
 
         def finished(result: Future[str]) -> None:

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LinkFinding } from "./Cases";
 import Link from "next/link";
 import { useAuthState } from "@/components/auth-provider";
 import { get, post } from "@/lib/api-transport";
@@ -95,6 +96,7 @@ export function Review({row,ai}: {row:EventRow;ai:boolean}) {
       {plan && <small>AI review order · advisory only</small>}
       <div className={s.checks}>{order.map(k => <div key={k}>{checks[k]}</div>)}</div>
       <p>Producer {row.submission_provenance?.producer_assurance === "caller_asserted" ? "self-reported" : "unknown"} · Confirm the identity independently in <Link href="/fleet">Fleet</Link>.</p>
+      {admin && <LinkFinding row={row} owner={agent?.owner}/>}
       <details><summary>Source evidence · #{row.ingest_ordinal}</summary>
         <p>{row.event_type} · {row.decision} · {row.event_timestamp}</p>
         <p>Event {row.event_id} · Trace {row.trace_id || "unavailable"} · Ingested {row.ingested_at}</p>
