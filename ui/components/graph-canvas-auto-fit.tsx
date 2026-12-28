@@ -189,6 +189,7 @@ export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, pr
 /** A camera target is not an access hop or a claim that the whole graph is visible. */
 function GraphNodeNavigator({ nodes, orderedIds }: { nodes: Node[]; orderedIds?: string[] | undefined }) {
   const { fitView } = useReactFlow();
+  const canvas = useStore(state => state.domNode);
   const [targetId, setTargetId] = useState<string | null>(null);
   const byId = new Map(nodes.map(node => [node.id, node]));
   const ordered = orderedIds
@@ -198,7 +199,17 @@ function GraphNodeNavigator({ nodes, orderedIds }: { nodes: Node[]; orderedIds?:
   const target = ordered[index];
   if (ordered.length < 2 || !target) return null;
   const focus = async (node: Node) => {
-    const fitted = await fitView({ nodes: [{ id: node.id }], minZoom: GRAPH_PHONE_FOCUS_MIN_ZOOM, maxZoom: 1, padding: 0.15, duration: 200 });
+    // A phone story can be taller than the browser. Panning within the canvas
+    // alone leaves the selected card outside the visible part of the page.
+    if (canvas && node.data.phoneLinear && canvas.clientHeight > window.innerHeight) {
+      const card = canvas.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);
+      if (card) {
+        card.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        setTargetId(node.id);
+        return;
+      }
+    }
+    const fitted = await fitView({ nodes: [{ id: node.id }], minZoom: GRAPH_PHONE_FOCUS_MIN_ZOOM, maxZoom: 1, padding: 0.15, duration: 0 });
     if (fitted) setTargetId(node.id);
   };
   return <div className="rounded-lg border border-outline bg-surface p-1 shadow-sm">

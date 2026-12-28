@@ -49,7 +49,7 @@ export function compactEdgeCurve(props: Pick<EdgeProps, "sourceX" | "sourceY" | 
 }
 
 /** An inspected link names its relationship and evidence in full, just above the line: names hang below glyphs. */
-function InspectLabel({ id, at, relationship, text, aggregate, inspecting, shift = 0 }: { id: string; at: Point; relationship: string; text: React.ReactNode; aggregate: boolean; inspecting: boolean; shift?: number }) {
+function InspectLabel({ id, at, relationship, text, aggregate, inspecting, inline, shift = 0 }: { id: string; at: Point; relationship: string; text: React.ReactNode; aggregate: boolean; inspecting: boolean; inline?: boolean; shift?: number }) {
   const [panX, panY, zoom] = useStore(state => state.transform);
   const labelRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -59,7 +59,7 @@ function InspectLabel({ id, at, relationship, text, aggregate, inspecting, shift
     if (aggregate) scheduleRelationshipLabelLayoutAfterMove(labelRef.current);
   }, [aggregate, panX, panY]);
   // On a phone the label sits beside the link, on the side away from the captions, rather than over it.
-  const anchor = aggregate ? `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`
+  const anchor = aggregate || inline ? `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`
     : shift > 0 ? `translate(${8 / Math.max(zoom, 0.16)}px, -50%) translate(${at.x}px, ${at.y}px)`
     : shift < 0 ? `translate(calc(-100% - ${8 / Math.max(zoom, 0.16)}px), -50%) translate(${at.x}px, ${at.y}px)`
     : `translate(-50%, -100%) translate(${at.x}px, ${at.y - LABEL_RISE / Math.max(zoom, 0.16)}px)`;
@@ -124,7 +124,8 @@ export function CompactRelationshipEdge(props: EdgeProps) {
   const restingSummary = aggregate && !props.data?.quietLabel && (folded === null || folded > 1);
   // A focused attack path names each hop's relationship at rest, as the path card does.
   const hidden = props.data?.labelVisibility === "hide";
-  const text = (inspecting || restingSummary || props.data?.pathLabel === true) && !hidden ? count ?? full : null;
+  const step = props.data?.labelVisibility === "show" && !props.data.phoneLayout && !stubbed && typeof props.data?.branchStep === "string" ? props.data.branchStep : null;
+  const text = !inspecting && step ? step : (inspecting || restingSummary || props.data?.pathLabel === true) && !hidden ? count ?? full : null;
   const exposure = props.data?.exposurePath === true;
   const showDirection = props.data?.direction !== "undirected" && (inspecting || props.data?.directionEmphasis === true || props.data?.pathLabel === true
     || props.data?.semanticLayout === true && !aggregate);
@@ -138,6 +139,6 @@ export function CompactRelationshipEdge(props: EdgeProps) {
       {...(props.markerStart && showDirection ? { markerStart: props.markerStart } : {})}
       {...(props.markerEnd && showDirection && !(stubbed && offscreen & 2) ? { markerEnd: props.markerEnd } : {})}
       {...(props.interactionWidth !== undefined ? { interactionWidth: props.interactionWidth } : {})} />
-    {text != null && <InspectLabel id={props.id} at={mid} relationship={relationship} text={text} aggregate={aggregate} inspecting={inspecting} shift={Number(props.data?.labelShift ?? 0)} />}
+    {text != null && <InspectLabel id={props.id} at={mid} relationship={relationship} text={text} aggregate={aggregate} inline={Boolean(step && !inspecting)} inspecting={inspecting} shift={Number(props.data?.labelShift ?? 0)} />}
   </g>;
 }

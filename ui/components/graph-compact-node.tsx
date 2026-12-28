@@ -28,7 +28,7 @@ import { compactScopeCaption } from "@/lib/graph-compact-scope";
 import { ANCHOR_GLYPH_SCALE, COMPACT_GLYPH_SCALE, PHONE_GLYPH_SCALE } from "@/lib/graph-compact-glyph";
 
 /** Presentation flags shared with the bounded story layout. */
-export type CompactNodePresentation = { sampleOrigin?: boolean | undefined; pathPresentation?: boolean | undefined; scopeAdmin?: {label: string; inspect: () => void} | undefined; scopeFindingLabel?: boolean | undefined; scopePeers?: { id: string; label: string; inspect: () => void }[] | undefined; scopePorts?: boolean | undefined; captionAbove?: boolean | undefined; phoneLinear?: boolean | undefined; roomyName?: boolean | undefined; connectedScope?: boolean | undefined; readingFocus?: boolean | undefined };
+export type CompactNodePresentation = { credentialFinding?: boolean; sampleOrigin?: boolean | undefined; pathPresentation?: boolean | undefined; scopeAdmin?: {label: string; inspect: () => void} | undefined; scopeFindingLabel?: boolean | undefined; scopePeers?: { id: string; label: string; inspect: () => void }[] | undefined; scopePorts?: boolean | undefined; captionAbove?: boolean | undefined; phoneLinear?: boolean | undefined; roomyName?: boolean | undefined; connectedScope?: boolean | undefined; readingFocus?: boolean | undefined };
 
 export type CompactNodeTone = { data: LineageNodeData; borderClass: string; bgClass: string; ringClass: string; iconClass: string; source?: boolean; target?: boolean };
 
@@ -98,7 +98,7 @@ function typeLine(data: LineageNodeData, title: string): string {
 
 function statedTypeLine(data: LineageNodeData, title: string): string {
   const repository = graphRepositoryContext(data);
-  const caption = data.evidenceFlow ? mcpNodeCaption(data, title) : null;
+  const caption = data.evidenceFlow ? mcpNodeCaption(data, title, true) : null;
   if (data.nodeType === "misconfiguration" && data.attributes?.finding_kind === "iac") return "IaC finding";
   // A recorded agent type (workflow, assistant, ...) says more than the generic client role.
   if (data.sampleOrigin) return "Local sample";
@@ -214,7 +214,8 @@ export function CompactGraphNode({ data, borderClass, bgClass, ringClass, iconCl
   const glyph = anchor ? ANCHOR_GLYPH : data.phoneLayout ? PHONE_GLYPH : data.readingFocus ? glyphSize(1) : GLYPH, icon = data.phoneLayout ? PHONE_ICON : ICON;
   const fullTitle = data.sampleOrigin ? "Sample workspace" : typeof data.attributes?.display_title === "string" && data.attributes.display_title.trim() ? data.attributes.display_title : data.label;
   // A prose finding draws its short preview; the full title stays in the tooltip, drawer and assistive text.
-  const preview = ["misconfiguration", "vulnerability"].includes(data.nodeType) ? prosePreview(fullTitle, data.roomyName && (!data.phoneLayout || data.phoneLinear)) : fullTitle;
+  const preview = data.credentialFinding && data.nodeType === "misconfiguration" && /\bcredential\b/i.test(fullTitle) && fullTitle.length > 48
+    ? "Credential finding" : ["misconfiguration", "vulnerability"].includes(data.nodeType) ? prosePreview(fullTitle, data.roomyName && (!data.phoneLayout || data.phoneLinear)) : fullTitle;
   const scope = data.rollup ? compactScopeCaption(data.rollup) : null;
   const held = data.heldConnections ? `${data.heldConnections} more ${data.heldConnections === 1 ? "connection" : "connections"} not drawn` : undefined;
   const tooltip = [graphNodeTooltip(data), data.evidenceFlowContext, ring?.description, held, data.seenIn?.length ? seenInSummary(data.seenIn) : undefined,

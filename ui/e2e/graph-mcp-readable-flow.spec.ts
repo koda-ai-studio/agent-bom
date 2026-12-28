@@ -53,6 +53,31 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
       await page.screenshot({ path: info.outputPath(`mcp-list-${theme}-${width}.png`), fullPage: width === 390 });
       await page.getByRole("group", { name: "Investigation view" }).getByRole("button", { name: "Graph", exact: true }).click();
     }
+    if (width === 1440) {
+      const summary = page.getByRole("region", { name: "Credential investigation" });
+      await expect(page.locator("[data-evidence-flow]")).toHaveCount(7);
+      await expect(page.locator(".react-flow__edge-path")).toHaveCount(6);
+      await expect(page.locator("[data-graph-adaptive-frame]")).toHaveAttribute("data-graph-camera-settled", "true");
+      await expect(page.locator(".graph-relationship-label")).toHaveCount(0);
+      await expect(summary.getByText(/Review github/)).toBeHidden();
+      await page.screenshot({ path: info.outputPath(`branch-${theme}-${width}.png`) });
+      const options = page.getByTestId("graph-options");
+      await options.getByTitle("Graph options").click();
+      await options.getByLabel("Relationship labels").selectOption("show");
+      await expect(page.locator(".graph-relationship-label")).toHaveCount(6);
+      await options.getByLabel("Relationship labels").selectOption("auto");
+      await options.getByTitle("Graph options").click();
+      await expect(page.locator(".graph-relationship-label")).toHaveCount(0);
+      await summary.locator("summary").click();
+      await expect(summary.locator("p")).toBeVisible();
+      await summary.locator("summary").click();
+      const expand = summary.getByRole("button", { name: /Show all/ });
+      await expand.click();
+      await expect(page.locator("[data-evidence-flow]")).toHaveCount(9);
+      await summary.getByRole("button", { name: /Focus/ }).click();
+      await expect(page.locator("[data-evidence-flow]")).toHaveCount(7);
+      await expand.click();
+    }
     await expect(page.locator("[data-evidence-flow]")).toHaveCount(9);
     await expect(page.locator("[data-evidence-flow] .graph-entity-glyph.rounded-full")).toHaveCount(9);
     await expect(page.locator("[data-evidence-column]")).toHaveCount(0);
@@ -69,6 +94,10 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
           return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
         });
       })).toBe(true);
+      const summary = page.getByRole("region", { name: "Credential investigation" });
+      await expect(summary.getByRole("heading")).toHaveText(title);
+      await expect(summary).toContainText("GITHUB_PERSONAL_ACCESS_TOKEN");
+      await expect(page.locator('.react-flow__node[data-id="github-2"]')).toContainText("No client link shown");
       const titles = await page.locator("[data-evidence-flow] > p").evaluateAll(items => items.map(item => ({
         label: item.textContent, clipped: item.scrollHeight > item.clientHeight + 1,
       })));
@@ -117,6 +146,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
       await expect(navigation).toContainText("Canvas target · 2 of 9");
       await navigation.getByRole("button", { name: "Previous graph node" }).click();
       await expect(navigation).toContainText("Canvas target · 1 of 9");
+      await expect(page.locator('.react-flow__node[data-id="client"] [data-semantic-name]')).toBeInViewport({ ratio: 0.95 });
       // Stepping pans the camera; click a node only once the viewport stops moving.
       let settled = 0, last = "";
       await expect.poll(async () => {

@@ -1,3 +1,4 @@
+import { credentialBranch } from "@/lib/graph-credential-branch";
 import { storyLanePlacement } from "@/lib/graph-story-lanes";
 import { assetKindLabel, assetServiceLabel } from "@/lib/asset-icon-registry";
 import { COMPACT_GLYPH_SCALE } from "@/lib/graph-compact-glyph";
@@ -192,7 +193,8 @@ export function semanticGraphLayout(nodes: Node<LineageNodeData>[], edges: Edge[
   const owners = contextOwners(visible, edges, onPath);
   const images = workloadImageContext(visible, edges);
   for (const [id, owner] of images.owners) if (!onPath.has(id)) owners.set(id, owner);
-  const arrange = storyLanePlacement(visible, drawn, primary);
+  const branch = primary.length ? undefined : credentialBranch(visible, drawn);
+  const arrange = branch?.arrange ?? storyLanePlacement(visible, drawn, primary);
   const readableStory = visible.some(node => node.data.connectedScope === true);
   const nameScale = arrange || readableStory ? 1 : 0.88;
   const base = { ids: visible.map(node => node.id), links: drawn, column: (id: string) => columns.get(id) ?? 0, containment,
@@ -203,7 +205,7 @@ export function semanticGraphLayout(nodes: Node<LineageNodeData>[], edges: Edge[
     spine: primary, attached: attachedRanks(visible, drawn, columns), arrange };
   const boxes = new Map(visible.map(node => [node.id, Math.max(arrange || readableStory ? 300 : 0, cardWidth(node, node.id, nameScale))]));
   // Placement depends only on the graph's structure and its captions; a re-render that changes nothing else reuses it.
-  const signature = JSON.stringify([visible.map(node => [node.id, node.type, node.data.label, node.data.semanticLayer, node.data.readingLabel,
+  const signature = JSON.stringify([branch?.spine, visible.map(node => [node.id, node.type, node.data.label, node.data.semanticLayer, node.data.readingLabel,
     node.data.displayTargetId, node.data.readingFindings?.count, internetExposure(node.data.attributes)]),
     drawn.map(edge => [edge.id, edge.source, edge.target, edge.data?.relationship, edge.data?.traversable]), primary, nameScale, readableStory, layoutFrameKey()]);
   const { positions, arcs, behind } = LAYOUT_CACHE.get(signature) ?? remember(signature, compactLayout({ ...base,
@@ -241,6 +243,8 @@ export function semanticGraphLayout(nodes: Node<LineageNodeData>[], edges: Edge[
       data: { ...node.data, evidenceFlow: true, semanticLayout: true, roomyName: Boolean(arrange) || readableStory,
         ...(onPath.has(node.id) ? { semanticPathIndex: primary.indexOf(node.id) } : {}), renderBand: dense ? node.data.renderBand : "detail" as const,
         readingLabel: node.data.readingLabel ?? assetServiceLabel({ nodeType: node.data.nodeType, entityType: node.data.entityType, attributes: node.data.attributes, provider: node.data.dimensions?.cloud_provider }) ?? assetKindLabel({ nodeType: node.data.nodeType, entityType: node.data.entityType, attributes: node.data.attributes }),
+        ...(branch && node.id === branch.spine[3] ? { credentialFinding: true } : {}),
+        ...(branch && node.data.nodeType === "server" ? { occurrenceRole: branch.linked.has(node.id) ? "Linked MCP server" : "No client link shown" } : {}),
         readingFinding: semanticLayer(node) === "finding",
         evidenceFlowContext: node.data.evidenceFlowContext ?? (semanticLayer(node) === "mcp_server" ? (() => {
           const clients = [...new Set(edges.filter(edge => edge.target === node.id && edge.data?.relationship === "uses"
@@ -253,6 +257,7 @@ export function semanticGraphLayout(nodes: Node<LineageNodeData>[], edges: Edge[
     })],
     edges: edges.map((edge): Edge => {
       const from = positions.get(edge.source), to = positions.get(edge.target);
+      const shortcut = branch && edge.source === branch.spine[0] && edge.target === branch.spine[3];
       const reverse = Boolean(from && to && from.x > to.x);
       const sameRank = Boolean(from && to && from.x === to.x);
       // On a map with a tangle to quiet, a line that runs back or jumps a rank or a row waits for focus;
@@ -269,7 +274,7 @@ export function semanticGraphLayout(nodes: Node<LineageNodeData>[], edges: Edge[
       return { ...edge, type: "compact", animated: false, ...(markerEnd ? { markerEnd: marker(markerEnd)! } : {}),
         ...(edge.markerStart ? { markerStart: marker(edge.markerStart)! } : {}), sourceHandle: reverse ? "context" : null,
         targetHandle: reverse || sameRank ? "context" : sharedInternetEntry(edge) ? "above" : null,
-        data: { ...edge.data, semanticLayout: true, individualLabel: true, arcDy: outside && edge.source === INTERNET_ANCHOR_ID ? undefined : arcs.get(edge.id), ...fans.get(edge.id), ...(quietUntilFocus ? { quietUntilFocus } : {}), passesBehind: behind.has(edge.id) || undefined, quietLabel: edge.data?.isClusterEdge !== true,
+        data: { ...edge.data, semanticLayout: true, individualLabel: true, branchStep: branch?.steps.get(edge.id), arcDy: shortcut ? [-130, -130] : outside && edge.source === INTERNET_ANCHOR_ID ? undefined : arcs.get(edge.id), ...fans.get(edge.id), ...(quietUntilFocus ? { quietUntilFocus } : {}), passesBehind: behind.has(edge.id) || undefined, quietLabel: edge.data?.isClusterEdge !== true,
           pathEmphasis: edge.data?.rankedPathWitness !== false && edge.data?.traversable !== false && (pathPairs.has(`${edge.source}\u0000${edge.target}`) || edge.data?.pathEmphasis === true),
           ...(onExposure ? { exposurePath: true } : {}) } };
     }),
