@@ -30,4 +30,5 @@ def checkout_options(pool_type: object) -> dict[str, object]:
     """Probe idle connections before any tenant work, without replaying a transaction."""
     # Older psycopg-pool releases lack both the hook and the check keyword.
     probe = getattr(pool_type, "check_connection", None)
-    return {"check": probe} if callable(probe) else {}
+    # Release failed growth attempts so fresh requests can reconnect after failover.
+    return {"check": probe, "reconnect_timeout": 15} if callable(probe) else {}

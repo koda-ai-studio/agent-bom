@@ -70,6 +70,10 @@ def _slow_identity_store():
     from agent_bom.api.agent_identity_store import InMemoryAgentIdentityStore
 
     class _SlowIdentityStore(InMemoryAgentIdentityStore):
+        def get_by_token_hash(self, *a, **k):
+            _record_read("identity.get_by_token_hash")
+            return super().get_by_token_hash(*a, **k)
+
         def list(self, *a, **k):
             _record_read("identity.list")
             return super().list(*a, **k)
@@ -135,7 +139,7 @@ def test_relay_does_not_block_the_event_loop_on_store_reads():
 
     assert resp.status_code == 200 and resp.json().get("result") == {"ok": True}
     # The fleet and identity reads ran, and none of them on the event loop.
-    assert {"fleet.get"} <= set(READS)
+    assert {"fleet.get", "identity.get_by_token_hash"} <= set(READS)
     assert ON_LOOP_READS == [], f"store reads ran on the event loop: {ON_LOOP_READS}"
 
 
@@ -158,4 +162,27 @@ def test_concurrent_relays_do_not_serialize_on_the_loop():
 
     assert fleet.meet is not None and not fleet.meet.broken, "concurrent relays serialized on the loop"
     assert all(r.status_code == 200 for r in responses)
+    assert ON_LOOP_READS == []
+
+
+@pytest.mark.asyncio
+async def test_quarantine_waits_for_subscription_lookup_off_loop(monkeypatch):
+    from agent_bom.api import webhook_store
+
+    class Subscriptions:
+        def matching(self, tenant_id, event_type):
+            _record_read(f"{tenant_id}/{event_type}")
+            return []
+
+    monkeypatch.setattr(webhook_store, "get_webhook_subscription_store", Subscriptions)
+    fleet = _seed()
+    current = fleet.get("agent-b", tenant_id="default")
+    assert fleet.quarantine_if_current("agent-b", tenant_id="default", updated_at=current.updated_at)
+    app = _app()
+    ON_LOOP_READS.clear()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gw") as client:
+        response = await client.post("/mcp/filesystem", json=_CALL)
+
+    assert response.json()["error"]["data"]["policy_source"] == "fleet_quarantine"
+    assert READS.count("default/fleet.blocked") == 1
     assert ON_LOOP_READS == []

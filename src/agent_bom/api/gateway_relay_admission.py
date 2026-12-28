@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from agent_bom.a2a_auth_posture import evaluate_inline_mutual_auth
 from agent_bom.api.gateway_policy import _agent_cost_anomaly, _fleet_containment_reason
 from agent_bom.api.gateway_rate_limit import _rate_limit_bucket_component
-from agent_bom.api.gateway_relay_context import RelayContext, RelayRuntime, _emit_gateway_governance_event, _public_gateway_block_reason
+from agent_bom.api.gateway_relay_context import RelayContext, RelayRuntime, _public_gateway_block_reason, emit_gateway_governance_event
 from agent_bom.api.gateway_request import _request_cost_center, _sanitize_for_log
 from agent_bom.api.metrics import record_gateway_relay, record_rate_limit_hit
 from agent_bom.firewall import AgentFirewallPolicy, FirewallDecision, FirewallEvaluation
@@ -57,7 +57,7 @@ async def enforce_a2a_mutual_auth(runtime: RelayRuntime, ctx: RelayContext) -> J
     if mode != "enforce":
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "a2a.mutual_auth_blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -125,7 +125,7 @@ async def enforce_firewall(runtime: RelayRuntime, ctx: RelayContext) -> JSONResp
     if result.effective_decision != FirewallDecision.DENY:
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "firewall.blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -206,7 +206,7 @@ async def _budget_block(
             "reason": "budget_enforced",
         }
     )
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "budget.exceeded",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -220,7 +220,9 @@ async def enforce_agent_budget(runtime: RelayRuntime, ctx: RelayContext) -> JSON
     try:
         from agent_bom.api.cost_store import check_budget_enforcement, get_cost_store
 
-        blocked, budget, spend = check_budget_enforcement(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        blocked, budget, spend = await asyncio.to_thread(
+            lambda: check_budget_enforcement(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("gateway budget check failed: %s", sanitize_text(_sanitize_for_log(exc)))
         blocked, budget, spend = False, None, 0.0
@@ -245,7 +247,9 @@ async def enforce_cost_center_budget(runtime: RelayRuntime, ctx: RelayContext) -
     try:
         from agent_bom.api.cost_store import check_cost_center_budget_enforcement, get_cost_store
 
-        blocked, budget, spend = check_cost_center_budget_enforcement(get_cost_store(), ctx.tenant_id, cost_center)
+        blocked, budget, spend = await asyncio.to_thread(
+            lambda: check_cost_center_budget_enforcement(get_cost_store(), ctx.tenant_id, cost_center)
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("gateway cost-center budget check failed: %s", sanitize_text(_sanitize_for_log(exc)))
         blocked, budget, spend = False, None, 0.0
@@ -268,7 +272,9 @@ async def enforce_owner_budget(runtime: RelayRuntime, ctx: RelayContext) -> JSON
         from agent_bom.api.cost_owner import enforce_owner_budget as _enforce_owner_budget
         from agent_bom.api.cost_store import get_cost_store
 
-        blocked, budget, spend, owner, workflow = _enforce_owner_budget(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        blocked, budget, spend, owner, workflow = await asyncio.to_thread(
+            lambda: _enforce_owner_budget(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("gateway owner budget check failed: %s", sanitize_text(_sanitize_for_log(exc)))
         blocked, budget, spend, owner, workflow = False, None, 0.0, "", ""
@@ -296,7 +302,7 @@ async def enforce_anomaly(runtime: RelayRuntime, ctx: RelayContext) -> JSONRespo
     mode = runtime.settings.anomaly_enforcement_mode
     if mode not in ("warn", "enforce"):
         return None
-    anomalous, reason = _agent_cost_anomaly(ctx.tenant_id, ctx.source_agent)
+    anomalous, reason = await asyncio.to_thread(_agent_cost_anomaly, ctx.tenant_id, ctx.source_agent)
     if not anomalous:
         return None
     base = {"upstream": ctx.upstream.name, "tenant_id": ctx.tenant_id, "source_agent": ctx.source_agent, "reason": reason}
@@ -305,7 +311,7 @@ async def enforce_anomaly(runtime: RelayRuntime, ctx: RelayContext) -> JSONRespo
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
     await runtime.audit({"action": "gateway.anomaly_blocked", **base})
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "anomaly.blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -341,7 +347,7 @@ async def enforce_fleet_containment(runtime: RelayRuntime, ctx: RelayContext) ->
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
     await runtime.audit({"action": "gateway.fleet_blocked", **base})
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "fleet.blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,

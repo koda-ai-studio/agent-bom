@@ -304,15 +304,10 @@ async def ingest_proxy_audit(request: Request, body: ProxyAuditIngestRequest) ->
     source_id = submission_context.submission_source_id
     session_id = submission_context.submission_session_id
     request_hash = idempotency_request_fingerprint({"body": body.model_dump(), "submission_context": submission_context.model_dump()})
+    replay_key = ("/v1/proxy/audit", tenant_id, source_id, body.idempotency_key)
     if body.idempotency_key:
         try:
-            cached = _get_idempotency_store().get(
-                "/v1/proxy/audit",
-                tenant_id,
-                source_id,
-                body.idempotency_key,
-                request_hash=request_hash,
-            )
+            cached = await anyio.to_thread.run_sync(lambda: _get_idempotency_store().get(*replay_key, request_hash=request_hash))
         except IdempotencyConflictError as exc:
             raise HTTPException(status_code=409, detail=sanitize_error(exc)) from exc
         if cached is not None:
@@ -472,17 +467,20 @@ async def ingest_proxy_audit(request: Request, body: ProxyAuditIngestRequest) ->
     accepted_count = len(accepted_alerts)
     effective_alert_count = max(accepted_count, summary_runtime_alerts)
 
-    log_action(
-        "proxy.audit_ingested",
-        actor=actor,
-        resource=f"proxy/{source_id}",
-        tenant_id=tenant_id,
-        session_id=session_id,
-        request_id=request_id,
-        trace_id=trace_id,
-        alert_count=effective_alert_count,
-        duplicate_alert_count=len(duplicate_event_ids),
-        has_summary=body.summary is not None,
+    await anyio.to_thread.run_sync(
+        partial(
+            log_action,
+            "proxy.audit_ingested",
+            actor=actor,
+            resource=f"proxy/{source_id}",
+            tenant_id=tenant_id,
+            session_id=session_id,
+            request_id=request_id,
+            trace_id=trace_id,
+            alert_count=effective_alert_count,
+            duplicate_alert_count=len(duplicate_event_ids),
+            has_summary=body.summary is not None,
+        )
     )
     response = {
         "ingested": True,
@@ -499,14 +497,7 @@ async def ingest_proxy_audit(request: Request, body: ProxyAuditIngestRequest) ->
         "has_summary": body.summary is not None,
     }
     if body.idempotency_key:
-        _get_idempotency_store().put(
-            "/v1/proxy/audit",
-            tenant_id,
-            source_id,
-            body.idempotency_key,
-            response,
-            request_hash=request_hash,
-        )
+        await anyio.to_thread.run_sync(lambda: _get_idempotency_store().put(*replay_key, response, request_hash=request_hash))
     return response
 
 

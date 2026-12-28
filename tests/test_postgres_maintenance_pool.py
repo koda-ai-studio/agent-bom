@@ -240,6 +240,7 @@ def test_maintenance_pool_is_distinct_bounded_and_password_is_separate(monkeypat
     assert len(captured) == 2
     maintenance_config = next(item for item in captured if "agent_bom_maintenance" in item["conninfo"])
     assert maintenance_config["kwargs"]["min_size"] == 1
+    assert maintenance_config["kwargs"]["kwargs"]["keepalives_idle"] == 10
     assert 1 <= maintenance_config["kwargs"]["max_size"] <= 4
     assert maintenance_config["kwargs"]["kwargs"]["password"] == "maintenance-secret"
 

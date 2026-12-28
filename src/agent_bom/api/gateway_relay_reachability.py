@@ -12,7 +12,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from agent_bom.api.gateway_relay_context import RelayContext, RelayRuntime, ToolDecision, _emit_gateway_governance_event
+from agent_bom.api.gateway_relay_context import RelayContext, RelayRuntime, ToolDecision, emit_gateway_governance_event
 from agent_bom.api.gateway_request import _sanitize_for_log
 from agent_bom.runtime.correlation_facts import VerifiedRuntimeFacts
 from agent_bom.runtime.graph_reachability import ReachabilityMap
@@ -91,7 +91,7 @@ async def _record_missing_evidence(
     if not evidence.strict_evidence_missing:
         return
     decision.deny("signed graph reachability evidence unavailable", "graph_reachability_evidence")
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "graph_reachability.evidence_unavailable",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -131,7 +131,7 @@ async def _act_on_reach_hit(
         return
     decision.deny(reach_reason, "graph_reachability")
     await runtime.audit({"action": "gateway.graph_reachability_blocked", **base, **details})
-    _emit_gateway_governance_event("graph_reachability.blocked", tenant_id=ctx.tenant_id, subject_id=ctx.source_agent, payload=details)
+    await emit_gateway_governance_event("graph_reachability.blocked", tenant_id=ctx.tenant_id, subject_id=ctx.source_agent, payload=details)
 
 
 async def apply_graph_reachability(runtime: RelayRuntime, ctx: RelayContext, decision: ToolDecision) -> None:
