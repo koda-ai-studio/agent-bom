@@ -1374,15 +1374,26 @@ With a psycopg pool that supports checkout checks, application and maintenance
 pools probe the connection before starting work. The probe adds a database
 round trip. A broken connection is discarded within the pool wait budget.
 If the connection breaks while setting up the tenant session, setup gets
-one fresh checkout. The caller’s work and commit are never replayed.
-A sustained outage or a disconnect during a
-query can still make graph reads unavailable. Treat a 503 as missing evidence.
+one fresh checkout. The pool never replays caller statements or commits.
+For GET /graph with an explicit recorded scan, the route can repeat a failed
+store read after a PostgreSQL disconnect or pool timeout. Snapshot validation
+and page loading share two retries, started within 20 seconds of admission.
+Each database call still has its own timeout. The request retains its graph
+capacity reservation and tenant context. Treat a 503 as missing evidence.
 Older pools without the check hook detect a disconnect on first use.
 
 With the retry worker running, new post-decision events can enter the bounded
 local spool while a batch is in flight or delivery is backing off. They remain
 pending until the receiver confirms them. The worker caps its retry delay at
 30 seconds. A full or unavailable spool still fails persistence.
+
+For pre-execution admission the local sink allows 20 seconds per claimed
+backlog after acquiring the delivery lock. It can retry a keyed batch up to
+four times on HTTP 503, network failure or timeout. It respects numeric
+Retry-After delays within the budget and defers longer or unrecognized delays
+to normal backlog recovery. It never retries tool execution. Budget for
+additional latency, including lock contention, when setting client deadlines.
+A later audit receipt cannot authorize a previously refused call.
 
 If local spill restoration fails after a delivery error, the gateway reports
 a persistence failure and releases its claim for recovery on the next retry.

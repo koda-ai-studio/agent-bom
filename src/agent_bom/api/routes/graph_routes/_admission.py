@@ -12,6 +12,7 @@ from starlette.responses import Response
 
 from agent_bom.api.current_graph import CURRENT_PREFIX
 from agent_bom.api.finding_read_context import finding_read_scope
+from agent_bom.api.routes.graph_routes._recovery import page_recovery
 from agent_bom.backpressure import BackpressureRejectedError, adaptive_backpressure
 from agent_bom.core.estate_read_boundary import estate_read_boundary
 
@@ -75,7 +76,9 @@ class _GraphAdmissionRoute(APIRoute):
                 async with adaptive_backpressure("graph"):
                     token = _graph_request_admitted.set(True)
                     try:
-                        with finding_read_scope(), estate_read_boundary():
+                        page = request.method == "GET" and self.path.endswith("/graph")
+                        scan = request.query_params.get("scan_id") or request.query_params.get("scan") or ""
+                        with finding_read_scope(), estate_read_boundary(), page_recovery(page, scan):
                             await _require_addressed_snapshot(request)
                             return await handler(request)
                     finally:

@@ -30,12 +30,12 @@ def connection_options(url: str, timeout: int, password: str | None) -> dict[str
     return kwargs
 
 
-def _connection_errors() -> tuple[type[Exception], ...]:
+def postgres_operational_errors() -> tuple[type[Exception], ...]:
     try:
         from psycopg import OperationalError
     except ImportError:
-        return (ConnectionError,)
-    return (ConnectionError, OperationalError)
+        return ()
+    return (OperationalError,)
 
 
 @contextmanager
@@ -54,6 +54,6 @@ def prepared_connection(pool: Any, setup: Callable[..., None], *, repeatable_rea
                 ready = True
                 yield connection
             return
-        except _connection_errors():
+        except (ConnectionError,) + postgres_operational_errors():
             if ready or attempt or getattr(connection, "broken", False) is not True:
                 raise

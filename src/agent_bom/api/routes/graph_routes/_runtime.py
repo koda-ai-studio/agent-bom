@@ -17,6 +17,7 @@ from agent_bom.api.graph_scan_ids import resolve_graph_scan_id
 from agent_bom.api.graph_store_support import InvalidGraphCursorError
 from agent_bom.api.neptune_graph import NeptuneGraphStoreUnsupportedOperationError
 from agent_bom.api.routes.graph_routes._admission import _graph_request_admitted
+from agent_bom.api.routes.graph_routes._recovery import read_store
 from agent_bom.api.stores import _get_graph_store
 from agent_bom.api.tenancy import require_request_tenant_id
 from agent_bom.backpressure import BackpressureRejectedError, adaptive_backpressure
@@ -52,7 +53,7 @@ async def _graph_store_call(fn: Callable[..., _GraphCallResult], /, *args: Any, 
         kwargs["scan_id"] = await asyncio.to_thread(resolve_graph_scan_id, str(kwargs["tenant_id"] or ""), str(kwargs["scan_id"]))
     try:
         if _graph_request_admitted.get():
-            return await asyncio.to_thread(fn, *args, **kwargs)
+            return await read_store(fn, *args, **kwargs)
         async with adaptive_backpressure("graph"):
             return await asyncio.to_thread(fn, *args, **kwargs)
     except BackpressureRejectedError as exc:
