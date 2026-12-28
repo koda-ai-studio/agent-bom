@@ -17,7 +17,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from agent_bom.api import audit_log, metrics
+from agent_bom.api import audit_log, auth_failure_policy, metrics
 from agent_bom.api.auth_failure_policy import AuthFailurePolicy
 from agent_bom.api.auth_failure_receipts import RECEIPTS, AuthFailureReceipts
 from agent_bom.api.auth_failure_store import DeadConnectionError, PostgresAuthFailureStore, SQLiteAuthFailureStore
@@ -857,3 +857,20 @@ def test_concurrent_sqlite_failure_writes_queue_instead_of_starving(tmp_path):
         for thread in threads:
             thread.join()
     assert refused == []
+
+
+def test_api_reset_releases_previous_middleware_policy(monkeypatch):
+    from tests.conftest import _reset_api_runtime_state
+
+    with monkeypatch.context() as settings:
+        settings.setenv("AGENT_BOM_AUTH_FAILURE_LIMIT", "2")
+        previous = AuthFailurePolicy()
+        auth_failure_policy.set_active_policy(previous)
+        assert auth_failure_policy.active_policy() is previous
+
+    monkeypatch.setenv("AGENT_BOM_AUTH_FAILURE_LIMIT", "7")
+    _reset_api_runtime_state()
+    current = auth_failure_policy.active_policy()
+    assert current is not previous
+    assert current.limit == 7
+    assert auth_failure_policy.active_policy() is current

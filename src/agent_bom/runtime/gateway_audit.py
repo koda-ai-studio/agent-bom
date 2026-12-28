@@ -10,6 +10,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
+from agent_bom import config
 from agent_bom.core.settings import env_str
 from agent_bom.runtime.audit_delivery import (
     AuditDeliveryController,
@@ -27,19 +28,11 @@ from agent_bom.storage import state_home
 logger = logging.getLogger("agent_bom.gateway_server")
 
 _GATEWAY_AUDIT_SPILLOVER_BYTES = 8 * 1024 * 1024
-
-
 _GATEWAY_AUDIT_DLQ_BYTES = 64 * 1024 * 1024
-
-
 _GATEWAY_AUDIT_MAX_TENANT_SINKS = 256
 
 
-async def _send_gateway_audit_batch(
-    audit_url: str,
-    payload: dict[str, Any],
-    headers: dict[str, str],
-) -> dict[str, Any]:
+async def _send_gateway_audit_batch(audit_url: str, payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
     """POST one already-redacted backlog batch to the control plane."""
 
     import httpx
@@ -300,14 +293,14 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
         self._persistence_available = True
 
     async def _persist_and_flush(self, event: dict[str, Any], *, require_remote_ack: bool) -> None:
-        # Claims are detached from the active file. A post-decision record can
-        # be persisted during a send without joining that send's acknowledgement.
+        # Appending to the active file does not join an in-flight claim.
         if not require_remote_ack and self._worker is not None and not self._worker.done():
-            if self._lock.locked() or self._delivery_state.controller.consecutive_failures:
-                self._persist(event)
-                if self._lock.locked():
-                    self._wake.set()
-                return
+            self._persist(event)
+            if not self._delivery_state.controller.consecutive_failures:
+                self._wake.set()
+                # Give the worker a turn without coupling ingress to remote I/O.
+                await asyncio.sleep(0)
+            return
 
         async with self._lock:
             self._persist(event)
@@ -348,7 +341,7 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
         if not claim.events:
             self._delivery_state.store.acknowledge_claim(claim)
             return True
-        deadline = asyncio.get_running_loop().time() + 20 if strict else None
+        deadline = asyncio.get_running_loop().time() + config.FAILOVER_GRACE_SECONDS if strict else None
         active_claim: AuditSpilloverClaim | None = claim
         try:
             while active_claim is not None:
@@ -390,10 +383,12 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
             return await self._flush_locked()
 
     async def _retry_loop(self) -> None:
-        while True:
+        while not self._closed or self._wake.is_set():
             controller = self._delivery_state.controller
             delay = controller.current_backoff_seconds()
             if controller.consecutive_failures:
+                if self._closed:
+                    return
                 # New traffic cannot shorten the backoff during an outage.
                 await asyncio.sleep(delay)
             else:
@@ -416,8 +411,15 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
         self._worker = asyncio.create_task(self._retry_loop(), name="gateway-audit-delivery")
 
     async def aclose(self) -> None:
-        self._closed = True
+        # One shutdown budget across tenants. Cancellation restores timed-out claims.
         children = list(self._tenant_sinks.items())
+        draining = set()
+        for sink in (self, *self._tenant_sinks.values()):
+            if not sink._closed and sink._worker and (sink._lock.locked() or sink._wake.is_set()):
+                draining.add(sink._worker)
+            sink._closed = True
+        if draining:
+            await asyncio.wait(draining, timeout=2)
         for _tenant_id, child in children:
             await child.aclose()
         if self._tenant_registry is not None:

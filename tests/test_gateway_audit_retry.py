@@ -139,3 +139,53 @@ async def test_cancellation_during_receipt_retry_restores_detached_claim(tmp_pat
     assert sink.health()["backlog_bytes"] > 0
     assert await sink.flush_once()
     assert len(batches) == 2 and batches[0] == batches[1]
+
+
+@pytest.mark.asyncio
+async def test_first_post_decision_returns_after_local_persistence_during_stall(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def stalled(payload, headers):
+        started.set()
+        await release.wait()
+        return {"accepted_alert_count": 1, "durable_accepted_count": 1}
+
+    sink = build_control_plane_audit_sink("https://control.example", None, sender=stalled)
+    await sink.start()
+    try:
+        await asyncio.wait_for(sink(_event(1)), 1)
+        await asyncio.wait_for(started.wait(), 1)
+        assert sink.health()["backlog_bytes"] > 0
+        release.set()
+        assert await sink.flush_once()
+        assert sink.health()["backlog_bytes"] == 0
+    finally:
+        release.set()
+        await sink.aclose()
+
+
+@pytest.mark.asyncio
+async def test_extended_receipt_window_reuses_key_after_five_outages(monkeypatch):
+    import httpx
+
+    from agent_bom import config
+    from agent_bom.runtime import gateway_audit_retry
+
+    monkeypatch.setattr(config, "FAILOVER_GRACE_SECONDS", 60, raising=False)
+    delays = []
+    payload = {"idempotency_key": "key"}
+
+    async def pause(delay):
+        delays.append(delay)
+
+    async def sender(batch, headers):
+        assert batch is payload
+        if len(delays) < 5:
+            raise httpx.ReadTimeout("timeout")
+        return {"durable_accepted_count": 1}
+
+    monkeypatch.setattr(gateway_audit_retry.asyncio, "sleep", pause)
+    assert await gateway_audit_retry.send_for_receipt(sender, payload, {}) == {"durable_accepted_count": 1}
+    assert delays == [1, 2, 4, 5, 5]

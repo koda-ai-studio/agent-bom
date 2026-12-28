@@ -78,3 +78,24 @@ async def test_budget_exhaustion_propagates_and_resets():
     with pytest.raises(CheckoutTimeout):
         await _recovery.read_store(read)
     assert len(calls) == 5
+
+
+@pytest.mark.asyncio
+async def test_extended_window_can_outlast_three_pool_timeouts(monkeypatch):
+    from agent_bom import config
+
+    monkeypatch.setattr(config, "FAILOVER_GRACE_SECONDS", 60, raising=False)
+    delays = []
+
+    async def pause(delay):
+        delays.append(delay)
+
+    def read():
+        if len(delays) < 3:
+            raise CheckoutTimeout()
+        return "pinned"
+
+    monkeypatch.setattr(_recovery.asyncio, "sleep", pause)
+    with _recovery.page_recovery(True, "abc"):
+        assert await _recovery.read_store(read) == "pinned"
+    assert delays == [0.5, 1.0, 2.0]

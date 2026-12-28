@@ -99,3 +99,44 @@ def test_pool_never_raises_configured_connection_budget(monkeypatch, minimum, ma
     monkeypatch.setattr(postgres_common, "_guard_rls_capable_role", lambda pool: None)
     monkeypatch.setattr(postgres_common, "_new_application_pool", lambda min_size, max_size: (min_size, max_size))
     assert postgres_common._get_pool() == expected
+
+
+def test_graph_imports_share_admission_before_pool_checkout(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from threading import Event
+
+    from agent_bom.api import postgres_graph
+
+    class Pool:
+        max_size = 2
+
+    pool = Pool()
+    first, second, release = Event(), Event(), Event()
+
+    @contextmanager
+    def checkout(candidate):
+        assert candidate is pool
+        (second if first.is_set() else first).set()
+        assert release.wait(4)
+        raise ConnectionError
+        yield
+
+    def save():
+        store = postgres_graph.PostgresGraphStore(pool=pool)
+        with pytest.raises(ConnectionError):
+            store.save_graph_streaming(scan_id="one", nodes=[], edges=[])
+
+    monkeypatch.setattr(postgres_graph, "_tenant_connection", checkout)
+    monkeypatch.setattr(postgres_graph.PostgresGraphStore, "_init_tables", lambda self: None)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        a = workers.submit(save)
+        assert first.wait(2)
+        b = workers.submit(save)
+        try:
+            assert not second.wait(0.3)
+        finally:
+            release.set()
+        a.result()
+        b.result()
+        assert second.is_set()
