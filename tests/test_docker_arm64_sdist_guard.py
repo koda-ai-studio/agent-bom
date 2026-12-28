@@ -43,14 +43,32 @@ def test_release_shaped_multiarch_gate_guards_every_main_commit() -> None:
     ``Test (Python 3.13)`` requires the Docker lane on every main push, and
     release.yml only accepts a tag on a main SHA whose ``ci.yml`` push run is
     green, so a Dockerfile or lockfile change that breaks arm64 blocks the
-    release even though the emulated build no longer runs on pull requests.
+    release even though the container build does not run on pull requests.
     """
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     docker_job = workflow.split("\n  docker:\n", 1)[1].split("\n  action-dogfood:\n", 1)[0]
     assert "needs: [changes, security, lint, test-core]" in docker_job
     assert "github.event_name != 'pull_request'" in docker_job
     assert "(github.event_name == 'push' && github.ref == 'refs/heads/main')" in docker_job
-    assert "--platform linux/amd64,linux/arm64" in docker_job
+    docker = yaml.safe_load(workflow)["jobs"]["docker"]
+    assert docker["runs-on"] == "${{ matrix.runner }}"
+    assert docker["strategy"] == {
+        "fail-fast": False,
+        "matrix": {
+            "include": [
+                {"arch": "amd64", "runner": "ubuntu-latest"},
+                {"arch": "arm64", "runner": "ubuntu-24.04-arm"},
+            ]
+        },
+    }
+    assert not docker.get("continue-on-error")
+    assert "setup-qemu" not in docker_job
+    assert docker_job.count("docker buildx build") == 1
+    assert "--platform linux/${{ matrix.arch }}" in docker_job
+    assert "--load" in docker_job
+    assert "docker run --rm agent-bom:test --version" in docker_job
+    assert "uv run agent-bom image --tar" in docker_job
+    assert all("if" not in step and not step.get("continue-on-error") for step in docker["steps"])
 
     release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "scripts/check_release_main_ci.py" in release
