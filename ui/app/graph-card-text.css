@@ -50,3 +50,7 @@
 .graph-disclosure { @apply rounded-full border border-outline-strong bg-surface-elevated px-1.5 font-semibold leading-snug text-foreground; }
 .graph-admin-link { @apply mt-1 whitespace-nowrap bg-[var(--graph-canvas)] text-[11px] text-ink-secondary; }
 .graph-peer-link { @apply whitespace-nowrap bg-[var(--graph-canvas)] px-1 text-center text-[11px] leading-tight text-ink-secondary; }
+
+.graph-phone-dock { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.graph-phone-dock > .graph-flow-controls { position: static; justify-self: end; margin: 4px 8px; }
+.graph-phone-dock > .graph-flow-controls > button { width: 32px; height: 32px; }

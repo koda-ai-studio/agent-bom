@@ -42,7 +42,13 @@ export function GraphFlowCanvas({ page, flowView }: { page: GraphPageModel; flow
   }), [motion.nodes, page.drillIntoRollup, flowView.closeReceipt, onNodeClick]);
   const wheelGate = useWheelZoomGate();
   const portrait = useMemo(() => narrowViewport ? graphPortraitLayout(nodes, quieted.edges) : { nodes, edges: quieted.edges }, [narrowViewport, nodes, quieted.edges]);
+  // Keep phone controls in their own row so Fit and manual pans cannot cover the first caption.
+  const controls = <LegibleFitControls floor={narrowViewport ? GRAPH_PHONE_LEGIBLE_FIT_ZOOM : GRAPH_LEGIBLE_FIT_ZOOM}
+    onFit={fitVisible} orientation={selectedScenarioId || narrowViewport ? "horizontal" : "vertical"}
+    position="bottom-left" className={CONTROLS_CLASS} />;
   return (
+    <div className={narrowViewport ? "graph-phone-dock" : "contents"}>
+            {narrowViewport && controls}
             <ReactFlow
               style={{ ...readableGraphNodeStyle(graphViewport.zoom, Boolean(investigationContext) || roomyOverview, (roomyOverview || Boolean(investigationContext) && compactInvestigationTopology) && !narrowViewport, portrait.nodes.filter(node => !node.hidden && node.type !== "boundaryFrame").length, flowView.supporting.available || flowView.supporting.focused),
                 ...flowView.cardStyle,
@@ -132,7 +138,7 @@ export function GraphFlowCanvas({ page, flowView }: { page: GraphPageModel; flow
               />
               <Background color={BACKGROUND_COLOR} gap={BACKGROUND_GAP} />
               <WheelZoomHint visible={wheelGate.hintVisible} />
-              <LegibleFitControls floor={narrowViewport ? GRAPH_PHONE_LEGIBLE_FIT_ZOOM : GRAPH_LEGIBLE_FIT_ZOOM} onFit={fitVisible} orientation={selectedScenarioId || narrowViewport ? "horizontal" : "vertical"} position={narrowViewport ? "top-right" : "bottom-left"} className={CONTROLS_CLASS} />
+              {!narrowViewport && controls}
               {minimapExpanded && showMiniMap && (canvasLens !== "estate" || graphViewport.zoom >= 1) && (
                 <MiniMap
                   position={narrowViewport ? "top-right" : "bottom-right"}
@@ -144,5 +150,6 @@ export function GraphFlowCanvas({ page, flowView }: { page: GraphPageModel; flow
                 />
               )}
             </ReactFlow>
+    </div>
   );
 }
