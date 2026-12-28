@@ -1,5 +1,5 @@
 import { credentialBranch } from "@/lib/graph-credential-branch";
-import { storyLanePlacement } from "@/lib/graph-story-lanes";
+import { balanceIngress, ingressRow, storyLanePlacement } from "@/lib/graph-story-lanes";
 import { assetKindLabel, assetServiceLabel } from "@/lib/asset-icon-registry";
 import { COMPACT_GLYPH_SCALE } from "@/lib/graph-compact-glyph";
 import type { Edge, Node } from "@xyflow/react";
@@ -197,15 +197,16 @@ export function semanticGraphLayout(nodes: Node<LineageNodeData>[], edges: Edge[
   const arrange = branch?.arrange ?? storyLanePlacement(visible, drawn, primary);
   const readableStory = visible.some(node => node.data.connectedScope === true);
   const nameScale = arrange || readableStory ? 1 : 0.88;
+  const ingress = primary.length ? [] : ingressRow(visible, drawn);
   const base = { ids: visible.map(node => node.id), links: drawn, column: (id: string) => columns.get(id) ?? 0, containment,
     // Findings, and the group that folds an asset's findings, sit level with the asset they were found on.
     // A group whose asset is on the spine would sit on the spine's own row and block it, so it fans off the row instead.
     levelLeaf: (id: string) => { const found = byId.get(id); return Boolean(found) && (semanticLayer(found!) === "finding"
       || (found!.type === "findingGroupNode" && !onPath.has(String(found!.data.displayTargetId ?? "")))); },
-    spine: primary, attached: attachedRanks(visible, drawn, columns), arrange };
+    spine: primary.length ? primary : ingress, attached: attachedRanks(visible, drawn, columns), arrange: arrange ?? balanceIngress(ingress, COMPACT_ROW_GAP * 1.25) };
   const boxes = new Map(visible.map(node => [node.id, Math.max(arrange || readableStory ? 300 : 0, cardWidth(node, node.id, nameScale))]));
   // Placement depends only on the graph's structure and its captions; a re-render that changes nothing else reuses it.
-  const signature = JSON.stringify([branch?.spine, visible.map(node => [node.id, node.type, node.data.label, node.data.semanticLayer, node.data.readingLabel,
+  const signature = JSON.stringify([branch?.spine, ingress, visible.map(node => [node.id, node.type, node.data.label, node.data.semanticLayer, node.data.readingLabel,
     node.data.displayTargetId, node.data.readingFindings?.count, internetExposure(node.data.attributes)]),
     drawn.map(edge => [edge.id, edge.source, edge.target, edge.data?.relationship, edge.data?.traversable]), primary, nameScale, readableStory, layoutFrameKey()]);
   const { positions, arcs, behind } = LAYOUT_CACHE.get(signature) ?? remember(signature, compactLayout({ ...base,
@@ -240,7 +241,7 @@ export function semanticGraphLayout(nodes: Node<LineageNodeData>[], edges: Edge[
       // A wider caption box stays centred on its rank, so its glyph lines up with the others.
       return { ...node, position: placed ? { x: placed.x - (box - COMPACT_NODE_WIDTH) / 2, y: placed.y } : node.position,
       style: { ...node.style, width: box, "--graph-node-name-scale": nameScale, "--graph-node-card-width": `${box}px` },
-      data: { ...node.data, evidenceFlow: true, semanticLayout: true, roomyName: Boolean(arrange) || readableStory,
+      data: { ...node.data, entryStep: ingress.length > 1 ? ingress.indexOf(node.id) + 1 : 0, evidenceFlow: true, semanticLayout: true, roomyName: Boolean(arrange) || readableStory,
         ...(onPath.has(node.id) ? { semanticPathIndex: primary.indexOf(node.id) } : {}), renderBand: dense ? node.data.renderBand : "detail" as const,
         readingLabel: node.data.readingLabel ?? assetServiceLabel({ nodeType: node.data.nodeType, entityType: node.data.entityType, attributes: node.data.attributes, provider: node.data.dimensions?.cloud_provider }) ?? assetKindLabel({ nodeType: node.data.nodeType, entityType: node.data.entityType, attributes: node.data.attributes }),
         ...(branch && node.id === branch.spine[3] ? { credentialFinding: true } : {}),

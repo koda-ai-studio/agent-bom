@@ -1,5 +1,8 @@
+import { investigationFlow } from "@/lib/graph-investigation-flow";
+import { nodeGlyph } from "@/lib/graph-container-kind";
+import projections from "../e2e/fixtures/k8s-projection.json";
 import { describe, expect, it } from "vitest";
-import { graphConnectionPreview } from "@/lib/graph-connection-preview";
+import { initialPreview, graphConnectionPreview } from "@/lib/graph-connection-preview";
 import { buildUnifiedFlowGraph } from "@/lib/unified-graph-flow";
 import { createExpandedGraphFilters } from "@/components/lineage-filter";
 import type { UnifiedGraphData } from "@/lib/graph-schema";
@@ -35,4 +38,32 @@ describe("connected graph preview", () => {
     expect(graphConnectionPreview([], [])).toBeNull();
     expect(graphConnectionPreview(flow.nodes, flow.edges, "missing", 3)!.nodes).toHaveLength(3);
   });
+});
+
+
+it("opens the recorded ingress, service and workload together and keeps the entire map available", () => {
+  const { nodes, edges } = buildUnifiedFlowGraph({ ...projections.snapshot, attack_paths: [], interaction_risks: [] } as unknown as UnifiedGraphData, createExpandedGraphFilters());
+  const preview = initialPreview(nodes, edges, undefined, false)!;
+  expect(preview.root.data.label).toBe("ingress: prod/web");
+  expect(preview.nodes.map(n => n.data.label)).toEqual(expect.arrayContaining([
+    "service: prod/web", "pod: prod/web-7c9f-1", "app", "image: nginx:1.19.0",
+  ]));
+  const layout = investigationFlow(preview.nodes, preview.edges, "auto");
+  const chain = ["ingress: prod/web", "service: prod/web", "pod: prod/web-7c9f-1", "app", "image: nginx:1.19.0"]
+    .map(label => layout.nodes.find(n => n.data.label === label)!);
+  expect(layout.primaryPath).toEqual([]);
+  expect(new Set(chain.map(n => n.position.y)).size).toBe(1);
+  expect(new Set(layout.nodes.map(n => nodeGlyph(n.data.nodeType, n.data.attributes, n.data.entityType))).size).toBe(6);
+  const sides = layout.nodes.filter(n => !chain.includes(n)).map(n => n.position.y - chain[0]!.position.y);
+  expect(Math.min(...sides)).toBeLessThan(0);
+  expect(Math.max(...sides)).toBeGreaterThan(0);
+  expect(preview.edges.every(edge => edges.includes(edge))).toBe(true);
+  expect(preview.allNodes).toHaveLength(20);
+  expect(preview.allEdges).toHaveLength(25);
+  const again = initialPreview([...nodes].reverse(), [...edges].reverse(), undefined, false)!;
+  expect(again.nodes.map(n => n.id).sort()).toEqual(preview.nodes.map(n => n.id).sort());
+  expect(initialPreview(nodes, [], undefined, false)).toBeNull();
+  expect(initialPreview(nodes, edges, undefined, true)).toBeNull();
+  const pivot = nodes.find(n => n.data.label === "deployment: prod/web")!;
+  expect(initialPreview(nodes, edges, pivot.id, false)?.root.id).toBe(pivot.id);
 });

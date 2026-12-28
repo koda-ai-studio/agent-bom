@@ -195,6 +195,11 @@ for (const theme of (name === "agents sharing an MCP server" && width === 390) |
     await page.addInitScript(t => localStorage.setItem("agent-bom-theme", t), theme);
     await fixture(page, scenario.nodes, scenario.edges);
     await openAgentContext(page, width);
+    if (width < 640) {
+      const controls = await page.locator(".react-flow__controls").boundingBox();
+      const canvas = await page.locator(".react-flow").boundingBox();
+      expect(controls!.y + controls!.height, "phone controls stay above the drawing area").toBeLessThanOrEqual(canvas!.y);
+    }
     await expect.poll(() => page.locator(".react-flow__node").count()).toBeGreaterThan(1);
     expect(await edgesThroughNodes(page)).toEqual([]);
     expect(await labelCollisions(page)).toEqual([]);

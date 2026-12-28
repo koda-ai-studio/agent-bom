@@ -29,16 +29,22 @@ const MAX_LEVELS = 30, MAX_CARDS = 160;
  * links are not bent, and any that come near a card are drawn faint behind it. */
 const DENSE_CARDS = 40, DENSE_MARGIN = 1.4;
 
+// All candidate curves use the same 33 samples. Reuse the Bernstein weights.
+const SAMPLES = Array.from({ length: 33 }, (_, i) => {
+  const t = i / 32, u = 1 - t;
+  return { a: u ** 3, b: 3 * u * u * t, c: 3 * u * t * t, d: t ** 3 };
+});
+
 function cubic(from: Point, to: Point, c1y: number, c2y: number, inset = 0): Point[] {
-  // Side handles sit on the glyph's rim, not its centre.
-  const p0 = { x: from.x + inset, y: from.y }, p3 = { x: to.x - inset, y: to.y };
-  const dx = p3.x - p0.x;
-  const c1 = { x: p0.x + ARC_REACH * dx, y: c1y }, c2 = { x: p3.x - ARC_REACH * dx, y: c2y };
-  return Array.from({ length: 33 }, (_, i) => {
-    const t = i / 32, u = 1 - t;
-    return { x: u ** 3 * p0.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t ** 3 * p3.x,
-      y: u ** 3 * p0.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t ** 3 * p3.y };
-  });
+  const start = from.x + inset, end = to.x - inset;
+  const reach = ARC_REACH * (end - start);
+  const points = new Array<Point>(SAMPLES.length);
+  for (let i = 0; i < SAMPLES.length; i++) {
+    const { a, b, c, d } = SAMPLES[i]!;
+    points[i] = { x: a * start + b * (start + reach) + c * (end - reach) + d * end,
+      y: a * from.y + b * c1y + c * c2y + d * to.y };
+  }
+  return points;
 }
 
 /** Typical control heights: level at either end, through the middle, or bowed just above or below both cards. */
@@ -65,7 +71,11 @@ function levelAtCaptionEnd(c1: number, c2: number, left: Point, right: Point): b
 const OVERSHOOT = 60;
 
 function detour(points: Point[]): number {
-  const drawn = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0);
+  let drawn = 0;
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i]!, prev = points[i - 1]!;
+    drawn += Math.hypot(p.x - prev.x, p.y - prev.y);
+  }
   const chord = Math.hypot(points.at(-1)!.x - points[0]!.x, points.at(-1)!.y - points[0]!.y);
   return chord ? drawn / chord : 1;
 }
@@ -147,8 +157,11 @@ function extents(positions: ReadonlyMap<string, Point>, text: ((id: string) => C
 /** Whether a sampled curve crosses another card (solid from its glyph's top to its last caption line),
  * or the caption text under one of its own two cards. */
 function blocked(points: Point[], cards: Card[], scale = 1, ends: Card[] = []): boolean {
-  return points.some(p => ends.some(end => end.g.hits((p.x - end.x) / scale, (p.y - end.y) / scale, "caption"))
-    || cards.some(card => card.g.hits((p.x - card.x) / scale, (p.y - card.y) / scale, "card")));
+  for (const p of points) {
+    for (const end of ends) if (end.g.hits((p.x - end.x) / scale, (p.y - end.y) / scale, "caption")) return true;
+    for (const card of cards) if (card.g.hits((p.x - card.x) / scale, (p.y - card.y) / scale, "card")) return true;
+  }
+  return false;
 }
 
 /** The gentlest pair of control heights whose curve clears every card and both end captions, or null. */
@@ -219,12 +232,12 @@ export function blockedLinkCount(links: readonly Link[], positions: ReadonlyMap<
     // A few typical bends stand in for the full search: level, rise early, rise late, or through the middle.
     // Most links are clear as plain curves; only a blocked one tries the typical bends.
     const plain = cubic(left, right, left.y, right.y, inset);
-    if (detour(plain) <= MAX_DETOUR && !blocked(plain, cards, 1, [left, right])) { verdicts.set(key, false); continue; }
-    const levels = canonicalLevels(left, right).filter(level => allowedLevel(level, left, right));
+    if (!blocked(plain, cards, 1, [left, right]) && detour(plain) <= MAX_DETOUR) { verdicts.set(key, false); continue; }
+    const levels = [...new Set(canonicalLevels(left, right))].filter(level => allowedLevel(level, left, right));
     const clear = levels.some(c1 => levels.some(c2 => {
-      if (!levelAtCaptionEnd(c1, c2, left, right)) return false;
+      if ((c1 === left.y && c2 === right.y) || !levelAtCaptionEnd(c1, c2, left, right)) return false;
       const points = cubic(left, right, c1, c2, inset);
-      return detour(points) <= MAX_DETOUR && !blocked(points, cards, 1, [left, right]);
+      return !blocked(points, cards, 1, [left, right]) && detour(points) <= MAX_DETOUR;
     }));
     verdicts.set(key, !clear);
     if (!clear) count++;

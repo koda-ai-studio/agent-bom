@@ -5,7 +5,7 @@ import { coverAwarePadding } from "@/lib/graph-fit-cover";
 const FINDING_NODE_TYPES = new Set<string>(["vulnerability", "misconfiguration"]);
 
 import { decodeGraphInvestigationParams } from "@/lib/attack-paths";
-import { graphConnectionPreview } from "@/lib/graph-connection-preview";
+import { initialPreview } from "@/lib/graph-connection-preview";
 import { clusterMapEligible } from "@/lib/graph-cluster-map";
 import { DEFAULT_GRAPH_ROLLUP_NODE_THRESHOLD } from "@/lib/graph-rollup-default";
 import { boundedGraphElements } from "@/lib/graph-neighbor-expansion";
@@ -382,13 +382,13 @@ export function useGraphCanvasModel(page: GraphPageData) {
   // the broad estate view. Large graphs switch to the WebGL/overview
   // renderers upstream, so ReactFlow only ever lays out small/medium graphs
   // where dagre is the better fit.
-  const previewExpanded = searchParams.get("map_view") === "full";
+  const requestedFlow = flowFromParam(searchParams.get("flow"));
+  const previewExpanded = searchParams.get("map_view") === "full" || requestedFlow !== "auto";
   const previewRoot = searchParams.get("preview_root") ?? undefined;
   const connectionPreview = useMemo(() => {
-    if (investigationMode || selectedAttackPath || selectedScenarioId || rollupNavigationActive || aggregated.nodes.length <= 24) return null;
+    if (investigationMode || selectedAttackPath || selectedScenarioId || rollupNavigationActive) return null;
     if (decideGraphRenderer({ nodeCount: aggregated.nodes.length, edgeCount: aggregated.edges.length, captureMode }).kind === "webgl") return null;
-    return graphConnectionPreview(aggregated.nodes, aggregated.edges,
-      previewRoot, narrowViewport ? 2 : 6);
+    return initialPreview(aggregated.nodes, aggregated.edges, previewRoot, narrowViewport);
   }, [aggregated, investigationMode, selectedAttackPath, selectedScenarioId, rollupNavigationActive, captureMode, previewRoot, narrowViewport]);
   const previewActive = Boolean(connectionPreview) && !previewExpanded;
   const setPreviewRoot = (root: string) => {
@@ -400,7 +400,7 @@ export function useGraphCanvasModel(page: GraphPageData) {
   const setPreviewExpanded = (expanded: boolean) => {
     const url = new URL(window.location.href);
     if (expanded) url.searchParams.set("map_view", "full");
-    else url.searchParams.delete("map_view");
+    else { url.searchParams.delete("map_view"); url.searchParams.delete("flow"); }
     history.replaceState(null, "", url);
   };
   const compactGroupedTopology = aggregated.clusters.size > 0 && aggregated.nodes.length <= 6;
@@ -465,7 +465,6 @@ export function useGraphCanvasModel(page: GraphPageData) {
     url.searchParams.set("context_view", id);
     history.replaceState(null, "", url);
   }, [investigationContext, selectedNodeId, setCanvasPage, setHoveredNodeId, setPinnedFocusId, setSelectedNode, setSelectedNodeId, setSelectedRelationship]);
-  const requestedFlow = flowFromParam(searchParams.get("flow"));
   const layoutInput = useMemo(() => {
     const selected = contextElements;
     if (previewActive && connectionPreview) return { nodes: connectionPreview.nodes, edges: connectionPreview.edges, omittedNodes: 0, pageCount: 1, page: 0, layoutRequired: true };

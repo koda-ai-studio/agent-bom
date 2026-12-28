@@ -78,7 +78,11 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
     presentation: focus ? { ...presentation, nodes: focus.nodes } : presentation, edges: focus?.edges ?? relationshipLabels.edges, loaded: contextElements, narrowViewport, requestedFlow: searchParams.get("flow"),
     otherSurface: Boolean(selectedAttackPath || selectedScenarioId || rollupNavigationActive),
     webglNodeCount: graphRenderer.kind === "webgl" ? displayNodes.length : null,
-    connectionPreview, previewExpanded, setPreviewExpanded, selectedNodeId, focusNodeIds: [pinnedFocusId ?? hoveredNodeId, investigationMode?.rootId ?? null], selectedRelationshipId: selectedRelationship?.id ?? null,
+    connectionPreview, previewExpanded, setPreviewExpanded, selectedNodeId,
+    // Phone rows depend on drawn edges. Revealing a branch on incidental hover
+    // moves the row out from under the pointer, hiding and revealing it in a loop.
+    focusNodeIds: [pinnedFocusId ?? (narrowViewport ? null : hoveredNodeId), investigationMode?.rootId ?? null],
+    selectedRelationshipId: selectedRelationship?.id ?? null,
     clearSelection, resetCamera: () => setManualCameraScope(null),
   });
   const { disclosed } = flowView;
@@ -109,9 +113,9 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
           <div className="flex min-w-0 items-center gap-3">
             <h1 className="shrink-0 text-lg font-semibold text-foreground max-sm:sr-only sm:mt-1">Investigation</h1>
             {investigationMode && !reachabilitySummary && !blastRadius && !loadingBlast && (
-              <span data-testid="investigation-focus" className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-outline bg-surface-muted py-0.5 pl-2.5 pr-1 text-xs text-ink-secondary">
+              <span data-testid="investigation-focus" className="graph-focus-name">
                 <span className="truncate">Focused on <span className="font-mono text-foreground">{investigationMode.rootLabel || investigationMode.rootId}</span>{investigationMode.truncated ? " · traversal budget reached" : ""}</span>
-                <button type="button" onClick={clearInvestigationMode} className="shrink-0 rounded-full px-2 py-0.5 font-medium text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-ring">Clear focus</button>
+                <button type="button" onClick={clearInvestigationMode} className="graph-focus-clear">Clear focus</button>
               </span>
             )}
           </div>
@@ -145,15 +149,15 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
           <GraphViewControls
             actions={!narrowViewport ? <div className="order-first flex min-w-0 flex-1 flex-wrap items-center gap-2"><GraphScopeNavigation page={page} /><GraphSnapshotControls page={page} />{!rollupDecisionActive && !groupedMapActive && <GraphStatusBar inline page={statusPage} flowView={flowView} relationshipLabels={relationshipLabels} />}<details className="relative ml-auto">
               <summary className="graph-page-action flex min-h-[38px] cursor-pointer items-center" title="Search graph"><Search className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">Search graph</span></summary>
-              <div className="absolute right-0 top-full z-30 mt-2 w-96 max-w-[calc(100vw-4rem)] rounded-xl border border-outline bg-surface p-3 shadow-lg"><GraphSearchForm page={page} /></div>
+              <div className="graph-search-popup"><GraphSearchForm page={page} /></div>
             </details></div> : <>
               <details data-testid="mobile-graph-view">
                 <summary className="graph-page-action graph-action-compact min-h-[38px] cursor-pointer">Snapshot &amp; view</summary>
-                <div className="absolute inset-x-0 top-full z-30 mt-1 flex flex-wrap gap-2 rounded-xl border border-outline bg-surface p-3 shadow-lg"><GraphSnapshotControls page={page} /></div>
+                <div className="graph-mobile-options"><GraphSnapshotControls page={page} /></div>
               </details>
               <details className="ml-auto" data-testid="mobile-graph-search">
                 <summary className="graph-page-action graph-action-compact min-h-[38px] cursor-pointer">Search graph</summary>
-                <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-outline bg-surface p-3 shadow-lg"><GraphSearchForm page={page} /></div>
+                <div className="graph-mobile-search"><GraphSearchForm page={page} /></div>
               </details>
             </>}
             filters={filters}
@@ -350,9 +354,10 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
           {(loadingGraph || loadingBlast) && graphData && <GraphRefreshOverlay label={loadingBlast ? "Computing blast radius · current view retained" : "Loading related assets · current view retained"} />}
 
           <GraphPartialView page={page} />
-          {/* Along the canvas's bottom edge, so it stays in view at any page height; a phone reads it under the graph. */}
-          {graphRenderer.kind === "react-flow" && !mobileListActive && !rollupDecisionActive && displayNodes.length > 0 && <GraphFlowEdgeLegend edges={flowView.quieted.edges} overlay />}
           </div>
+          {/* Give every caption in a bounded preview its own space above the line key. */}
+          {graphRenderer.kind === "react-flow" && !mobileListActive && !rollupDecisionActive && displayNodes.length > 0 &&
+            <GraphFlowEdgeLegend edges={flowView.quieted.edges} overlay={!flowView.previewActive} />}
           </div>
           <GraphSelectionPanels page={page} flowView={flowView} />
           </div>

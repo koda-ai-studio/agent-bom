@@ -1,3 +1,4 @@
+import { ingressAssessment, isExposureEntry, relationshipOf } from "@/lib/graph-flow-model";
 import { isClusterPillNode } from "@/lib/sibling-aggregator";
 import type { Edge, Node } from "@xyflow/react";
 import type { LineageNodeData } from "@/components/lineage-nodes";
@@ -9,7 +10,7 @@ export function graphConnectionPreview<N extends Node<LineageNodeData>, E extend
   const byId = new Map(nodes.map(node => [node.id, node]));
   const neighbors = new Map(nodes.map(node => [node.id, new Set<string>()]));
   for (const edge of edges) {
-    if (!byId.has(edge.source) || !byId.has(edge.target) || edge.source === edge.target) continue;
+    if (edge.hidden || !byId.has(edge.source) || !byId.has(edge.target) || edge.source === edge.target) continue;
     neighbors.get(edge.source)!.add(edge.target);
     neighbors.get(edge.target)!.add(edge.source);
   }
@@ -52,4 +53,22 @@ export function graphConnectionPreview<N extends Node<LineageNodeData>, E extend
   return { root, roots, nodes: nodes.filter(node => selected.has(node.id)),
     edges: edges.filter(edge => selected.has(edge.source) && selected.has(edge.target)),
     totalNodes: nodes.length, totalEdges: edges.length, allNodes: nodes, allEdges: edges };
+}
+
+/** Keep directed evidence intact. Choosing an entry frames its neighbours, never asserts access. */
+export function initialPreview<N extends Node<LineageNodeData>, E extends Edge>(
+  nodes: N[], edges: E[], rootId: string | undefined, phone: boolean,
+) {
+  if (nodes.length <= 12 || phone && nodes.length <= 24) return null;
+  const targets = new Set(nodes.filter(n => !n.hidden).map(n => n.id));
+  const sources = new Set(edges.filter(edge => !edge.hidden && edge.source !== edge.target && targets.has(edge.target) && relationshipOf(edge) === "exposed_to").map(edge => edge.source));
+  const entries = nodes.filter(n => !n.hidden && sources.has(n.id) && isExposureEntry(n));
+  const priority = (n: N) => ingressAssessment(n) ? 0 : n.data.attributes?.kubernetes_kind === "Ingress" ? 1 : 2;
+  const entry = entries.sort((a, b) => priority(a) - priority(b) || a.id.localeCompare(b.id))[0];
+  if (nodes.length <= 24 && !entry) return null;
+  const ranked = nodes.some(n => typeof n.data.semanticPathIndex === "number");
+  if (ranked && nodes.length <= 24) return null;
+  const start = !phone && !ranked ? entry?.id : undefined;
+  const preview = graphConnectionPreview(nodes, edges, rootId ?? start, phone ? 2 : start && nodes.length <= 24 ? 7 : 6);
+  return preview && { ...preview, entryView: Boolean(start && preview.root.id === start) };
 }

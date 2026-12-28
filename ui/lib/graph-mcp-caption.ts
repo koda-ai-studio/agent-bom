@@ -32,10 +32,11 @@ function baseCaption(data: LineageNodeData, title: string, canonical: boolean) {
       ? `${title.slice(0, 53).replace(/\s+\S*$/, "")}…` : title;
     return { title: preview, meta: [data.severity, "Finding"].filter(Boolean).join(" · ") };
   }
+  if (data.attributes?.kubernetes_kind === "Ingress") return { title, meta: "Kubernetes ingress" };
   // Say which kind of Service this is: ClusterIP routes stay inside the cluster.
   if (data.attributes?.kubernetes_kind === "Service" && typeof data.attributes.service_type === "string") {
     const type = data.attributes.service_type;
-    return { title, meta: `Kubernetes service · ${type === "ClusterIP" || type === "ExternalName" ? `${type} (internal)` : type}` };
+    return { title, meta: `${type === "ClusterIP" || type === "ExternalName" ? `${type} (internal)` : type}` };
   }
   return { title, meta: data.nodeType === "agent" ? "Client" : data.nodeType === "credential" ? "Credential reference" : assetKindLabel({ nodeType: data.nodeType, entityType: data.entityType, attributes: data.attributes }) };
 }
