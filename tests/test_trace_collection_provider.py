@@ -1,11 +1,26 @@
 """Provider cursors are bounded and metadata is strictly validated before commit."""
 
+import socket
+
 import httpx
 import pytest
 
 from agent_bom.api.trace_collection.contracts import CollectionState
 from agent_bom.api.trace_collection.langfuse import fetch_page
 from agent_bom.trace_connectors import TraceConnectorError
+
+
+@pytest.fixture(autouse=True)
+def isolated_provider_dns(monkeypatch):
+    """Keep address validation active without contacting DNS for mock requests."""
+    from agent_bom.core import egress_resolution
+
+    def resolve(hostname):
+        assert hostname == "cloud.langfuse.com"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+
+    monkeypatch.setattr(egress_resolution, "_resolution_cache", {})
+    monkeypatch.setattr(egress_resolution, "_getaddrinfo_bounded", resolve)
 
 
 def state():
