@@ -502,6 +502,13 @@ def _sync_test_auth_config_from_env() -> None:
 
 
 def _reset_api_runtime_state() -> None:
+    # Drop the preceding HTTP app's source blocks and thresholds before
+    # rebuilding middleware. WebSocket handshakes share its policy lazily.
+    policy = sys.modules.get("agent_bom.api.auth_failure_policy")
+    if policy is not None:
+        with policy._active_policy_lock:
+            policy._active_policy = None
+
     try:
         from agent_bom.api.stores import set_scim_store
 
@@ -1173,9 +1180,7 @@ def _resync_agent_bom_submodules() -> int:
     return len(evicted)
 
 
-@pytest.fixture(autouse=True)
-def reset_global_test_state():
-    """Reset process-global caches so test order does not affect outcomes."""
+def _reset_worker_state() -> None:
     _reset_resolver_state()
     _reset_registry_state()
     _reset_identity_cache_state()
@@ -1186,12 +1191,14 @@ def reset_global_test_state():
     _reset_enrichment_posture_state()
     _reset_scan_warning_state()
 
-    # Snapshot auth env AFTER module-scoped setup has run (setup_module fires
-    # before this function-scoped fixture), so module-level auth env is captured
-    # and preserved across the module's tests. Anything a *test body* sets is not
-    # in the snapshot and is reverted on teardown below — so a test that enables
-    # auth and skips its own cleanup (e.g. on an assertion error) cannot leak a
-    # 401-inducing env var into the next test on the same worker.
+
+@pytest.fixture(autouse=True)
+def reset_global_test_state():
+    """Reset process-global caches so test order does not affect outcomes."""
+    _reset_worker_state()
+
+    # Snapshot after module setup so its auth environment survives between
+    # cases while test-body mutations are reverted even after an assertion.
     auth_env_snapshot = {var: os.environ.get(var) for var in _AUTH_ENV_VARS}
     storage_env_snapshot = {var: os.environ.get(var) for var in _STORAGE_ENV_VARS}
     server_env_snapshot = {var: os.environ.get(var) for var in _SERVER_RUNTIME_ENV_VARS}
@@ -1253,15 +1260,7 @@ def reset_global_test_state():
         else:
             os.environ[var] = value
 
-    _reset_resolver_state()
-    _reset_registry_state()
-    _reset_identity_cache_state()
-    _reset_api_runtime_state()
-    _reset_durable_store_singletons()
-    _reset_proxy_route_state()
-    _reset_runtime_state()
-    _reset_enrichment_posture_state()
-    _reset_scan_warning_state()
+    _reset_worker_state()
 
 
 @pytest.fixture
