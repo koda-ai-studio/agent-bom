@@ -17,3 +17,36 @@
   main .graph-page-header { padding: 0; }
   .graph-page-action.graph-action-compact-phone { padding: 0.25rem 0.5rem; font-size: 0.75rem; line-height: 1.1rem; }
 }
+
+/* Layer names follow their glyph through pan and zoom. */
+.graph-entry-step {
+  position: absolute;
+  bottom: calc(100% + 0.9em);
+  font-size: var(--graph-node-meta-size, 12px);
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface);
+  border-radius: 99px;
+  color: var(--text-secondary);
+  padding: .2em .8em;
+  border: 1px solid var(--border);
+}
+[data-compact-node][data-entry] .graph-entry-step { background: #0369a1; color: white; border-color: transparent; }
+.graph-key { @apply flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-secondary border-t border-outline bg-surface px-3 py-2; }
+@media (min-width: 640px) {
+  .graph-key-overlay {
+    @apply pointer-events-none absolute bottom-3 left-16 right-3 z-10 w-fit rounded-lg border shadow-sm backdrop-blur;
+    max-width: calc(100% - 5rem);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+  }
+}
+.graph-focus-name { @apply inline-flex min-w-0 items-center gap-1.5 rounded-full border border-outline bg-surface-muted py-0.5 pl-2.5 pr-1 text-xs text-ink-secondary; }
+.graph-focus-clear { @apply shrink-0 rounded-full px-2 py-0.5 font-medium text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-ring; }
+.graph-search-popup { @apply absolute right-0 top-full z-30 mt-2 w-96 max-w-[calc(100vw-4rem)] rounded-xl border border-outline bg-surface p-3 shadow-lg; }
+.graph-mobile-options { @apply absolute inset-x-0 top-full z-30 mt-1 flex flex-wrap gap-2 rounded-xl border border-outline bg-surface p-3 shadow-lg; }
+.graph-mobile-search { @apply absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-outline bg-surface p-3 shadow-lg; }
+.graph-risk-marker { @apply absolute -right-0.5 -top-0.5 h-[28%] w-[28%] rounded-full border-2 border-[var(--graph-canvas)] bg-[var(--severity-ring-critical)]; }
+.graph-exposure-marker { @apply absolute -left-0.5 -top-0.5 h-[28%] w-[28%] rounded-full border-2 border-[var(--graph-canvas)] bg-[var(--graph-edge-exposure)]; }
+.graph-disclosure { @apply rounded-full border border-outline-strong bg-surface-elevated px-1.5 font-semibold leading-snug text-foreground; }
+.graph-admin-link { @apply mt-1 whitespace-nowrap bg-[var(--graph-canvas)] text-[11px] text-ink-secondary; }
+.graph-peer-link { @apply whitespace-nowrap bg-[var(--graph-canvas)] px-1 text-center text-[11px] leading-tight text-ink-secondary; }

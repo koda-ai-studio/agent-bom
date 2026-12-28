@@ -28,16 +28,15 @@ export function GraphFlowEdgeLegend({ edges, overlay = false }: { edges: readonl
 
   const item = "inline-flex items-center gap-1.5";
   return (
-    <ul aria-label="Line legend" data-testid="graph-flow-edge-legend" className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-secondary ${overlay
-      ? "border-t border-outline bg-surface px-3 py-2 sm:pointer-events-none sm:absolute sm:bottom-3 sm:left-16 sm:right-3 sm:z-10 sm:w-fit sm:max-w-[calc(100%-5rem)] sm:rounded-lg sm:border sm:bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] sm:shadow-sm sm:backdrop-blur"
-      : "border-t border-outline bg-surface px-3 py-2"}`}>
+    <ul aria-label="Line legend" data-testid="graph-flow-edge-legend" className={overlay ? "graph-key graph-key-overlay" : "graph-key"}>
       {exposure && <li className={item} data-legend-exposure-path=""><Swatch stroke="var(--graph-edge-exposure)" />Exposure path from the Internet</li>}
       {legend.styles.map(style => (
         <li key={style} className={item}><Swatch dash={style === "dashed" ? "6 3" : style === "unknown" ? "1.5 5" : style === "runtime" ? "2 3" : undefined} />{STYLE_LABELS[style]}</li>
       ))}
-      <li className={item}>Finding count · highest severity:
+      {!overlay && legend.relationships.length > 0 ? legend.relationships.map(({ stroke, label }) =>
+        <li key={stroke} className={item}><Swatch stroke={stroke} />{label}</li>) : <li className={item}>Finding count · highest severity:
         {[["Critical", "var(--severity-ring-critical)"], ["High", "#a63e08"], ["Medium", "#806100"], ["Low", "var(--severity-ring-low)"]].map(([label, color]) => <span key={label} className={item}><span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{background: color}} />{label}</span>)}
-      </li>
+      </li>}
       {legend.more > 0 && <li className="text-ink-tertiary">+{legend.more} more {legend.more === 1 ? "relationship" : "relationships"} · hover a line for its name</li>}
     </ul>
   );

@@ -103,6 +103,31 @@ for (const theme of ["light", "dark"]) {
     await page.setViewportSize(VIEWPORTS[0]!);
     await serve(page, fixtures.snapshot, theme);
     await open(page);
+    await expect(flowSelect(page).locator("option:checked")).toHaveText("Automatic · connection preview");
+    const preview = await reading(page);
+    expect(preview.total).toBe(7);
+    expect(preview.inFrame).toHaveLength(preview.total);
+    expect(preview.inFrame).toContain(nodeId(fixtures.snapshot, "ingress: prod/web"));
+    expect(preview.inFrame).toContain(nodeId(fixtures.snapshot, "image: nginx:1.19.0"));
+    expect(preview.smallest).toBeGreaterThanOrEqual(11.8);
+    expect(preview.detached).toEqual([]);
+    const steps = page.locator(".graph-entry-step");
+    await expect(steps).toHaveCount(5);
+    const points = await steps.evaluateAll(items => items.map(item => {
+      const rect = item.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, name: item.textContent };
+    }).sort((a, b) => a.x - b.x));
+    expect(points.map(p => p.name)).toEqual(["1 · Entry point", "2 · Routing", "3 · Workload", "4 · Container", "5 · Artifact"]);
+    expect(Math.max(...points.map(p => p.y)) - Math.min(...points.map(p => p.y))).toBeLessThan(2);
+    const legend = page.getByRole("list", { name: "Line legend" });
+    await expect(legend).toContainText(/contains/i);
+    const top = (await legend.boundingBox())!.y;
+    expect(await page.locator("[data-graph-caption]").evaluateAll(captions =>
+      Math.max(...captions.map(el => el.getBoundingClientRect().bottom)))).toBeLessThanOrEqual(top);
+    await recordedReading(page, fixtures.snapshot);
+    await page.screenshot({ path: info.outputPath(`k8s20-${theme}-1440-open.png`) });
+    await page.getByRole("button", { name: "Show full map (20)" }).click();
+    await settle(page);
     await expect(flowSelect(page).locator("option:checked")).toHaveText("Automatic · Exposure");
     const first = await reading(page);
     expect(first.total).toBe(20);
@@ -113,7 +138,7 @@ for (const theme of ["light", "dark"]) {
     expect(first.detached).toEqual([]);
     expect(first.invisible).toEqual([]);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
-    await page.screenshot({ path: info.outputPath(`k8s20-${theme}-1440-open.png`) });
+    await page.screenshot({ path: info.outputPath(`k8s20-${theme}-1440-full.png`) });
     for (const flow of ["identity", "inventory"]) {
       await flowSelect(page).selectOption(flow);
       await settle(page);
@@ -219,6 +244,9 @@ test("an unmounted token is captioned, and evidence counts exclude display objec
     network_reachability_assessment: { complete: true, decision: "allow", source_scope: "internet", target_id: "ing-1", evidence_refs: ["receipt-1"] } } } : node) };
   await serve(page, assessed, "light");
   await open(page);
+  await expect(page.locator('.react-flow__node[data-id="display:internet"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Show full map (20)" }).click();
+  await settle(page);
   await expect(page.locator(`.react-flow__node[data-id="${nodeId(fixtures.snapshot, "service account: prod/web-sa")}"]`)).toContainText("token not mounted");
   await page.getByTestId("graph-options").locator(":scope > summary").click();
   await expect(page.getByLabel("Relationship evidence breakdown")).toContainText("Recorded observation");
