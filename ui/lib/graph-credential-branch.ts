@@ -50,6 +50,15 @@ export function credentialBranch(nodes: Card[], edges: Edge[]) {
     if (Math.abs(last) < 205) last = 205;
     rows.set(dep.id, { x: !focused && last < 0 ? 1100 : 800, y: last });
   }
+  // Fan siblings around their parent. Put each package at the end of its own branch.
+  if (focused && servers.length === 2 && deps.length === 2 && deps.every(d => d.parents.length === 1) && related.size === 1) {
+    rows.set(client.id, { x: 0, y: 25 });
+    rows.set(use.target, { x: 365, y: -90 });
+    rows.set(servers[1]!.id, { x: 365, y: 170 });
+    rows.set(key.target, { x: 730, y: -5 });
+    rows.set(issue.target, { x: 1095, y: -5 });
+    for (const d of deps) rows.set(d.id, { x: 730, y: related.has(d.id) ? -218 : 170 });
+  }
   if (rows.size !== nodes.length) return;
   return { steps, linked, spine, arrange(positions: Map<string, Point>) {
     for (const [id, point] of rows) positions.set(id, { ...point });

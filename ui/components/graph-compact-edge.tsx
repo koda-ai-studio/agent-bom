@@ -124,7 +124,7 @@ export function CompactRelationshipEdge(props: EdgeProps) {
   const restingSummary = aggregate && !props.data?.quietLabel && (folded === null || folded > 1);
   // A focused attack path names each hop's relationship at rest, as the path card does.
   const hidden = props.data?.labelVisibility === "hide";
-  const step = !props.data?.phoneLayout && !stubbed && typeof props.data?.branchStep === "string" ? props.data.branchStep : null;
+  const step = props.data?.labelVisibility === "show" && !props.data.phoneLayout && !stubbed && typeof props.data?.branchStep === "string" ? props.data.branchStep : null;
   const text = !inspecting && step ? step : (inspecting || restingSummary || props.data?.pathLabel === true) && !hidden ? count ?? full : null;
   const exposure = props.data?.exposurePath === true;
   const showDirection = props.data?.direction !== "undirected" && (inspecting || props.data?.directionEmphasis === true || props.data?.pathLabel === true
