@@ -8,7 +8,7 @@ import { useGraphStoryContext } from "@/hooks/use-graph-story-context";
 import { useCloudFindingDisclosure } from "@/hooks/use-cloud-finding-disclosure";
 import { useDisplayNodeMeasurements } from "@/hooks/use-display-node-measurements";
 import { flowAvailability, flowFromParam, flowUnavailableReason, investigationFlow, type FlowResult, type InvestigationFlow, type SpecificFlow } from "@/lib/graph-investigation-flow";
-import type { graphConnectionPreview } from "@/lib/graph-connection-preview";
+import type { initialPreview } from "@/lib/graph-connection-preview";
 import { GRAPH_CARD_ZOOM } from "@/lib/graph-adaptive-frame";
 import { hopColumnLayout } from "@/lib/graph-hop-columns";
 import { setLayoutFrame } from "@/lib/graph-compact-arcs";
@@ -42,7 +42,7 @@ export interface FlowViewInput {
   requestedFlow: string | null;
   otherSurface: boolean;
   webglNodeCount: number | null;
-  connectionPreview: ReturnType<typeof graphConnectionPreview<Node<LineageNodeData>, Edge>> | null | undefined;
+  connectionPreview: ReturnType<typeof initialPreview<Node<LineageNodeData>, Edge>> | null | undefined;
   previewExpanded: boolean;
   setPreviewExpanded: (expanded: boolean) => void;
   selectedNodeId: string | null;
@@ -65,19 +65,20 @@ export function useInvestigationFlowView({ presentation, edges, loaded, narrowVi
   const closeReceipt = useCallback(() => setReceiptId(null), []);
 
   const previewRootId = connectionPreview?.root.id;
+  const entryView = connectionPreview?.entryView;
   // Placement is computed for the canvas actually on screen, re-placed when its size bucket changes.
   const canvasWidth = useStore(state => state.width), canvasHeight = useStore(state => state.height);
   const frame = useMemo(() => setLayoutFrame(canvasWidth, canvasHeight), [canvasWidth, canvasHeight]);
   const flow: FlowResult = useMemo(() => {
     if (!active) return { nodes: presentation.nodes, edges, scenario: "inventory", applied: false, primaryPath: [] };
-    if (previewActive) {
+    if (previewActive && !entryView) {
       // Nodes at the same hop distance from the chosen start share one column (one row on a phone).
       const shown = presentation.nodes.filter(node => !node.hidden);
       const placed = new Map(hopColumnLayout(shown, edges, previewRootId ?? "", { ...PREVIEW_LAYOUT, vertical: narrowViewport }).map(node => [node.id, node.position]));
       return { nodes: presentation.nodes.map(node => placed.has(node.id) ? { ...node, position: placed.get(node.id)! } : node), edges, scenario: "inventory", applied: false, primaryPath: [] };
     }
     return investigationFlow(presentation.nodes, edges, kind, narrowViewport, frame);
-  }, [active, previewActive, previewRootId, presentation.nodes, edges, kind, narrowViewport, frame]);
+  }, [active, previewActive, entryView, previewRootId, presentation.nodes, edges, kind, narrowViewport, frame]);
   // Saving the first fitted camera is not an operator-authored layout. Only
   // restored views or actual position overrides suppress automatic disclosure.
   const supporting = useGraphStoryContext(flow.nodes, flow.edges, active && !previewActive && kind === "auto" && !presentation.restoredSavedState, `${presentation.storageKey}:${kind}`, selectedNodeId, selectedRelationshipId, clearSelection);

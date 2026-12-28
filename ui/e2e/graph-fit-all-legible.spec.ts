@@ -29,7 +29,8 @@ async function serve(page: Page, graph: Graph, theme: string) {
 async function settle(page: Page) {
   let previous = "", stable = 0;
   await expect.poll(async () => {
-    const current = await page.locator(".react-flow__viewport").evaluate(element => getComputedStyle(element).transform);
+    const current = await page.locator(".react-flow__viewport").evaluate(element =>
+      [getComputedStyle(element).transform, element.closest(".react-flow")?.clientHeight].join(":"));
     stable = current === previous ? stable + 1 : 0;
     previous = current;
     return stable;
@@ -81,6 +82,13 @@ for (const theme of ["light", "dark"]) for (const viewport of VIEWPORTS) for (co
     if (await fullMap.isVisible()) {
       await fullMap.click();
       await settle(page);
+      if (viewport.width === 390 && scenario === "clusterEstate") {
+        const note = page.getByTestId("graph-edge-note");
+        const before = await note.innerText();
+        await page.locator(".react-flow__node").first().hover();
+        await settle(page);
+        expect(await note.innerText()).toBe(before);
+      }
     }
     for (const control of [page.getByRole("button", { name: "Fit all", exact: true }), page.getByRole("button", { name: "fit view" })]) {
       if (!(await control.isVisible())) continue;

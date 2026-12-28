@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Panel, getViewportForBounds, useNodesInitialized, useReactFlow, useStore, type Node, type FitViewOptions, type Rect } from "@xyflow/react";
-import { CONTROLS_RESERVE, GRAPH_FIT_MAX_ZOOM, PHONE_CONTROLS_PX, recordFittedZoom, GRAPH_LEGIBLE_FIT_ZOOM, GRAPH_PHONE_FOCUS_MIN_ZOOM, graphAdaptiveFrame, legibleFitZoom } from "@/lib/graph-adaptive-frame";
+import { CONTROLS_RESERVE, GRAPH_FIT_MAX_ZOOM, recordFittedZoom, GRAPH_LEGIBLE_FIT_ZOOM, GRAPH_PHONE_FOCUS_MIN_ZOOM, graphAdaptiveFrame, legibleFitZoom } from "@/lib/graph-adaptive-frame";
 import { graphInspectorTargets } from "@/lib/graph-inspector-framing";
 import { readableNodeId } from "@/lib/node-id-tail";
 
@@ -14,6 +14,7 @@ const PRIMARY_PATH_LEFT_MARGIN = 24;
 const FIT_WAIT_MS = 600;
 /** The node navigator under a phone's canvas stays on the same screen as it. */
 const PHONE_NAVIGATOR_HEIGHT = 60;
+const PHONE_INSET = 52;
 
 /** Fit measured compact contexts after a docked inspector changes canvas width.
  * Only geometry changes trigger a fit; hover and evidence updates do not. */
@@ -87,14 +88,17 @@ export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, pr
     const nodes = getNodes().filter(node => !node.hidden);
     const portrait = width < 640 && nodes.length > 0 && nodes.every(node => node.data.phoneLayout === true);
     const anchor = nodes.find(node => node.id === anchorId) ?? nodes.find(node => !node.id.startsWith("display:")) ?? nodes[0];
+    // Size the drawing surface independently of the phone toolbar, status and wrapping key.
+    const phone = width < 640;
+    const outside = phone && canvas?.clientHeight ? Math.max(0, frameElement.clientHeight - canvas.clientHeight) : 0;
     const frameSize = graphAdaptiveFrame({
       bounds: getNodesBounds(nodes), width, inspector, nodeCount: nodes.length, boundedPreview: boundedPreview || portrait || nodes.length <= 12 && nodes.every(node => node.data.semanticLayout === true),
-      availableHeight: windowHeight - spaceAbove - 24 - (width < 640 ? PHONE_NAVIGATOR_HEIGHT : 0),
+      availableHeight: windowHeight - spaceAbove - 24 - outside - (phone ? PHONE_NAVIGATOR_HEIGHT : 0),
       focusHeight: focusCardHeight(anchor), focusPadding: padding, fitInWindow,
     });
     onLayoutAspect(frameSize.layoutAspect);
     onWholeFit?.(frameSize.fitAll);
-    frameElement.style.setProperty("--graph-adaptive-height", `${frameSize.height}px`);
+    frameElement.style.setProperty("--graph-adaptive-height", `${frameSize.height + outside}px`);
     if (preserveViewport) {
       frameElement.dataset.graphCameraSettled = "true";
       return;
@@ -116,14 +120,13 @@ export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, pr
     // lone card. The zoom controls sit bottom-left.
     // A phone's overview is its Paths list; its Graph view keeps a dense graph's
     // anchor at full-card zoom, since summary pills below zoom 1 are unreadable there.
-    const phone = width < 640;
     const legiblePath = !phone && primaryPathKey ? legiblePrefix(primaryPathKey.split("\n"), nodes, getNodesBounds, width, height, primaryZoom ?? GRAPH_LEGIBLE_FIT_ZOOM) : null;
     const focus = !portrait && !frameSize.fitAll && anchor ? (phone ? [{ id: anchor.id }] : legiblePath ?? neighbourhood(anchor.id, nodes.map(node => node.id), getEdges())) : null;
     // The whole graph is framed only because it reads at the legible zoom with symmetric padding.
     // The controls' left inset narrows the fit slightly, so hold the camera at that zoom; the
     // symmetric margin still covers the difference, so no card leaves the frame.
     const whole = { minZoom: portrait ? 48 / 56 : frameSize.wholeMinZoom, maxZoom: GRAPH_FIT_MAX_ZOOM };
-    let options: FitViewOptions = { padding: phone || portrait ? { top: `${PHONE_CONTROLS_PX}px`, right: "8px", bottom: padding, left: "8px" } : { top: padding, right: padding, bottom: padding, left: CONTROLS_RESERVE }, duration: 0, ...whole,
+    let options: FitViewOptions = { padding: phone ? { top: `${PHONE_INSET}px`, right: "8px", bottom: padding, left: "8px" } : { top: padding, right: padding, bottom: padding, left: CONTROLS_RESERVE }, duration: 0, ...whole,
       ...(focus ? phone ? { nodes: focus, minZoom: GRAPH_PHONE_FOCUS_MIN_ZOOM, maxZoom: 1.1 } : { nodes: focus, minZoom: legibleFitZoom(width), ...(legiblePath ? { maxZoom: PRIMARY_PATH_MAX_ZOOM } : {}), ...(legiblePath && primaryZoom ? { minZoom: primaryZoom, maxZoom: primaryZoom } : {}) } : {}) };
     let fitIds = focus ? new Set(focus.map(node => node.id)) : null;
     // Convergence must measure exactly the nodes passed to fitView.
@@ -158,7 +161,7 @@ export function GraphCanvasAutoFit({ enabled, layoutKey, anchorId, inspector, pr
               // A long phone story scrolls down from its first node. Centering
               // the full measured column wastes the first screen above it.
               const viewport = getViewport();
-              void setViewport({ ...viewport, y: PHONE_CONTROLS_PX - after.y * viewport.zoom });
+              void setViewport({ ...viewport, y: PHONE_INSET - after.y * viewport.zoom });
             } else if (legiblePath && fitIds) {
               const viewport = getViewport();
               // A map read at a fixed zoom also starts at its left edge, so no column space is wasted.

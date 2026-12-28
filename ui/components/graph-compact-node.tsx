@@ -28,7 +28,7 @@ import { compactScopeCaption } from "@/lib/graph-compact-scope";
 import { ANCHOR_GLYPH_SCALE, COMPACT_GLYPH_SCALE, PHONE_GLYPH_SCALE } from "@/lib/graph-compact-glyph";
 
 /** Presentation flags shared with the bounded story layout. */
-export type CompactNodePresentation = { credentialFinding?: boolean; sampleOrigin?: boolean | undefined; pathPresentation?: boolean | undefined; scopeAdmin?: {label: string; inspect: () => void} | undefined; scopeFindingLabel?: boolean | undefined; scopePeers?: { id: string; label: string; inspect: () => void }[] | undefined; scopePorts?: boolean | undefined; captionAbove?: boolean | undefined; phoneLinear?: boolean | undefined; roomyName?: boolean | undefined; connectedScope?: boolean | undefined; readingFocus?: boolean | undefined };
+export type CompactNodePresentation = { entryStep?: number; credentialFinding?: boolean; sampleOrigin?: boolean | undefined; pathPresentation?: boolean | undefined; scopeAdmin?: {label: string; inspect: () => void} | undefined; scopeFindingLabel?: boolean | undefined; scopePeers?: { id: string; label: string; inspect: () => void }[] | undefined; scopePorts?: boolean | undefined; captionAbove?: boolean | undefined; phoneLinear?: boolean | undefined; roomyName?: boolean | undefined; connectedScope?: boolean | undefined; readingFocus?: boolean | undefined };
 
 export type CompactNodeTone = { data: LineageNodeData; borderClass: string; bgClass: string; ringClass: string; iconClass: string; source?: boolean; target?: boolean };
 
@@ -160,9 +160,9 @@ function Markers({ data }: { data: LineageNodeData }) {
       </span></GraphCountHint>}
     </span>}
     {data.isKev && <span data-compact-marker="kev" title="Listed in the CISA Known Exploited Vulnerabilities catalog"
-      className="absolute -right-0.5 -top-0.5 h-[28%] w-[28%] rounded-full border-2 border-[var(--graph-canvas)] bg-[var(--severity-ring-critical)]"><span className="sr-only">KEV-listed</span></span>}
+      className="graph-risk-marker"><span className="sr-only">KEV-listed</span></span>}
     {exposed && <span data-compact-marker="internet" title="Recorded internet exposure"
-      className="absolute -left-0.5 -top-0.5 h-[28%] w-[28%] rounded-full border-2 border-[var(--graph-canvas)] bg-[var(--graph-edge-exposure)]"><span className="sr-only">Internet-exposed</span></span>}
+      className="graph-exposure-marker"><span className="sr-only">Internet-exposed</span></span>}
   </>;
 }
 
@@ -182,7 +182,7 @@ function FindingDisclosure({ data }: { data: LineageNodeData }) {
     <GraphCountHint text={`${data.label}: ${count} distinct open finding${plural} in this asset's containment scope${severity ? ` · highest severity: ${severity}` : " · severity not rated"}. ${findings ? "Expand or collapse the loaded findings; selected attack paths retain their steps." : "Inspect the asset for scope and relationship details."}`}>
       <button type="button" data-finding-disclosure data-finding-count-source="rollup" data-finding-count-severity={severity} aria-expanded={findings?.expanded} title="" aria-label={label}
         onClick={event => { event.stopPropagation(); toggle(); }}
-        className="nodrag nopan rounded-full border border-outline-strong bg-surface-elevated px-1.5 font-semibold leading-snug text-foreground" style={META}>
+        className="nodrag nopan graph-disclosure" style={META}>
         {count}{data.scopeFindingLabel ? <span className="ml-1 whitespace-nowrap">in scope</span> : <span className="sr-only"> findings</span>}
       </button>
     </GraphCountHint>
@@ -220,9 +220,12 @@ export function CompactGraphNode({ data, borderClass, bgClass, ringClass, iconCl
   const held = data.heldConnections ? `${data.heldConnections} more ${data.heldConnections === 1 ? "connection" : "connections"} not drawn` : undefined;
   const tooltip = [graphNodeTooltip(data), data.evidenceFlowContext, ring?.description, held, data.seenIn?.length ? seenInSummary(data.seenIn) : undefined,
     ...(data.readingConnections ?? []).map(summary => `${summary.relationship === "hosts" ? "Hosts" : "Contains"} ${summary.label} in this view`)].filter(Boolean).join(" · ");
-  return <div title={tooltip} data-graph-entity="true" data-compact-node data-evidence-flow={data.evidenceFlow || undefined} data-finding-owner={data.readingOwner} data-reading-focus={data.readingFocus || undefined}
+  return <div title={tooltip} data-graph-entity="true" data-compact-node data-entry={data.entryStep === 1 || undefined} data-evidence-flow={data.evidenceFlow || undefined} data-finding-owner={data.readingOwner} data-reading-focus={data.readingFocus || undefined}
     data-rollup-container={data.attributes?.rollup_is_container === true ? "true" : undefined}
     style={{ maxWidth: "var(--graph-node-card-width, 200px)", marginTop: anchor && data.roomyName && !data.phoneLayout ? glyphSize(-(ANCHOR_GLYPH_SCALE - COMPACT_GLYPH_SCALE) / 2) : data.readingFocus && !data.phoneLayout ? glyphSize(-(1 - COMPACT_GLYPH_SCALE) / 2) : undefined }} className={`relative flex transition-opacity ${data.dimmed ? "opacity-25" : ""} ${phoneLayoutClass(data)}`}>
+    {!!data.entryStep && !data.phoneLayout && <span className="graph-entry-step">
+      {data.entryStep} · {["Entry point", "Routing", "Workload", "Container", "Artifact"][data.entryStep - 1]}
+    </span>}
     <div ref={glyphRef} data-severity-ring={severity} data-internet-anchor={anchor || undefined} style={{ width: glyph, height: glyph, outline: data.readingFocus ? "2px solid var(--border-strong)" : undefined, outlineOffset: data.readingFocus ? data.phoneLayout ? 2 : 5 : undefined }}
       className={`graph-entity-glyph relative flex shrink-0 items-center justify-center rounded-full ${iconClass} ${anchor ? "border-0 bg-transparent" : `border-2 ${outline} ${bgClass}`} ${data.highlighted && !anchor ? `ring-2 ring-offset-2 ring-offset-[var(--graph-canvas)] ${ringClass}` : ""}`}>
       {severity && <span className="sr-only" data-finding-severity={severity}>{`${severity} severity`}</span>}
@@ -246,9 +249,9 @@ export function CompactGraphNode({ data, borderClass, bgClass, ringClass, iconCl
       {scope ? scope.visible : typeLine(data, fullTitle)}
     </span>}
     {scope && <span className="sr-only">{scope.spoken}</span>}
-    {data.scopeAdmin && <button data-graph-caption type="button" className="nodrag nopan mt-1 whitespace-nowrap bg-[var(--graph-canvas)] text-[11px] text-ink-secondary" onClick={event => { event.stopPropagation(); data.scopeAdmin!.inspect(); }}>admin via {data.scopeAdmin.label}</button>}
+    {data.scopeAdmin && <button data-graph-caption type="button" className="nodrag nopan graph-admin-link" onClick={event => { event.stopPropagation(); data.scopeAdmin!.inspect(); }}>admin via {data.scopeAdmin.label}</button>}
     {!!data.scopePeers?.length && <div className="mt-1 flex items-center flex-col gap-1">
-      {data.scopePeers.map(peer => <button key={peer.id} data-graph-caption type="button" aria-label={`also used by: ${peer.label}`} className="nodrag nopan whitespace-nowrap bg-[var(--graph-canvas)] px-1 text-center text-[11px] leading-tight text-ink-secondary"
+      {data.scopePeers.map(peer => <button key={peer.id} data-graph-caption type="button" aria-label={`also used by: ${peer.label}`} className="nodrag nopan graph-peer-link"
         onClick={event => { event.stopPropagation(); peer.inspect(); }}><span className="block">also used by:</span><span className="block">{peer.label}</span></button>)}
     </div>}
     {data.seenIn?.length ? <span className="sr-only" data-seen-in>{seenInSummary(data.seenIn)}</span> : null}

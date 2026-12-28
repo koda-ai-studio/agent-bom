@@ -252,7 +252,7 @@ test("no connection leaves the map to go around it", async ({ page }) => {
 test("a Kubernetes map of one readable page draws every recorded relationship and holds none back", async ({ page }, info) => {
   await page.setViewportSize(VIEWPORTS[0]!);
   await serve(page, fixtures.snapshot, "dark");
-  await open(page);
+  await open(page, "&map_view=full");
   const edges = await drawnEdges(page);
   expect(edges.filter(edge => edge.id.startsWith("exposed_to:"))).not.toEqual([]);
   // Twenty cards fit one readable page, so nothing waits for focus and no "N of M connections" note appears.

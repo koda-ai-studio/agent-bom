@@ -137,3 +137,38 @@ function alignDetachedChains(nodes: Node<LineageNodeData>[], edges: Edge[], spin
     positions.set(id, { x, y });
   }
 }
+
+/** Geometry only. Center a single forward ingress branch, stopping at forks,
+ * cycles and non-structural links. Never used to infer access. A controller or second service can feed it. */
+export function ingressRow(nodes: Node<LineageNodeData>[], edges: Edge[]) {
+  if (nodes.length > 12) return [];
+  const entries = nodes.filter(n => n.data.attributes?.kubernetes_kind === "Ingress");
+  const row: string[] = [];
+  if (entries.length !== 1) return row;
+  let id = entries[0]!.id;
+  const roles = ["Ingress", "Service", "Pod", "runtime", "image"];
+  for (const role of roles) {
+    const attrs = nodes.find(n => n.id === id)?.data.attributes;
+    if ((attrs?.kubernetes_kind ?? attrs?.container_kind) !== role) break;
+    row.push(id);
+    const next = edges.filter(e => e.source === id && ["exposed_to", "contains", "depends_on"].includes(String(e.data?.relationship)));
+    if (next.length !== 1) break;
+    id = next[0]!.target;
+  }
+  return row;
+}
+
+/** Curve refinement can stack both feeder branches above the same service.
+ * Distribute its siblings before routing so no edge has a stale endpoint. */
+export function balanceIngress(row: string[], gap: number) {
+  if (row.length < 2) return;
+  return (points: Map<string, Point>) => {
+    for (const id of row) {
+      const center = points.get(id)!;
+      const peers = [...points.values()].filter(p => p !== center && p.x === center.x).sort((a, b) => a.y - b.y);
+      if (peers.length < 2) continue;
+      const above = Math.ceil(peers.length / 2);
+      peers.forEach((p, i) => { p.y = center.y + (i - above + (i < above ? 0 : 1)) * gap; });
+    }
+  };
+}

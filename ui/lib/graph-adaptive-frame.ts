@@ -41,8 +41,6 @@ export function legibleZoomForText(textPx: number): number {
 /** Fit options that never zoom below `floor`: a topology too large for that is panned, not shrunk. */
 /** The zoom controls sit at the canvas's left edge; a fit keeps this much clear there so no caption hides under them. */
 export const CONTROLS_RESERVE = "72px";
-/** On a phone the zoom controls run across the canvas's top-right corner: the frame grows by, and a fit keeps clear, this band. */
-export const PHONE_CONTROLS_PX = 60;
 type FitPadding = number | `${number}px` | `${number}%` | { top?: number | string; right?: number | string; bottom?: number | string; left?: number | string };
 
 export function legibleFit<T extends { minZoom?: number; maxZoom?: number; padding?: FitPadding }>(options: T, floor: number): T & { minZoom: number; padding: FitPadding } {
@@ -73,9 +71,8 @@ export function graphAdaptiveFrame({ bounds, width, availableHeight, inspector, 
   const ceiling = Math.max(240, availableHeight);
   const floor = Math.min(ceiling, inspector ? 432 : 320);
   const readableScale = Math.min(GRAPH_FIT_MAX_ZOOM, width / Math.max(1, bounds.width));
-  let height = Math.round(boundedPreview && width < 640
-    ? Math.max(floor, bounds.height * readableScale + 64 + PHONE_CONTROLS_PX)
-    : Math.min(ceiling, Math.max(floor, bounds.height * readableScale + 64)));
+  const content = Math.max(floor, bounds.height * readableScale + 64);
+  let height = Math.round(boundedPreview && width < 640 ? content : Math.min(ceiling, content));
   // A bounded desktop preview stays whole. It fits the window at a slightly closer zoom when it can,
   // so the canvas and its legend stay on screen, and grows past the window only when it cannot.
   let wholeMinZoom = legibleFitZoom(width);
