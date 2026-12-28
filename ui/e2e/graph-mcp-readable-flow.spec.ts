@@ -146,6 +146,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
       await expect(navigation).toContainText("Canvas target · 2 of 9");
       await navigation.getByRole("button", { name: "Previous graph node" }).click();
       await expect(navigation).toContainText("Canvas target · 1 of 9");
+      await expect(page.locator('.react-flow__node[data-id="client"] [data-semantic-name]')).toBeInViewport({ ratio: 0.95 });
       // Stepping pans the camera; click a node only once the viewport stops moving.
       let settled = 0, last = "";
       await expect.poll(async () => {

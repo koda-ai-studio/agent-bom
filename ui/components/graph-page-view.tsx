@@ -356,7 +356,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
           </div>
           <GraphSelectionPanels page={page} flowView={flowView} />
           </div>
-          <div ref={setGraphNavigationMount} className={mobileListActive ? "hidden" : "mt-1"} />
+          <div ref={setGraphNavigationMount} className={mobileListActive ? "hidden" : "mt-1 max-sm:sticky max-sm:bottom-1 max-sm:z-10 empty:hidden"} />
           <GraphPhoneFooter page={page} flowView={flowView} />
           </>}
         </div>
