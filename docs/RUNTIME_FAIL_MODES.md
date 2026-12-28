@@ -797,9 +797,10 @@ three probes at three-second intervals. On supporting kernels, unacknowledged
 writes use a 15-second TCP user timeout. Explicit DSN options take precedence.
 On pools with checkout probes, a 15-second reconnect window limits background
 backoff so new requests can trigger fresh connections. These settings do not
-limit slow queries or replay
-transactions. Audit requests await replay checks and receipt writes in worker
-threads. A storage error cannot acknowledge a pending batch. Keep the durable
+limit slow queries or replay transactions. The gateway awaits budget and anomaly
+checks in workers, preserving the existing fail-open spend checks and separate
+fleet enforcement. Audit requests await replay checks and receipt writes in
+workers. A storage error cannot acknowledge a pending batch. Keep the durable
 sender running to retry with the original event IDs after recovery.
 
 Every such response carries `error.correlation_id` and the matching

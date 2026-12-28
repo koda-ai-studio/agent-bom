@@ -220,7 +220,9 @@ async def enforce_agent_budget(runtime: RelayRuntime, ctx: RelayContext) -> JSON
     try:
         from agent_bom.api.cost_store import check_budget_enforcement, get_cost_store
 
-        blocked, budget, spend = check_budget_enforcement(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        blocked, budget, spend = await asyncio.to_thread(
+            lambda: check_budget_enforcement(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("gateway budget check failed: %s", sanitize_text(_sanitize_for_log(exc)))
         blocked, budget, spend = False, None, 0.0
@@ -245,7 +247,9 @@ async def enforce_cost_center_budget(runtime: RelayRuntime, ctx: RelayContext) -
     try:
         from agent_bom.api.cost_store import check_cost_center_budget_enforcement, get_cost_store
 
-        blocked, budget, spend = check_cost_center_budget_enforcement(get_cost_store(), ctx.tenant_id, cost_center)
+        blocked, budget, spend = await asyncio.to_thread(
+            lambda: check_cost_center_budget_enforcement(get_cost_store(), ctx.tenant_id, cost_center)
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("gateway cost-center budget check failed: %s", sanitize_text(_sanitize_for_log(exc)))
         blocked, budget, spend = False, None, 0.0
@@ -268,7 +272,9 @@ async def enforce_owner_budget(runtime: RelayRuntime, ctx: RelayContext) -> JSON
         from agent_bom.api.cost_owner import enforce_owner_budget as _enforce_owner_budget
         from agent_bom.api.cost_store import get_cost_store
 
-        blocked, budget, spend, owner, workflow = _enforce_owner_budget(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        blocked, budget, spend, owner, workflow = await asyncio.to_thread(
+            lambda: _enforce_owner_budget(get_cost_store(), ctx.tenant_id, ctx.source_agent)
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("gateway owner budget check failed: %s", sanitize_text(_sanitize_for_log(exc)))
         blocked, budget, spend, owner, workflow = False, None, 0.0, "", ""
@@ -296,7 +302,7 @@ async def enforce_anomaly(runtime: RelayRuntime, ctx: RelayContext) -> JSONRespo
     mode = runtime.settings.anomaly_enforcement_mode
     if mode not in ("warn", "enforce"):
         return None
-    anomalous, reason = _agent_cost_anomaly(ctx.tenant_id, ctx.source_agent)
+    anomalous, reason = await asyncio.to_thread(_agent_cost_anomaly, ctx.tenant_id, ctx.source_agent)
     if not anomalous:
         return None
     base = {"upstream": ctx.upstream.name, "tenant_id": ctx.tenant_id, "source_agent": ctx.source_agent, "reason": reason}
