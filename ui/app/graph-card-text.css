@@ -29,7 +29,7 @@
   border-radius: 99px;
   color: var(--text-secondary);
   padding: .2em .8em;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
 }
 [data-compact-node][data-entry] .graph-entry-step { background: #0369a1; color: white; border-color: transparent; }
 .graph-key { @apply flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-secondary border-t border-outline bg-surface px-3 py-2; }
@@ -41,7 +41,7 @@
   }
 }
 .graph-focus-name { @apply inline-flex min-w-0 items-center gap-1.5 rounded-full border border-outline bg-surface-muted py-0.5 pl-2.5 pr-1 text-xs text-ink-secondary; }
-.graph-focus-clear { @apply shrink-0 rounded-full px-2 py-0.5 font-medium text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-ring; }
+.graph-focus-clear { @apply shrink-0 rounded-full px-2 py-0.5 font-medium text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-current; }
 .graph-search-popup { @apply absolute right-0 top-full z-30 mt-2 w-96 max-w-[calc(100vw-4rem)] rounded-xl border border-outline bg-surface p-3 shadow-lg; }
 .graph-mobile-options { @apply absolute inset-x-0 top-full z-30 mt-1 flex flex-wrap gap-2 rounded-xl border border-outline bg-surface p-3 shadow-lg; }
 .graph-mobile-search { @apply absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-outline bg-surface p-3 shadow-lg; }
