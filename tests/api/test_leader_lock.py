@@ -328,22 +328,33 @@ def test_scan_scheduler_gates_on_db_alias_and_survives_connection_loss(monkeypat
         tenant_id="default",
     )
     triggered: list[str] = []
+    dispatched = asyncio.Event()
 
     def run_scan(_config: dict[str, Any], **_metadata: Any) -> str:
         triggered.append("scan")
+        dispatched.set()
         return f"job-{len(triggered)}"
 
-    async def scenario() -> None:
-        tasks = await _run_replicas([lambda: scheduler.scheduler_loop(store, run_scan, interval_seconds=0)] * REPLICAS, 0.2)
-        assert triggered == ["scan"], "only the leader dispatches the due schedule"
-        server.holders[SCHEDULER_LEADER_LOCK_ID].drop()
-        current = store.get("s1", tenant_id="default")
-        assert current is not None
-        current.next_run = due
-        store.put(current, tenant_id="default")
+    async def wait_for_dispatch() -> None:
+        await asyncio.wait_for(dispatched.wait(), timeout=5)
+        dispatched.clear()
+        # Preserve the observation window for duplicate work by other replicas.
         await asyncio.sleep(0.2)
-        assert triggered == ["scan", "scan"], "a replica re-acquires after the leader's session is lost"
-        await _cancel(tasks)
+
+    async def scenario() -> None:
+        tasks = [asyncio.create_task(scheduler.scheduler_loop(store, run_scan, interval_seconds=0)) for _ in range(REPLICAS)]
+        try:
+            await wait_for_dispatch()
+            assert triggered == ["scan"], "only the leader dispatches the due schedule"
+            server.holders[SCHEDULER_LEADER_LOCK_ID].drop()
+            current = store.get("s1", tenant_id="default")
+            assert current is not None
+            current.next_run = due
+            store.put(current, tenant_id="default")
+            await wait_for_dispatch()
+            assert triggered == ["scan", "scan"], "a replica re-acquires after the leader's session is lost"
+        finally:
+            await _cancel(tasks)
 
     asyncio.run(scenario())
     assert server.holders == {}

@@ -3,7 +3,7 @@ name: Full correctness matrix
 # Reusable: every supported interpreter runs the exhaustive four-shard plan,
 # then the combined Python 3.11 coverage floor. ci.yml calls it on nightly and
 # manual runs; release.yml calls it on the exact tagged commit before anything
-# publishes. Callers gate when it runs; nothing here reads the event.
+# publishes. Only scheduled runs limit concurrent workers.
 
 on:
   workflow_call:
@@ -29,6 +29,9 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Leave headroom for PR and merge queue jobs during the nightly suite.
+      # Manual runs and release verification retain full parallelism.
+      max-parallel: ${{ github.event_name == 'schedule' && 8 || 16 }}
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
         shard: [0, 1, 2, 3]
@@ -45,7 +48,10 @@ jobs:
       - name: Run full correctness suite
         run: |
           set -euo pipefail
-          mapfile -t TESTS < <(uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 4)
+          SELECTION="$(mktemp)"
+          trap 'rm -f "$SELECTION"' EXIT
+          uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 4 > "$SELECTION"
+          mapfile -t TESTS < "$SELECTION"
           if [ "${#TESTS[@]}" -eq 0 ]; then
             echo "::error::shard ${{ matrix.shard }} selected no test modules" >&2
             exit 1
@@ -53,8 +59,7 @@ jobs:
           WORKERS=$(uv run python scripts/ci_pytest_workers.py "${TESTS[@]}")
           # Collect the test root once; tests/_ci_selection.py keeps only this
           # shard's modules (one argument per module re-collects the package each time).
-          export AGENT_BOM_PYTEST_SELECTION="$(mktemp)"
-          printf '%s\n' "${TESTS[@]}" > "$AGENT_BOM_PYTEST_SELECTION"
+          export AGENT_BOM_PYTEST_SELECTION="$SELECTION"
           if [ "${{ matrix.python-version }}" = "3.11" ]; then
             uv run pytest tests -q --tb=short --durations=50 --cov=agent_bom --cov-report= --cov-fail-under=0 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist worksteal
           else

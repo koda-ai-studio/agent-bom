@@ -317,3 +317,17 @@ def test_security_checkout_retry_keeps_the_same_history_and_cannot_skip_scanners
     assert retry["if"] == "steps.source.outcome != 'success'"
     assert verify == jobs["test-shard"]["steps"][2]
     assert not any(step.get("continue-on-error") for step in steps[1:])
+
+
+def test_only_scheduled_full_matrix_limits_parallelism():
+    strategy = _full()["jobs"]["test-main"]["strategy"]
+    assert strategy["max-parallel"] == "${{ github.event_name == 'schedule' && 8 || 16 }}"
+    assert strategy["fail-fast"] is False
+    assert len(strategy["matrix"]["python-version"]) * len(strategy["matrix"]["shard"]) == 16
+
+
+def test_nightly_selection_cannot_mask_partial_planner_failure():
+    run = _step(_full()["jobs"]["test-main"], "Run full correctness suite")["run"]
+    assert 'uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 4 > "$SELECTION"' in run
+    assert 'mapfile -t TESTS < "$SELECTION"' in run
+    assert 'export AGENT_BOM_PYTEST_SELECTION="$SELECTION"' in run
