@@ -332,6 +332,9 @@ it("offers next-node navigation for an ordinary phone graph without path IDs", a
   await act(async () => { next.click(); });
   expect(flow.fitView).toHaveBeenCalledWith(expect.objectContaining({ nodes: [{ id: "server" }] }));
   expect(view.getByText("Canvas target · 2 of 2")).toBeTruthy();
+  await act(async () => { view.getByRole("button", { name: "Previous graph node" }).click(); });
+  expect(flow.fitView).toHaveBeenLastCalledWith(expect.objectContaining({ nodes: [{ id: "client" }], duration: 0 }));
+  expect(view.getByText("Canvas target · 1 of 2")).toBeTruthy();
 });
 
 it("reconsiders the whole graph after the first fit settles stale caption dimensions", async () => {

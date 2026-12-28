@@ -198,7 +198,7 @@ function GraphNodeNavigator({ nodes, orderedIds }: { nodes: Node[]; orderedIds?:
   const target = ordered[index];
   if (ordered.length < 2 || !target) return null;
   const focus = async (node: Node) => {
-    const fitted = await fitView({ nodes: [{ id: node.id }], minZoom: GRAPH_PHONE_FOCUS_MIN_ZOOM, maxZoom: 1, padding: 0.15, duration: 200 });
+    const fitted = await fitView({ nodes: [{ id: node.id }], minZoom: GRAPH_PHONE_FOCUS_MIN_ZOOM, maxZoom: 1, padding: 0.15, duration: 0 });
     if (fitted) setTargetId(node.id);
   };
   return <div className="rounded-lg border border-outline bg-surface p-1 shadow-sm">
