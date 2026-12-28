@@ -140,7 +140,7 @@ esac
 
 @pytest.mark.skipif(not all(shutil.which(x) for x in ("ssh-agent", "ssh-add", "bash")), reason="requires Git SSH signing")
 @pytest.mark.parametrize("with_dco", [True, False])
-@pytest.mark.parametrize("update", ["none", "clean", "extra"])
+@pytest.mark.parametrize("update", ["none", "clean", "extra", "remote", "remote-extra", "remote-commit"])
 def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with_dco: bool, update: str):
     ed25519 = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
     serialization = pytest.importorskip("cryptography.hazmat.primitives.serialization")
@@ -168,7 +168,7 @@ def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with
     if update != "none":
         git("switch", "-q", "topic")
         git("merge", "--no-ff", "--no-commit", "main")
-        if update == "extra":
+        if update in {"extra", "remote-extra"}:
             (origin / "extra").write_text("must survive")
             git("add", "extra")
         git("commit", "-qm", "Update branch")
@@ -178,6 +178,14 @@ def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with
     git("switch", "-q", "topic", repo=clone)
     git("config", "user.name", "Example", repo=clone)
     git("config", "user.email", "user@example.org", repo=clone)
+    if update.startswith("remote"):
+        git("reset", "--hard", "HEAD^1", repo=clone)
+        if update == "remote-commit":
+            git("switch", "-q", "topic")
+            git("commit", "--allow-empty", "-qm", "Another contributor")
+            original = git("rev-parse", "HEAD")
+            git("switch", "-q", "main")
+    local = git("rev-parse", "HEAD", repo=clone)
     public = tmp_path / "signing.pub"
     public.write_text(key.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode() + "\n")
     allowed = tmp_path / "allowed"
@@ -195,6 +203,11 @@ def test_local_rebase_checks_each_commit_before_publication(tmp_path: Path, with
             env=env,
             timeout=25,
         )
+    if update in {"remote-extra", "remote-commit"}:
+        assert result.returncode != 0
+        assert git("rev-parse", "topic") == original
+        assert git("rev-parse", "HEAD", repo=clone) == local
+        return
     if update == "extra":
         assert result.returncode != 0 and b"merge changes" in result.stderr
         assert git("rev-parse", "topic") == original
