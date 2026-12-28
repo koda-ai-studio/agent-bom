@@ -419,11 +419,18 @@ class AuditSpilloverStore:
         spill remains intact and the snapshot is diverted to the bounded DLQ.
         """
 
+        try:
+            return self._restore_detached(claim, pending_events)
+        finally:
+            # A failed local rewrite leaves the detached file as the durable
+            # copy. Let the next claim recover it even in this same process.
+            _ACTIVE_CLAIMS.discard(os.path.abspath(claim.path))
+
+    def _restore_detached(self, claim: AuditSpilloverClaim, pending_events: Sequence[Mapping[str, Any]] | None) -> AuditBacklogDestination:
         with self._exclusive():
             self._validate_claim_path(claim.path)
             self._reject_symlink(claim.path)
             if not claim.path.exists():
-                _ACTIVE_CLAIMS.discard(os.path.abspath(claim.path))
                 return "noop"
             claimed = self._read_bytes_locked(claim.path)
             active = self._read_bytes_locked(self.spill_path)
@@ -441,7 +448,6 @@ class AuditSpilloverStore:
                     self.dropped_events += len(encoded)
                     destination = "dropped"
             claim.path.unlink()
-            _ACTIVE_CLAIMS.discard(os.path.abspath(claim.path))
             return destination
 
     @classmethod

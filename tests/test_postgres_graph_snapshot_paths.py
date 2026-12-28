@@ -295,3 +295,23 @@ def test_stored_queue_facets_equal_the_live_ranking_on_both_stores(store, shape)
         store.save_graph(graph)
         assert assert_queue_parity(store, tenant=tenant, scan=scan, cap=7) > 0
         store.delete_snapshot(tenant_id=tenant, scan_id=scan)
+
+
+def test_graph_checkout_replaces_disconnected_idle_session():
+    if not os.environ.get("AGENT_BOM_POSTGRES_URL"):
+        pytest.skip("AGENT_BOM_POSTGRES_URL is required for live Postgres snapshot path checks")
+    from agent_bom.api.postgres_common import _new_application_pool
+    from agent_bom.api.postgres_graph import PostgresGraphStore
+
+    with _new_application_pool(min_size=1, max_size=1) as pool:
+        graph_store = PostgresGraphStore(pool=pool)
+        tenant = f"reconnect-{uuid4().hex}"
+        with tenant_scope(tenant):
+            before = graph_store.latest_snapshot_id(tenant_id=tenant)
+            with pool.connection() as idle:
+                previous_pid = idle.info.backend_pid
+            # Simulate losing the idle socket between requests.
+            idle.close()
+            assert graph_store.latest_snapshot_id(tenant_id=tenant) == before
+            with pool.connection() as replacement:
+                assert replacement.info.backend_pid != previous_pid

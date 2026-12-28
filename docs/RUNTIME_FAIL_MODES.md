@@ -1350,3 +1350,18 @@ and is not rewritten unless its last seen time moves by 60 seconds or more; new
 observations, new alerts and earlier first seen times are always written before
 forwarding. A storage failure on that read is handled like any other
 persistence failure above.
+
+## Database failover and audit recovery
+
+With a psycopg pool that supports checkout checks, application and maintenance
+pools probe the connection before starting work. The probe adds a database
+round trip. A broken connection is discarded within the pool wait budget.
+No transaction is replayed. A sustained outage or a disconnect during a
+query can still make graph reads unavailable. Treat a 503 as missing evidence.
+Older pools without the check hook detect a disconnect on first use.
+
+If local spill restoration fails after a delivery error, the gateway reports
+a persistence failure and releases its claim for recovery on the next retry.
+Execution requiring durable acknowledgement stays blocked until acknowledgement
+succeeds. Keep the spill directory on persistent storage. Loss of that storage
+can lose pending events. Receivers must deduplicate replay by event identity.
