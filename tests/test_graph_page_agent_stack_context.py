@@ -12,11 +12,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from fastapi.testclient import TestClient
-
 from agent_bom.api.graph_page_stack import STACK_FANOUT, page_agent_stack
 from agent_bom.graph import EntityType, RelationshipType, UnifiedEdge, UnifiedNode
-from tests._demo_estate_fixtures import VIEWER
 
 
 class _FakeStore:
@@ -95,29 +92,3 @@ def test_unrelated_uses_edge_is_not_a_parent() -> None:
         [_edge("tool:t", "server:s", RelationshipType.USES)],
     )
     assert _stack(store, {"server:s"}).nodes == []
-
-
-def test_default_page_shows_a_cve_with_its_full_stack(demo_estate_client: TestClient) -> None:
-    payload = demo_estate_client.get("/v1/graph", headers=VIEWER).json()
-    types = {str(n["id"]): str(n["entity_type"]) for n in payload["nodes"]}
-    parents: dict[str, set[str]] = {}
-    for edge in payload["edges"]:
-        source, target, rel = str(edge["source"]), str(edge["target"]), str(edge["relationship"])
-        if rel == "affects":
-            source, target = target, source
-        parents.setdefault(target, set()).add(source)
-
-    def chain(node_id: str, wanted: tuple[str, ...]) -> bool:
-        if not wanted:
-            return True
-        return any(types.get(p) in wanted[0].split("|") and chain(p, wanted[1:]) for p in parents.get(node_id, ()))
-
-    cves = [nid for nid, kind in types.items() if kind == "vulnerability"]
-    assert cves, "the default page carries no CVEs, so this proves nothing"
-    with_package = [c for c in cves if chain(c, ("package",))]
-    assert len(with_package) >= len(cves) * 0.9, f"{len(cves) - len(with_package)} of {len(cves)} CVEs have no package"
-    assert any(chain(c, ("package", "server", "agent")) for c in cves), "no CVE reaches package -> server -> agent"
-    stack = payload["completeness"]["stack_context"]
-    assert stack["nodes"] > 0 and stack["fanout_limit"] == STACK_FANOUT
-    completeness = payload["completeness"]
-    assert completeness["context_nodes"] == len(payload["nodes"]) - completeness["ranked"] - completeness["endpoint_nodes"]

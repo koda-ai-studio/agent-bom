@@ -106,6 +106,10 @@ def main() -> int:
         # previous run. Retain unmeasured modules; replace overlap or keep
         # the slower observation when comparing independent runs.
         previous = json.loads(args.output.read_text(encoding="utf-8"))["files"]
+        # Only the repository timing file has a known module root.
+        if args.output.resolve() == DEFAULT_OUTPUT.resolve():
+            root = DEFAULT_OUTPUT.parent.parent
+            previous = {name: seconds for name, seconds in previous.items() if (root / name).is_file()}
         if args.max_existing:
             measured = {module: max(seconds, previous.get(module, 0)) for module, seconds in measured.items()}
         measured = {**previous, **measured}
