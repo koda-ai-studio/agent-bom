@@ -1,10 +1,12 @@
 name: Request signed refresh
 
-# Metadata only. The signing identity stays in the trusted main workflow.
+# Unprivileged notification only. Trusted main re-reads the PR and both refs.
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [auto_merge_enabled]
+  pull_request_review:
+    types: [submitted]
 
 permissions: {}
 
@@ -12,29 +14,11 @@ jobs:
   signal:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft && vars.REFRESH_APP_CLIENT_ID != ''
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft &&
+      (github.event_name == 'pull_request' ||
+       (github.event.review.state == 'approved' && github.event.pull_request.auto_merge != null))
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      contents: read
-      actions: write
+    timeout-minutes: 1
     steps:
-      - name: Request a signed refresh only for a stale head
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_NUMBER: ${{ github.event.number }}
-        run: |
-          set -euo pipefail
-          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
-          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          missing="$(gh api "repos/$GH_REPO/compare/$HEAD_SHA...$BASE_SHA?per_page=1" --jq '.ahead_by')"
-          [[ "$missing" =~ ^[0-9]+$ ]] || exit 1
-          if [[ "$missing" == 0 ]]; then exit 0; fi
-          # Review submission may immediately follow enabling auto-merge.
-          # The receiving workflow rechecks live eligibility before signing and pushing.
-          sleep 15
-          gh workflow run auto-retrigger-stranded.yml --ref main \
-            -f pr_number="$PR_NUMBER" -f min_age_minutes=0 -f refresh_only=true
+      - run: echo "Request a live eligibility check on main."

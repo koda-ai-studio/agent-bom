@@ -1,48 +1,44 @@
-"""A stale auto-merge request may wake trusted main, never run branch code."""
+"""The public-repo refresh signal cannot write or sign PR content."""
 
-import os
-import subprocess
 from pathlib import Path
 
-import pytest
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 
 
-@pytest.mark.parametrize("missing", ["0", "1", "bad"])
-def test_signed_refresh_signal_only_dispatches_for_missing_main(missing, tmp_path):
+def test_refresh_signal_is_unprivileged_and_handles_both_event_orders():
     text = (WORKFLOWS / "request-signed-refresh.yml").read_text()
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
-    assert workflow["on"] == {"pull_request_target": {"branches": ["main"], "types": ["auto_merge_enabled"]}}
+    assert workflow["on"] == {
+        "pull_request": {"branches": ["main"], "types": ["auto_merge_enabled"]},
+        "pull_request_review": {"types": ["submitted"]},
+    }
+    assert workflow["permissions"] == {}
     job = workflow["jobs"]["signal"]
+    assert "permissions" not in job
     assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
-    assert job["permissions"] == {"contents": "read", "actions": "write"}
-    assert "secrets." not in text and "checkout" not in text
-    (step,) = job["steps"]
-    assert "${{" not in step["run"]
-    stub = """
-gh() {
-  case "$1" in
-    api) echo "$MISSING" ;;
-    workflow) echo "$*" ;;
-    *) exit 2 ;;
-  esac
-}
-sleep() { :; }
-"""
-    result = subprocess.run(
-        ["bash", "-c", stub + step["run"]],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        env={**os.environ, "HEAD_SHA": "1" * 40, "BASE_SHA": "2" * 40, "PR_NUMBER": "42", "MISSING": missing, "GH_REPO": "org/project"},
-    )
-    assert (result.returncode == 0) == (missing != "bad")
-    if missing == "1":
-        assert (
-            result.stdout.strip()
-            == "workflow run auto-retrigger-stranded.yml --ref main -f pr_number=42 -f min_age_minutes=0 -f refresh_only=true"
-        )
-    else:
-        assert not result.stdout.strip()
+    assert "github.event.review.state == 'approved'" in job["if"]
+    assert "github.event.pull_request.auto_merge" in job["if"]
+    assert "secrets." not in text and "checkout" not in text and "uses:" not in text
+    assert "${{" not in job["steps"][0]["run"]
+
+
+def test_completed_signal_can_only_wake_trusted_refresh_for_one_related_pr():
+    workflow = yaml.load((WORKFLOWS / "auto-retrigger-stranded.yml").read_text(), Loader=yaml.BaseLoader)
+    assert workflow["on"]["workflow_run"] == {"workflows": ["Request signed refresh"], "types": ["completed"]}
+    job = workflow["jobs"]["refresh"]
+    for guard in (
+        "github.ref == 'refs/heads/main'",
+        "github.event.workflow_run.conclusion == 'success'",
+        "github.event.workflow_run.head_repository.full_name == github.repository",
+        "github.event.workflow_run.pull_requests[0].number > 0",
+        "!github.event.workflow_run.pull_requests[1]",
+    ):
+        assert guard in job["if"]
+    assert "github.event_name != 'workflow_run'" in workflow["jobs"]["scan"]["if"]
+    checkout, _, sign = job["steps"]
+    assert "ref" not in checkout["with"]
+    assert "github.event.workflow_run.pull_requests[0].number" in sign["env"]["PR_NUMBER"]
+    assert "github.event_name == 'workflow_run'" in sign["env"]["MIN_AGE_MINUTES"]
+    assert sign["env"]["REFRESH_ONLY"] == "true"
