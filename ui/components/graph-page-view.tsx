@@ -78,7 +78,11 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
     presentation: focus ? { ...presentation, nodes: focus.nodes } : presentation, edges: focus?.edges ?? relationshipLabels.edges, loaded: contextElements, narrowViewport, requestedFlow: searchParams.get("flow"),
     otherSurface: Boolean(selectedAttackPath || selectedScenarioId || rollupNavigationActive),
     webglNodeCount: graphRenderer.kind === "webgl" ? displayNodes.length : null,
-    connectionPreview, previewExpanded, setPreviewExpanded, selectedNodeId, focusNodeIds: [pinnedFocusId ?? hoveredNodeId, investigationMode?.rootId ?? null], selectedRelationshipId: selectedRelationship?.id ?? null,
+    connectionPreview, previewExpanded, setPreviewExpanded, selectedNodeId,
+    // Phone rows depend on drawn edges. Revealing a branch on incidental hover
+    // moves the row out from under the pointer, hiding and revealing it in a loop.
+    focusNodeIds: [pinnedFocusId ?? (narrowViewport ? null : hoveredNodeId), investigationMode?.rootId ?? null],
+    selectedRelationshipId: selectedRelationship?.id ?? null,
     clearSelection, resetCamera: () => setManualCameraScope(null),
   });
   const { disclosed } = flowView;
