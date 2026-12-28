@@ -615,15 +615,15 @@ POSTGRES_PROVIDER = _str("AGENT_BOM_POSTGRES_PROVIDER", "auto")
 # Shared Postgres pool sizing; defaults target multi-replica control planes, not one dev process.
 POSTGRES_POOL_MIN_SIZE = _int("AGENT_BOM_POSTGRES_POOL_MIN_SIZE", 5)
 POSTGRES_POOL_MAX_SIZE = _int("AGENT_BOM_POSTGRES_POOL_MAX_SIZE", 20)
-# Route handlers offload synchronous store reads to worker threads. AnyIO's
-# own default allows 40 concurrent threads, so leaving it alone lets offloaded
-# reads outnumber connections two to one and queue inside the pool until they
-# time out. Derived from the pool ceiling so the two cannot drift; raise it
-# explicitly only when offloaded work is not database-bound.
+# Bound offloaded reads by the pool size to avoid checkout timeouts.
+# Raise only for worker threads that are not database-bound.
 WORKER_THREAD_LIMIT = _int("AGENT_BOM_WORKER_THREAD_LIMIT", POSTGRES_POOL_MAX_SIZE)
 POSTGRES_CONNECT_TIMEOUT_SECONDS = _int("AGENT_BOM_POSTGRES_CONNECT_TIMEOUT_SECONDS", 5)
 # Seconds a request waits for a pooled connection before a 503 (psycopg_pool's default is 30).
 POSTGRES_POOL_TIMEOUT_SECONDS = _float("AGENT_BOM_POSTGRES_POOL_TIMEOUT_SECONDS", 10.0)
+# Operators can extend recovery for addressed graph reads and keyed gateway receipts.
+_FAILOVER_GRACE_SECONDS = _int("AGENT_BOM_FAILOVER_GRACE_SECONDS", 20)
+FAILOVER_GRACE_SECONDS = min(90, max(20, _FAILOVER_GRACE_SECONDS))
 POSTGRES_STATEMENT_TIMEOUT_MS = _int("AGENT_BOM_POSTGRES_STATEMENT_TIMEOUT_MS", 15_000)
 POSTGRES_GRAPH_SEARCH_TIMEOUT_MS = _int("AGENT_BOM_POSTGRES_GRAPH_SEARCH_TIMEOUT_MS", 3_000)
 

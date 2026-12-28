@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from time import monotonic
 from typing import Any, TypeVar
 
+from agent_bom import config
 from agent_bom.api.current_graph import CURRENT_PREFIX
 from agent_bom.api.postgres_transport import postgres_operational_errors
 
@@ -26,7 +27,7 @@ _budget: ContextVar[_Budget | None] = ContextVar("graph_page_recovery", default=
 @contextmanager
 def page_recovery(enabled: bool, scan: str) -> Iterator[None]:
     addressed = enabled and scan and not scan.startswith(CURRENT_PREFIX)
-    token = _budget.set(_Budget(monotonic() + 20) if addressed else None)
+    token = _budget.set(_Budget(monotonic() + config.FAILOVER_GRACE_SECONDS) if addressed else None)
     try:
         yield
     finally:
@@ -42,9 +43,13 @@ async def read_store(fn: Callable[..., _Result], /, *args: Any, **kwargs: Any) -
         except postgres_operational_errors() as exc:
             # Includes pool timeouts. Exclude cancellations, auth and transaction errors.
             state = getattr(exc, "sqlstate", None)
-            if budget is None or budget.retries >= 2 or state not in {None, "08003", "08006", "57P01", "57P02", "57P03"}:
+            if (
+                budget is None
+                or budget.retries >= config.FAILOVER_GRACE_SECONDS // 10
+                or state not in {None, "08003", "08006", "57P01", "57P02", "57P03"}
+            ):
                 raise
-            delay = 0.5 * (2**budget.retries)
+            delay = min(5, 0.5 * (2**budget.retries))
             if monotonic() + delay >= budget.deadline:
                 raise
             budget.retries += 1

@@ -25,6 +25,7 @@ from agent_bom.api.graph_walk_batch import CappedFrontierRows, walk_step
 from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.api.inventory_summary_stamp import stamp_in_transaction
 from agent_bom.api.postgres_graph_analyze import refresh_graph_statistics
+from agent_bom.api.postgres_transport import graph_import_slot
 from agent_bom.api.storage_schema import ensure_postgres_schema_version
 from agent_bom.config import POSTGRES_GRAPH_SEARCH_TIMEOUT_MS, POSTGRES_STATEMENT_TIMEOUT_MS
 from agent_bom.db.graph_revision import ensure_postgres_read_revision, revision_tokens
@@ -294,7 +295,7 @@ class PostgresGraphStore(
             raise ValueError("correlation snapshot ID must equal correlation_id")
         batch_size = _graph_write_batch_size()
 
-        with _tenant_connection(self._pool) as conn:
+        with graph_import_slot(self._pool), _tenant_connection(self._pool) as conn:
             previous_scan = _reserve_snapshot(conn, tenant=tenant, scan=scan, snapshot_kind=snapshot_kind)
             counts = write_nodes_and_aliases(conn, nodes, scan=scan, tenant=tenant, batch_size=batch_size, now=now)
             node_count, severity_counts, type_counts = counts

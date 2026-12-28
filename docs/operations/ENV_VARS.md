@@ -345,6 +345,7 @@ so they cannot regress silently, but they are not part of this reference.
 | `AGENT_BOM_DELTA_STREAM_FORMAT` | `str` | `'ndjson'` | — |
 | `AGENT_BOM_DELTA_STREAM_SIGNING_SECRET` | `str` | `''` | — |
 | `AGENT_BOM_DELTA_STREAM_URL` | `str` | `''` | — |
+| `AGENT_BOM_FAILOVER_GRACE_SECONDS` | `int` | `20` | Operators can extend recovery for addressed graph reads and keyed gateway receipts. |
 | `AGENT_BOM_HUB_REFERENCE_NORMALIZE` | `bool` | `True` | Compliance hub reference-table normalization (#3513). When enabled, repeated CVE/framework blobs are stored once per tenant and ledger rows keep join keys. Set to 0 to disable new extractions (reads still hydrate existing refs). |
 | `AGENT_BOM_POSTGRES_CONNECT_TIMEOUT_SECONDS` | `int` | `5` | — |
 | `AGENT_BOM_POSTGRES_GRAPH_SEARCH_TIMEOUT_MS` | `int` | `3000` | — |
@@ -353,7 +354,7 @@ so they cannot regress silently, but they are not part of this reference.
 | `AGENT_BOM_POSTGRES_POOL_TIMEOUT_SECONDS` | `float` | `10.0` | Seconds a request waits for a pooled connection before a 503 (psycopg_pool's default is 30). |
 | `AGENT_BOM_POSTGRES_PROVIDER` | `str` | `'auto'` | Operator hint only; never changes the PostgreSQL contract or implies certification. |
 | `AGENT_BOM_POSTGRES_STATEMENT_TIMEOUT_MS` | `int` | `15000` | — |
-| `AGENT_BOM_WORKER_THREAD_LIMIT` | `int` | `POSTGRES_POOL_MAX_SIZE` | Route handlers offload synchronous store reads to worker threads. AnyIO's own default allows 40 concurrent threads, so leaving it alone lets offloaded reads outnumber connections two to one and queue inside the pool until they time out. Der |
+| `AGENT_BOM_WORKER_THREAD_LIMIT` | `int` | `POSTGRES_POOL_MAX_SIZE` | Bound offloaded reads by the pool size to avoid checkout timeouts. Raise only for worker threads that are not database-bound. |
 
 ## Public-repo clone-and-scan bounds
 | Env var | Type | Default | Description |

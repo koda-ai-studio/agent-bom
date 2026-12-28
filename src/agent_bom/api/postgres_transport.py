@@ -2,8 +2,10 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from threading import BoundedSemaphore, Lock
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from weakref import WeakKeyDictionary
 
 _DEFAULTS = {
     "keepalives_idle": 10,
@@ -57,3 +59,26 @@ def prepared_connection(pool: Any, setup: Callable[..., None], *, repeatable_rea
         except (ConnectionError,) + postgres_operational_errors():
             if ready or attempt or getattr(connection, "broken", False) is not True:
                 raise
+
+
+_import_lock = Lock()
+_import_slots: WeakKeyDictionary[Any, BoundedSemaphore] = WeakKeyDictionary()
+
+
+@contextmanager
+def graph_import_slot(pool: Any) -> Iterator[None]:
+    """Queue bulk writers before checkout. Keep room for live reads and audit."""
+    size = getattr(pool, "max_size", None)
+    if not isinstance(size, int):
+        yield
+        return
+    with _import_lock:
+        slots = _import_slots.get(pool)
+        if slots is None:
+            slots = _import_slots[pool] = BoundedSemaphore(max(1, size // 2))
+    if not slots.acquire(timeout=120):
+        raise TimeoutError("Graph import capacity unavailable")
+    try:
+        yield
+    finally:
+        slots.release()
