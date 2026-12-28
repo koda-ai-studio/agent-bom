@@ -53,6 +53,20 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
       await page.screenshot({ path: info.outputPath(`mcp-list-${theme}-${width}.png`), fullPage: width === 390 });
       await page.getByRole("group", { name: "Investigation view" }).getByRole("button", { name: "Graph", exact: true }).click();
     }
+    if (width === 1440) {
+      const summary = page.getByRole("region", { name: "Credential investigation" });
+      await expect(page.locator("[data-evidence-flow]")).toHaveCount(7);
+      await expect(page.locator(".react-flow__edge-path")).toHaveCount(6);
+      await expect(page.locator("[data-graph-adaptive-frame]")).toHaveAttribute("data-graph-camera-settled", "true");
+      await expect(page.getByText("Depends on", { exact: true }).first()).toBeVisible();
+      await page.screenshot({ path: info.outputPath(`branch-${theme}-${width}.png`) });
+      const expand = summary.getByRole("button", { name: /Show all/ });
+      await expand.click();
+      await expect(page.locator("[data-evidence-flow]")).toHaveCount(9);
+      await summary.getByRole("button", { name: /Focus/ }).click();
+      await expect(page.locator("[data-evidence-flow]")).toHaveCount(7);
+      await expand.click();
+    }
     await expect(page.locator("[data-evidence-flow]")).toHaveCount(9);
     await expect(page.locator("[data-evidence-flow] .graph-entity-glyph.rounded-full")).toHaveCount(9);
     await expect(page.locator("[data-evidence-column]")).toHaveCount(0);

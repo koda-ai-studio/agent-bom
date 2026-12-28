@@ -11,7 +11,7 @@ import { BlastRadiusPanel } from "@/components/graph-blast-radius-panel";
 import { GraphConnectionsList } from "@/components/graph-connections-list";
 import { GraphClusterMap } from "@/components/graph-cluster-map";
 import { GraphFlowCanvas } from "@/components/graph-flow-canvas";
-import { CredentialBranchSummary } from "@/components/graph-credential-branch";
+import { CredentialBranchSummary, useCredentialFocus } from "@/components/graph-credential-branch";
 import { GraphFlowEdgeLegend } from "@/components/graph-flow-edge-legend";
 import { GraphInViewHint } from "@/components/graph-in-view-hint";
 import { GraphLensSwitcher } from "@/components/graph-lens-switcher";
@@ -69,14 +69,20 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
     setReachabilitySummary(null);
     setBlastRadius(null);
   };
+  const focus = useCredentialFocus(presentation.nodes, relationshipLabels.edges, presentation.storageKey,
+    !narrowViewport && !selectedAttackPath && !selectedScenario && !groupedMapActive && !mobileListActive &&
+    !rollupDecisionActive && !presentation.editing && !presentation.hasPositionOverrides && !presentation.restoredSavedState &&
+    !investigationMode && !connectionPreview && graphRenderer.kind === "react-flow" && (!searchParams.get("flow") || searchParams.get("flow") === "auto"),
+    selectedNodeId ?? pinnedFocusId, selectedRelationship?.id);
   const flowView = useInvestigationFlowView({
-    presentation, edges: relationshipLabels.edges, loaded: contextElements, narrowViewport, requestedFlow: searchParams.get("flow"),
+    presentation: focus ? { ...presentation, nodes: focus.nodes } : presentation, edges: focus?.edges ?? relationshipLabels.edges, loaded: contextElements, narrowViewport, requestedFlow: searchParams.get("flow"),
     otherSurface: Boolean(selectedAttackPath || selectedScenarioId || rollupNavigationActive),
     webglNodeCount: graphRenderer.kind === "webgl" ? displayNodes.length : null,
     connectionPreview, previewExpanded, setPreviewExpanded, selectedNodeId, focusNodeIds: [pinnedFocusId ?? hoveredNodeId, investigationMode?.rootId ?? null], selectedRelationshipId: selectedRelationship?.id ?? null,
     clearSelection, resetCamera: () => setManualCameraScope(null),
   });
   const { disclosed } = flowView;
+  const statusPage = focus ? { ...page, displayNodes: focus.nodes, displayEdges: focus.edges } : page;
   const gate = graphPageGate(page);
   if (gate) return gate;
   const webgl = graphRenderer.kind === "webgl";
@@ -137,7 +143,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
 
           <div className="relative sm:mt-1">
           <GraphViewControls
-            actions={!narrowViewport ? <div className="order-first flex min-w-0 flex-1 flex-wrap items-center gap-2"><GraphScopeNavigation page={page} /><GraphSnapshotControls page={page} />{!rollupDecisionActive && !groupedMapActive && <GraphStatusBar inline page={page} flowView={flowView} relationshipLabels={relationshipLabels} />}<details className="relative ml-auto">
+            actions={!narrowViewport ? <div className="order-first flex min-w-0 flex-1 flex-wrap items-center gap-2"><GraphScopeNavigation page={page} /><GraphSnapshotControls page={page} />{!rollupDecisionActive && !groupedMapActive && <GraphStatusBar inline page={statusPage} flowView={flowView} relationshipLabels={relationshipLabels} />}<details className="relative ml-auto">
               <summary className="graph-page-action flex min-h-[38px] cursor-pointer items-center" title="Search graph"><Search className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">Search graph</span></summary>
               <div className="absolute right-0 top-full z-30 mt-2 w-96 max-w-[calc(100vw-4rem)] rounded-xl border border-outline bg-surface p-3 shadow-lg"><GraphSearchForm page={page} /></div>
             </details></div> : <>
@@ -190,8 +196,8 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
         </div>
       </div>
 
-      {!narrowViewport && !selectedAttackPath && !selectedScenario && !groupedMapActive && !mobileListActive && !rollupDecisionActive && (
-        <CredentialBranchSummary nodes={displayNodes} edges={relationshipLabels.edges}
+      {focus && (
+        <CredentialBranchSummary focus={focus} reset={() => { clearSelection(); setManualCameraScope(null); }}
           inspect={id => { const node = flowNodeById.get(id); if (node) onNodeClick({} as React.MouseEvent, node); }} />
       )}
       {/* Reserve the remaining viewport for topology; expanded evidence and
@@ -220,7 +226,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
               onPage={(offset) => setRollupChildPage({ key: rollupChildPageKey, offset, generation: rollupView?.snapshot_generation })}
             />
           )}
-          {!rollupDecisionActive && narrowViewport && <GraphStatusBar page={page} flowView={flowView} relationshipLabels={relationshipLabels} />}
+          {!rollupDecisionActive && narrowViewport && <GraphStatusBar page={statusPage} flowView={flowView} relationshipLabels={relationshipLabels} />}
           <GraphChangesDialog page={page} />
           {mobileListActive && (investigationMode
             ? <GraphConnectionsList rootId={investigationMode.rootId} nodes={displayNodes} edges={relationshipLabels.edges} memberNodes={flowNodeById}
@@ -288,7 +294,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
               estateIssueBasis={estateIssueSummary}
             />
             <details className="px-4 py-2 text-xs text-ink-secondary"><summary>Inventory count details</summary><GraphRollupCountNotice metadata={rollupView?.aggregate_count_metadata} /></details>
-            <GraphStatusBar page={page} flowView={flowView} relationshipLabels={relationshipLabels} /></>
+            <GraphStatusBar page={statusPage} flowView={flowView} relationshipLabels={relationshipLabels} /></>
           ) : displayNodes.length === 0 && scenarioElements.unconnected.length > 0 ? (
             <div className="flex h-full items-center justify-center p-6 text-sm text-ink-secondary">No connected nodes in this proposal view. Select an unconnected item to inspect its details.</div>
           ) : displayNodes.length === 0 ? (

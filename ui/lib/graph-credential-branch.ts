@@ -24,7 +24,7 @@ export function credentialBranch(nodes: Card[], edges: Edge[]) {
   if (!route || routes.length !== 1) return;
   const { use, key, issue } = route;
   const spine = [client.id, use.target, key.target, issue.target];
-  const steps = new Map([[use.id, "Uses"], [key.id, "References"], [issue.id, "Finding"]]);
+  const steps = new Map([[use.id, "Uses"], [key.id, "References"], [issue.id, issue.data?.evidenceMode === "inferred" ? "Modeled" : "Finding"]]);
   const servers = nodes.filter(n => n.data.nodeType === "server");
   if (servers.length > 6) return;
   const packages = (id: string) => outgoing(id, "depends_on").map(e => e.target).filter(p => byId.get(p)?.data.nodeType === "package");
@@ -32,7 +32,12 @@ export function credentialBranch(nodes: Card[], edges: Edge[]) {
   const order = (id: string) => id === use.target ? 0 : packages(id).some(p => related.has(p)) ? 1 : linked.has(id) ? 2 : 3;
   servers.sort((a, b) => order(a.id) - order(b.id) || a.id.localeCompare(b.id));
   const rows = new Map<string, Point>(spine.map((id, i) => [id, { x: i * 400, y: 0 }]));
-  servers.forEach((n, i) => rows.set(n.id, { x: 400, y: i === 0 ? 0 : i === 1 ? -205 : (i - 1) * 205 }));
+  const focused = servers.every(n => linked.has(n.id)) && servers.length <= 3;
+  if (focused) for (const edge of edges) {
+    if (edge.data?.relationship === "depends_on") steps.set(edge.id, "Depends on");
+    if (edge.data?.relationship === "uses") steps.set(edge.id, "Uses");
+  }
+  servers.forEach((n, i) => rows.set(n.id, { x: 400, y: focused ? i * 245 : i === 0 ? 0 : i === 1 ? -205 : (i - 1) * 205 }));
   const deps = nodes.filter(n => n.data.nodeType === "package").map(n => ({
     id: n.id, parents: servers.filter(s => packages(s.id).includes(n.id)).map(s => rows.get(s.id)!.y),
   }));
@@ -43,7 +48,7 @@ export function credentialBranch(nodes: Card[], edges: Edge[]) {
     const ideal = avg(dep.parents);
     last = Math.max(last + 205, ideal <= 0 ? Math.min(-205, ideal) : ideal);
     if (Math.abs(last) < 205) last = 205;
-    rows.set(dep.id, { x: last < 0 ? 1100 : 800, y: last });
+    rows.set(dep.id, { x: !focused && last < 0 ? 1100 : 800, y: last });
   }
   if (rows.size !== nodes.length) return;
   return { steps, linked, spine, arrange(positions: Map<string, Point>) {
