@@ -5,6 +5,9 @@ name: Auto-Retrigger Stranded PRs
 # See docs/operations/CI_RUNBOOK.md for identity and recovery configuration.
 
 on:
+  workflow_run:
+    workflows: [Request signed refresh]
+    types: [completed]
   push:
     branches: [main]
   schedule:
@@ -41,7 +44,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: auto-retrigger-stranded
+  group: auto-retrigger-stranded-${{ github.event.workflow_run.pull_requests[0].number || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -50,7 +53,12 @@ jobs:
   refresh:
     if: >-
       github.ref == 'refs/heads/main' && vars.REFRESH_APP_CLIENT_ID != '' &&
-      (github.event_name != 'workflow_dispatch' || inputs.refresh_ready_prs)
+      (github.event_name != 'workflow_dispatch' || inputs.refresh_ready_prs) &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.pull_requests[0].number > 0 &&
+        !github.event.workflow_run.pull_requests[1]))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -76,8 +84,8 @@ jobs:
           AUTOMATION_SSH_SIGNING_KEY: ${{ secrets.AUTOMATION_SSH_SIGNING_KEY }}
           AUTOMATION_COMMIT_NAME: ${{ vars.REFRESH_SIGNER_NAME }}
           AUTOMATION_COMMIT_EMAIL: ${{ vars.REFRESH_SIGNER_EMAIL }}
-          MIN_AGE_MINUTES: ${{ github.event_name == 'push' && '0' || inputs.min_age_minutes || '3' }}
-          PR_NUMBER: ${{ inputs.pr_number || '' }}
+          MIN_AGE_MINUTES: ${{ (github.event_name == 'push' || github.event_name == 'workflow_run') && '0' || inputs.min_age_minutes || '3' }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number || '' }}
         run: |
           set -euo pipefail
           : "${REFRESH_TOKEN:?Missing installation token}"
@@ -89,7 +97,7 @@ jobs:
   scan:
     needs: refresh
     name: Scan and retrigger
-    if: "!cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure' && !inputs.refresh_only"
+    if: "github.event_name != 'workflow_run' && !cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure' && !inputs.refresh_only"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

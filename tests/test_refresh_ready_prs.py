@@ -35,6 +35,7 @@ def test_refresh_requires_signatures_and_automation_signoff():
         "base",
         "changed-head",
         "no-op",
+        "invalid-comparison",
         "queued",
         "approval-lost",
         "queue-unknown",
@@ -97,6 +98,7 @@ esac
         "base": ('"headRefName":"topic"', '"headRefName":"main"'),
         "changed-head": ('"$(git rev-parse topic)"', '"$(git rev-parse main)"'),
         "no-op": ("echo 1", "echo 0"),
+        "invalid-comparison": ("echo 1", "echo bad"),
     }
     if scenario in replacements:
         gh.write_text(gh.read_text().replace(*replacements[scenario]))
@@ -114,7 +116,7 @@ esac
         ).decode()
     result = subprocess.run(["bash", str(AUTOMATION)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=25)
     if scenario in replacements:
-        assert result.returncode == (1 if scenario == "queue-unknown" else 0), result.stderr
+        assert result.returncode == (1 if scenario in {"queue-unknown", "invalid-comparison"} else 0), result.stderr
         assert git("rev-parse", "topic") == original
         assert not (tmp_path / "polled").exists()
         assert "Published" not in result.stdout

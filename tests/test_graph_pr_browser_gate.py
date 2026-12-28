@@ -68,10 +68,17 @@ npm() {
 
 def test_recovery_does_not_execute_pull_request_code_with_automation_credentials() -> None:
     workflow = yaml.load((ROOT / ".github/workflows/auto-retrigger-stranded.yml").read_text(), Loader=yaml.BaseLoader)
-    assert set(workflow["on"]) == {"push", "schedule", "workflow_dispatch"}
+    assert set(workflow["on"]) == {"push", "schedule", "workflow_dispatch", "workflow_run"}
     assert workflow["on"]["push"]["branches"] == ["main"]
+    assert workflow["on"]["workflow_run"] == {"workflows": ["Request signed refresh"], "types": ["completed"]}
+    refresh = workflow["jobs"]["refresh"]
+    assert "github.ref == 'refs/heads/main'" in refresh["if"]
+    assert refresh["steps"][0]["with"] == {"persist-credentials": "false"}
     job = workflow["jobs"]["scan"]
-    assert job["if"] == "!cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'failure' && !inputs.refresh_only"
+    assert (
+        job["if"] == "github.event_name != 'workflow_run' && !cancelled() && github.ref == 'refs/heads/main' && "
+        "needs.refresh.result != 'failure' && !inputs.refresh_only"
+    )
     assert job["steps"][0]["with"]["persist-credentials"] == "false"
 
 
