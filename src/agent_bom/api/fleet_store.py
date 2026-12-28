@@ -15,6 +15,7 @@ from agent_bom.api.fleet_identity import discovered_fleet_identity, fleet_agent_
 from agent_bom.api.fleet_models import FleetAgent as FleetAgent
 from agent_bom.api.fleet_models import FleetEndpoint as FleetEndpoint
 from agent_bom.api.fleet_models import FleetLifecycleState as FleetLifecycleState
+from agent_bom.api.fleet_models import fleet_revision_values
 from agent_bom.api.fleet_store_contract import FleetStore as FleetStore
 from agent_bom.api.storage_schema import ensure_sqlite_schema_version
 from agent_bom.platform_invariants import normalize_tenant_id, now_utc_iso
@@ -590,9 +591,9 @@ class SQLiteFleetStore:
             result = conn.execute(
                 """UPDATE fleet_agents SET lifecycle_state = 'quarantined', updated_at = ?,
                        data = json_set(data, '$.lifecycle_state', 'quarantined', '$.updated_at', ?)
-                   WHERE agent_id = ? AND tenant_id = ? AND updated_at = ?
+                   WHERE agent_id = ? AND tenant_id = ? AND updated_at IN (?, ?)
                      AND lifecycle_state IN ('approved', 'discovered', 'pending_review')""",
-                (stamp, stamp, agent_id, normalize_tenant_id(tenant_id), updated_at),
+                (stamp, stamp, agent_id, normalize_tenant_id(tenant_id), *fleet_revision_values(updated_at)),
             )
             return result.rowcount == 1
 

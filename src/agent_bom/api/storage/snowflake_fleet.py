@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from agent_bom.api.fleet_models import fleet_revision_values
 from agent_bom.api.fleet_store import FleetAgent, FleetEndpoint, FleetLifecycleState
 
 
@@ -150,9 +151,9 @@ class SnowflakeFleetOperations:
                 """UPDATE fleet_agents SET lifecycle_state = 'quarantined', updated_at = %s,
                        data = OBJECT_INSERT(OBJECT_INSERT(data::OBJECT, 'lifecycle_state', 'quarantined', TRUE),
                                             'updated_at', %s, TRUE)
-                   WHERE agent_id = %s AND tenant_id = %s AND data:updated_at::STRING = %s
+                   WHERE agent_id = %s AND tenant_id = %s AND data:updated_at::STRING IN (%s, %s)
                      AND lifecycle_state IN ('approved', 'discovered', 'pending_review')""",
-                (stamp, stamp, agent_id, tenant_id, updated_at),
+                (stamp, stamp, agent_id, tenant_id, *fleet_revision_values(updated_at)),
             )
             return bool(cur.rowcount == 1)
 

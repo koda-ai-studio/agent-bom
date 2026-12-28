@@ -12,6 +12,15 @@ from agent_bom.canonical_ids import canonical_agent_id
 from agent_bom.platform_invariants import normalize_tenant_id, normalize_timestamp, now_utc_iso
 
 
+def fleet_revision_values(revision: str) -> tuple[str, str]:
+    """Match both UTC spellings emitted by fleet writers without rounding or parsing stored data."""
+    if revision.endswith("Z"):
+        return revision, revision[:-1] + "+00:00"
+    if revision.endswith("+00:00"):
+        return revision, revision[:-6] + "Z"
+    return revision, revision
+
+
 class FleetLifecycleState(str, Enum):
     DISCOVERED = "discovered"
     PENDING_REVIEW = "pending_review"
