@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
 
 from agent_bom.api.postgres_session_pipeline import checkout_options, session_pipeline
+from agent_bom.api.postgres_transport import connection_options
 from agent_bom.config import (
     ALLOW_SUPERUSER_DB,
     POSTGRES_CONNECT_TIMEOUT_SECONDS,
@@ -327,13 +328,9 @@ def _new_application_pool(*, min_size: int, max_size: int, autocommit: bool = Fa
     url = resolve_postgres_url()
     auth_mode = postgres_auth_mode()
     password = resolve_postgres_secret() if auth_mode != AUTH_MODE_IAM else None
-    kwargs: dict[str, object] = {"autocommit": True} if autocommit else {}
-    if POSTGRES_CONNECT_TIMEOUT_SECONDS > 0:
-        kwargs["connect_timeout"] = POSTGRES_CONNECT_TIMEOUT_SECONDS
-    if password is not None:
-        # Keep the secret out of the conninfo/DSN; psycopg forwards these
-        # per-connection kwargs to libpq for every new connection.
-        kwargs["password"] = password
+    kwargs = connection_options(url, POSTGRES_CONNECT_TIMEOUT_SECONDS, password)
+    if autocommit:
+        kwargs["autocommit"] = True
     pool_options = checkout_options(psycopg_pool.ConnectionPool)
     if auth_mode == AUTH_MODE_IAM:
         import psycopg
@@ -463,15 +460,11 @@ def _get_maintenance_pool() -> ConnectionPool:
         except ImportError as exc:
             raise ImportError("PostgreSQL support requires psycopg. Install with: pip install 'agent-bom[postgres]'") from exc
 
-        kwargs: dict[str, object] = {}
-        if POSTGRES_CONNECT_TIMEOUT_SECONDS > 0:
-            kwargs["connect_timeout"] = POSTGRES_CONNECT_TIMEOUT_SECONDS
-        password = resolve_postgres_maintenance_secret()
-        if password is not None:
-            kwargs["password"] = password
+        url = resolve_postgres_maintenance_url()
+        kwargs = connection_options(url, POSTGRES_CONNECT_TIMEOUT_SECONDS, resolve_postgres_maintenance_secret())
         max_size = max(1, min(_MAINTENANCE_POOL_MAX_SIZE, POSTGRES_POOL_MAX_SIZE))
         _maintenance_pool = psycopg_pool.ConnectionPool(
-            conninfo=resolve_postgres_maintenance_url(),
+            conninfo=url,
             min_size=1,
             max_size=max_size,
             kwargs=kwargs,

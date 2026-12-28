@@ -1414,7 +1414,13 @@ def test_get_pool_uses_tuned_pool_sizes_and_connect_timeout(monkeypatch):
             "url": "postgresql://localhost/test",
             "min_size": 7,
             "max_size": 21,
-            "kwargs": {"connect_timeout": 9},
+            "kwargs": {
+                "connect_timeout": 9,
+                "keepalives_idle": 10,
+                "keepalives_interval": 3,
+                "keepalives_count": 3,
+                "tcp_user_timeout": 15000,
+            },
             "open": True,
             "timeout": 10.0,
         }
