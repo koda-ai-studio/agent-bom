@@ -368,8 +368,15 @@ the merge and supplies the matching DCO trailer.
    Install it on this repository only. Do not allow branch protection bypass.
 2. In the App's **Workload federation** settings trust only this repository,
    `.github/workflows/auto-retrigger-stranded.yml`, branch `main`, with selected
-   events `push`, `schedule` and `workflow_dispatch`. The action requests a
-   short-lived installation token scoped to this repository.
+   events `push`, `schedule`, `workflow_dispatch` and `workflow_run`.
+   The action requests a short-lived installation token scoped to this
+   repository. The last event handles a successful **Request signed refresh**
+   signal for a single same-repository PR. Keep the repository, workflow
+   and main branch restrictions in place. Never grant the token to the
+   unprivileged signal workflow or authorize all events.
+   If token creation returns HTTP 401 only after approval or auto-merge
+   enablement, compare the policy's selected events with the failed run.
+   A successful main push alone does not exercise the signal event.
 3. Register a dedicated SSH **signing** public key on the authorized automation
    account. Set the matching private key as Actions secret
    `AUTOMATION_SSH_SIGNING_KEY` and repository variables `REFRESH_SIGNER_NAME`
