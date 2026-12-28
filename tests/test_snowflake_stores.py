@@ -514,10 +514,10 @@ class TestSnowflakeFleetStore:
         store = self._make_store()
         cur = _mock_cursor(rowcount=rows)
         mock_connect.return_value = _mock_connection(cur)
-        assert store.quarantine_if_current("a", tenant_id="alpha", updated_at="revision") is (rows == 1)
+        assert store.quarantine_if_current("a", tenant_id="alpha", updated_at="2026-01-01T00:00:00Z") is (rows == 1)
         sql, args = cur.execute.call_args.args
-        assert "UPDATE fleet_agents" in sql and "tenant_id = %s" in sql and "data:updated_at::STRING = %s" in sql
-        assert args[2:] == ("a", "alpha", "revision")
+        assert "UPDATE fleet_agents" in sql and "tenant_id = %s" in sql and "data:updated_at::STRING IN (%s, %s)" in sql
+        assert args[2:] == ("a", "alpha", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00+00:00")
 
     @patch("agent_bom.api.snowflake_store._sf_connect")
     def test_init_creates_table(self, mock_connect):

@@ -144,7 +144,9 @@ def test_fleet_quarantine_requires_tenant_and_current_revision():
             store.put(agent.model_copy(update={"tenant_id": tenant}))
     with _as_tenant(a):
         assert not store.quarantine_if_current(agent_id, tenant_id=b, updated_at=agent.updated_at)
-        assert store.quarantine_if_current(agent_id, tenant_id=a, updated_at=agent.updated_at)
+        reviewed = store.get(agent_id, tenant_id=a).updated_at
+        assert reviewed.endswith("Z")
+        assert store.quarantine_if_current(agent_id, tenant_id=a, updated_at=reviewed)
         assert not store.quarantine_if_current(agent_id, tenant_id=a, updated_at=agent.updated_at)
         changed = store.get(agent_id, tenant_id=a)
         assert changed.lifecycle_state == FleetLifecycleState.QUARANTINED
