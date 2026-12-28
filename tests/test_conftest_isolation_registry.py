@@ -17,18 +17,17 @@ registry (or the code it points at) instead.
 from __future__ import annotations
 
 import importlib
-import os
-import sys
 import time
 from types import SimpleNamespace
 
 import pytest
 
-# conftest.py holds the isolation registries under test. It is loaded by pytest
-# as a plugin, not necessarily importable by name, so put its directory on the
-# path and import it explicitly.
-sys.path.insert(0, os.path.dirname(__file__))
-import conftest  # noqa: E402
+from tests import conftest
+
+
+def test_registry_uses_active_worker_plugin(pytestconfig: pytest.Config) -> None:
+    # Loading the file twice creates a second state directory during collection.
+    assert pytestconfig.pluginmanager.is_registered(conftest)
 
 
 @pytest.mark.parametrize("closed", [False, True])
