@@ -16,3 +16,9 @@ it("draws the npm mark in npm's brand colour rather than as a black square", () 
   expect(mark).toHaveAttribute("data-brand-mark", "npm");
   expect(mark.getAttribute("style")).toContain("--graph-brand-npm");
 });
+
+it("keeps a canonical SBOM title visible without repeating the version below it", () => {
+  const pkg = { label: "pillow@9.0.0", nodeType: "package", version: "9.0.0", ecosystem: "pypi" } as const;
+  expect(mcpNodeCaption(pkg, pkg.label, true)).toEqual({ title: pkg.label, meta: "PyPI package" });
+  expect(mcpNodeCaption(pkg, "pillow", true).meta).toBe("PyPI package · 9.0.0");
+});

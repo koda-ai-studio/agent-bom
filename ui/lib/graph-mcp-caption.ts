@@ -8,17 +8,19 @@ const REGISTRY_PACKAGE: Record<string, string> = {
 };
 
 /** Presentation only: full canonical labels remain in the tooltip and inspector. */
-export function mcpNodeCaption(data: LineageNodeData, title: string) {
-  const caption = baseCaption(data, title);
+export function mcpNodeCaption(data: LineageNodeData, title: string, canonical = false) {
+  const caption = baseCaption(data, title, canonical);
   return data.flowNote ? { ...caption, meta: `${caption.meta} · ${data.flowNote}` } : caption;
 }
 
-function baseCaption(data: LineageNodeData, title: string) {
+function baseCaption(data: LineageNodeData, title: string, canonical: boolean) {
   if (data.displayOnly && data.readingLabel) return { title, meta: data.readingLabel };
   if (data.nodeType === "package") {
     const name = title.replace(/^@[^/]+\//, "").replace(/@[^@]+$/, "");
     const version = data.version ?? title.match(/@([^@/]+)$/)?.[1];
-    return { title: name, meta: [REGISTRY_PACKAGE[data.ecosystem ?? ""] ?? "Package", version].filter(Boolean).join(" · ") };
+    const registry = REGISTRY_PACKAGE[data.ecosystem ?? ""] ?? "Package";
+    if (canonical && version && title.endsWith(`@${version}`)) return { title, meta: registry };
+    return { title: canonical ? title : name, meta: [registry, version].filter(Boolean).join(" · ") };
   }
   if (data.nodeType === "server" || data.nodeType === "sharedServer") {
     return { title, meta: ["MCP server", data.identityContext].filter(Boolean).join(" · ") };

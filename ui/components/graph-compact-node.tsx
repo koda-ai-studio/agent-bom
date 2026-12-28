@@ -98,7 +98,7 @@ function typeLine(data: LineageNodeData, title: string): string {
 
 function statedTypeLine(data: LineageNodeData, title: string): string {
   const repository = graphRepositoryContext(data);
-  const caption = data.evidenceFlow ? mcpNodeCaption(data, title) : null;
+  const caption = data.evidenceFlow ? mcpNodeCaption(data, title, true) : null;
   if (data.nodeType === "misconfiguration" && data.attributes?.finding_kind === "iac") return "IaC finding";
   // A recorded agent type (workflow, assistant, ...) says more than the generic client role.
   if (data.sampleOrigin) return "Local sample";
@@ -215,8 +215,7 @@ export function CompactGraphNode({ data, borderClass, bgClass, ringClass, iconCl
   const fullTitle = data.sampleOrigin ? "Sample workspace" : typeof data.attributes?.display_title === "string" && data.attributes.display_title.trim() ? data.attributes.display_title : data.label;
   // A prose finding draws its short preview; the full title stays in the tooltip, drawer and assistive text.
   const preview = data.credentialFinding && data.nodeType === "misconfiguration" && /\bcredential\b/i.test(fullTitle) && fullTitle.length > 48
-    ? "Credential finding" : data.evidenceFlow && data.nodeType === "package" && data.version && fullTitle.endsWith(`@${data.version}`)
-    ? fullTitle.slice(0, -data.version.length - 1) : ["misconfiguration", "vulnerability"].includes(data.nodeType) ? prosePreview(fullTitle, data.roomyName && (!data.phoneLayout || data.phoneLinear)) : fullTitle;
+    ? "Credential finding" : ["misconfiguration", "vulnerability"].includes(data.nodeType) ? prosePreview(fullTitle, data.roomyName && (!data.phoneLayout || data.phoneLinear)) : fullTitle;
   const scope = data.rollup ? compactScopeCaption(data.rollup) : null;
   const held = data.heldConnections ? `${data.heldConnections} more ${data.heldConnections === 1 ? "connection" : "connections"} not drawn` : undefined;
   const tooltip = [graphNodeTooltip(data), data.evidenceFlowContext, ring?.description, held, data.seenIn?.length ? seenInSummary(data.seenIn) : undefined,
