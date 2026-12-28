@@ -140,6 +140,16 @@ for (const theme of ["light", "dark"] as const) for (const width of [1440, 390])
         selected.x + selected.width <= canvas.x + canvas.width && selected.y >= canvas.y &&
         selected.y + selected.height <= canvas.y + canvas.height);
     }).toBe(true);
+    if (width === 390) {
+      // Closing the inspector should leave both ends of this short path readable.
+      await expect.poll(() => page.locator(".react-flow").evaluate(canvas => {
+        const frame = canvas.getBoundingClientRect();
+        return Array.from(canvas.querySelectorAll(".react-flow__node")).filter(node => {
+          const box = node.getBoundingClientRect();
+          return box.top >= frame.top && box.bottom <= frame.bottom;
+        }).length;
+      })).toBe(2);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.evaluate(() => window.scrollTo(0, 0));
     const heading = await page.getByRole("heading", { name: "Investigation", exact: true }).boundingBox();
