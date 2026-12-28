@@ -19,7 +19,7 @@ from threading import RLock
 from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
 
-from agent_bom.api.postgres_session_pipeline import session_pipeline
+from agent_bom.api.postgres_session_pipeline import checkout_options, session_pipeline
 from agent_bom.config import (
     ALLOW_SUPERUSER_DB,
     POSTGRES_CONNECT_TIMEOUT_SECONDS,
@@ -317,7 +317,6 @@ def resolve_postgres_maintenance_secret() -> str | None:
 
 def _new_application_pool(*, min_size: int, max_size: int, autocommit: bool = False) -> ConnectionPool:
     """Build a bounded app-role pool with the shared password/IAM contract."""
-
     try:
         import psycopg_pool
     except ImportError as exc:
@@ -335,7 +334,7 @@ def _new_application_pool(*, min_size: int, max_size: int, autocommit: bool = Fa
         # Keep the secret out of the conninfo/DSN; psycopg forwards these
         # per-connection kwargs to libpq for every new connection.
         kwargs["password"] = password
-    pool_options: dict[str, object] = {}
+    pool_options = checkout_options(psycopg_pool.ConnectionPool)
     if auth_mode == AUTH_MODE_IAM:
         import psycopg
 
@@ -478,6 +477,7 @@ def _get_maintenance_pool() -> ConnectionPool:
             kwargs=kwargs,
             timeout=POSTGRES_POOL_TIMEOUT_SECONDS,
             open=True,
+            **checkout_options(psycopg_pool.ConnectionPool),
         )
         try:
             _guard_maintenance_role_separation(_get_pool(), _maintenance_pool)
