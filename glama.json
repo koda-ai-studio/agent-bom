@@ -1,7 +1,7 @@
 {
   "$schema": "https://glama.ai/mcp/schemas/server.json",
   "maintainers": [
-    "msaad00"
+    "wagdy-svg"
   ],
   "name": "agent-bom",
   "title": "agent-bom",
