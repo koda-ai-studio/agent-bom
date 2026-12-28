@@ -34,7 +34,12 @@ git fetch origin
 echo "Checking out ${BRANCH}..."
 git checkout "${BRANCH}"
 remote_head="$(git rev-parse "refs/remotes/origin/${BRANCH}")"
-if ! git merge-base --is-ancestor "${remote_head}" HEAD; then
+before="$(git rev-parse HEAD)"
+# A web update can be the sole remote change. Inspect its parents and tree
+# without checking it out. Never replay a collaborator's unpublished work.
+if [[ "$(git show -s --format=%P "${remote_head}")" == "${before} $(git rev-parse --verify "${BASE_REF}^{commit}")" ]]; then
+  before="${remote_head}"
+elif ! git merge-base --is-ancestor "${remote_head}" HEAD; then
   echo "Remote work is missing locally. Inspect and integrate it before refreshing." >&2
   exit 1
 fi
@@ -42,8 +47,7 @@ fi
 # A default rebase can silently drop edits made in a merge commit. Only
 # flatten a single, reproducible update from the base branch. Refuse conflict
 # resolutions, unrelated merges and any other tree that needs human review.
-merges="$(git rev-list --merges "${BASE_REF}..HEAD")"
-before="$(git rev-parse HEAD)"
+merges="$(git rev-list --merges "${BASE_REF}..${before}")"
 replay=("${BASE_REF}")
 if [[ -n "${merges}" ]]; then
   if [[ "${merges}" == *$'\n'* ]] || git rev-parse -q --verify "${merges}^3" >/dev/null ||
