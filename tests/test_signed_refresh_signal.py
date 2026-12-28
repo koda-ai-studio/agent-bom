@@ -42,3 +42,10 @@ def test_completed_signal_can_only_wake_trusted_refresh_for_one_related_pr():
     assert "github.event.workflow_run.pull_requests[0].number" in sign["env"]["PR_NUMBER"]
     assert "github.event_name == 'workflow_run'" in sign["env"]["MIN_AGE_MINUTES"]
     assert sign["env"]["REFRESH_ONLY"] == "true"
+
+
+def test_targeted_workflow_plan_includes_both_recovery_contracts():
+    from scripts.pytest_ci_plan import select_targeted_tests
+
+    selected = select_targeted_tests(changed_files=[Path(".github/workflows/auto-retrigger-stranded.yml")], root=WORKFLOWS.parents[1])
+    assert {"test_graph_pr_browser_gate.py", "test_signed_refresh_signal.py"} <= {item.name for item in selected}

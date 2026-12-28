@@ -24,7 +24,9 @@ if __package__:
 else:
     from ci_shard_balance import balance_shards as _balance
 
-WORKFLOW_CONTRACTS = frozenset({"test_deployment.py", "test_ca_incident_tool_floors.py"})
+WORKFLOW_CONTRACTS = frozenset(
+    {"test_deployment.py", "test_ca_incident_tool_floors.py", "test_graph_pr_browser_gate.py", "test_signed_refresh_signal.py"}
+)
 
 AUTHORIZATION_SOURCES = frozenset(
     {
@@ -534,13 +536,10 @@ def select_targeted_tests(*, changed_files: Iterable[Path], root: Path) -> list[
                     "test_findings_push.py",
                 }
             )
-        if normalized.parent == Path(".github/workflows") and normalized.suffix in {".yml", ".yaml"}:
+        workflow = normalized.parent == Path(".github/workflows") and normalized.suffix in {".yml", ".yaml"}
+        if workflow:
             selected.update(candidate for candidate in available if candidate.name in WORKFLOW_CONTRACTS)
-        if (
-            normalized.as_posix().startswith("src/agent_bom/")
-            or normalized.as_posix().startswith("docs/PRODUCT_METRICS.")
-            or (normalized.parent == Path(".github/workflows") and normalized.suffix in {".yml", ".yaml"})
-        ):
+        if workflow or normalized.as_posix().startswith(("src/agent_bom/", "docs/PRODUCT_METRICS.")):
             selected.update(candidate for candidate in available if candidate.name == "test_product_metrics_snapshot.py")
         if normalized.as_posix() == "src/agent_bom/security.py" or normalized.as_posix().startswith("src/agent_bom/redaction/"):
             selected.update(

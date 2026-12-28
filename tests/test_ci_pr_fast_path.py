@@ -331,3 +331,12 @@ def test_nightly_selection_cannot_mask_partial_planner_failure():
     assert 'uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 4 > "$SELECTION"' in run
     assert 'mapfile -t TESTS < "$SELECTION"' in run
     assert 'export AGENT_BOM_PYTEST_SELECTION="$SELECTION"' in run
+
+
+def test_image_jobs_verify_checkout_before_docker_login() -> None:
+    jobs = _ci()["jobs"]
+    for name in ("mcp-images", "api-image"):
+        steps = jobs[name]["steps"]
+        assert steps[:3] == jobs["test-shard"]["steps"][:3]
+        assert steps[3]["name"] == "Authenticate Docker Hub pulls"
+        assert not any(step.get("continue-on-error") for step in steps[1:])
