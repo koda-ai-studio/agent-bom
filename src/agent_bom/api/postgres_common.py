@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
 
 from agent_bom.api.postgres_session_pipeline import checkout_options, session_pipeline
-from agent_bom.api.postgres_transport import connection_options
+from agent_bom.api.postgres_transport import connection_options, prepared_connection
 from agent_bom.config import (
     ALLOW_SUPERUSER_DB,
     POSTGRES_CONNECT_TIMEOUT_SECONDS,
@@ -365,8 +365,8 @@ def _get_pool() -> ConnectionPool:
     with _pool_lock:
         global _pool
         if _pool is None:
-            min_size = max(1, POSTGRES_POOL_MIN_SIZE)
-            max_size = max(min_size, POSTGRES_POOL_MAX_SIZE)
+            max_size = max(1, POSTGRES_POOL_MAX_SIZE)
+            min_size = min(max_size, max(1, POSTGRES_POOL_MIN_SIZE))
             _pool = _new_application_pool(min_size=min_size, max_size=max_size)
         _guard_rls_capable_role(_pool)
         return _pool
@@ -638,8 +638,7 @@ def _tenant_connection(pool: ConnectionPool, *, repeatable_read: bool = False) -
         raise MaintenanceRoleConfigurationError(
             "Tenant RLS bypass requires an explicit _maintenance_connection(); the application pool cannot self-authorize maintenance."
         )
-    with pool.connection() as conn:
-        _apply_tenant_session(conn, repeatable_read=repeatable_read)
+    with prepared_connection(pool, _apply_tenant_session, repeatable_read=repeatable_read) as conn:
         yield conn
 
 
@@ -651,6 +650,5 @@ def _maintenance_connection(pool: ConnectionPool | None = None, *, repeatable_re
     maintenance_pool = pool if pool is not None else _get_maintenance_pool()
     if pool is not None and pool is _pool:
         raise MaintenanceRoleConfigurationError("The application pool cannot be used as a maintenance pool.")
-    with maintenance_pool.connection() as conn:
-        _apply_tenant_session(conn, repeatable_read=repeatable_read)
+    with prepared_connection(maintenance_pool, _apply_tenant_session, repeatable_read=repeatable_read) as conn:
         yield conn

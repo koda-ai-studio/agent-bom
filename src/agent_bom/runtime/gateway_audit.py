@@ -19,6 +19,7 @@ from agent_bom.runtime.audit_delivery import (
     audit_delivery_paths,
 )
 from agent_bom.runtime.gateway_audit_registry import _GatewayAuditTenantRegistry
+from agent_bom.runtime.gateway_audit_retry import send_for_receipt
 from agent_bom.runtime.gateway_contracts import GatewayAuditDeliveryUnavailableError, GatewayAuditSender
 from agent_bom.runtime.gateway_events import canonicalize_gateway_enforcement_event, ensure_gateway_event_identity
 from agent_bom.storage import state_home
@@ -175,6 +176,7 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
         self._tenant_registry_available = True
         self._lock = asyncio.Lock()
         self._worker: asyncio.Task[None] | None = None
+        self._wake = asyncio.Event()
         self._closed = False
         self._persistence_available = True
         self._remote_ack_available = True
@@ -274,32 +276,44 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
             raise GatewayAuditDeliveryUnavailableError("no tenant-bound audit credential is available")
         return sink
 
-    async def _persist_and_flush(self, event: dict[str, Any], *, require_remote_ack: bool) -> None:
-        async with self._lock:
-            try:
-                if not self._persistence_available:
-                    raise GatewayAuditDeliveryUnavailableError("durable audit backlog is unavailable")
-                event = canonicalize_gateway_enforcement_event(ensure_gateway_event_identity(event))
-                event_tenant = str(event.get("tenant_id") or "")
-                if event_tenant != self._tenant_id:
-                    raise GatewayAuditDeliveryUnavailableError("audit credential is not bound to the event tenant")
-                if self._delivery_state.store.dlq_size_bytes() or self._delivery_state.store.dropped_events:
-                    self._persistence_available = False
-                    raise GatewayAuditDeliveryUnavailableError("durable audit backlog is full")
-                destination = self._delivery_state.store.append_events([event])
-            except GatewayAuditDeliveryUnavailableError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - local durability failure is fail-closed
-                self._persistence_available = False
-                logger.error("Gateway audit persistence unavailable (error_type=%s)", type(exc).__name__)
-                raise GatewayAuditDeliveryUnavailableError("durable audit backlog is unavailable") from None
-            if destination in {"dlq", "dropped"}:
+    def _persist(self, event: dict[str, Any]) -> None:
+        try:
+            if not self._persistence_available:
+                raise GatewayAuditDeliveryUnavailableError("durable audit backlog is unavailable")
+            event = canonicalize_gateway_enforcement_event(ensure_gateway_event_identity(event))
+            event_tenant = str(event.get("tenant_id") or "")
+            if event_tenant != self._tenant_id:
+                raise GatewayAuditDeliveryUnavailableError("audit credential is not bound to the event tenant")
+            if self._delivery_state.store.dlq_size_bytes() or self._delivery_state.store.dropped_events:
                 self._persistence_available = False
                 raise GatewayAuditDeliveryUnavailableError("durable audit backlog is full")
-            self._persistence_available = True
+            destination = self._delivery_state.store.append_events([event])
+        except GatewayAuditDeliveryUnavailableError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - local durability failure is fail-closed
+            self._persistence_available = False
+            logger.error("Gateway audit persistence unavailable (error_type=%s)", type(exc).__name__)
+            raise GatewayAuditDeliveryUnavailableError("durable audit backlog is unavailable") from None
+        if destination in {"dlq", "dropped"}:
+            self._persistence_available = False
+            raise GatewayAuditDeliveryUnavailableError("durable audit backlog is full")
+        self._persistence_available = True
+
+    async def _persist_and_flush(self, event: dict[str, Any], *, require_remote_ack: bool) -> None:
+        # Claims are detached from the active file. A post-decision record can
+        # be persisted during a send without joining that send's acknowledgement.
+        if not require_remote_ack and self._worker is not None and not self._worker.done():
+            if self._lock.locked() or self._delivery_state.controller.consecutive_failures:
+                self._persist(event)
+                if self._lock.locked():
+                    self._wake.set()
+                return
+
+        async with self._lock:
+            self._persist(event)
             flushed = False
             if not self._delivery_state.controller.is_circuit_open():
-                flushed = await self._flush_locked()
+                flushed = await self._flush_locked(strict=require_remote_ack)
             if not flushed and not self._persistence_available:
                 raise GatewayAuditDeliveryUnavailableError("durable audit backlog is unavailable")
             if require_remote_ack and not flushed:
@@ -321,7 +335,7 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
             return
         await self._persist_and_flush(event, require_remote_ack=True)
 
-    async def _flush_locked(self) -> bool:
+    async def _flush_locked(self, *, strict: bool = False) -> bool:
         try:
             claim = self._delivery_state.store.claim_spillover()
         except Exception as exc:  # noqa: BLE001 - health must report local durability failure
@@ -334,11 +348,17 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
         if not claim.events:
             self._delivery_state.store.acknowledge_claim(claim)
             return True
+        deadline = asyncio.get_running_loop().time() + 20 if strict else None
         active_claim: AuditSpilloverClaim | None = claim
         try:
             while active_claim is not None:
                 events = active_claim.events[:500]
-                response = await self._sender(self._payload(events), self._headers())
+                payload = self._payload(events)
+                if strict:
+                    async with asyncio.timeout_at(deadline):
+                        response = await send_for_receipt(self._sender, payload, self._headers())
+                else:
+                    response = await self._sender(payload, self._headers())
                 self._validate_acknowledgement(events, response)
                 active_claim = self._delivery_state.store.acknowledge_claim_prefix(active_claim, len(events))
         except asyncio.CancelledError:
@@ -371,7 +391,18 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
 
     async def _retry_loop(self) -> None:
         while True:
-            await asyncio.sleep(self._delivery_state.controller.current_backoff_seconds())
+            controller = self._delivery_state.controller
+            delay = controller.current_backoff_seconds()
+            if controller.consecutive_failures:
+                # New traffic cannot shorten the backoff during an outage.
+                await asyncio.sleep(delay)
+            else:
+                try:
+                    async with asyncio.timeout(delay):
+                        await self._wake.wait()
+                except TimeoutError:
+                    pass  # expected: timeout is the periodic retry wake-up when no event arrives
+            self._wake.clear()
             await self.flush_once()
 
     async def start(self) -> None:
@@ -536,7 +567,7 @@ def build_control_plane_audit_sink(
         if tenant_routing_enabled and max_tenant_sinks > 0
         else None
     )
-    controller = AuditDeliveryController()
+    controller = AuditDeliveryController(max_backoff_seconds=30, breaker_cooldown_seconds=30)
     store = AuditSpilloverStore(
         spill_path=active_spill_path,
         dlq_path=active_dlq_path,

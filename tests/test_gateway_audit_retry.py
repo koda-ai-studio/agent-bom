@@ -1,0 +1,141 @@
+"""A remote outage must not serialize local post-decision durability."""
+
+import asyncio
+
+import pytest
+
+from agent_bom.runtime.gateway_audit import build_control_plane_audit_sink
+from agent_bom.runtime.gateway_contracts import GatewayAuditDeliveryUnavailableError
+
+
+def _event(number):
+    return {"tenant_id": "default", "action": "gateway.fleet_blocked", "event_id": f"decision-{number}"}
+
+
+@pytest.mark.asyncio
+async def test_inflight_send_does_not_stop_durable_ingress(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    sending = asyncio.Event()
+    release = asyncio.Event()
+    drained = asyncio.Event()
+    ids = []
+
+    async def sender(payload, headers):
+        sending.set()
+        await release.wait()
+        ids.extend(event["event_id"] for event in payload["alerts"])
+        if len(ids) == 2:
+            drained.set()
+        return {"accepted_alert_count": 1, "durable_accepted_count": 1}
+
+    sink = build_control_plane_audit_sink("https://control.example", None, sender=sender)
+    await sink.start()
+    first = asyncio.create_task(sink(_event(1)))
+    try:
+        await asyncio.wait_for(sending.wait(), 2)
+        await asyncio.wait_for(sink(_event(2)), 1)
+        assert sink.health()["backlog_bytes"] > 0
+        release.set()
+        await asyncio.wait_for(drained.wait(), 2)
+        assert ids == ["decision-1", "decision-2"]
+        assert sink.health()["backlog_bytes"] == 0
+    finally:
+        release.set()
+        await first
+        await sink.aclose()
+
+
+@pytest.mark.asyncio
+async def test_outage_does_not_retry_per_event_or_approve_without_receipt(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    batches = []
+
+    async def unavailable(payload, headers):
+        batches.append([event["event_id"] for event in payload["alerts"]])
+        raise ConnectionError
+
+    sink = build_control_plane_audit_sink("https://control.example", None, sender=unavailable)
+    await sink.start()
+    try:
+        await sink(_event(1))
+        await sink(_event(2))
+        assert batches == [["decision-1"]]
+        with pytest.raises(GatewayAuditDeliveryUnavailableError):
+            await sink.admit_before_tool_execution(_event(3))
+        assert sink.health()["backlog_bytes"] > 0
+    finally:
+        await sink.aclose()
+
+    async def recovered(payload, headers):
+        batches.append([event["event_id"] for event in payload["alerts"]])
+        return {"accepted_alert_count": 3, "durable_accepted_count": 3}
+
+    replay = build_control_plane_audit_sink("https://control.example", None, sender=recovered)
+    assert await replay.flush_once()
+    assert batches[-1] == ["decision-1", "decision-2", "decision-3"]
+    assert replay.health()["backlog_bytes"] == 0
+
+
+@pytest.mark.asyncio
+async def test_strict_admission_reuses_identical_batch_on_storage_503(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    sent = []
+
+    async def sender(payload, headers):
+        sent.append(payload)
+        if len(sent) == 1:
+            httpx.Response(503, request=httpx.Request("POST", "https://control.example")).raise_for_status()
+        return {"duplicate_alert_count": 1, "durable_duplicate_count": 1}
+
+    sink = build_control_plane_audit_sink("https://control.example", None, sender=sender)
+    await sink.admit_before_tool_execution(_event(1))
+    assert len(sent) == 2 and sent[0] == sent[1]
+    assert sent[0]["idempotency_key"]
+    assert not sink.health()["backlog_bytes"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 409, 429, 503, 200])
+async def test_rejected_or_indeterminate_receipt_stays_pending(tmp_path, monkeypatch, status):
+    import httpx
+
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    attempts = []
+
+    async def sender(payload, headers):
+        attempts.append(payload)
+        httpx.Response(status, headers={"Retry-After": "120"}, request=httpx.Request("POST", "https://control.example")).raise_for_status()
+        return {"accepted_alert_count": 1, "durable_conflict_count": 1}
+
+    sink = build_control_plane_audit_sink("https://control.example", None, sender=sender)
+    with pytest.raises(GatewayAuditDeliveryUnavailableError):
+        await sink.admit_before_tool_execution(_event(1))
+    assert len(attempts) == 1 and sink.health()["backlog_bytes"] > 0
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_receipt_retry_restores_detached_claim(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    started = asyncio.Event()
+    batches = []
+
+    async def sender(payload, headers):
+        batches.append(payload)
+        if len(batches) == 1:
+            started.set()
+            raise httpx.ReadTimeout("offline")
+        return {"accepted_alert_count": 1, "durable_accepted_count": 1}
+
+    sink = build_control_plane_audit_sink("https://control.example", None, sender=sender)
+    task = asyncio.create_task(sink.admit_before_tool_execution(_event(1)))
+    await asyncio.wait_for(started.wait(), 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert sink.health()["backlog_bytes"] > 0
+    assert await sink.flush_once()
+    assert len(batches) == 2 and batches[0] == batches[1]
