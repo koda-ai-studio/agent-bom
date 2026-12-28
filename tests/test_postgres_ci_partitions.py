@@ -35,11 +35,12 @@ def test_postgres_partitions_are_isolated_runners_without_fail_fast() -> None:
     assert f'--index "${{{{ matrix.partition }}}}" --total {len(partitions)}' in run
     assert '--files "${SUITES[@]}"' in run
     assert "--durations tests/.ci-postgres-durations.json" in run
-    assert 'if [ "${#TESTS[@]}" -eq 0 ]; then' in run
+    assert 'if [ ! -s "$SELECTION" ]; then' in run
+    assert '--files "${SUITES[@]}" > "$SELECTION"' in run
     pytest_line = next(line for line in run.splitlines() if "uv run pytest " in line)
     assert "-n 0" in pytest_line  # DDL/role tests within a database remain serial.
     assert " -v " in pytest_line  # Per-test lines let refresh_ci_durations.py measure each suite.
-    assert pytest_line.rstrip().endswith('"${TESTS[@]}"')
+    assert pytest_line.startswith('AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests ')
     assert "-k " not in pytest_line
     assert not job.get("continue-on-error", False)
     assert not step.get("continue-on-error", False)

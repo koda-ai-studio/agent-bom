@@ -2273,13 +2273,14 @@ jobs:
             tests/test_graph_node_aliases.py
             tests/test_graph_alias_boundaries.py
           )
-          mapfile -t TESTS < <(uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.partition }}" --total 6 --durations tests/.ci-postgres-durations.json --files "${SUITES[@]}")
-          if [ "${#TESTS[@]}" -eq 0 ]; then
+          SELECTION=$(mktemp)
+          uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.partition }}" --total 6 --durations tests/.ci-postgres-durations.json --files "${SUITES[@]}" > "$SELECTION"
+          if [ ! -s "$SELECTION" ]; then
             echo "::error::Postgres partition ${{ matrix.partition }} selected no suites" >&2
             exit 1
           fi
-          echo "Postgres partition ${{ matrix.partition }}/6: ${#TESTS[@]} suites"
-          uv run pytest -n 0 -v --tb=short --durations=15 "${TESTS[@]}"
+          echo "Postgres partition ${{ matrix.partition }}/6: $(wc -l < "$SELECTION") suites"
+          AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests -n 0 -v --tb=short --durations=15
 
   # 3b. Alpine/musl compatibility test
   # Runs the test suite inside an Alpine Linux container (musl libc) to catch
@@ -2361,18 +2362,16 @@ jobs:
         run: |
           set -euxo pipefail
           if [ "${ALPINE_FULL}" = "true" ]; then
-            TESTS=()
-            while IFS= read -r test_file; do
-              TESTS+=("$test_file")
-            done < <(uv run python scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total 4)
-            if [ "${#TESTS[@]}" -eq 0 ]; then
+            SELECTION=$(mktemp)
+            uv run python scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total 4 > "$SELECTION"
+            if [ ! -s "$SELECTION" ]; then
               echo "::error::Alpine shard $ALPINE_SHARD selected no test modules" >&2
               exit 1
             fi
-            echo "Alpine shard $ALPINE_SHARD/4: ${#TESTS[@]} test modules"
+            echo "Alpine shard $ALPINE_SHARD/4: $(wc -l < "$SELECTION") test modules"
             # graph_performance runs in the next step: an RSS budget measured inside a
             # worker that already ran thousands of tests measures those tests too.
-            uv run pytest "${TESTS[@]}" -q --tb=short -m "not network and not slow and not graph_performance" -x --durations=50 -n 2 --dist worksteal
+            AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests -q --tb=short -m "not network and not slow and not graph_performance" -x --durations=50 -n 2 --dist worksteal
           else
             uv run pytest -q --tb=short -m "not network and not slow" --durations=50 \
               tests/api/test_api_auth_me.py \

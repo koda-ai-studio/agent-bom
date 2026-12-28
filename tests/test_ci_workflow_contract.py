@@ -371,7 +371,7 @@ def test_alpine_full_suite_uses_bounded_parallelism() -> None:
     """The musl full suite must finish without overcommitting the hosted runner."""
     text = CI_WORKFLOW.read_text(encoding="utf-8")
     alpine = text.split("      - name: Run tests (musl)", 1)[1].split("  # 3c. Release Surface Consistency Check", 1)[0]
-    full_suite = next(line.strip() for line in alpine.splitlines() if 'uv run pytest "${TESTS[@]}"' in line)
+    full_suite = next(line for line in alpine.splitlines() if 'AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests ' in line)
 
     assert "-n 2" in full_suite
     assert "--dist worksteal" in full_suite
@@ -387,8 +387,8 @@ def test_alpine_full_suite_shards_without_dropping_coverage() -> None:
     step = next(step for step in job["steps"] if step.get("name") == "Run tests (musl)")
     assert step["shell"] == "bash"
     assert step["env"]["ALPINE_SHARD"] == "${{ matrix.shard }}"
-    assert 'scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total 4' in step["run"]
-    assert 'if [ "${#TESTS[@]}" -eq 0 ]; then' in step["run"]
+    assert 'scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total 4 > "$SELECTION"' in step["run"]
+    assert 'if [ ! -s "$SELECTION" ]; then' in step["run"]
     assert '-m "not network and not slow and not graph_performance"' in step["run"]
 
 
