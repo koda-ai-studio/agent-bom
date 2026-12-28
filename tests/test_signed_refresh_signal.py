@@ -1,5 +1,6 @@
 """The public-repo refresh signal cannot write or sign PR content."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -49,3 +50,11 @@ def test_targeted_workflow_plan_includes_both_recovery_contracts():
 
     selected = select_targeted_tests(changed_files=[Path(".github/workflows/auto-retrigger-stranded.yml")], root=WORKFLOWS.parents[1])
     assert {"test_graph_pr_browser_gate.py", "test_signed_refresh_signal.py"} <= {item.name for item in selected}
+
+
+def test_federation_setup_lists_only_trusted_refresh_events():
+    workflow = yaml.load((WORKFLOWS / "auto-retrigger-stranded.yml").read_text(), Loader=yaml.BaseLoader)
+    runbook = (WORKFLOWS.parents[1] / "docs/operations/CI_RUNBOOK.md").read_text()
+    policy = runbook.split("In the App's **Workload federation** settings", 1)[1].split("The action requests", 1)[0]
+    events = set(re.findall(r"`([^`]+)`", policy.split("selected", 1)[1]))
+    assert events == set(workflow["on"]) == {"push", "schedule", "workflow_dispatch", "workflow_run"}
