@@ -69,6 +69,10 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
           return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
         });
       })).toBe(true);
+      const summary = page.getByRole("region", { name: "Credential investigation" });
+      await expect(summary.getByRole("heading")).toHaveText(title);
+      await expect(summary).toContainText("GITHUB_PERSONAL_ACCESS_TOKEN");
+      await expect(page.locator('.react-flow__node[data-id="github-2"]')).toContainText("No client link shown");
       const titles = await page.locator("[data-evidence-flow] > p").evaluateAll(items => items.map(item => ({
         label: item.textContent, clipped: item.scrollHeight > item.clientHeight + 1,
       })));

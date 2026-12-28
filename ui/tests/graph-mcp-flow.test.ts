@@ -111,3 +111,16 @@ it("uses a compact prose finding caption without altering evidence or advisory i
   expect(data.label).toContain("through a configured MCP server");
   expect(mcpNodeCaption({ ...data, nodeType: "vulnerability" }, "CVE-2025-29927").title).toBe("CVE-2025-29927");
 });
+
+it("reads a unique credential chain without a selected attack path and separates unrelated occurrences", () => {
+  const plain = nodes.map(n => ({ ...n, data: { ...n.data, semanticPathIndex: undefined } }));
+  const result = mcpEvidenceFlow(plain, edges);
+  const row = (id: string) => result.nodes.find(n => n.id === id)!.position.y;
+  expect(["github-1", "credential", "finding"].every(id => row(id) === row("client"))).toBe(true);
+  expect(result.edges.filter(e => e.data?.branchStep)).toHaveLength(3);
+  expect(result.nodes.find(n => n.id === "github-2")!.data.occurrenceRole).toBe("No client link shown");
+  expect(result.nodes.find(n => n.id === "github-1")!.data.semanticPathIndex).toBeUndefined();
+  for (const broken of [edges.filter(e => e.target !== "credential"), [...edges, { id:"other",source:"github-2",target:"credential",data:{relationship:"exposes_cred"} }, {id:"also",source:"client",target:"github-2",data:{relationship:"uses"}}]]) {
+    expect(mcpEvidenceFlow(plain, broken).edges.some(e => e.data?.branchStep)).toBe(false);
+  }
+});

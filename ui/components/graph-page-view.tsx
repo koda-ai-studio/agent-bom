@@ -11,6 +11,7 @@ import { BlastRadiusPanel } from "@/components/graph-blast-radius-panel";
 import { GraphConnectionsList } from "@/components/graph-connections-list";
 import { GraphClusterMap } from "@/components/graph-cluster-map";
 import { GraphFlowCanvas } from "@/components/graph-flow-canvas";
+import { CredentialBranchSummary } from "@/components/graph-credential-branch";
 import { GraphFlowEdgeLegend } from "@/components/graph-flow-edge-legend";
 import { GraphInViewHint } from "@/components/graph-in-view-hint";
 import { GraphLensSwitcher } from "@/components/graph-lens-switcher";
@@ -189,6 +190,10 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
         </div>
       </div>
 
+      {!narrowViewport && !selectedAttackPath && !selectedScenario && !groupedMapActive && !mobileListActive && !rollupDecisionActive && (
+        <CredentialBranchSummary nodes={displayNodes} edges={relationshipLabels.edges}
+          inspect={id => { const node = flowNodeById.get(id); if (node) onNodeClick({} as React.MouseEvent, node); }} />
+      )}
       {/* Reserve the remaining viewport for topology; expanded evidence and
           focused-path content can still scroll without hiding the controls. */}
       <div
