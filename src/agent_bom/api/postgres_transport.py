@@ -1,5 +1,8 @@
 """TCP failure detection for pooled PostgreSQL sessions."""
 
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 _DEFAULTS = {
@@ -25,3 +28,32 @@ def connection_options(url: str, timeout: int, password: str | None) -> dict[str
     if password is not None:
         kwargs["password"] = password
     return kwargs
+
+
+def _connection_errors() -> tuple[type[Exception], ...]:
+    try:
+        from psycopg import OperationalError
+    except ImportError:
+        return (ConnectionError,)
+    return (ConnectionError, OperationalError)
+
+
+@contextmanager
+def prepared_connection(pool: Any, setup: Callable[..., None], *, repeatable_read: bool) -> Iterator[Any]:
+    """Replace a connection lost between checkout and tenant setup, once.
+
+    Pool acquisition errors keep their own timeout. Once control passes to
+    the caller, statement and commit failures must propagate without replay.
+    """
+    for attempt in range(2):
+        connection = None
+        ready = False
+        try:
+            with pool.connection() as connection:
+                setup(connection, repeatable_read=repeatable_read)
+                ready = True
+                yield connection
+            return
+        except _connection_errors():
+            if ready or attempt or getattr(connection, "broken", False) is not True:
+                raise

@@ -43,3 +43,59 @@ def test_checkout_limits_reconnect_backoff_on_current_pools():
     options = checkout_options(SimpleNamespace(check_connection=probe))
     assert options == {"check": probe, "reconnect_timeout": 15}
     assert checkout_options(object()) == {}
+
+
+@pytest.mark.parametrize("loss", ["setup", "always", "statement", "commit", "configuration"])
+def test_only_broken_session_setup_can_be_retried(monkeypatch, loss):
+    from contextlib import contextmanager
+
+    sessions = []
+    statements = []
+    prepared = []
+
+    @contextmanager
+    def connection():
+        conn = SimpleNamespace(broken=False)
+        sessions.append(conn)
+        yield conn
+        if loss == "commit":
+            conn.broken = True
+            raise ConnectionError("lost commit confirmation")
+
+    def prepare(conn, *, repeatable_read):
+        prepared.append((postgres_common._current_tenant.get(), repeatable_read))
+        if loss == "configuration":
+            raise ValueError("invalid session option")
+        if loss == "always" or (loss == "setup" and len(sessions) == 1):
+            conn.broken = True
+            raise ConnectionError("session closed during setup")
+
+    def run():
+        with postgres_common._tenant_connection(SimpleNamespace(connection=connection), repeatable_read=True) as conn:
+            statements.append(conn)
+            if loss == "statement":
+                conn.broken = True
+                raise ConnectionError("lost response")
+
+    monkeypatch.setattr(postgres_common, "_apply_tenant_session", prepare)
+    tenant = postgres_common.set_current_tenant("tenant-a")
+    try:
+        if loss == "setup":
+            run()
+        else:
+            with pytest.raises(ValueError if loss == "configuration" else ConnectionError):
+                run()
+    finally:
+        postgres_common.reset_current_tenant(tenant)
+    assert prepared == [("tenant-a", True)] * (2 if loss in {"setup", "always"} else 1)
+    assert statements == ([] if loss in {"always", "configuration"} else [sessions[-1]])
+
+
+@pytest.mark.parametrize(("minimum", "maximum", "expected"), [(5, 2, (2, 2)), (1, 3, (1, 3)), (5, 0, (1, 1))])
+def test_pool_never_raises_configured_connection_budget(monkeypatch, minimum, maximum, expected):
+    monkeypatch.setattr(postgres_common, "_pool", None)
+    monkeypatch.setattr(postgres_common, "POSTGRES_POOL_MIN_SIZE", minimum)
+    monkeypatch.setattr(postgres_common, "POSTGRES_POOL_MAX_SIZE", maximum)
+    monkeypatch.setattr(postgres_common, "_guard_rls_capable_role", lambda pool: None)
+    monkeypatch.setattr(postgres_common, "_new_application_pool", lambda min_size, max_size: (min_size, max_size))
+    assert postgres_common._get_pool() == expected

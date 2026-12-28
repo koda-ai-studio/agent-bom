@@ -1364,12 +1364,25 @@ persistence failure above.
 
 ## Database failover and audit recovery
 
+Size the database for all replicas and processes. The application pool clamps
+its minimum to `AGENT_BOM_POSTGRES_POOL_MAX_SIZE` (at least one connection).
+Admission, idempotency and maintenance use additional pools. Reserve capacity
+for health checks and reconnects. A healthy existing connection does not
+guarantee a new audit transaction can acquire a slot.
+
 With a psycopg pool that supports checkout checks, application and maintenance
 pools probe the connection before starting work. The probe adds a database
 round trip. A broken connection is discarded within the pool wait budget.
-No transaction is replayed. A sustained outage or a disconnect during a
+If the connection breaks while setting up the tenant session, setup gets
+one fresh checkout. The caller’s work and commit are never replayed.
+A sustained outage or a disconnect during a
 query can still make graph reads unavailable. Treat a 503 as missing evidence.
 Older pools without the check hook detect a disconnect on first use.
+
+With the retry worker running, new post-decision events can enter the bounded
+local spool while a batch is in flight or delivery is backing off. They remain
+pending until the receiver confirms them. The worker caps its retry delay at
+30 seconds. A full or unavailable spool still fails persistence.
 
 If local spill restoration fails after a delivery error, the gateway reports
 a persistence failure and releases its claim for recovery on the next retry.
