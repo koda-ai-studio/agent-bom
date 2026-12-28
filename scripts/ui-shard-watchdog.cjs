@@ -20,7 +20,7 @@ class ShardProgress {
   printsToStdio() { return false; }
 }
 
-function attempt(command, file, idleMs, pollMs, index) {
+function attempt(command, file, { startupMs, idleMs, pollMs }, index) {
   return new Promise((resolve, reject) => {
     const [executable, ...args] = command;
     const child = spawn(executable, args, {
@@ -40,7 +40,10 @@ function attempt(command, file, idleMs, pollMs, index) {
     process.once("SIGINT", cancel);
     process.once("SIGTERM", cancel);
     const timer = setInterval(() => {
-      if (Date.now() - fs.statSync(file).mtimeMs < idleMs) return;
+      // A coordinator can stall before onBegin, leaving an empty journal.
+      // Give startup its own deadline without shortening any running test.
+      const { size, mtimeMs } = fs.statSync(file);
+      if (Date.now() - mtimeMs < (size ? idleMs : startupMs)) return;
       expired = true;
       clearInterval(timer);
       stop();
@@ -53,23 +56,27 @@ function attempt(command, file, idleMs, pollMs, index) {
       const log = fs.readFileSync(file, "utf8");
       const failed = log.includes("failure");
       if (cancelled) return resolve({ status: 1 });
-      if (expired) return resolve({ status: 124, retry: !failed && log.includes("start") });
+      if (expired) {
+        const startup = log.length === 0;
+        const retry = !failed && (startup || log.includes("start"));
+        return resolve({ status: 124, retry, phase: startup ? "startup" : "execution" });
+      }
       if (code !== 0) return resolve({ status: code ?? 1 });
       resolve({ status: failed || !log.includes("complete") ? 1 : 0 });
     });
   });
 }
 
-async function runShard(command, { idleMs = 180000, pollMs = 1000 } = {}) {
+async function runShard(command, { idleMs = 180000, startupMs = Math.min(30000, idleMs), pollMs = 1000 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ui-shard-"));
   try {
     for (let index = 0; index < 2; index++) {
       const file = path.join(dir, String(index));
       fs.writeFileSync(file, "");
-      const result = await attempt(command(index), file, idleMs, pollMs, index);
-      if (result.status === 124) console.warn(`::warning::UI shard attempt ${index + 1} timed out.`);
+      const result = await attempt(command(index), file, { startupMs, idleMs, pollMs }, index);
+      if (result.status === 124) console.warn(`::warning::UI shard attempt ${index + 1} timed out during ${result.phase}.`);
       if (!result.retry || index === 1) return result.status;
-      console.warn(`::warning::No browser test progress for ${idleMs / 1000}s. Replaying the entire shard once.`);
+      console.warn(`::warning::No browser progress. Starting the entire shard once more on an isolated port.`);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -8,7 +8,8 @@ const Reporter = require(process.argv[1]);
 const report = new Reporter();
 const mode = process.argv[2];
 if (mode === "missing") process.exit(0);
-report.onBegin();
+if (mode === "startup-error") report.onError();
+if (!mode.startsWith("start")) report.onBegin();
 if (mode === "pass") report.onEnd({status: "passed"});
 if (mode === "fail") process.exit(7);
 if (mode === "signal") process.kill(process.pid, "SIGTERM");
@@ -34,6 +35,9 @@ async function verify(modes, status) {
   assert.equal(result, status);
 }
 
+test("a coordinator stuck before onBegin must start the full suite", () => verify(["starting", "pass"], 0));
+test("two startup stalls still fail", () => verify(["starting", "starting"], 124));
+test("a test failure after startup recovery cannot pass", () => verify(["starting", "failed-test"], 124));
 test("progress resets the deadline", () => verify(["progress"], 0));
 test("replays a silent shard once", () => verify(["stall", "pass"], 0));
 test("a second stall fails", () => verify(["stall", "stall"], 124));
@@ -41,7 +45,7 @@ test("a failed retry fails", () => verify(["stall", "fail"], 7));
 test("a normal nonzero exit is final", () => verify(["fail"], 7));
 test("missing completion cannot pass", () => verify(["missing"], 1));
 test("a signal is final", () => verify(["signal"], 1));
-for (const mode of ["failed-test", "error"]) {
+for (const mode of ["failed-test", "error", "startup-error"]) {
   test(`a recorded ${mode} followed by a hang cannot turn green`, () => verify([mode], 124));
 }
 
