@@ -70,6 +70,10 @@ def _slow_identity_store():
     from agent_bom.api.agent_identity_store import InMemoryAgentIdentityStore
 
     class _SlowIdentityStore(InMemoryAgentIdentityStore):
+        def get_by_token_hash(self, *a, **k):
+            _record_read("identity.get_by_token_hash")
+            return super().get_by_token_hash(*a, **k)
+
         def list(self, *a, **k):
             _record_read("identity.list")
             return super().list(*a, **k)
@@ -135,7 +139,7 @@ def test_relay_does_not_block_the_event_loop_on_store_reads():
 
     assert resp.status_code == 200 and resp.json().get("result") == {"ok": True}
     # The fleet and identity reads ran, and none of them on the event loop.
-    assert {"fleet.get"} <= set(READS)
+    assert {"fleet.get", "identity.get_by_token_hash"} <= set(READS)
     assert ON_LOOP_READS == [], f"store reads ran on the event loop: {ON_LOOP_READS}"
 
 

@@ -208,11 +208,11 @@ async def resolve_caller_identity(runtime: RelayRuntime, ctx: RelayContext) -> N
     """Resolve the calling agent from a managed token or the policy mapping."""
     ctx.identity_token = extract_identity_token(ctx.message)
     if ctx.identity_token:
-        _lookup_managed_identity(ctx, ctx.identity_token)
+        await asyncio.to_thread(_lookup_managed_identity, ctx, ctx.identity_token)
     if ctx.scoped_identity is not None:
         _adopt_managed_identity(runtime, ctx)
     else:
-        _adopt_policy_identity(ctx)
+        await asyncio.to_thread(_adopt_policy_identity, ctx)
     if ctx.scoped_identity is None and ctx.identity_invalid_reason is None and ctx.source_agent != ANONYMOUS:
         await _apply_revocation(runtime, ctx)
     # A role blueprint is not a client profile; profile fields stay empty until
