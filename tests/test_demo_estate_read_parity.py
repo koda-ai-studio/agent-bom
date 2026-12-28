@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 from fastapi.testclient import TestClient
 
+from agent_bom.api.graph_page_stack import STACK_FANOUT
 from agent_bom.demo_estate.showcase_ids import showcase_agent_id
+from tests._demo_estate_fixtures import VIEWER
 from tests._demo_estate_reads import _TENANT, REQUESTS_CVE, _get, _mcp_blast, _open_requests_rows
 
 
@@ -126,3 +129,52 @@ def test_mcp_context_graph_pages_the_current_estate_rest_serves(shared_demo_esta
     assert {"agent", "server", "vulnerability"} <= kinds, kinds
     cursor = next(node for node in first["nodes"] if node["kind"] == "agent" and node["label"] == "Cursor")
     assert any(edge["source"] == cursor["id"] for edge in first["edges"])
+
+
+# The demo compute lane's side scan names this VM by its workload id; inventory
+# canonicalizes it under the account-scoped instance key.
+_RETIRED_ID = "cloud_resource:aws:cwpp:instance:i-0de00000000000000"
+
+
+def test_default_node_read_resolves_a_retired_id(shared_demo_estate_client: TestClient) -> None:
+    response = shared_demo_estate_client.get(f"/v1/graph/node/{_RETIRED_ID}")
+    # The full demo may need more than the request's bounded build wait. This
+    # test owns alias semantics; the first-read suite owns latency budgets.
+    for _ in range(30):
+        if response.status_code != 503:
+            break
+        assert response.json()["error"]["details"]["code"] == "current_estate_building", response.text
+        assert response.headers["Retry-After"] == "1"
+        time.sleep(1)
+        response = shared_demo_estate_client.get(f"/v1/graph/node/{_RETIRED_ID}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["resolved_from"] == _RETIRED_ID
+    assert body["node"]["id"] != _RETIRED_ID
+
+
+def test_default_page_shows_a_cve_with_its_full_stack(shared_demo_estate_client: TestClient) -> None:
+    payload = shared_demo_estate_client.get("/v1/graph", headers=VIEWER).json()
+    types = {str(n["id"]): str(n["entity_type"]) for n in payload["nodes"]}
+    parents: dict[str, set[str]] = {}
+    for edge in payload["edges"]:
+        source, target, rel = str(edge["source"]), str(edge["target"]), str(edge["relationship"])
+        if rel == "affects":
+            source, target = target, source
+        parents.setdefault(target, set()).add(source)
+
+    def chain(node_id: str, wanted: tuple[str, ...]) -> bool:
+        if not wanted:
+            return True
+        return any(types.get(p) in wanted[0].split("|") and chain(p, wanted[1:]) for p in parents.get(node_id, ()))
+
+    cves = [nid for nid, kind in types.items() if kind == "vulnerability"]
+    assert cves, "the default page carries no CVEs, so this proves nothing"
+    with_package = [c for c in cves if chain(c, ("package",))]
+    assert len(with_package) >= len(cves) * 0.9, f"{len(cves) - len(with_package)} of {len(cves)} CVEs have no package"
+    assert any(chain(c, ("package", "server", "agent")) for c in cves), "no CVE reaches package -> server -> agent"
+    stack = payload["completeness"]["stack_context"]
+    assert stack["nodes"] > 0 and stack["fanout_limit"] == STACK_FANOUT
+    completeness = payload["completeness"]
+    assert completeness["context_nodes"] == len(payload["nodes"]) - completeness["ranked"] - completeness["endpoint_nodes"]

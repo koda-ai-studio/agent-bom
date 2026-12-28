@@ -121,3 +121,21 @@ def test_max_refresh_keeps_slower_samples_without_adding_independent_runs(tmp_pa
     monkeypatch.setattr(sys, "argv", ["refresh", "--junit", str(report), "--output", str(out), "--max-existing"])
     assert main() == 0
     assert json.loads(out.read_text())["files"] == {"tests/test_a.py": 9, "tests/api/test_b.py": 2.0, "tests/test_untouched.py": 4.2}
+
+
+def test_repository_refresh_retires_deleted_modules(tmp_path, monkeypatch):
+    import sys
+
+    from scripts import refresh_ci_durations
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_kept.py").touch()
+    out = tests / ".ci-durations.json"
+    out.write_text(json.dumps({"files": {"tests/test_kept.py": 3, "tests/test_removed.py": 9}}))
+    report = tmp_path / "junit.xml"
+    report.write_text(JUNIT)
+    monkeypatch.setattr(refresh_ci_durations, "DEFAULT_OUTPUT", out)
+    monkeypatch.setattr(sys, "argv", ["refresh", "--junit", str(report), "--merge-existing"])
+    assert main() == 0
+    assert json.loads(out.read_text())["files"] == {"tests/test_kept.py": 3, "tests/test_a.py": 2.0, "tests/api/test_b.py": 2.0}
