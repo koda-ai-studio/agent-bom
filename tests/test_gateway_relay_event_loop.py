@@ -163,3 +163,26 @@ def test_concurrent_relays_do_not_serialize_on_the_loop():
     assert fleet.meet is not None and not fleet.meet.broken, "concurrent relays serialized on the loop"
     assert all(r.status_code == 200 for r in responses)
     assert ON_LOOP_READS == []
+
+
+@pytest.mark.asyncio
+async def test_quarantine_waits_for_subscription_lookup_off_loop(monkeypatch):
+    from agent_bom.api import webhook_store
+
+    class Subscriptions:
+        def matching(self, tenant_id, event_type):
+            _record_read(f"{tenant_id}/{event_type}")
+            return []
+
+    monkeypatch.setattr(webhook_store, "get_webhook_subscription_store", Subscriptions)
+    fleet = _seed()
+    current = fleet.get("agent-b", tenant_id="default")
+    assert fleet.quarantine_if_current("agent-b", tenant_id="default", updated_at=current.updated_at)
+    app = _app()
+    ON_LOOP_READS.clear()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gw") as client:
+        response = await client.post("/mcp/filesystem", json=_CALL)
+
+    assert response.json()["error"]["data"]["policy_source"] == "fleet_quarantine"
+    assert READS.count("default/fleet.blocked") == 1
+    assert ON_LOOP_READS == []

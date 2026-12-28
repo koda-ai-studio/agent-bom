@@ -7,6 +7,7 @@ stage. Stages read and write only these objects, never closure-captured state.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -109,6 +110,11 @@ def _emit_gateway_governance_event(event_type: str, *, tenant_id: str, subject_i
         emit_governance_event(event_type=event_type, tenant_id=tenant_id, source="gateway", subject_id=subject_id, payload=payload)
     except Exception:  # noqa: BLE001
         logger.debug("gateway governance webhook emit failed for %s", event_type, exc_info=False)
+
+
+async def emit_gateway_governance_event(event_type: str, *, tenant_id: str, subject_id: str, payload: dict[str, Any]) -> None:
+    """Await subscription matching and outbox writes outside the relay loop."""
+    await asyncio.to_thread(_emit_gateway_governance_event, event_type, tenant_id=tenant_id, subject_id=subject_id, payload=payload)
 
 
 class PolicyInteropEmitter(Protocol):
@@ -253,6 +259,7 @@ __all__ = [
     "RelayRuntime",
     "ToolDecision",
     "_emit_gateway_governance_event",
+    "emit_gateway_governance_event",
     "_message_tool_label",
     "_public_gateway_block_reason",
     "_public_gateway_error",

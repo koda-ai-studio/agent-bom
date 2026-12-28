@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from agent_bom.a2a_auth_posture import evaluate_inline_mutual_auth
 from agent_bom.api.gateway_policy import _agent_cost_anomaly, _fleet_containment_reason
 from agent_bom.api.gateway_rate_limit import _rate_limit_bucket_component
-from agent_bom.api.gateway_relay_context import RelayContext, RelayRuntime, _emit_gateway_governance_event, _public_gateway_block_reason
+from agent_bom.api.gateway_relay_context import RelayContext, RelayRuntime, _public_gateway_block_reason, emit_gateway_governance_event
 from agent_bom.api.gateway_request import _request_cost_center, _sanitize_for_log
 from agent_bom.api.metrics import record_gateway_relay, record_rate_limit_hit
 from agent_bom.firewall import AgentFirewallPolicy, FirewallDecision, FirewallEvaluation
@@ -57,7 +57,7 @@ async def enforce_a2a_mutual_auth(runtime: RelayRuntime, ctx: RelayContext) -> J
     if mode != "enforce":
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "a2a.mutual_auth_blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -125,7 +125,7 @@ async def enforce_firewall(runtime: RelayRuntime, ctx: RelayContext) -> JSONResp
     if result.effective_decision != FirewallDecision.DENY:
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "firewall.blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -206,7 +206,7 @@ async def _budget_block(
             "reason": "budget_enforced",
         }
     )
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "budget.exceeded",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -311,7 +311,7 @@ async def enforce_anomaly(runtime: RelayRuntime, ctx: RelayContext) -> JSONRespo
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
     await runtime.audit({"action": "gateway.anomaly_blocked", **base})
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "anomaly.blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
@@ -347,7 +347,7 @@ async def enforce_fleet_containment(runtime: RelayRuntime, ctx: RelayContext) ->
         return None
     record_gateway_relay(ctx.upstream.name, "blocked")
     await runtime.audit({"action": "gateway.fleet_blocked", **base})
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "fleet.blocked",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,

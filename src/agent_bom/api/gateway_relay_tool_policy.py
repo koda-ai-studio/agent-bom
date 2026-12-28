@@ -27,9 +27,9 @@ from agent_bom.api.gateway_relay_context import (
     RelayContext,
     RelayRuntime,
     ToolDecision,
-    _emit_gateway_governance_event,
     _public_gateway_block_reason,
     _redact_obj_pii,
+    emit_gateway_governance_event,
 )
 from agent_bom.api.gateway_relay_reachability import apply_graph_reachability
 from agent_bom.api.gateway_request import (
@@ -157,7 +157,7 @@ async def apply_store_conditional_access(runtime: RelayRuntime, ctx: RelayContex
             "reason": reason,
         }
     )
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "identity.conditional_access_blocked",
         tenant_id=ctx.tenant_id,
         subject_id=identity_id or ctx.source_agent,
@@ -211,7 +211,7 @@ async def apply_drift_enforcement(runtime: RelayRuntime, ctx: RelayContext, deci
         await runtime.audit({"action": "gateway.drift_binding_unavailable", **base, "tool": decision.tool_name, "reason": lookup.reason})
     elif lookup.violates and mode == "enforce":
         decision.deny(lookup.reason, "drift_enforcement")
-        _emit_gateway_governance_event(
+        await emit_gateway_governance_event(
             "drift.blocked",
             tenant_id=ctx.tenant_id,
             subject_id=ctx.source_agent,
@@ -433,7 +433,7 @@ async def _quarantine_tool_call(runtime: RelayRuntime, ctx: RelayContext, decisi
             "policy_source": decision.policy_source,
         }
     )
-    _emit_gateway_governance_event(
+    await emit_gateway_governance_event(
         "policy.quarantined",
         tenant_id=ctx.tenant_id,
         subject_id=ctx.source_agent,
