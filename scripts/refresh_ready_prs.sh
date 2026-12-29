@@ -109,23 +109,36 @@ configure_signed_commits() {
   git -C "${repo_dir}" config gpg.ssh.allowedSignersFile "${pubkey_path}.allowed"
 }
 
+# The trusted refresh job may opt in one GitHub user by immutable node ID.
+# Keep the same authorization path on both reads, including if approval lapses.
+review_gate() {
+  jq -er --arg owner "${REFRESH_REPAIR_AUTHOR_ID:-}" --arg only "${REFRESH_ONLY:-false}" '
+    if .reviewDecision == "APPROVED" then "approved"
+    elif .reviewDecision == "REVIEW_REQUIRED" and $only == "true" and
+         $owner != "" and .author.id == $owner then "repair"
+    else "skip" end'
+}
+
 # Only GitHub's exact trailer-free web update is eligible. A subject line or
 # a committer email alone cannot attest that GitHub produced the merge.
 web_update_parents() {
-  local head="$1" ref="$2"
+  local head="$1" ref="$2" gate="$3"
   # shellcheck disable=SC2016
   gh api graphql -F sha="$head" -f owner="${REPO%%/*}" -f name="${REPO#*/}" -f query='
     query($owner:String!, $name:String!, $sha:GitObjectID!) {
       repository(owner:$owner,name:$name) {
         object(oid:$sha) { ... on Commit {
           oid message signature { isValid wasSignedByGitHub }
-          parents(first:3) { nodes { oid } }
+          parents(first:3) { nodes { oid author { user { id } } signature { isValid } } }
         } }
       }
     }' --jq '.data.repository.object' |
-    jq -er --arg head "$head" --arg subject "Merge branch '${BASE_BRANCH}' into ${ref}" '
+    jq -er --arg gate "$gate" --arg owner "${REFRESH_REPAIR_AUTHOR_ID:-}" \
+      --arg head "$head" --arg subject "Merge branch '${BASE_BRANCH}' into ${ref}" '
       if .oid != $head then error("Unexpected commit response")
       elif .signature.isValid == true and .signature.wasSignedByGitHub == true and
+           ($gate == "approved" or (.parents.nodes[0].author.user.id == $owner and
+            .parents.nodes[0].signature.isValid == true)) and
            .message == $subject and (.parents.nodes | length) == 2 and
            all(.parents.nodes[]; .oid | test("^[0-9a-f]{40}$"))
       then [.parents.nodes[].oid] | join(" ")
@@ -146,7 +159,7 @@ verified_update_tree() {
 # The caller tests the return code in an if statement, which disables bash's
 # errexit inside these functions. Stop explicitly before publishing on failure.
 refresh_pr_with_signed_merge() (
-  local pr="$1" head_ref="$2" head_sha="$3" parents="$4" first second
+  local pr="$1" head_ref="$2" head_sha="$3" parents="$4" gate="$5" first second
   local require_auto="$REQUIRE_AUTO_MERGE"
   local tmp_dir remote_url actual_head trailer tree base merge current
 
@@ -171,6 +184,7 @@ refresh_pr_with_signed_merge() (
   base="$(git -C "${tmp_dir}" rev-parse "refs/remotes/origin/${BASE_BRANCH}")" || return 1
   first="$actual_head"
   second="$base"
+  [[ "$gate" == approved || ( "$gate" == repair && "$parents" != none ) ]] || return 1
   if [[ "$parents" != none ]]; then
     require_auto=false
     read -r first second <<< "$parents" || return 1
@@ -201,16 +215,17 @@ refresh_pr_with_signed_merge() (
       repository(owner:$owner,name:$name) {
         pullRequest(number:$number) {
           state isDraft isInMergeQueue isCrossRepository headRefName baseRefName
-          headRefOid baseRefOid reviewDecision autoMergeRequest { enabledAt }
+          headRefOid baseRefOid reviewDecision author { ... on User { id } } autoMergeRequest { enabledAt }
         }
       }
     }' --jq '.data.repository.pullRequest')" || return 1
   jq -e '(.isInMergeQueue | type) == "boolean"' <<< "$current" >/dev/null || return 1
-  if ! jq -e --arg ref "$head_ref" --arg target "$BASE_BRANCH" \
+  if [[ "$(review_gate <<< "$current")" != "$gate" ]] ||
+    ! jq -e --arg ref "$head_ref" --arg target "$BASE_BRANCH" \
       --arg head "$actual_head" --arg base "$base" --arg auto "$require_auto" '
       .state == "OPEN" and .isDraft == false and .isInMergeQueue == false and
       .isCrossRepository == false and .headRefName == $ref and .baseRefName == $target and
-      .headRefOid == $head and .baseRefOid == $base and .reviewDecision == "APPROVED" and
+      .headRefOid == $head and .baseRefOid == $base and
       ($auto == "false" or .autoMergeRequest != null)' <<< "$current" >/dev/null; then
     echo "PR #${pr}: no longer eligible. Leaving the branch unchanged."
     return 0
@@ -232,20 +247,20 @@ refresh_pr() {
   [[ "$pr" =~ ^[1-9][0-9]*$ ]] || return 1
   info="$(gh pr view "${pr}" \
     --repo "${REPO}" \
-    --json number,state,isCrossRepository,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,updatedAt,reviewDecision,autoMergeRequest,url)" || return 1
+    --json number,author,state,isCrossRepository,isDraft,baseRefName,headRefName,headRefOid,headRepositoryOwner,updatedAt,reviewDecision,autoMergeRequest,url)" || return 1
 
   base_ref="$(jq -r '.baseRefName' <<< "${info}")"
   head_owner="$(jq -r '.headRepositoryOwner.login' <<< "${info}")"
   updated_at="$(jq -r '.updatedAt' <<< "${info}")"
   auto_merge="$(jq -r '.autoMergeRequest != null' <<< "${info}")"
-  review="$(jq -r '.reviewDecision' <<< "${info}")"
+  review="$(review_gate <<< "$info")" || return 1
   head_sha="$(jq -r '.headRefOid' <<< "${info}")"
   head_ref="$(jq -r '.headRefName' <<< "${info}")"
   repo_owner="${REPO%%/*}"
 
   if ! jq -e '.state == "OPEN" and .isCrossRepository == false and .isDraft == false' <<< "$info" >/dev/null ||
-     [[ "$head_ref" == "$BASE_BRANCH" || "$review" != "APPROVED" ]]; then
-    echo "PR #${pr}: only approved, open, same-repository topic branches can be refreshed."
+     [[ "$head_ref" == "$BASE_BRANCH" || "$review" == skip ]]; then
+    echo "PR #${pr}: ineligible for refresh or verified update repair."
     return 0
   fi
   git check-ref-format "refs/heads/$head_ref" || return 1
@@ -270,7 +285,11 @@ refresh_pr() {
 
   local base parents=none
   if [[ "${REFRESH_ONLY:-false}" == true ]]; then
-    parents="$(web_update_parents "$head_sha" "$head_ref")" || return 1
+    parents="$(web_update_parents "$head_sha" "$head_ref" "$review")" || return 1
+  fi
+  if [[ "$review" == repair && "$parents" == none ]]; then
+    echo "PR #$pr: review pending without an eligible web update."
+    return 0
   fi
   if [[ "$parents" == none && "$REQUIRE_AUTO_MERGE" == true && "$auto_merge" != true ]]; then
     echo "PR #${pr}: auto-merge not enabled, skipping."
@@ -295,7 +314,7 @@ refresh_pr() {
     return 0
   fi
 
-  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}" "$parents"
+  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}" "$parents" "$review"
 }
 
 checked=0

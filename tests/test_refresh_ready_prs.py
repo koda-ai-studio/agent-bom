@@ -31,7 +31,7 @@ case "$*" in
 "updatedAt":"2025-01-01T00:00:00Z","reviewDecision":"APPROVED"}' "$(git rev-parse topic)" ;;
   "api graphql -F sha="*) cat <<'JSON'
 {"oid":"HEAD_SHA","signature":{"isValid":true,"wasSignedByGitHub":true},"message":"Merge branch 'main' into topic",
-"parents":{"nodes":[{"oid":"FIRST_SHA"},{"oid":"SECOND_SHA"}]}}
+"parents":{"nodes":[{"oid":"FIRST_SHA","author":{"user":{"id":"owner-id"}},"signature":{"isValid":true}},{"oid":"SECOND_SHA"}]}}
 JSON
     ;;
   "api graphql"*) printf '{"headRefName":"topic","baseRefName":"main","isCrossRepository":false,
@@ -52,7 +52,22 @@ esac
             data = data.replace("echo 1", "echo 0")
         if scenario == "web-race":
             data = data.replace(')" ;;\n  *compare', ')" ; git update-ref refs/heads/topic HEAD ;;\n  *compare')
+    if "owner" in scenario:
+        data = data.replace("APPROVED", "REVIEW_REQUIRED").replace('"autoMergeRequest":{}', '"autoMergeRequest":null')
+        data = data.replace('"headRefName":"topic"', '"author":{"id":"owner-id"},"headRefName":"topic"')
     replacements = {
+        "web-owner-changed": (
+            '"author":{"id":"owner-id"},"headRefName":"topic","baseRefName"',
+            '"author":null,"headRefName":"topic","baseRefName"',
+        ),
+        "web-owner-queued": ('isInMergeQueue":false', 'isInMergeQueue":true'),
+        "web-owner-unverified": ('"signature":{"isValid":true}}', '"signature":{"isValid":false}}'),
+        "web-owner-other-parent": ('"user":{"id":"owner-id"}', '"user":{"id":"someone-else"}'),
+        "web-owner-other-pr": ('"author":{"id":"owner-id"}', '"author":{"id":"someone-else"}'),
+        "web-owner-spoof": ('"wasSignedByGitHub":true', '"wasSignedByGitHub":false'),
+        "web-owner-fork": ('isCrossRepository":false', 'isCrossRepository":true'),
+        "web-owner-changes-requested": ("REVIEW_REQUIRED", "CHANGES_REQUESTED"),
+        "ordinary-owner": ('"autoMergeRequest":null', '"autoMergeRequest":{}'),
         "web-spoof": ('"wasSignedByGitHub":true', '"wasSignedByGitHub":false'),
         "web-unverified": ('"isValid":true', '"isValid":false'),
         "web-base": (f'"oid":"{base}"', f'"oid":"{original}"'),
@@ -85,6 +100,17 @@ esac
     [
         "merge",
         "web",
+        "web-owner",
+        "web-owner-disabled",
+        "web-owner-changed",
+        "web-owner-queued",
+        "web-owner-unverified",
+        "web-owner-other-parent",
+        "web-owner-other-pr",
+        "web-owner-spoof",
+        "web-owner-fork",
+        "web-owner-changes-requested",
+        "ordinary-owner",
         "web-spoof",
         "web-unverified",
         "web-extra",
@@ -161,6 +187,8 @@ def test_automatic_refresh_only_publishes_verified_merges(tmp_path: Path, scenar
             env["DRY_RUN"] = "true"
     before = git("rev-parse", "topic")
     changed = _mock_refresh_api(tmp_path, scenario, before, original, base)
+    if "owner" in scenario and scenario != "web-owner-disabled":
+        env["REFRESH_REPAIR_AUTHOR_ID"] = "owner-id"
     if changed:
         env["REFRESH_ONLY"] = "true"
     if scenario == "verification-failed":
@@ -174,7 +202,7 @@ def test_automatic_refresh_only_publishes_verified_merges(tmp_path: Path, scenar
             serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption()
         ).decode()
     result = subprocess.run(["bash", str(AUTOMATION)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=25)
-    if web and scenario not in {"web", "web-stale", "web-no-auto"}:
+    if web and scenario not in {"web", "web-stale", "web-no-auto", "web-owner"}:
         assert git("rev-parse", "topic") == (base if scenario == "web-race" else before)
         assert "Published" not in result.stdout
         if scenario in {"web-extra", "web-race", "web-base"}:

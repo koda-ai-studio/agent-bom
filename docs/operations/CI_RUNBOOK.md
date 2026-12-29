@@ -139,7 +139,7 @@ successful merge-group run of its SHA (an admin merge, a lookup failure).
 | Full matrix: Python 3.11/3.12/3.13/3.14 in 24 shards each + combined 3.11 coverage floor (`full-correctness.yml`) | no | no | no | no | yes | yes, before publishing |
 | Graph performance, Output scale performance, Extra-gated SDK smoke | yes | yes | no | yes | yes | - |
 | Postgres Integration Contract (live RLS, migrations, schema parity) | yes | yes | no | yes | yes | - |
-| Test (Alpine/musl, shard N) | subset | subset | full in 4 shards on dependency changes | subset on Python changes; full in 4 shards on dependency changes | full in 4 shards nightly, subset manual | - |
+| Test (Alpine/musl, shard N, at most 4 concurrent jobs with 2 workers each for full runs) | subset | subset | full in 24 shards on dependency changes | subset on Python changes; full in 24 shards on dependency changes | full in 24 shards nightly, subset manual | - |
 | Docker (multi-arch) + image scans | no | no | yes | yes | nightly only | container gate |
 | UI E2E (Playwright in 12 shards, bundle budget) | yes | yes | no | yes | yes | - |
 | UI container smoke | yes | yes | no | yes | yes | - |
@@ -355,6 +355,15 @@ keeps both parents and all files and carries the automation signer's own
 signature and sign-off. The original check may turn red briefly. Check the
 new revision and reapprove if required. If main moved again, a subsequent
 ordinary refresh handles the remaining commits.
+
+To allow repair before approval for one consenting author, set the repository
+variable `REFRESH_REPAIR_AUTHOR_ID` to that user's GitHub node ID (obtain it
+with `gh api user --jq .node_id` while signed in as that user). Clear the
+variable to disable this exception. It applies only to the trusted refresh
+job for PRs awaiting review. The PR author and the verified first parent's
+author must both match the configured ID. A request for changes, a queue
+entry or a change of authorization during signing prevents publication.
+This never approves a PR or refreshes an ordinary unapproved branch.
 
 The workflow never certifies earlier commits. For edited merges, multiple
 unsigned updates or missing contributor sign-offs, review the history locally.

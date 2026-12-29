@@ -866,7 +866,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Limit the first fetch only. Recovery and event SHA verification must pass.
+      - &checkout-source
+        name: Check out source
+        id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - &retry-checkout
+        name: Retry incomplete checkout
+        if: steps.source.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - *verify-source
 
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
@@ -990,7 +1007,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
+
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
       - name: Install UI dependencies
@@ -1014,15 +1034,28 @@ jobs:
       artifact_id: ${{ steps.publish.outputs.artifact-id }}
       browser_plan: ${{ steps.build.outputs.browser_plan }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Keep the production sources, runner scripts and reference fixtures.
+      - &checkout-source-ui
+        name: Check out source
+        id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: &dashboard-inputs
           sparse-checkout: |
             .github/actions
             scripts
             examples
             ui
           persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - &retry-checkout-ui
+        name: Retry incomplete checkout
+        if: steps.source.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: *dashboard-inputs
+
+      - *verify-source
+
       - uses: ./.github/actions/setup-ui
       # Incremental TypeScript rechecks changed inputs. Never cache compiled
       # assets, dependencies or browser results. Only main publishes metadata.
@@ -1097,14 +1130,7 @@ jobs:
           uv sync --frozen --extra api
           cd ui
           npm ci --prefer-offline
-          npx playwright install chromium --only-shell
-          # Use the same headless shell as E2E. Install OS libraries only if
-          # the runner image cannot launch it, then verify again.
-          probe() { node -e 'require("playwright").chromium.launch().then(browser => browser.close())'; }
-          if ! probe; then
-            npx playwright install --with-deps chromium --only-shell
-            probe
-          fi
+          source ../scripts/ci_chromium.sh
       - name: Restore verified dashboard
         uses: ./.github/actions/restore-dashboard
         with:
@@ -1143,7 +1169,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
 
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
@@ -1187,15 +1215,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Keep the production sources, runner scripts and reference fixtures.
-          sparse-checkout: |
-            .github/actions
-            scripts
-            examples
-            ui
-          persist-credentials: false
+      - *checkout-source-ui
+      - *retry-checkout-ui
+      - *verify-source
 
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
@@ -1331,7 +1353,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
 
       - name: UI container smoke test
         run: |
@@ -1618,25 +1642,8 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
-      # A single stalled connection held a shard for 135s before git
-      # retried. Limit only the first checkout. Failure of the second
-      # checkout or a mismatched event commit must fail the job.
-      - &checkout-source
-        name: Check out source
-        id: source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-        timeout-minutes: 1
-        continue-on-error: true
-
-      - &retry-checkout
-        name: Retry incomplete checkout
-        if: steps.source.outcome != 'success'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
+      - *checkout-source
+      - *retry-checkout
       - *verify-source
 
       - uses: ./.github/actions/setup-python
@@ -2302,17 +2309,17 @@ jobs:
         (github.event_name == 'pull_request' && needs.changes.outputs.alpine_pr == 'true')
       )
     runs-on: ubuntu-latest
-    # One shard isolates demo rebuilds; distribute the rest across three more
-    # runners so it no longer shares one 45-minute job. Keep two workers per
-    # runner and one runner for targeted runs. Test markers stay unchanged.
+    # Match the full Python matrix partitions but cap concurrent Alpine jobs
+    # at four. PRs still run a single targeted compatibility check.
     timeout-minutes: 45
     permissions:
       contents: read
     needs: [changes]
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        shard: ${{ fromJSON(((needs.changes.outputs.alpine_full == 'true' && github.event_name != 'pull_request') || github.event_name == 'schedule') && '[0, 1, 2, 3]' || '[0]') }}
+        shard: ${{ fromJSON(((needs.changes.outputs.alpine_full == 'true' && github.event_name != 'pull_request') || github.event_name == 'schedule') && '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]' || '[0]') }}
     container:
       image: python:3.14.3-alpine3.23@sha256:faee120f7885a06fcc9677922331391fa690d911c020abb9e8025ff3d908e510
     steps:
@@ -2361,20 +2368,24 @@ jobs:
         shell: bash
         env:
           ALPINE_FULL: ${{ (needs.changes.outputs.alpine_full == 'true' && github.event_name != 'pull_request') || github.event_name == 'schedule' }}
+          ALPINE_TOTAL: ${{ strategy.job-total }}
           ALPINE_SHARD: ${{ matrix.shard }}
         run: |
           set -euxo pipefail
           if [ "${ALPINE_FULL}" = "true" ]; then
             SELECTION=$(mktemp)
-            uv run python scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total 4 > "$SELECTION"
+            trap 'rm -f "$SELECTION"' EXIT
+            uv run python scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total "$ALPINE_TOTAL" > "$SELECTION"
             if [ ! -s "$SELECTION" ]; then
               echo "::error::Alpine shard $ALPINE_SHARD selected no test modules" >&2
               exit 1
             fi
-            echo "Alpine shard $ALPINE_SHARD/4: $(wc -l < "$SELECTION") test modules"
+            echo "Alpine shard $ALPINE_SHARD/$ALPINE_TOTAL: $(wc -l < "$SELECTION") test modules"
             # graph_performance runs in the next step: an RSS budget measured inside a
             # worker that already ran thousands of tests measures those tests too.
-            AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests -q --tb=short -m "not network and not slow and not graph_performance" -x --durations=50 -n 2 --dist worksteal
+            mapfile -t TESTS < "$SELECTION"
+            DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")
+            AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests -q --tb=short -m "not network and not slow and not graph_performance" -x --durations=50 -n 2 --dist "$DIST"
           else
             uv run pytest -q --tb=short -m "not network and not slow" --durations=50 \
               tests/api/test_api_auth_me.py \
@@ -2387,7 +2398,7 @@ jobs:
               tests/test_context_graph.py::TestAPIContextGraph::test_api_agent_filter
           fi
 
-      # Shard 1 exists only in the full musl suite and is its shortest shard. As in the
+      # Shard 1 exists only in the full musl suite. As in the
       # glibc jobs, the measured budgets run in a fresh process without xdist; standalone
       # on musl the workflow budget peaks at 448-462 MiB (glibc 548-552 MiB).
       - name: Run graph performance and resource budgets (musl)
@@ -2416,6 +2427,9 @@ jobs:
         with:
           # check_version_alignment.py verifies PUBLISHED_VERSION names a real
           # release tag; a shallow checkout carries no tags without this.
+          # Retain all tag commits for version and SHA checks. Only the
+          # checked-out revision needs its file contents.
+          filter: blob:none
           fetch-tags: true
 
       - uses: ./.github/actions/setup-python
@@ -2431,7 +2445,9 @@ jobs:
           python scripts/bump-version.py "$PYPROJECT_VER" --check
 
       - name: Verify version alignment across all deploy/docs surfaces
-        run: python scripts/check_version_alignment.py
+        run: |
+          git rev-parse --verify "refs/tags/v$(cat PUBLISHED_VERSION)^{commit}"
+          python scripts/check_version_alignment.py
 
       - name: Verify README/docs consistency
         run: python scripts/check_release_consistency.py

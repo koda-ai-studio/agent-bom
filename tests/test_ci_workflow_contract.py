@@ -374,7 +374,7 @@ def test_alpine_full_suite_uses_bounded_parallelism() -> None:
     full_suite = next(line for line in alpine.splitlines() if 'AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests ' in line)
 
     assert "-n 2" in full_suite
-    assert "--dist worksteal" in full_suite
+    assert '--dist "$DIST"' in full_suite
 
 
 def test_alpine_full_suite_shards_without_dropping_coverage() -> None:
@@ -382,12 +382,12 @@ def test_alpine_full_suite_shards_without_dropping_coverage() -> None:
     assert job["strategy"]["fail-fast"] is False
     assert job["strategy"]["matrix"]["shard"] == (
         "${{ fromJSON(((needs.changes.outputs.alpine_full == 'true' && github.event_name != 'pull_request') "
-        "|| github.event_name == 'schedule') && '[0, 1, 2, 3]' || '[0]') }}"
+        "|| github.event_name == 'schedule') && '" + str(list(range(24))) + "' || '[0]') }}"
     )
     step = next(step for step in job["steps"] if step.get("name") == "Run tests (musl)")
     assert step["shell"] == "bash"
     assert step["env"]["ALPINE_SHARD"] == "${{ matrix.shard }}"
-    assert 'scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total 4 > "$SELECTION"' in step["run"]
+    assert 'scripts/pytest_ci_plan.py shard --index "$ALPINE_SHARD" --total "$ALPINE_TOTAL" > "$SELECTION"' in step["run"]
     assert 'if [ ! -s "$SELECTION" ]; then' in step["run"]
     assert '-m "not network and not slow and not graph_performance"' in step["run"]
 

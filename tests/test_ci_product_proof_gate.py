@@ -27,7 +27,8 @@ def test_product_proof_runs_beside_ui_checks_with_read_only_permissions():
     assert "npm run capture:product-proof" in commands
     names = [step.get("name") for step in proof["steps"]]
     assert names.index("Restore verified dashboard") < names.index("Verify product proof without publishing")
-    assert "playwright install --with-deps chromium" in commands
+    assert "source ../scripts/ci_chromium.sh" in commands
+    assert "playwright install --with-deps chromium" in (ROOT / "scripts/ci_chromium.sh").read_text()
     assert 'PYTHON="$GITHUB_WORKSPACE/.venv/bin/python"' in commands
     assert not any(word in commands for word in ("git push", "git commit", "npm publish", "gh release"))
     assert not any(step.get("continue-on-error") for step in proof["steps"])
@@ -51,6 +52,7 @@ def test_required_ui_gate_rejects_missing_or_failed_product_proof(result):
 @pytest.mark.parametrize("mode", ["ready", "missing", "broken", "install-fails"])
 def test_capture_uses_existing_browser_libraries_only_after_launch(mode, tmp_path):
     (tmp_path / "ui").mkdir()
+    (tmp_path / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
     install = next(s["run"] for s in _jobs()["ui-product-proof"]["steps"] if s.get("name") == "Install capture dependencies")
     record = """
 set -euo pipefail
