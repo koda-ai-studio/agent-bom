@@ -1,9 +1,9 @@
 name: Full correctness matrix
 
-# Reusable: every supported interpreter runs the exhaustive four-shard plan,
+# Reusable: every supported interpreter runs the exhaustive plan,
 # then the combined Python 3.11 coverage floor. ci.yml calls it on nightly and
 # manual runs; release.yml calls it on the exact tagged commit before anything
-# publishes. Only scheduled runs limit concurrent workers.
+# publishes. Scheduled runs reserve more capacity for pull requests.
 
 on:
   workflow_call:
@@ -13,12 +13,13 @@ permissions:
 
 # Called workflows do not inherit the caller's env; keep ci.yml's values.
 env:
+  FULL_SHARDS: "24"
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # Product screenshots are recaptured at release time; release workflows enforce freshness.
   AGENT_BOM_DEFER_PRODUCT_PROOF: "1"
 
 jobs:
-  # Every interpreter runs the exhaustive four-shard plan. Combine all 3.11
+  # Every interpreter runs the exhaustive plan. Combine all 3.11
   # coverage artifacts before enforcing the unchanged repository-wide floor.
   test-main:
     name: Full correctness (Python ${{ matrix.python-version }}, shard ${{ matrix.shard }})
@@ -30,11 +31,11 @@ jobs:
     strategy:
       fail-fast: false
       # Leave headroom for PR and merge queue jobs during the nightly suite.
-      # Manual runs and release verification retain full parallelism.
+      # Keep manual and release runner demand bounded too.
       max-parallel: ${{ github.event_name == 'schedule' && 8 || 16 }}
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -50,20 +51,21 @@ jobs:
           set -euo pipefail
           SELECTION="$(mktemp)"
           trap 'rm -f "$SELECTION"' EXIT
-          uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 4 > "$SELECTION"
+          uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "$FULL_SHARDS" > "$SELECTION"
           mapfile -t TESTS < "$SELECTION"
           if [ "${#TESTS[@]}" -eq 0 ]; then
             echo "::error::shard ${{ matrix.shard }} selected no test modules" >&2
             exit 1
           fi
           WORKERS=$(uv run python scripts/ci_pytest_workers.py "${TESTS[@]}")
+          DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")
           # Collect the test root once; tests/_ci_selection.py keeps only this
           # shard's modules (one argument per module re-collects the package each time).
           export AGENT_BOM_PYTEST_SELECTION="$SELECTION"
           if [ "${{ matrix.python-version }}" = "3.11" ]; then
-            uv run pytest tests -q --tb=short --durations=50 --cov=agent_bom --cov-report= --cov-fail-under=0 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist worksteal
+            uv run pytest tests -q --tb=short --durations=50 --cov=agent_bom --cov-report= --cov-fail-under=0 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist "$DIST"
           else
-            uv run pytest tests -v --tb=short --durations=50 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist worksteal
+            uv run pytest tests -v --tb=short --durations=50 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist "$DIST"
           fi
 
       - name: Preserve successful coverage shard
@@ -96,4 +98,4 @@ jobs:
           pattern: python311-coverage-shard-*-attempt-*
           path: coverage-artifacts
       - name: Require complete combined coverage
-        run: uv run python scripts/combine_ci_coverage.py coverage-artifacts --shards 4 --attempt "${{ github.run_attempt }}"
+        run: uv run python scripts/combine_ci_coverage.py coverage-artifacts --shards "$FULL_SHARDS" --attempt "${{ github.run_attempt }}"

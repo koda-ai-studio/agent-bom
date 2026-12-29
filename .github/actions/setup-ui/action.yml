@@ -32,7 +32,7 @@ runs:
         npm config set fetch-retry-mintimeout 20000
         npm config set fetch-retry-maxtimeout 120000
         for attempt in 1 2 3; do
-          if npm install -g "npm@${NPM_VERSION}"; then
+          if npm install -g --prefer-offline "npm@${NPM_VERSION}"; then
             break
           fi
           if [ "${attempt}" = "3" ]; then

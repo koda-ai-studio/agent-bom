@@ -161,7 +161,10 @@ def test_merge_groups_and_post_merge_events_keep_full_proof() -> None:
         assert not _runs(jobs["test-main"], context)
         for name in ("test-shard", *post_merge):
             assert _runs(jobs[name], context) is not proven, (name, proven)
-    assert _full()["jobs"]["test-main"]["strategy"]["matrix"] == {"python-version": ["3.11", "3.12", "3.13", "3.14"], "shard": [0, 1, 2, 3]}
+    assert _full()["jobs"]["test-main"]["strategy"]["matrix"] == {
+        "python-version": ["3.11", "3.12", "3.13", "3.14"],
+        "shard": list(range(24)),
+    }
     alpine = _step(jobs["test-alpine"], "Run tests (musl)")["env"]["ALPINE_FULL"]
     nightly = {
         "github": SimpleNamespace(event_name="schedule"),
@@ -323,12 +326,12 @@ def test_only_scheduled_full_matrix_limits_parallelism():
     strategy = _full()["jobs"]["test-main"]["strategy"]
     assert strategy["max-parallel"] == "${{ github.event_name == 'schedule' && 8 || 16 }}"
     assert strategy["fail-fast"] is False
-    assert len(strategy["matrix"]["python-version"]) * len(strategy["matrix"]["shard"]) == 16
+    assert len(strategy["matrix"]["python-version"]) * len(strategy["matrix"]["shard"]) == 96
 
 
 def test_nightly_selection_cannot_mask_partial_planner_failure():
     run = _step(_full()["jobs"]["test-main"], "Run full correctness suite")["run"]
-    assert 'uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 4 > "$SELECTION"' in run
+    assert 'uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "$FULL_SHARDS" > "$SELECTION"' in run
     assert 'mapfile -t TESTS < "$SELECTION"' in run
     assert 'export AGENT_BOM_PYTEST_SELECTION="$SELECTION"' in run
 
@@ -340,3 +343,47 @@ def test_image_jobs_verify_checkout_before_docker_login() -> None:
         assert steps[:3] == jobs["test-shard"]["steps"][:3]
         assert steps[3]["name"] == "Authenticate Docker Hub pulls"
         assert not any(step.get("continue-on-error") for step in steps[1:])
+
+
+def test_package_build_bounds_checkout_and_verifies_tree_before_build():
+    steps = _ci()["jobs"]["build"]["steps"]
+    first, retry, verify, setup = steps[1:5]
+    assert first["timeout-minutes"] == 1 and first["continue-on-error"] is True
+    assert first["id"] == "source" and first["uses"].startswith("actions/checkout@")
+    assert retry["uses"] == first["uses"]
+    assert retry["with"] == first["with"] == {"persist-credentials": False}
+    assert retry["if"] == "steps.source.outcome == 'failure'"
+    assert verify["run"] == _ci()["jobs"]["test-shard"]["steps"][2]["run"]
+    assert verify["if"] == first["if"] == setup["if"]
+    assert setup["uses"] == "./.github/actions/setup-python"
+    assert not any(step.get("continue-on-error") for step in steps[2:])
+
+
+def test_ci_preserves_seed_locality_and_fails_on_incomplete_plans():
+    for job, name in [
+        (_full()["jobs"]["test-main"], "Run full correctness suite"),
+        (_ci()["jobs"]["test-shard"], "Run full correctness shard"),
+    ]:
+        run = _step(job, name)["run"]
+        assert 'DIST=$(uv run python scripts/ci_pytest_workers.py --distribution "${TESTS[@]}")' in run
+        assert all('--dist "$DIST"' in line for line in run.splitlines() if "uv run pytest " in line)
+        assert ' > "$SELECTION"' in run and "< <(" not in run
+        assert "trap 'rm -f \"$SELECTION\"' EXIT" in run
+
+
+def test_pinned_npm_reuses_cached_tarball_without_skipping_verification():
+    action = yaml.safe_load((ROOT / ".github/actions/setup-ui/action.yml").read_text())
+    script = _step(action["runs"], "Pin npm")["run"]
+    assert 'npm install -g --prefer-offline "npm@${NPM_VERSION}"' in script
+    assert 'if [ "${actual}" != "${NPM_VERSION}" ]' in script
+
+
+def test_full_matrix_assigns_all_modules_exactly_once_per_interpreter():
+    from scripts.pytest_ci_plan import DURATIONS_FILE, discover_test_files, load_durations, plan_shards
+
+    workflow = _full()
+    files = discover_test_files(ROOT / "tests")
+    shards = plan_shards(files, total=int(workflow["env"]["FULL_SHARDS"]), durations=load_durations(DURATIONS_FILE))
+    assert all(shards)
+    assert sorted(path for shard in shards for path in shard) == files
+    assert workflow["jobs"]["test-main"]["strategy"]["matrix"]["shard"] == list(range(len(shards)))
