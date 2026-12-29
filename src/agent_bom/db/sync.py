@@ -23,12 +23,17 @@ Usage:
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import tempfile
+import time
+import urllib.parse
 import zipfile
 from importlib import import_module
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from agent_bom import http_client
 from agent_bom.db.sync_build import open_sync_session
 from agent_bom.db.sync_common import (
     _BATCH_SIZE,
@@ -83,10 +88,6 @@ def sync_osv(
 
     Returns the number of advisories ingested.
     """
-    import os
-    import tempfile
-
-    from agent_bom.http_client import download_to_file
 
     canonical_ecosystem = _canonical_osv_ecosystem(ecosystem) if ecosystem is not None else None
     src = url or (_osv_bulk_url(canonical_ecosystem) if canonical_ecosystem else _OSV_ALL_ZIP_URL)
@@ -100,7 +101,7 @@ def sync_osv(
     count = 0
     try:
         try:
-            download_to_file(src, tmp_path, timeout=300, progress=progress)
+            http_client.download_to_file(src, tmp_path, timeout=300, progress=progress)
         except Exception as exc:
             _logger.error("Failed to download OSV export: %s", exc)
             raise
@@ -292,10 +293,6 @@ def sync_ghsa(
 
     Returns the number of advisories ingested.
     """
-    import os
-    import time
-
-    from agent_bom.http_client import fetch_json
 
     base_url = url or _GHSA_REST_URL
     _validate_sync_url(base_url, "ghsa url")
@@ -339,7 +336,7 @@ def sync_ghsa(
                 hdrs["Authorization"] = f"Bearer {token}"
 
             try:
-                advisories = fetch_json(fetch_url, timeout=30, headers=hdrs)
+                advisories = http_client.fetch_json(fetch_url, timeout=30, headers=hdrs)
             except Exception as exc:
                 # Don't silently abandon: record that this sync is incomplete so the metadata reflects degraded coverage and a
                 # reader/operator can see the gap (mirrors the NVD/Alpine sync_failed pattern).
@@ -431,6 +428,29 @@ def _backfill_targets(conn: sqlite3.Connection, rows: list[Any], *, max_entries:
     return targets
 
 
+def _apply_nvd_fields(conn: sqlite3.Connection, row_id: str, fields: dict[str, Any]) -> bool:
+    """Merge a single enrichment into the original advisory, preserving absent fields."""
+    score = fields["cvss_score"]
+    weaknesses = fields["cwe_ids"]
+    if score is None and not weaknesses:
+        return False
+
+    merged = None
+    if weaknesses:
+        row = conn.execute("SELECT cwe_ids FROM vulns WHERE id=?", (row_id,)).fetchone()
+        existing = row[0].split(",") if row and row[0] else []
+        merged = ",".join(sorted((set(existing) | set(weaknesses)) - {""}))
+
+    if score is None:
+        conn.execute("UPDATE vulns SET cwe_ids=? WHERE id=?", (merged, row_id))
+    else:
+        conn.execute(
+            "UPDATE vulns SET cvss_score=?, cvss_vector=?, severity=?, cwe_ids=COALESCE(?, cwe_ids) WHERE id=?",
+            (score, fields["cvss_vector"], fields["severity"], merged, row_id),
+        )
+    return True
+
+
 def sync_nvd(
     conn: sqlite3.Connection,
     nvd_api_key: Optional[str] = None,
@@ -460,10 +480,6 @@ def sync_nvd(
 
     Returns the number of CVEs successfully enriched.
     """
-    import os
-    import urllib.parse
-
-    from agent_bom.http_client import fetch_json
 
     base_url = url or _NVD_API_URL
     _validate_sync_url(base_url, "nvd url")
@@ -493,83 +509,34 @@ def sync_nvd(
 
     row_targets = _backfill_targets(conn, rows, max_entries=max_entries, reuse_local_scores=reuse_local_scores)
 
-    if not row_targets:
+    if row_targets:
+        _logger.info("NVD enrichment: fetching CVSS data for %d CVE-backed rows …", len(row_targets))
+    else:
         _logger.info("NVD enrichment: no CVEs missing CVSS data — nothing to do")
-        _update_sync_meta(
-            conn,
-            "nvd",
-            0,
-            {
-                "mode": "enrichment_only",
-                "candidate_rows": total_candidates,
-                "selected_rows": 0,
-                "max_entries": max_entries,
-                "cap_hit": total_candidates > max_entries,
-            },
-        )
-        return 0
 
-    _logger.info("NVD enrichment: fetching CVSS data for %d CVE-backed rows …", len(row_targets))
-
+    # The key belongs in the request header only.
+    headers = {"Accept": "application/json", **({"apiKey": api_key} if api_key else {})}
     enriched = 0
 
     for row_id, cve_id in row_targets:
         fetch_url = f"{base_url}?{urllib.parse.urlencode({'cveId': cve_id})}"
-        # NVD API 2.0 honours the key only in the apiKey header; never the URL.
-        headers = {"Accept": "application/json", **({"apiKey": api_key} if api_key else {})}
         if not limiter.acquire():
             break
         try:
-            data = fetch_json(fetch_url, timeout=30, headers=headers)
+            data = http_client.fetch_json(fetch_url, timeout=30, headers=headers)
         except Exception as exc:
             _logger.debug("NVD API error for %s: %s", cve_id, exc)
             continue
 
-        cve_items = data.get("vulnerabilities") or []
-        if not cve_items:
-            continue
+        items = data.get("vulnerabilities") or []
+        if items and _apply_nvd_fields(conn, row_id, _extract_nvd_cve_fields(items[0].get("cve") or {})):
+            enriched += 1
+            if enriched % _BATCH_SIZE == 0:
+                conn.commit()
+                _logger.debug("NVD enriched %d CVEs …", enriched)
 
-        cve_data = cve_items[0].get("cve") or {}
-        fields = _extract_nvd_cve_fields(cve_data)
-        cvss_score, cvss_vector, severity = fields["cvss_score"], fields["cvss_vector"], fields["severity"]
-        nvd_cwes = fields["cwe_ids"]
-
-        if cvss_score is None and not nvd_cwes:
-            continue
-
-        # Merge NVD CWE IDs with any existing ones (from OSV/GHSA)
-        if nvd_cwes:
-            existing_cwes_raw = conn.execute("SELECT cwe_ids FROM vulns WHERE id=?", (row_id,)).fetchone()
-            existing_cwes = set((existing_cwes_raw[0] or "").split(",")) if existing_cwes_raw and existing_cwes_raw[0] else set()
-            existing_cwes.discard("")
-            merged = list(existing_cwes | set(nvd_cwes))
-            merged_str = ",".join(sorted(merged))
-        else:
-            merged_str = None  # no update needed
-
-        if cvss_score is not None:
-            if merged_str is not None:
-                conn.execute(
-                    "UPDATE vulns SET cvss_score=?, cvss_vector=?, severity=?, cwe_ids=? WHERE id=?",
-                    (cvss_score, cvss_vector, severity, merged_str, row_id),
-                )
-            else:
-                conn.execute(
-                    "UPDATE vulns SET cvss_score=?, cvss_vector=?, severity=? WHERE id=?",
-                    (cvss_score, cvss_vector, severity, row_id),
-                )
-        elif merged_str is not None:
-            conn.execute(
-                "UPDATE vulns SET cwe_ids=? WHERE id=?",
-                (merged_str, row_id),
-            )
-        enriched += 1
-
-        if enriched % _BATCH_SIZE == 0:
-            conn.commit()
-            _logger.debug("NVD enriched %d CVEs …", enriched)
-
-    conn.commit()
+    if row_targets:
+        conn.commit()
     _update_sync_meta(
         conn,
         "nvd",
@@ -689,7 +656,6 @@ def sync_db(
 
     Returns a dict of {source: record_count}.
     """
-    import os
 
     from agent_bom.db.schema import DB_PATH
 
