@@ -41,6 +41,7 @@ import asyncio
 import base64
 import io
 import logging
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -56,6 +57,11 @@ logger = logging.getLogger(__name__)
 _IMAGE_TYPE = "image"
 _DATA_KEY = "data"
 _MIMETYPE_KEY = "mimeType"
+
+# Bound the whole response, including padding between differently sized images.
+_MAX_ENCODED_BYTES = 32 * 1024 * 1024
+_MAX_CANVAS_PIXELS = 16_777_216
+_MAX_IMAGES = 32
 
 
 @dataclass(frozen=True)
@@ -151,7 +157,13 @@ def _extract_word_boxes(img) -> list[tuple[str, tuple[int, int, int, int]]]:
     """Return [(word, bbox)] for every OCR-recognised word above the confidence floor."""
     import pytesseract
 
-    raw = pytesseract.image_to_data(img, output_type=pytesseract.Output.DICT)
+    # Cancelling the async waiter alone leaves the OCR process running.
+    try:
+        raw = pytesseract.image_to_data(img, output_type=pytesseract.Output.DICT, timeout=_visual_leak_timeout_seconds())
+    except RuntimeError as exc:
+        if exc.args == ("Tesseract process timeout",):
+            raise TimeoutError("Visual screening timed out") from None
+        raise
     out: list[tuple[str, tuple[int, int, int, int]]] = []
     words = raw.get("text", [])
     confs = raw.get("conf", [])
@@ -233,22 +245,42 @@ def _paint_redactions(img, matches: list[_Match]):
     return out
 
 
-def _decode_image_blocks(content_blocks: list[dict[str, Any]]) -> list[tuple[int, Any]]:
+def _decode_image_blocks(content_blocks: list[dict[str, Any]], *, strict: bool) -> list[tuple[int, Any]]:
     """Return decoded images plus their original content-block index."""
+    remaining = _MAX_ENCODED_BYTES
+    count = 0
+    for block in content_blocks:
+        if block.get("type") != _IMAGE_TYPE:
+            continue
+        count += 1
+        raw = block.get(_DATA_KEY)
+        if isinstance(raw, str):
+            remaining -= len(raw)
+        if count > _MAX_IMAGES or remaining < 0:
+            raise ValueError("Image response exceeds screening budget")
+
     decoded: list[tuple[int, Any]] = []
     for index, block in enumerate(content_blocks):
         if block.get("type") != _IMAGE_TYPE:
             continue
         img = _decode_image(block)
         if img is None:
+            if strict:
+                raise ValueError("Unreadable image")
+            continue
+        if getattr(img, "is_animated", False):
+            if strict:
+                raise ValueError("Multi-frame screening is unavailable")
             continue
         decoded.append((index, img))
     return decoded
 
 
-def _extract_response_word_boxes(content_blocks: list[dict[str, Any]]) -> dict[int, list[tuple[str, tuple[int, int, int, int]]]]:
+def _extract_response_word_boxes(
+    content_blocks: list[dict[str, Any]], *, strict: bool = True
+) -> dict[int, list[tuple[str, tuple[int, int, int, int]]]]:
     """OCR all image blocks in one stitched pass and map words back to each block."""
-    decoded = _decode_image_blocks(content_blocks)
+    decoded = _decode_image_blocks(content_blocks, strict=strict)
     if not decoded:
         return {}
 
@@ -257,6 +289,8 @@ def _extract_response_word_boxes(content_blocks: list[dict[str, Any]]) -> dict[i
     gap = 24
     canvas_width = max(img.width for _, img in decoded)
     canvas_height = sum(img.height for _, img in decoded) + gap * max(0, len(decoded) - 1)
+    if canvas_width * canvas_height > _MAX_CANVAS_PIXELS:
+        raise ValueError("Image canvas exceeds screening budget")
     stitched = Image.new("RGB", (canvas_width, canvas_height), color="white")
 
     placements: list[_PlacedImage] = []
@@ -302,12 +336,14 @@ def _extract_response_word_boxes(content_blocks: list[dict[str, Any]]) -> dict[i
     return words_by_block
 
 
-def _collect_matches_by_block(content_blocks: list[dict[str, Any]]) -> dict[int, list[_Match]]:
+def _collect_matches_by_block(content_blocks: list[dict[str, Any]], *, strict: bool) -> dict[int, list[_Match]]:
     """Return visual leak matches keyed by original content-block index."""
     matches_by_block: dict[int, list[_Match]] = {}
     try:
-        words_by_block = _extract_response_word_boxes(content_blocks)
+        words_by_block = _extract_response_word_boxes(content_blocks, strict=strict)
     except (OSError, RuntimeError, ValueError):
+        if strict:
+            raise
         logger.warning("OCR failed on image response; skipping")
         return {}
 
@@ -343,8 +379,21 @@ class VisualLeakDetector:
         """Emit CRITICAL/HIGH alerts per visual leak found across all image blocks."""
         if not self._enabled or not content_blocks:
             return []
+        return self._alerts(tool_name, _collect_matches_by_block(content_blocks, strict=False))
+
+    def screen(self, tool_name: str, content_blocks: list[dict[str, Any]]) -> tuple[list[Alert], list[dict[str, Any]]]:
+        """Screen once for the gateway. Propagate failures and keep matches local to this request."""
+        if not self._enabled or not content_blocks:
+            return [], content_blocks
+        matches = _collect_matches_by_block(content_blocks, strict=True)
+        if not matches:
+            return [], content_blocks
+        return self._alerts(tool_name, matches), self._redact(content_blocks, matches)
+
+    @staticmethod
+    def _alerts(tool_name: str, matches_by_block: dict[int, list[_Match]]) -> list[Alert]:
         alerts: list[Alert] = []
-        for matches in _collect_matches_by_block(content_blocks).values():
+        for matches in matches_by_block.values():
             for m in matches:
                 severity = AlertSeverity.CRITICAL if m.category == "credential_leak" else AlertSeverity.HIGH
                 alerts.append(
@@ -370,7 +419,10 @@ class VisualLeakDetector:
         """
         if not self._enabled or not content_blocks:
             return list(content_blocks)
-        matches_by_block = _collect_matches_by_block(content_blocks)
+        return self._redact(content_blocks, _collect_matches_by_block(content_blocks, strict=False))
+
+    @staticmethod
+    def _redact(content_blocks: list[dict[str, Any]], matches_by_block: dict[int, list[_Match]]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for index, block in enumerate(content_blocks):
             if block.get("type") != _IMAGE_TYPE:
@@ -382,8 +434,7 @@ class VisualLeakDetector:
                 continue
             img = _decode_image(block)
             if img is None:
-                out.append(block)
-                continue
+                raise ValueError("Unreadable redaction input")
             painted = _paint_redactions(img, matches)
             mime = block.get(_MIMETYPE_KEY, "image/png")
             new_block = dict(block)
@@ -396,9 +447,16 @@ class VisualLeakDetector:
 def _visual_leak_timeout_seconds() -> float:
     raw = os.environ.get("AGENT_BOM_VISUAL_LEAK_TIMEOUT_SECONDS", "1.5").strip()
     try:
-        return max(0.1, float(raw))
+        seconds = float(raw)
+        return max(0.1, seconds) if math.isfinite(seconds) else 1.5
     except ValueError:
         return 1.5
+
+
+async def screen_gateway_images(
+    detector: VisualLeakDetector, tool_name: str, content_blocks: list[dict[str, Any]]
+) -> tuple[list[Alert], list[dict[str, Any]]]:
+    return await asyncio.wait_for(asyncio.to_thread(detector.screen, tool_name, content_blocks), timeout=_visual_leak_timeout_seconds())
 
 
 async def run_visual_leak_check(detector: VisualLeakDetector, tool_name: str, content_blocks: list[dict[str, Any]]) -> list[Alert]:
@@ -414,6 +472,7 @@ async def run_visual_leak_redact(detector: VisualLeakDetector, content_blocks: l
 __all__ = [
     "VisualLeakDetector",
     "require_visual_leak_runtime",
+    "screen_gateway_images",
     "run_visual_leak_check",
     "run_visual_leak_redact",
     "visual_leak_runtime_health",

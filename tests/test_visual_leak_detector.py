@@ -330,3 +330,69 @@ def test_real_ocr_path_on_synthetic_png_with_aws_key():
     # and returns a list. Precision of real-world OCR is validated by the
     # integration test matrix rather than unit-level pattern counts.
     assert isinstance(alerts, list)
+
+
+def test_screening_checks_total_canvas_before_allocating(monkeypatch):
+    from agent_bom.runtime import visual_leak_detector as visual
+
+    blocks = [_img_block(_png_bytes(200, 10)), _img_block(_png_bytes(10, 200))]
+    monkeypatch.setattr(visual, "_MAX_CANVAS_PIXELS", 10_000, raising=False)
+    with patch.object(Image, "new", side_effect=AssertionError("allocated oversized canvas")):
+        with pytest.raises(ValueError, match="canvas"):
+            visual._extract_response_word_boxes(blocks)
+
+
+def test_response_budget_precedes_decode(monkeypatch):
+    from agent_bom.runtime import visual_leak_detector as visual
+
+    blocks = [_img_block(), _img_block()]
+    monkeypatch.setattr(visual, "_MAX_ENCODED_BYTES", len(blocks[0]["data"]), raising=False)
+    with patch.object(visual.base64, "b64decode", side_effect=AssertionError("decoded oversized input")):
+        with pytest.raises(ValueError, match="budget"):
+            visual._extract_response_word_boxes(blocks)
+
+
+def test_tesseract_subprocess_has_its_own_timeout(monkeypatch):
+    monkeypatch.setenv("AGENT_BOM_VISUAL_LEAK_TIMEOUT_SECONDS", "0.25")
+    with patch("pytesseract.image_to_data", side_effect=RuntimeError("Tesseract process timeout")) as invoke:
+        with pytest.raises(TimeoutError):
+            _extract_word_boxes(Image.new("RGB", (20, 20)))
+    assert invoke.call_args.kwargs["timeout"] == 0.25
+
+
+def test_strict_detector_withholds_unreadable_blocks_and_ocr_failures():
+    detector = VisualLeakDetector(enabled=True)
+    with pytest.raises(ValueError):
+        detector.screen("capture", [_img_block(), _img_block(b"invalid")])
+    with patch("agent_bom.runtime.visual_leak_detector._extract_word_boxes", side_effect=RuntimeError("unavailable")):
+        with pytest.raises(RuntimeError):
+            detector.screen("capture", [_img_block()])
+
+
+def test_screen_paints_the_exact_match_without_second_ocr():
+    blocks = [_img_block()]
+    with _ocr_words([("operator@example.com", (10, 10, 150, 50))]) as ocr:
+        alerts, screened = VisualLeakDetector(enabled=True).screen("capture", blocks)
+    ocr.assert_called_once()
+    assert alerts and alerts[0].details["bbox"] == [10, 10, 150, 50]
+    assert screened != blocks
+    with Image.open(io.BytesIO(base64.b64decode(screened[0]["data"]))) as image:
+        assert image.getpixel((30, 30)) == (0, 0, 0)
+        assert image.getpixel((30, 70)) == (255, 255, 255)
+
+
+def test_best_effort_still_screens_valid_siblings():
+    blocks = [_img_block(b"invalid"), _img_block()]
+    detector = VisualLeakDetector(enabled=True)
+    with _ocr_words([("operator@example.com", (10, 10, 150, 50))]):
+        assert detector.check("capture", blocks)
+        result = detector.redact(blocks)
+    assert result[0] == blocks[0] and result[1] != blocks[1]
+
+
+def test_gateway_rejects_multiframe_input():
+    buffer = io.BytesIO()
+    first = Image.new("RGB", (10, 10), color="white")
+    first.save(buffer, format="GIF", save_all=True, append_images=[Image.new("RGB", (10, 10), color="black")])
+    with pytest.raises(ValueError, match="Multi-frame"):
+        VisualLeakDetector(enabled=True).screen("capture", [_img_block(buffer.getvalue())])

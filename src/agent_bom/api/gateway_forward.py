@@ -300,15 +300,15 @@ async def _apply_visual_policy(
     if not isinstance(result, dict) or not isinstance(content, list) or not content:
         return None
     tool = str(extract_tool_name(context.message) or context.message.get("method", ""))
-    from agent_bom.runtime.visual_leak_detector import run_visual_leak_check, run_visual_leak_redact
+    from agent_bom.runtime.visual_leak_detector import screen_gateway_images
 
     try:
         detector = context.visual_detector()
-        alerts = await run_visual_leak_check(detector, tool, content)
+        alerts, screened = await screen_gateway_images(detector, tool, content)
         if not alerts:
             return None
         # Success is recorded only after the replacement content exists.
-        result["content"] = await run_visual_leak_redact(detector, content)
+        result["content"] = screened
     except asyncio.TimeoutError:
         return await _visual_result_unavailable(context, audit, tool, "visual_scan_timeout")
     except Exception:  # noqa: BLE001 - fail closed after an already completed tool call
