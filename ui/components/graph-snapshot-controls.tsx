@@ -19,7 +19,7 @@ export function GraphSnapshotControls({ page }: { page: GraphPageModel }) {
         value={selectedScanId}
         title={selectedSnapshotTitle}
         onChange={(event) => setSelectedScanId(event.target.value)}
-        className="graph-page-select w-64 min-w-0 max-w-full truncate sm:w-44"
+        className="graph-page-select w-64 min-w-0 max-w-full truncate sm:max-w-44 sm:basis-36 sm:grow"
       >
         {selectedScanId && selectedScanId !== currentEstateId && !snapshots.some(item => item.scan_id === selectedScanId) && <option value={selectedScanId}>{selectedScanId}</option>}
         {currentEstateId && !snapshots.some(item => item.scan_id === currentEstateId) && <option value={currentEstateId}>Current tenant estate</option>}
