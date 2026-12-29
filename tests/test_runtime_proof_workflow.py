@@ -85,3 +85,38 @@ def test_dashboard_gate_fails_closed(tmp_path: Path) -> None:
             wait_for_dashboard(result)
     result.write_text("0\n")
     wait_for_dashboard(result)
+
+
+@pytest.mark.parametrize("failure", ["", "delete", "restart", "status"])
+def test_both_restarts_complete_before_readiness_checks(failure: str) -> None:
+    from threading import Barrier
+
+    from scripts.demo.check_runtime_reconnect import restart_replicas
+
+    overlap = Barrier(2)
+    finished = set()
+    ready = set()
+
+    def command(args):
+        assert args[:3] == ["kubectl", "-n", "proof"]
+        operation = args[4] if args[3] == "rollout" else args[3]
+        if operation == "status":
+            assert finished == {"restart", "delete"}
+            ready.add(args[5])
+        else:
+            if operation == "delete":
+                assert args[4:] == ["pod", "reader", "--wait=true"]
+            else:
+                assert args[5] == "deployment/agent-bom-gateway"
+            overlap.wait(timeout=3)
+            finished.add(operation)
+        if operation == failure:
+            raise RuntimeError(operation)
+
+    if failure:
+        with pytest.raises(RuntimeError, match=failure):
+            restart_replicas(command, ["kubectl", "-n", "proof"], "reader")
+    else:
+        restart_replicas(command, ["kubectl", "-n", "proof"], "reader")
+        assert ready == {"deployment/agent-bom-api", "deployment/agent-bom-gateway"}
+    assert finished == {"restart", "delete"}

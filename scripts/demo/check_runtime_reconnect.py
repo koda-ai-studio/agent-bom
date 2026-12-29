@@ -14,6 +14,8 @@ import secrets
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -77,6 +79,16 @@ def wait_for_dashboard(status: Path, timeout: float = 600) -> None:
         time.sleep(1)
     if status.read_text().strip() != "0":
         raise RuntimeError("Dashboard build failed")
+
+
+def restart_replicas(command: Callable[[list[str]], str], kubectl: list[str], reader: str) -> None:
+    """Overlap the reader drain and gateway rollout. Both must finish before reconnect."""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        drain = pool.submit(command, [*kubectl, "delete", "pod", reader, "--wait=true"])
+        command([*kubectl, "rollout", "restart", "deployment/agent-bom-gateway"])
+        drain.result()
+    for deployment in ["agent-bom-api", "agent-bom-gateway"]:
+        command([*kubectl, "rollout", "status", "deployment/" + deployment, "--timeout=180s"])
 
 
 def main() -> None:
@@ -338,10 +350,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ag
         first = probe(writer, "read", host=pods[0]["status"]["podIP"], cursor=checkpoint)
         assert len(first["events"]) == 205
         print("Restarting the serving API pod and gateway deployment", flush=True)
-        command([*kubectl, "delete", "pod", reader, "--wait=true"])
-        command([*kubectl, "rollout", "restart", "deployment/agent-bom-gateway"])
-        for deployment in ["agent-bom-api", "agent-bom-gateway"]:
-            command([*kubectl, "rollout", "status", "deployment/" + deployment, "--timeout=180s"])
+        restart_replicas(command, kubectl, reader)
         replacement = next(pod for pod in api_pods() if pod["metadata"]["name"] != writer)
         assert replacement["metadata"]["uid"] != pods[0]["metadata"]["uid"]
         probe(writer, "call", count=7, identity_token=identity, transport_token=transport_key)

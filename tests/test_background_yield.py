@@ -11,27 +11,45 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 
 from agent_bom.api import foreground_activity, graph_warmup_slot
 from agent_bom.core import background_yield
 
 
-def _iterate_in_thread(*, background: bool, rows: int = 400, every: int = 10) -> float:
+def _iterate_in_thread(*, background: bool, clock: Callable[[], float] = time.monotonic) -> float:
     elapsed: list[float] = []
 
     def run() -> None:
-        started = time.monotonic()
+        started = clock()
         if background:
             with background_yield.background_work():
-                list(background_yield.yielding(range(rows), every=every))
+                list(background_yield.yielding(range(400), every=10))
         else:
-            list(background_yield.yielding(range(rows), every=every))
-        elapsed.append(time.monotonic() - started)
+            list(background_yield.yielding(range(400), every=10))
+        elapsed.append(clock() - started)
 
-    thread = threading.Thread(target=run)
+    thread = threading.Thread(target=run, name="yield-test-worker")
     thread.start()
     thread.join(10)
+    assert not thread.is_alive()
     return elapsed[0]
+
+
+def _assert_no_pause(monkeypatch, *, background: bool) -> None:
+    # Wall time includes unrelated runner descheduling. Charge the worker's CPU
+    # time and separately reject even a single poll on its no-wait path.
+    sleeps: list[float] = []
+    original_sleep = background_yield._sleep
+
+    def record_sleep(seconds: float) -> None:
+        if threading.current_thread().name == "yield-test-worker":
+            sleeps.append(seconds)
+        original_sleep(seconds)
+
+    monkeypatch.setattr(background_yield, "_sleep", record_sleep)
+    assert _iterate_in_thread(background=background, clock=time.thread_time) < 0.2
+    assert sleeps == []
 
 
 def test_background_work_pauses_while_requests_are_in_flight(monkeypatch) -> None:
@@ -48,7 +66,7 @@ def test_background_work_pauses_while_requests_are_in_flight(monkeypatch) -> Non
 def test_background_work_runs_freely_when_no_request_is_in_flight(monkeypatch) -> None:
     monkeypatch.setattr(background_yield, "MAX_PAUSE_SECONDS", 0.02)
     foreground_activity.reset()
-    assert _iterate_in_thread(background=True) < 0.2
+    _assert_no_pause(monkeypatch, background=True)
 
 
 def test_request_threads_never_pause(monkeypatch) -> None:
@@ -56,7 +74,7 @@ def test_request_threads_never_pause(monkeypatch) -> None:
     foreground_activity.reset()
     foreground_activity._enter()
     try:
-        assert _iterate_in_thread(background=False) < 0.2
+        _assert_no_pause(monkeypatch, background=False)
     finally:
         foreground_activity._leave()
 
