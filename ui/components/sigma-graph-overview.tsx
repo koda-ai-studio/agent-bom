@@ -525,12 +525,13 @@ export function SigmaGraphOverview({
           aria-describedby="sigma-graph-overview-text"
           data-testid="sigma-graph-overview-canvas"
         />
+        {!focused && <p className="estate-purpose">Assets by {grouping === "type" ? "type" : "environment"} · Dashes connect related groups</p>}
         {!focused && <svg ref={groupEdgesRef} className="pointer-events-none absolute inset-0 h-full w-full text-ink-tertiary" aria-hidden="true">
           {overviewConnections.map(edge => <line key={`${edge.source}:${edge.target}`} stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.25" strokeDasharray="4 5"><title>{countLabel(edge.count, "recorded relationship")} between groups</title></line>)}
         </svg>}
         <div ref={riskPinsRef} hidden={Boolean(focused)} className="pointer-events-none absolute inset-0 z-[1] overflow-hidden">
           {model.overview.topRisks.map((risk, index) => <button type="button" key={risk.id} data-testid="graph-risk-pin" title={risk.label}
-            onClick={() => selectDisplayedNode(risk.id, true)} data-preview={preview === risk.id} data-compact={risk.label.length > 20}
+            onClick={() => selectDisplayedNode(risk.id, true)} data-preview={preview === risk.id} data-compact={risk.label.length > 20 || model.overview.topRisks.filter(other => other.nodeType === risk.nodeType).length > 2}
             style={{ visibility: "hidden" }} className="estate-pin">
             <RiskRank rank={index + 1} severity={risk.severity} />
             <span className="truncate">{risk.label}</span>
@@ -570,7 +571,7 @@ export function SigmaGraphOverview({
         </div>
         {!captureMode && !focused && (
         <div className="estate-guide">
-          Dots by {grouping === "type" ? "asset type" : "environment"} · Dashes show recorded links between groups. Select an asset to reveal its connections.
+          Select an asset to reveal its connections.
           <span className="sr-only">
             Maximum overview draw budget is {LARGE_GRAPH_OVERVIEW_MAX_RENDERED_NODES.toLocaleString()} nodes and{" "}
             {LARGE_GRAPH_OVERVIEW_MAX_RENDERED_EDGES.toLocaleString()} edges.

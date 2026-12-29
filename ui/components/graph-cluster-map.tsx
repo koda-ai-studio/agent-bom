@@ -95,6 +95,19 @@ export function emphasiseBundles<E extends Pick<Edge, "source" | "target"> & { c
 /** Below this zoom the 12px card and label text drops under 11px; the camera pans instead of shrinking further. */
 const MIN_READABLE_ZOOM = 11 / 12;
 
+/** Columns already fit the available width. Only follow an expanded group vertically. */
+export function clusterViewport(box: Box, paneW: number, paneH: number, narrow: boolean, anchor?: Pick<ClusterCardNode, "position" | "height">) {
+  const fitWidth = Math.min(1, paneW / Math.max(box.width, 1));
+  const zoom = narrow ? fitWidth : Math.min(fitWidth, Math.max(paneH / Math.max(box.height, 1), MIN_READABLE_ZOOM));
+  const x = 8 + (paneW - box.width * zoom) / 2 - box.x * zoom;
+  const top = 12 - box.y * zoom;
+  const room = paneH - box.height * zoom;
+  if (!anchor || room >= 0) return { x, y: top + Math.max(0, room / 2), zoom };
+  const center = Math.max(0, (paneH - (anchor.height ?? 0) * zoom) / 2);
+  const y = Math.max(top + room, Math.min(top, 12 + center - anchor.position.y * zoom));
+  return { x, y, zoom };
+}
+
 /** Frames the map after every layout change: whole when it stays readable, otherwise from the top (or the found node) at a readable size. */
 function Camera({ layoutKey, narrow, settled, focusId, bounds }: { layoutKey: string; narrow: boolean; settled: boolean; focusId: string | null; bounds: Box }) {
   const flow = useReactFlow();
@@ -103,24 +116,9 @@ function Camera({ layoutKey, narrow, settled, focusId, bounds }: { layoutKey: st
   useEffect(() => {
     if (!settled) return;
     const frame = requestAnimationFrame(() => {
-      const nodes = flow.getNodes();
-      const box = boundsRef.current;
-      const { width, height } = box;
       const pane = document.querySelector<HTMLElement>("[data-testid='cluster-map-canvas']");
-      const paneW = (pane?.clientWidth ?? 360) - 16, paneH = (pane?.clientHeight ?? 480) - 24;
-      const fitWidth = Math.min(1, paneW / Math.max(width, 1));
-      const readable = narrow ? fitWidth : Math.min(fitWidth, Math.max(paneH / Math.max(height, 1), MIN_READABLE_ZOOM));
-      // A found node, or the group just opened, is brought into view; a tall frame shows from its top.
-      const anchor = focusId ? nodes.find(node => node.id === focusId) : undefined;
-      if (anchor) {
-        const z = readable;
-        const ax = anchor.position.x + (anchor.width ?? 0) / 2, ah = (anchor.height ?? 0) * z;
-        void flow.setViewport({ x: paneW / 2 + 8 - ax * z, y: ah > paneH ? 24 - anchor.position.y * z : paneH / 2 + 12 - (anchor.position.y + (anchor.height ?? 0) / 2) * z, zoom: z });
-        return;
-      }
-      const x = (width * readable < paneW ? (paneW - width * readable) / 2 + 8 : 8) - box.x * readable;
-      const y = (height * readable < paneH ? (paneH - height * readable) / 2 + 12 : 12) - box.y * readable;
-      void flow.setViewport({ x, y, zoom: readable });
+      const anchor = focusId ? flow.getNode(focusId) : undefined;
+      void flow.setViewport(clusterViewport(boundsRef.current, (pane?.clientWidth ?? 360) - 16, (pane?.clientHeight ?? 480) - 48, narrow, anchor));
     });
     return () => cancelAnimationFrame(frame);
   }, [flow, layoutKey, narrow, settled, focusId]);
@@ -174,7 +172,7 @@ function Summary({ view, elements }: { view: ClusterMapResponse; elements: Clust
   if (s.hidden_bundle_count) parts.push(`${s.hidden_bundle_count} omitted`);
   if (s.filtered_node_count) parts.push(`${countLabel(s.filtered_node_count, "node")} filtered out`);
   return <div data-testid="cluster-map-summary" className="cluster-summary">
-    <span>Arrows bundle recorded relationships. Expand a group to inspect its members.</span>
+    <span>Arrows bundle recorded relationships. Expand a group to see assets.</span>
     <details>
       <summary>{parts.join(" · ")}</summary>
       {countLabel(s.internal_edge_count, "relationship")} within groups · {hidden.relationships.toLocaleString()} on focus · {s.hidden_bundle_edge_count.toLocaleString()} omitted · {s.filtered_edge_count.toLocaleString()} filtered out
@@ -195,7 +193,6 @@ function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, 
   const [showAll, setShowAll] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const canvasWidth = useCanvasWidth(canvasRef);
-  // The overview wraps its columns to what fits the canvas at a readable zoom.
   // Reserve both routing gutters before choosing the number of columns.
   const layoutWidth = canvasWidth ? Math.round((canvasWidth - 16) / MIN_READABLE_ZOOM) - ROUTING_WIDTH : undefined;
   const reveal = useMemo(() => [hoverId, focusId].filter((id): id is string => Boolean(id)), [hoverId, focusId]);
@@ -251,7 +248,7 @@ function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, 
       >
         <Camera layoutKey={layoutKey + canvasWidth} narrow={narrow} settled={!motion.animating} focusId={cameraAnchor} bounds={elements.bounds} />
         <Background color={BACKGROUND_COLOR} gap={BACKGROUND_GAP} />
-        <LegibleFitControls floor={MIN_READABLE_ZOOM} fitOptions={{ padding: 0.05, maxZoom: 1 }} showInteractive={false} position="bottom-left" className={CONTROLS_CLASS} />
+        <LegibleFitControls floor={MIN_READABLE_ZOOM} fitOptions={{ padding: 0.05, maxZoom: 1 }} showInteractive={false} position="bottom-right" className={CONTROLS_CLASS} />
       </ReactFlow>}
       {bundle && <BundleReceipt bundle={bundle} labels={labels} onClose={() => setBundleId(null)} />}
     </div>

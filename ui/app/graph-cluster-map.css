@@ -110,7 +110,7 @@
 }
 .estate-risks [data-risk-label] { @apply line-clamp-2 break-words text-[13px] font-semibold leading-snug text-foreground; }
 .estate-risks [data-risk-score] { @apply text-sm font-semibold tabular-nums text-foreground; }
-.estate-risk-meta { @apply col-start-2 col-end-4 flex flex-wrap items-center gap-x-1 text-xs text-ink-secondary; }
+.estate-risk-meta { @apply col-start-2 col-end-4 flex flex-wrap items-center gap-x-2 text-xs text-ink-secondary; }
 .estate-risks [data-rank], .estate-pin [data-rank] {
   @apply inline-flex size-5 shrink-0 items-center justify-center rounded-full border-2 bg-background text-xs font-semibold tabular-nums text-foreground;
 }
@@ -145,4 +145,13 @@
   .estate-pin .truncate { @apply sr-only; }
   .estate-fit { order: -1; }
   .estate-title { order: -2; }
+}
+
+.cluster-canvas .react-flow__controls { flex-direction: row; margin: 4px; }
+.estate-risk-meta > span + span::before { content: "·"; margin-right: 0.4rem; }
+.estate-purpose { @apply pointer-events-none absolute inset-x-0 top-4 text-center text-xs text-ink-secondary; }
+.estate-stage { container-type: inline-size; }
+@container (width < 620px) {
+  .estate-purpose { @apply top-auto bottom-7 bg-background/95 py-1; }
+  .estate-guide { @apply border-0 py-1 text-center; }
 }

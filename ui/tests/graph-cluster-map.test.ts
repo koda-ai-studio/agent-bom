@@ -16,7 +16,7 @@ import {
   type ClusterMapNode,
 } from "@/lib/graph-cluster-map";
 import { LABEL_CARD_GAP, LABEL_GAP, boxesIntersect, labelDistance, orderLanes, pathCrossesBox, roundedPath, routeBundles, type Box } from "@/lib/graph-cluster-routes";
-import { toElements } from "@/components/graph-cluster-map";
+import { clusterViewport, toElements } from "@/components/graph-cluster-map";
 
 const cluster = (key: string, tier: number, extra: Partial<ClusterMapNode> = {}): ClusterMapNode => ({
   id: `@group:${key}`, kind: "cluster", cluster_key: key, label: key, tier, member_count: 3, worst_severity: "none", risky: false, expanded: false, ...extra,
@@ -326,4 +326,13 @@ describe("lane order", () => {
     // Both run upwards: the lane that starts lower goes outside.
     expect(orderLanes([{ key: "a", fromLeft: [300], toRight: [100] }, { key: "b", fromLeft: [200], toRight: [0] }])).toEqual(["b", "a"]);
   });
+});
+
+it("keeps both outside columns in view when an off-center group expands", () => {
+  const bounds = { x: -22, y: 0, width: 1148, height: 1350 };
+  const camera = clusterViewport(bounds, 1118, 646, false, { position: { x: 592, y: 0 }, height: 554 });
+  expect(bounds.x * camera.zoom + camera.x).toBeGreaterThanOrEqual(7);
+  expect((bounds.x + bounds.width) * camera.zoom + camera.x).toBeLessThanOrEqual(1127);
+  expect(camera.y).toBeGreaterThanOrEqual(12);
+  expect(camera.zoom).toBeGreaterThanOrEqual(11 / 12);
 });

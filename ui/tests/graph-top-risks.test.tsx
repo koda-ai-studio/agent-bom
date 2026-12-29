@@ -13,6 +13,7 @@ it("numbers risks by recorded rank, keeping the full denominator and unscored ro
   expect(screen.getByTestId("graph-top-risks")).toHaveTextContent("432 assets");
   expect(rows.map(row => row.querySelector("[data-rank]")?.textContent)).toEqual(["1", "2"]);
   expect(rows[0]).toHaveTextContent("KEV");
+  expect(rows[1]).not.toHaveTextContent("· policy finding");
   expect(rows[1]!.querySelector("[data-risk-score]")).toBeNull();
   fireEvent.click(screen.getByText("Second"));
   expect(onSelect).toHaveBeenCalledWith("a");
