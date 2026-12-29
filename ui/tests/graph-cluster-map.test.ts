@@ -1,3 +1,4 @@
+import { createExpandedGraphFilters, createIdentityGraphFilters } from "@/components/lineage-filter";
 import { describe, expect, it } from "vitest";
 
 import { clusterMapLayout, columnsPerBand, displayBundles, frameId, overviewBundles, routeCards } from "@/lib/graph-cluster-layout";
@@ -60,8 +61,19 @@ describe("expand, collapse and page state", () => {
 
 describe("when the grouped map leads", () => {
   it("leads the full map only when the ungrouped map would exceed one frame's budget", () => {
-    const base = { hasScan: true, groupingOff: false, unavailable: false, focusedSurface: false, scopeNavigation: false, previewing: false, elements: 242, webgl: false };
+    const base = { filters: createExpandedGraphFilters(), hasScan: true, groupingOff: false, unavailable: false, focusedSurface: false, scopeNavigation: false, previewing: false, elements: 242, webgl: false };
     expect(clusterMapEligible(base)).toBe(true);
+    const full = base.filters;
+    const withoutPackages = { ...full, layers: { ...full.layers, package: false } };
+    for (const filters of [
+      withoutPackages, createIdentityGraphFilters(), { ...full, severity: "high" }, { ...full, agentName: "etl" },
+      { ...full, vulnOnly: true }, { ...full, findingKind: "iac" }, { ...full, runtimeMode: "dynamic" },
+      { ...full, relationshipScope: "runtime" },
+    ] as const) {
+      expect(clusterMapEligible({ ...base, filters })).toBe(false);
+      expect(clusterMapEligible({ ...base, filters, webgl: true })).toBe(false);
+    }
+    expect(clusterMapEligible({ ...base, filters: { ...withoutPackages, layers: full.layers } })).toBe(true);
     expect(clusterMapEligible({ ...base, elements: CLUSTER_MAP_ELEMENT_BUDGET })).toBe(false);
     expect(clusterMapEligible({ ...base, elements: 10, webgl: true })).toBe(true);
     for (const key of ["groupingOff", "unavailable", "focusedSurface", "scopeNavigation", "previewing"] as const) expect(clusterMapEligible({ ...base, [key]: true })).toBe(false);

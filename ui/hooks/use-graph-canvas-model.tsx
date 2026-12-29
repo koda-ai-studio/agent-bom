@@ -826,6 +826,7 @@ export function useGraphCanvasModel(page: GraphPageData) {
   // The ungrouped full map draws every edge; past one frame's budget the grouped map leads instead.
   const [groupedUnavailableScan, setGroupedUnavailableScan] = useState<string | null>(null);
   const groupedMapActive = clusterMapEligible({
+    filters,
     hasScan: Boolean(selectedScanId), groupingOff: searchParams.get("grouping") === "off", unavailable: groupedUnavailableScan === selectedScanId,
     focusedSurface: Boolean(investigationMode || selectedAttackPath || selectedScenarioId || reachabilitySummary || blastRadius),
     scopeNavigation: rollupCanvasOwnsPresentation,

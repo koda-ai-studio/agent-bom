@@ -8,6 +8,7 @@
  * column risky groups lead and the rest are ordered to cross as few bundles
  * as possible. On a phone the tiers stack top to bottom instead.
  */
+import type { FilterState } from "@/components/lineage-filter";
 import type { components } from "@/lib/api-schema.generated";
 import { GRAPH_EDGE_KIND_META, isGraphEdgeKind } from "@/lib/graph-schema.generated";
 
@@ -70,6 +71,7 @@ export function bundleTitle(edge: Pick<ClusterMapEdge, "count" | "relationships"
 }
 
 export interface ClusterMapGateInput {
+  filters: FilterState;
   hasScan: boolean;
   /** `?grouping=off`: the operator asked for every edge. */
   groupingOff: boolean;
@@ -90,6 +92,11 @@ export interface ClusterMapGateInput {
 export function clusterMapEligible(input: ClusterMapGateInput): boolean {
   if (!input.hasScan || input.groupingOff || input.unavailable) return false;
   if (input.focusedSurface || input.scopeNavigation || input.previewing) return false;
+  // The cluster endpoint counts the whole snapshot. Narrowed views need the filtered topology,
+  // even when the unfiltered estate is large enough to trigger automatic grouping.
+  const f = input.filters;
+  if (f.agentName || f.severity || f.vulnOnly || f.findingKind === "iac") return false;
+  if (f.runtimeMode !== "all" || f.relationshipScope !== "all" || Object.values(f.layers).includes(false)) return false;
   return input.webgl || input.elements > CLUSTER_MAP_ELEMENT_BUDGET;
 }
 
