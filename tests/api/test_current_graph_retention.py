@@ -13,6 +13,7 @@ from agent_bom.api.store import InMemoryJobStore
 from agent_bom.graph import EntityType, UnifiedGraph, UnifiedNode
 from tests.api.test_findings_owner_sla import _completed_job
 from tests.auth_helpers import disable_trusted_proxy_env, enable_trusted_proxy_env, proxy_headers
+from tests.current_graph_builds import record_builds
 
 TENANT = "retention-tenant"
 
@@ -45,18 +46,17 @@ def estate(tmp_path, monkeypatch):
 def test_current_graph_from_evidence_older_than_retention_is_served_not_rebuilt_forever(estate, monkeypatch):
     jobs, graph_store = estate
     evidence_at = _old_scan(jobs, graph_store, days_old=181, graph_dated_by_evidence=False)
-    builds: list[str] = []
-    materialize = CurrentGraphStore._materialize
-
-    def counted(self, tenant, identity, *args, **kwargs):
-        builds.append(identity)
-        return materialize(self, tenant, identity, *args, **kwargs)
-
-    monkeypatch.setattr(CurrentGraphStore, "_materialize", counted)
+    builds = record_builds(monkeypatch, jobs, graph_store, tenant_id=TENANT)
     enable_trusted_proxy_env()
     try:
         with TestClient(app, headers=proxy_headers(tenant=TENANT)) as client:
-            responses = [client.get("/v1/graph", params={"limit": 100}) for _ in range(3)]
+            responses = [client.get("/v1/graph", params={"limit": 100})]
+            # Unrelated tenants can build while this view is live.
+            for other in ("neighbor-a", "neighbor-b"):
+                neighbor = client.get("/v1/graph", headers=proxy_headers(tenant=other))
+                assert neighbor.status_code == 200, neighbor.text
+                assert neighbor.json()["nodes"] == []
+                responses.append(client.get("/v1/graph", params={"limit": 100}))
     finally:
         disable_trusted_proxy_env()
     for response in responses:
@@ -66,6 +66,7 @@ def test_current_graph_from_evidence_older_than_retention_is_served_not_rebuilt_
         # The view keeps the age of its evidence; it is not re-dated to the build time.
         assert body["created_at"] == evidence_at
     assert len(builds) == 1, f"the current graph was rebuilt {len(builds)} times"
+    assert {response.json()["scan_id"] for response in responses} == {builds[0]}
 
 
 def test_expired_source_graph_gives_honest_partial_view_not_endless_503(estate):

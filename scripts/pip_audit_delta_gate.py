@@ -41,7 +41,20 @@ class AuditFinding:
 def load_audit(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise SystemExit(f"pip-audit did not produce {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    dependencies = data.get("dependencies") if isinstance(data, dict) else None
+    if not isinstance(dependencies, list):
+        raise SystemExit("pip-audit report is missing dependencies")
+    measured = False
+    for dep in dependencies:
+        if isinstance(dep, dict) and dep.get("skip_reason"):
+            continue
+        if not (isinstance(dep, dict) and dep.get("name") and dep.get("version") and isinstance(dep.get("vulns"), list)):
+            raise SystemExit("pip-audit report contains invalid dependencies")
+        measured = True
+    if not measured:
+        raise SystemExit("pip-audit report has no measured dependencies")
+    return data
 
 
 def actionable_findings(data: dict[str, Any]) -> list[AuditFinding]:
