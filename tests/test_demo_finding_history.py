@@ -23,8 +23,10 @@ def test_sample_history_preserves_finding_identity_and_collection_status(monkeyp
         "basis": "issue_groups",
     }
     monkeypatch.setattr("agent_bom.api.stores._get_trend_store", lambda: store)
-    monkeypatch.setattr("agent_bom.api.trend_recording.tenant_headline_posture", lambda _: {"grade": "C", "score": 65})
-    monkeypatch.setattr("agent_bom.api.trend_recording.tenant_issue_counts", lambda _: issues)
+    monkeypatch.setattr(
+        "agent_bom.api.routes.overview._build_overview",
+        lambda _: {"posture": {"grade": "C", "score": 65}, "issue_counts": issues},
+    )
     monkeypatch.setattr("agent_bom.api.stores._get_graph_store", lambda: pytest.fail("finding history must not read graph snapshots"))
     stored: list[str] = []
     monkeypatch.setattr(bootstrap, "_store_demo_scan_job", lambda report, **kwargs: stored.append(kwargs["job_id"]) or kwargs["job_id"])
