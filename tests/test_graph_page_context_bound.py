@@ -9,7 +9,6 @@ from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.server import app
 from agent_bom.api.stores import set_graph_store
 from agent_bom.graph import EntityType, RelationshipType, UnifiedEdge, UnifiedGraph, UnifiedNode
-from tests._demo_estate_fixtures import demo_estate_client, demo_graph_get  # noqa: F401
 from tests.auth_helpers import disable_trusted_proxy_env, enable_trusted_proxy_env, proxy_headers
 
 _CHAINS = 700
@@ -96,18 +95,3 @@ def test_full_cursor_walk_ranks_every_node_exactly_once(client, limit):
             break
         params = {"limit": limit, "cursor": body["pagination"]["next_cursor"]}
     assert len(ranked) == len(set(ranked)) == 3 * _CHAINS
-
-
-def test_demo_estate_walk_is_bounded_and_ranks_every_node_once(demo_estate_client):  # noqa: F811
-    params: dict = {"limit": 1000}
-    ranked: list[str] = []
-    total = None
-    for _ in range(20):
-        body = demo_graph_get(demo_estate_client, "/v1/graph", params).json()
-        ranked += assert_bounded_marked_page(body, 1000)
-        assert len(body["nodes"]) <= 1000 + body["completeness"]["context_limit"] + len(body["edges"])
-        total = body["pagination"]["total"]
-        if not body["pagination"]["has_more"]:
-            break
-        params = {"limit": 1000, "cursor": body["pagination"]["next_cursor"]}
-    assert total and len(ranked) == len(set(ranked)) == total

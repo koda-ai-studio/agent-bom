@@ -30,8 +30,16 @@ def build_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
-def test_cleanup_tick_does_not_rebuild_a_current_estate(demo_estate_client: TestClient, build_calls: list[str]) -> None:
+def test_cleanup_and_recovery_of_a_seeded_estate(
+    demo_estate_client: TestClient,
+    build_calls: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Follow one private seed through normal maintenance, upgrade and job loss."""
+    from agent_bom.api import stores as api_stores
     from agent_bom.api.server import _cleanup_tick
+    from agent_bom.demo_estate import bootstrap
+    from agent_bom.demo_estate.showcase_graph import SHOWCASE_TENANT
 
     asyncio.run(_cleanup_tick())
     asyncio.run(_cleanup_tick())
@@ -42,32 +50,28 @@ def test_cleanup_tick_does_not_rebuild_a_current_estate(demo_estate_client: Test
     assert summary["reason"] == "demo_jobs_present" and summary["rebuild_skipped"] is True
     assert summary["enterprise_contract"]["content_hash"]
 
-
-def test_changed_estate_version_reseeds(
-    demo_estate_client: TestClient,
-    build_calls: list[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from agent_bom.demo_estate import bootstrap
-
     monkeypatch.setattr(bootstrap, "DEMO_ESTATE_SEED_MARKER", ("changed",))
-    summary = maybe_bootstrap_demo_estate()
-
+    upgraded = maybe_bootstrap_demo_estate()
     assert len(build_calls) == 1
-    assert "rebuild_skipped" not in summary
-    assert summary["estate_seed_marker"] == ["changed"]
-    maybe_bootstrap_demo_estate()
+    assert "rebuild_skipped" not in upgraded
+    assert upgraded["estate_seed_marker"] == ["changed"]
+    assert maybe_bootstrap_demo_estate()["rebuild_skipped"] is True
     assert len(build_calls) == 1
 
-
-def test_lost_demo_job_reseeds(demo_estate_client: TestClient, build_calls: list[str]) -> None:
-    from agent_bom.api import stores as api_stores
-    from agent_bom.demo_estate.showcase_graph import SHOWCASE_TENANT
-
+    # Keep the upgraded marker current. Only losing jobs should trigger this rebuild.
     store = api_stores._get_store()
-    for job in list(store.list_all(tenant_id=SHOWCASE_TENANT)):
+    jobs = list(store.list_all(tenant_id=SHOWCASE_TENANT))
+    assert jobs
+    for job in jobs:
         store.delete(job.job_id, tenant_id=SHOWCASE_TENANT)
+    assert not list(store.list_all(tenant_id=SHOWCASE_TENANT))
 
-    summary = maybe_bootstrap_demo_estate()
-
-    assert build_calls and summary["seeded"] is True
+    # Recovery reads the memoized composition for the contract and the scan.
+    build_calls.clear()
+    recovered = maybe_bootstrap_demo_estate()
+    assert build_calls and recovered["seeded"] is True
+    assert recovered["estate_seed_marker"] == ["changed"]
+    assert list(store.list_all(tenant_id=SHOWCASE_TENANT))
+    build_calls.clear()
+    assert maybe_bootstrap_demo_estate()["rebuild_skipped"] is True
+    assert build_calls == []
