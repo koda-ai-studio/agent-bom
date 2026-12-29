@@ -2197,7 +2197,7 @@
       "deferred_imports": 3
     },
     "cloud/aws_inv/storage_compute.py": {
-      "broad_except": 16,
+      "broad_except": 15,
       "deferred_imports": 1
     },
     "cloud/aws_inventory.py": {

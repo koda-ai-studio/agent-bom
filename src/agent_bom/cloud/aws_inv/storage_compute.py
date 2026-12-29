@@ -6,10 +6,20 @@ import importlib
 from typing import Any
 
 from ..aws import _account_id_from_arn, _classify_policy_actions, _extract_trust_principals, _policy_actions_from_document
+from ..aws_errors import aws_error_code, aws_read_status
 from ..aws_iam_collector import collect_iam_role_usage_evidence
 from ..aws_iam_evidence import IamRoleUsageEvidence, UsageEvidenceState
+from ..collection_errors import CollectionError, CollectionStatus, collection_warning
 from ..normalization import sanitize_discovery_warning
-from ._base import _INTERNET_CIDRS, _INTERNET_IPV6, _MAX_ACCESS_ADVISOR_PAGES, _MAX_ACCESS_ADVISOR_POLLS, _iso, record_discovery_failure
+from ._base import (
+    _INTERNET_CIDRS,
+    _INTERNET_IPV6,
+    _MAX_ACCESS_ADVISOR_PAGES,
+    _MAX_ACCESS_ADVISOR_POLLS,
+    _iso,
+    build_missing_permission,
+    record_discovery_failure,
+)
 
 _FACADE = "agent_bom.cloud.aws_inventory"
 
@@ -47,16 +57,18 @@ def _discover_s3_buckets(
         arn = f"arn:aws:s3:::{name}"
         location = _seams()._bucket_location(s3, name, warnings)
         publicly_accessible = _seams()._bucket_public(s3, name, warnings, account_block=account_block)
-        tags = _seams()._bucket_tags(s3, name, warnings)
+        tags = _seams()._bucket_tags(s3, name, warnings, missing=missing)
         bucket_record = {
             "name": name,
             "arn": arn,
             "location": location,
             "publicly_accessible": publicly_accessible,
-            "tags": tags,
+            "tags": tags if isinstance(tags, dict) else {},
             "account_id": account_id or "",
             "created_at": _iso(bucket.get("CreationDate")),
         }
+        if isinstance(tags, CollectionStatus):
+            bucket_record["tag_read_status"] = tags.value
         try:
             from agent_bom.cloud.s3_data_classifier import classify_s3_bucket, s3_sampling_enabled
 
@@ -155,13 +167,31 @@ def _bucket_public(s3: Any, name: str, warnings: list[str], *, account_block: di
     return policy_exposes or acl_exposes
 
 
-def _bucket_tags(s3: Any, name: str, warnings: list[str]) -> dict[str, str]:
+def _bucket_tags(
+    s3: Any, name: str, warnings: list[str], *, missing: list[dict[str, str]] | None = None
+) -> dict[str, str] | CollectionStatus:
+    """Keep a failed read distinct from a confirmed absence of tags."""
     try:
-        tag_set = s3.get_bucket_tagging(Bucket=name).get("TagSet", [])
-    except Exception:  # noqa: BLE001
-        # NoSuchTagSet is normal (no tags) — silently skip.
-        return {}
-    return {str(t.get("Key", "")): str(t.get("Value", "")) for t in tag_set if t.get("Key")}
+        response = s3.get_bucket_tagging(Bucket=name)
+    except Exception as exc:  # broad-except: injected S3 clients do not share an SDK exception base
+        code = aws_error_code(exc)
+        if code == "NoSuchTagSet":
+            return {}
+        if code in {"AccessDenied", "AccessDeniedException"} and missing is not None:
+            missing.append(build_missing_permission(cloud="aws", permission="s3:GetBucketTagging", resource_type="S3 bucket tags"))
+        status = aws_read_status(exc)
+    else:
+        tags = response.get("TagSet") if isinstance(response, dict) else None
+        if isinstance(tags, list) and all(
+            isinstance(t, dict) and isinstance(t.get("Key"), str) and isinstance(t.get("Value"), str) for t in tags
+        ):
+            return {t["Key"]: t["Value"] for t in tags if t["Key"]}
+        status = CollectionStatus.UNAVAILABLE
+
+    warning = collection_warning("aws", "GetBucketTagging", CollectionError(status))
+    if warning not in warnings:
+        warnings.append(warning)
+    return status
 
 
 def _discover_ec2(
