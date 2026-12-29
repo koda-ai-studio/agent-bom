@@ -51,6 +51,12 @@ jobs:
           --workflow runtime-acceptance.yml
           --allow-main-ancestor
 
+      - uses: ./.github/actions/setup-python
+        with:
+          python-version: "3.13"
+      - name: Audit the full Python lock including optional integrations
+        run: uv audit --locked
+
       - name: Extract version from tag
         id: meta
         run: echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"

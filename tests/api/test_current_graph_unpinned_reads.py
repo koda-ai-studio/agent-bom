@@ -39,8 +39,11 @@ def private_build_queue(monkeypatch):
     """A held build needs a free worker, so it must not share the process-wide pool."""
     queue = current_graph_builds.CurrentBuildQueue()
     monkeypatch.setattr(current_graph_builds, "_QUEUE", queue)
-    yield queue
-    queue.executor.shutdown(wait=True)
+    # Prepared reads with no scans bypass queue.executor. Give that lane
+    # the same lifetime as the private queue, including teardown on failure.
+    with queue.executor, ThreadPoolExecutor(max_workers=1, thread_name_prefix="empty-current-graph") as empty:
+        monkeypatch.setattr(current_graph_builds, "_EMPTY_READS", empty)
+        yield queue
 
 
 def _hold_materialize(store: CurrentGraphStore) -> tuple[threading.Event, threading.Event]:
