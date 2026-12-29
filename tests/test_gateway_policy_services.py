@@ -192,6 +192,7 @@ async def test_policy_store_wait_yields_to_loop_and_preserves_tenant(monkeypatch
                 blocked()
             except RuntimeError:
                 return policy._DriftLookup(unavailable=True, reason="unavailable")
+            return policy._DriftLookup(unavailable=True, reason="unavailable")
 
         monkeypatch.setattr(policy, "_open_drift_violates_tool", unavailable)
         check = policy.apply_drift_enforcement
