@@ -839,18 +839,12 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
         )
         if not role_header and not subject:
             return None
-        if not self._trusted_proxy_secret:
-            _logger.error("AGENT_BOM_TRUST_PROXY_AUTH is enabled without AGENT_BOM_TRUST_PROXY_AUTH_SECRET")
-            return JSONResponse(
-                status_code=503,
-                content={"detail": "Trusted proxy authentication is not securely configured"},
-            )
-        if not _trusted_proxy_secret_is_strong(self._trusted_proxy_secret):
-            _logger.error("AGENT_BOM_TRUST_PROXY_AUTH_SECRET is too short for trusted proxy authentication")
-            return JSONResponse(
-                status_code=503,
-                content={"detail": "Trusted proxy authentication is not securely configured"},
-            )
+        if not self._trusted_proxy_secret or not _trusted_proxy_secret_is_strong(self._trusted_proxy_secret):
+            if self._trusted_proxy_secret:
+                _logger.error("AGENT_BOM_TRUST_PROXY_AUTH_SECRET is too short for trusted proxy authentication")
+            else:
+                _logger.error("AGENT_BOM_TRUST_PROXY_AUTH is enabled without AGENT_BOM_TRUST_PROXY_AUTH_SECRET")
+            return JSONResponse(status_code=503, content={"detail": "Trusted proxy authentication is not securely configured"})
         presented_secret = request.headers.get("x-agent-bom-proxy-secret", "").strip()
         if not hmac.compare_digest(presented_secret.encode(), self._trusted_proxy_secret.encode()):
             request.state.authentication_failed = bool(presented_secret)
