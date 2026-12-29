@@ -246,7 +246,7 @@ jobs:
           subprocess.run(["git", "add", "--", "src/agent_bom/mcp_registry.json", "site-docs/mcp-servers/index.md", *paths], check=True)
           PY
           TITLE="chore: sync MCP registry — ${NEW_COUNT} new, ${CORRECTED_COUNT} trust corrections, ${VERSION_COUNT} versions, ${CVE_COUNT} CVE updates"
-          git commit -S -m "$TITLE"
+          git commit -S --signoff -m "$TITLE"
           git push --force-with-lease origin "$BRANCH"
           DIFFSTAT="$(git diff --stat origin/main..HEAD | tr '\n' ';')"
           BODY="Automated weekly sync from the official MCP server registry.

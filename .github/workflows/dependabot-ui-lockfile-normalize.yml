@@ -108,7 +108,7 @@ jobs:
           git config user.signingkey "${pubkey_path}"
           git config commit.gpgsign true
           git add ui/package-lock.json
-          git commit -S -m "chore(ui): normalize package-lock under pinned npm"
+          git commit -S --signoff -m "chore(ui): normalize package-lock under pinned npm"
           git push \
             --force-with-lease="refs/heads/${HEAD_REF}:${HEAD_SHA}" \
             "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git" \
