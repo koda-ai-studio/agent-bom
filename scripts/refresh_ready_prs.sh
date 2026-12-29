@@ -109,10 +109,45 @@ configure_signed_commits() {
   git -C "${repo_dir}" config gpg.ssh.allowedSignersFile "${pubkey_path}.allowed"
 }
 
+# Only GitHub's exact trailer-free web update is eligible. A subject line or
+# a committer email alone cannot attest that GitHub produced the merge.
+web_update_parents() {
+  local head="$1" ref="$2"
+  # shellcheck disable=SC2016
+  gh api graphql -F sha="$head" -f owner="${REPO%%/*}" -f name="${REPO#*/}" -f query='
+    query($owner:String!, $name:String!, $sha:GitObjectID!) {
+      repository(owner:$owner,name:$name) {
+        object(oid:$sha) { ... on Commit {
+          oid message signature { isValid wasSignedByGitHub }
+          parents(first:3) { nodes { oid } }
+        } }
+      }
+    }' --jq '.data.repository.object' |
+    jq -er --arg head "$head" --arg subject "Merge branch '${BASE_BRANCH}' into ${ref}" '
+      if .oid != $head then error("Unexpected commit response")
+      elif .signature.isValid == true and .signature.wasSignedByGitHub == true and
+           .message == $subject and (.parents.nodes | length) == 2 and
+           all(.parents.nodes[]; .oid | test("^[0-9a-f]{40}$"))
+      then [.parents.nodes[].oid] | join(" ")
+      else "none" end'
+}
+
+# Reproduce the update from the fetched objects, including when main advanced
+# again. A later ordinary refresh can bring the repaired tip up to date.
+verified_update_tree() {
+  local dir="$1" head="$2" base="$3" first="$4" second="$5" tree
+  [[ "$(git -C "$dir" show -s --format=%P "$head")" == "$first $second" ]] || return 1
+  git -C "$dir" merge-base --is-ancestor "$second" "$base" || return 1
+  tree="$(git -C "$dir" merge-tree --write-tree "$first" "$second")" || return 1
+  [[ "$tree" == "$(git -C "$dir" rev-parse "$head^{tree}")" ]] || return 1
+  printf '%s\n' "$tree"
+}
+
 # The caller tests the return code in an if statement, which disables bash's
 # errexit inside these functions. Stop explicitly before publishing on failure.
 refresh_pr_with_signed_merge() (
-  local pr="$1" head_ref="$2" head_sha="$3"
+  local pr="$1" head_ref="$2" head_sha="$3" parents="$4" first second
+  local require_auto="$REQUIRE_AUTO_MERGE"
   local tmp_dir remote_url actual_head trailer tree base merge current
 
   unset SSH_AGENT_PID SSH_AUTH_SOCK
@@ -134,9 +169,21 @@ refresh_pr_with_signed_merge() (
 
   # Do not check out untrusted PR files into the signing environment.
   base="$(git -C "${tmp_dir}" rev-parse "refs/remotes/origin/${BASE_BRANCH}")" || return 1
-  tree="$(git -C "${tmp_dir}" merge-tree --write-tree "$actual_head" "$base")" || return 1
+  first="$actual_head"
+  second="$base"
+  if [[ "$parents" != none ]]; then
+    require_auto=false
+    read -r first second <<< "$parents" || return 1
+    tree="$(verified_update_tree "$tmp_dir" "$actual_head" "$base" "$first" "$second")" || {
+      echo "PR #$pr: cannot reproduce web update $actual_head. Review manually." >&2
+      return 1
+    }
+    echo "PR #$pr: replacing verified web update $actual_head with identical tree and parents."
+  else
+    tree="$(git -C "$tmp_dir" merge-tree --write-tree "$first" "$second")" || return 1
+  fi
   configure_signed_commits "${tmp_dir}" || return 1
-  merge="$(git -C "${tmp_dir}" commit-tree -S "$tree" -p "$actual_head" -p "$base" \
+  merge="$(git -C "${tmp_dir}" commit-tree -S "$tree" -p "$first" -p "$second" \
     -m "Merge ${BASE_BRANCH} into PR #${pr}" \
     -m "Signed-off-by: ${AUTOMATION_COMMIT_NAME} <${AUTOMATION_COMMIT_EMAIL}>")" || return 1
   git -C "${tmp_dir}" verify-commit "$merge" || return 1
@@ -153,13 +200,16 @@ refresh_pr_with_signed_merge() (
     query($owner:String!, $name:String!, $number:Int!) {
       repository(owner:$owner,name:$name) {
         pullRequest(number:$number) {
-          state isDraft isInMergeQueue headRefOid baseRefOid reviewDecision autoMergeRequest { enabledAt }
+          state isDraft isInMergeQueue isCrossRepository headRefName baseRefName
+          headRefOid baseRefOid reviewDecision autoMergeRequest { enabledAt }
         }
       }
     }' --jq '.data.repository.pullRequest')" || return 1
   jq -e '(.isInMergeQueue | type) == "boolean"' <<< "$current" >/dev/null || return 1
-  if ! jq -e --arg head "$actual_head" --arg base "$base" --arg auto "$REQUIRE_AUTO_MERGE" '
+  if ! jq -e --arg ref "$head_ref" --arg target "$BASE_BRANCH" \
+      --arg head "$actual_head" --arg base "$base" --arg auto "$require_auto" '
       .state == "OPEN" and .isDraft == false and .isInMergeQueue == false and
+      .isCrossRepository == false and .headRefName == $ref and .baseRefName == $target and
       .headRefOid == $head and .baseRefOid == $base and .reviewDecision == "APPROVED" and
       ($auto == "false" or .autoMergeRequest != null)' <<< "$current" >/dev/null; then
     echo "PR #${pr}: no longer eligible. Leaving the branch unchanged."
@@ -210,11 +260,6 @@ refresh_pr() {
     return 0
   fi
 
-  if [ "${REQUIRE_AUTO_MERGE}" = "true" ] && [ "${auto_merge}" != "true" ]; then
-    echo "PR #${pr}: auto-merge not enabled, skipping."
-    return 0
-  fi
-
   now="$(now_epoch)"
   updated_epoch="$(date_epoch "${updated_at}")" || return 1
   age_seconds=$((now - updated_epoch))
@@ -223,24 +268,34 @@ refresh_pr() {
     return 0
   fi
 
-  local base
+  local base parents=none
+  if [[ "${REFRESH_ONLY:-false}" == true ]]; then
+    parents="$(web_update_parents "$head_sha" "$head_ref")" || return 1
+  fi
+  if [[ "$parents" == none && "$REQUIRE_AUTO_MERGE" == true && "$auto_merge" != true ]]; then
+    echo "PR #${pr}: auto-merge not enabled, skipping."
+    return 0
+  fi
+
   base="$(base_sha)" || return 1
   missing="$(commits_missing_from_head "${head_sha}" "$base")" || return 1
   [[ "$missing" =~ ^[0-9]+$ ]] || return 1
-  if [ "${missing}" -eq 0 ]; then
+  if [[ "$parents" != none ]]; then
+    echo "PR #$pr: checking GitHub update for missing sign-off."
+  elif [ "${missing}" -eq 0 ]; then
     if [[ "${REFRESH_ONLY:-false}" == true ]]; then return 0; fi
     echo "PR #${pr}: already contains current ${BASE_BRANCH}; checking for stranded CI."
     REQUIRED_CHECKS="${REQUIRED_CHECKS}" scripts/retrigger_stranded_pr.sh "${pr}"
     return 0
+  else
+    echo "PR #${pr}: ${missing} ${BASE_BRANCH} commit(s) missing; refreshing ${head_ref}."
   fi
-
-  echo "PR #${pr}: ${missing} ${BASE_BRANCH} commit(s) missing; refreshing ${head_ref}."
   if [ "${DRY_RUN}" = "true" ]; then
     echo "PR #${pr}: dry-run, would sign and sign off a local merge."
     return 0
   fi
 
-  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}"
+  refresh_pr_with_signed_merge "${pr}" "${head_ref}" "${head_sha}" "$parents"
 }
 
 checked=0

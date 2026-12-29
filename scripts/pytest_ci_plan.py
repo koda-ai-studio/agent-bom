@@ -340,11 +340,24 @@ def _public_frontdoor_changed(path: Path) -> bool:
     }
 
 
+def _refresh_contracts(changes: Iterable[Path], tests: list[Path]) -> set[Path]:
+    inputs = {
+        "scripts/refresh_ready_prs.sh",
+        "scripts/refresh-pr-branch.sh",
+        ".github/workflows/request-signed-refresh.yml",
+        ".github/workflows/auto-retrigger-stranded.yml",
+    }
+    if any(path.as_posix() in inputs for path in changes):
+        return {path for path in tests if path.name in {"test_refresh_ready_prs.py", "test_signed_refresh_signal.py"}}
+    return set()
+
+
 def select_targeted_tests(*, changed_files: Iterable[Path], root: Path) -> list[Path]:
     """Select directly changed tests and basename matches for source modules."""
     test_root = root / "tests"
     available = discover_test_files(test_root)
-    selected: set[Path] = set()
+    changed_files = list(changed_files)
+    selected = _refresh_contracts(changed_files, available)
 
     # Extracted owners retain the original surface's contract selection as well
     # as their own basename tests.
@@ -359,7 +372,6 @@ def select_targeted_tests(*, changed_files: Iterable[Path], root: Path) -> list[
         "src/agent_bom/output/compliance_narrative_templates.py": "src/agent_bom/output/compliance_narrative.py",
         "src/agent_bom/output/compliance_narrative_findings.py": "src/agent_bom/output/compliance_narrative.py",
     }
-    changed_files = list(changed_files)
     changed_files += [Path(owner) for path in changed_files if (owner := extracted_owners.get(path.as_posix().removeprefix("./")))]
     for changed in changed_files:
         normalized = Path(changed.as_posix().removeprefix("./"))

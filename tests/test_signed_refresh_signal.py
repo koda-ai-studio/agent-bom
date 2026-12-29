@@ -12,15 +12,17 @@ def test_refresh_signal_is_unprivileged_and_handles_both_event_orders():
     text = (WORKFLOWS / "request-signed-refresh.yml").read_text()
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
     assert workflow["on"] == {
-        "pull_request": {"branches": ["main"], "types": ["auto_merge_enabled"]},
+        "pull_request": {"branches": ["main"], "types": ["auto_merge_enabled", "synchronize"]},
         "pull_request_review": {"types": ["submitted"]},
     }
     assert workflow["permissions"] == {}
     job = workflow["jobs"]["signal"]
+    assert "github.event.sender.type == 'User'" in job["if"]
     assert "permissions" not in job
     assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
     assert "github.event.review.state == 'approved'" in job["if"]
-    assert "github.event.pull_request.auto_merge" in job["if"]
+    assert "github.event.action == 'auto_merge_enabled'" in job["if"]
+    assert "github.event.action == 'synchronize'" in job["if"]
     assert "secrets." not in text and "checkout" not in text and "uses:" not in text
     assert "${{" not in job["steps"][0]["run"]
 
@@ -58,3 +60,15 @@ def test_federation_setup_lists_only_trusted_refresh_events():
     policy = runbook.split("In the App's **Workload federation** settings", 1)[1].split("The action requests", 1)[0]
     events = set(re.findall(r"`([^`]+)`", policy.split("selected", 1)[1]))
     assert events == set(workflow["on"]) == {"push", "schedule", "workflow_dispatch", "workflow_run"}
+
+
+def test_refresh_script_selects_live_git_and_workflow_contracts():
+    from scripts.pytest_ci_plan import select_targeted_tests
+
+    for path in (
+        "scripts/refresh_ready_prs.sh",
+        ".github/workflows/request-signed-refresh.yml",
+        ".github/workflows/auto-retrigger-stranded.yml",
+    ):
+        selected = select_targeted_tests(changed_files=[Path(path)], root=WORKFLOWS.parents[1])
+        assert {"test_refresh_ready_prs.py", "test_signed_refresh_signal.py"} <= {item.name for item in selected}
