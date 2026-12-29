@@ -14,6 +14,8 @@ import secrets
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -68,6 +70,27 @@ def helm_values(image: str, *, shared_delivery: bool) -> dict[str, Any]:
     }
 
 
+def wait_for_dashboard(status: Path, timeout: float = 600) -> None:
+    """Wait for CI's atomic build result before minting a browser session."""
+    deadline = time.monotonic() + timeout
+    while not status.is_file():
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Dashboard build result missing")
+        time.sleep(1)
+    if status.read_text().strip() != "0":
+        raise RuntimeError("Dashboard build failed")
+
+
+def restart_replicas(command: Callable[[list[str]], str], kubectl: list[str], reader: str) -> None:
+    """Overlap the reader drain and gateway rollout. Both must finish before reconnect."""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        drain = pool.submit(command, [*kubectl, "delete", "pod", reader, "--wait=true"])
+        command([*kubectl, "rollout", "restart", "deployment/agent-bom-gateway"])
+        drain.result()
+    for deployment in ["agent-bom-api", "agent-bom-gateway"]:
+        command([*kubectl, "rollout", "status", "deployment/" + deployment, "--timeout=180s"])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kubeconfig", type=Path, required=True)
@@ -75,6 +98,7 @@ def main() -> None:
     parser.add_argument("--shared-delivery", action="store_true", help="Qualify two gateway pods with Postgres audit leases")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ui-root", type=Path, help="Built standalone UI with Playwright dependencies; enables real browser proof")
+    parser.add_argument("--ui-status", type=Path, help="Optional atomic dashboard build result from CI")
     args = parser.parse_args()
     kube = ["kubectl", "--kubeconfig", str(args.kubeconfig)]
 
@@ -326,10 +350,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ag
         first = probe(writer, "read", host=pods[0]["status"]["podIP"], cursor=checkpoint)
         assert len(first["events"]) == 205
         print("Restarting the serving API pod and gateway deployment", flush=True)
-        command([*kubectl, "delete", "pod", reader, "--wait=true"])
-        command([*kubectl, "rollout", "restart", "deployment/agent-bom-gateway"])
-        for deployment in ["agent-bom-api", "agent-bom-gateway"]:
-            command([*kubectl, "rollout", "status", "deployment/" + deployment, "--timeout=180s"])
+        restart_replicas(command, kubectl, reader)
         replacement = next(pod for pod in api_pods() if pod["metadata"]["name"] != writer)
         assert replacement["metadata"]["uid"] != pods[0]["metadata"]["uid"]
         probe(writer, "call", count=7, identity_token=identity, transport_token=transport_key)
@@ -369,6 +390,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ag
             report["shared_delivery_failover"] = {"killed_pod": owner, "recovered_events": 1, "duplicates": 0}
             events += recovered["events"]
         if args.ui_root:
+            if args.ui_status:
+                wait_for_dashboard(args.ui_status)
             print("Verifying authenticated browser themes, mobile layout and live transport reconnect", flush=True)
             cookie = probe(writer, "cookie", role="admin")
             redactions.append(cookie["value"])

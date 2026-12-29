@@ -388,3 +388,13 @@ def test_full_matrix_assigns_all_modules_exactly_once_per_interpreter():
     assert all(shards)
     assert sorted(path for shard in shards for path in shard) == files
     assert workflow["jobs"]["test-main"]["strategy"]["matrix"]["shard"] == list(range(len(shards)))
+
+
+def test_version_alignment_fetches_tag_commits_without_historical_file_contents() -> None:
+    steps = _ci()["jobs"]["version-check"]["steps"]
+    checkout = steps[0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"]["fetch-tags"] is True
+    assert checkout["with"]["filter"] == "blob:none"
+    verify = next(step["run"] for step in steps if "scripts/check_version_alignment.py" in step.get("run", ""))
+    assert 'git rev-parse --verify "refs/tags/v$(cat PUBLISHED_VERSION)^{commit}"' in verify
