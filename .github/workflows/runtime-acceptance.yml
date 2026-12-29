@@ -13,6 +13,7 @@ on:
       - 'deploy/helm/**'
       - 'deploy/runtime/**'
       - 'scripts/demo/*runtime*'
+      - 'scripts/ci_chromium.sh'
       - 'tests/api/test_gateway_runtime_acceptance.py'
       - 'tests/test_runtime_proof_workflow.py'
   push:
@@ -79,7 +80,7 @@ jobs:
             cp -R .next/static .next/standalone/.next/static
             mkdir -p .next/standalone/public
             cp -R public/. .next/standalone/public/
-            npx playwright install --with-deps chromium
+            source ../scripts/ci_chromium.sh
           ) &
           dashboard=$!
           docker build --build-arg AGENT_BOM_EXTRAS=api,postgres -t agent-bom:runtime-acceptance . &

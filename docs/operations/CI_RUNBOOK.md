@@ -139,7 +139,7 @@ successful merge-group run of its SHA (an admin merge, a lookup failure).
 | Full matrix: Python 3.11/3.12/3.13/3.14 in 24 shards each + combined 3.11 coverage floor (`full-correctness.yml`) | no | no | no | no | yes | yes, before publishing |
 | Graph performance, Output scale performance, Extra-gated SDK smoke | yes | yes | no | yes | yes | - |
 | Postgres Integration Contract (live RLS, migrations, schema parity) | yes | yes | no | yes | yes | - |
-| Test (Alpine/musl, shard N) | subset | subset | full in 4 shards on dependency changes | subset on Python changes; full in 4 shards on dependency changes | full in 4 shards nightly, subset manual | - |
+| Test (Alpine/musl, shard N, at most 4 concurrent jobs with 2 workers each for full runs) | subset | subset | full in 24 shards on dependency changes | subset on Python changes; full in 24 shards on dependency changes | full in 24 shards nightly, subset manual | - |
 | Docker (multi-arch) + image scans | no | no | yes | yes | nightly only | container gate |
 | UI E2E (Playwright in 12 shards, bundle budget) | yes | yes | no | yes | yes | - |
 | UI container smoke | yes | yes | no | yes | yes | - |

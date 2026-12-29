@@ -30,8 +30,13 @@ npx() {
     await_file ../shared
     await_file ../local
   fi
-  echo "$*" > ../playwright
+  echo "$*" >> ../playwright
+  if [[ "$*" == *--with-deps* ]]; then touch ../fallback; fi
   [[ "$FAIL" != dashboard ]]
+}
+node() {
+  echo probe >> ../launches
+  [[ "$FAIL" != launch ]] && [[ "$FAIL" != missing || -f ../fallback ]]
 }
 python3() {
   local mode=local
@@ -44,12 +49,15 @@ python3() {
 """
 
 
-@pytest.mark.parametrize("failure", ["", "image", "cluster", "dashboard", "shared", "local"])
+@pytest.mark.parametrize("failure", ["", "image", "cluster", "dashboard", "shared", "local", "launch", "missing"])
 def test_concurrent_runtime_evidence_requires_every_child(tmp_path: Path, failure: str) -> None:
     steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["helm-runtime"]["steps"]
     runs = [s["run"] for s in steps if "check_runtime_reconnect.py" in s.get("run", "")]
     assert len(runs) == 1
     (tmp_path / "ui").mkdir()
+    (tmp_path / "scripts").mkdir()
+    helper = ROOT / "scripts/ci_chromium.sh"
+    (tmp_path / "scripts/ci_chromium.sh").symlink_to(helper)
     result = subprocess.run(
         ["bash", "-c", STUBS + runs[0]],
         cwd=tmp_path,
@@ -57,18 +65,23 @@ def test_concurrent_runtime_evidence_requires_every_child(tmp_path: Path, failur
         timeout=10,
         check=False,
     )
-    assert (result.returncode == 0) == (not failure)
+    assert (result.returncode == 0) == (failure in {"", "missing"})
     assert (tmp_path / "playwright").exists()
     if failure in {"cluster", "image"}:
         assert not (tmp_path / "shared").exists() and not (tmp_path / "local").exists()
         return
     (status,) = tmp_path.glob("acceptance.*/ui")
-    assert status.read_text().strip() == ("1" if failure == "dashboard" else "0")
+    assert status.read_text().strip() == ("1" if failure in {"dashboard", "launch"} else "0")
     assert f"--ui-status {status}" in (tmp_path / "local").read_text()
     assert all((tmp_path / f"{mode}.done").is_file() for mode in ("local", "shared"))
     assert "--ui-root" in (tmp_path / "local").read_text()
     assert "--shared-delivery" in (tmp_path / "shared").read_text()
-    assert "install --with-deps chromium" in (tmp_path / "playwright").read_text()
+    installs = ["playwright install chromium --only-shell"]
+    if failure in {"launch", "missing"}:
+        installs.append("playwright install --with-deps chromium --only-shell")
+    assert (tmp_path / "playwright").read_text().splitlines() == installs
+    if failure != "dashboard":
+        assert (tmp_path / "launches").read_text().splitlines() == ["probe"] * len(installs)
     assert (tmp_path / "npm.calls").read_text().splitlines() == ["ci", "run verify:toolchain", "run build"]
     assert any(step.get("if") == "always()" and "kind delete cluster" in step["run"] for step in steps)
 

@@ -2833,7 +2833,8 @@
      "publicly_accessible": false,
      "tags": {},
      "account_id": "",
-     "created_at": ""
+     "created_at": "",
+     "tag_read_status": "unavailable"
     }
    ],
    "instances": [],
@@ -2863,7 +2864,9 @@
    "route_tables": [],
    "network_acls": [],
    "ip_addresses": [],
-   "warnings": [],
+   "warnings": [
+    "aws:GetBucketTagging:unavailable: Provider read failed or returned invalid data; retry or check availability. Assessment incomplete."
+   ],
    "missing_permissions": [],
    "discovery_envelope": {
     "envelope_version": 1,
