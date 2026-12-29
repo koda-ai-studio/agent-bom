@@ -18,9 +18,9 @@ uvx agent-bom registry search <server>
 - **Risk level** describes what a server's tools can do (write files, run commands, reach cloud or data services), not a vulnerability. Package CVEs are reported by a scan.
 - **Credential variables** are inferred from the server's documentation and configuration; confirm them against your own setup.
 - **Manually verified** entries were checked against the server's source by a maintainer.
-- The registry also holds **1442 servers** synced from public MCP registries without a risk review yet. They are searchable with `agent-bom registry search`.
+- The registry also holds **1485 servers** synced from public MCP registries without a risk review yet. They are searchable with `agent-bom registry search`.
 
-Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-studio/agent-bom/issues/new?template=inaccurate_finding.yml).
+Registry updated 2026-12-28. [Suggest a correction](https://github.com/koda-ai-studio/agent-bom/issues/new?template=inaccurate_finding.yml).
 
 ## High risk (40)
 
@@ -191,7 +191,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Filesystem
 
-`@modelcontextprotocol/server-filesystem` (npm, 2.5.0)
+`@modelcontextprotocol/server-filesystem` (npm, 2.6.0)
 
 - **Why high:** write_file and create_directory grant full filesystem write access within configured paths.
 - **Category:** filesystem
@@ -290,7 +290,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### OpenClaw
 
-`openclaw` (npm, 2026.12.17)
+`openclaw` (npm, 2026.12.22)
 
 - **Why high:** Full system access including filesystem, browser, code execution, and multi-channel messaging via OPENAI_API_KEY and ANTHROPIC_API_KEY. Credential exposure enables complete agent takeover.
 - **Category:** ai-agent
@@ -422,7 +422,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Supabase
 
-`@supabase/mcp-server-supabase` (npm, 0.22.0)
+`@supabase/mcp-server-supabase` (npm, 0.23.0)
 
 - **Why high:** Executes raw SQL and manages Edge Functions via SUPABASE_SERVICE_ROLE_KEY. Key exposure enables full database and serverless function control.
 - **Category:** database
@@ -501,7 +501,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Atlassian
 
-`mcp-atlassian` (pypi, 0.24.10)
+`mcp-atlassian` (pypi, 0.25.2)
 
 - **Why medium:** Read/write access to Jira and Confluence via ATLASSIAN_API_TOKEN. Token exposure enables workspace-wide access.
 - **Category:** project-management
@@ -633,7 +633,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Fetch (Python)
 
-`mcp-server-fetch` (pypi, 2026.12.18)
+`mcp-server-fetch` (pypi, 2026.12.25)
 
 - **Why medium:** Can fetch arbitrary HTTP URLs, enabling SSRF and internal network probing. No credential storage but network access is unbounded.
 - **Category:** web
@@ -666,7 +666,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Git
 
-`mcp-server-git` (pypi, 2026.12.18)
+`mcp-server-git` (pypi, 2026.12.25)
 
 - **Why medium:** Read/write access to local Git repositories. Can commit and push code changes without credential exposure.
 - **Category:** developer-tools
@@ -842,7 +842,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Qdrant
 
-`mcp-server-qdrant` (pypi, 0.8.1)
+`mcp-server-qdrant` (pypi, 0.9.0)
 
 - **Why medium:** Read/write access to Qdrant vector database via QDRANT_API_KEY. Token exposure enables vector data manipulation.
 - **Category:** vector-db
@@ -886,7 +886,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Resend
 
-`resend-mcp` (npm, 2.39.2)
+`resend-mcp` (npm, 2.41.0)
 
 - **Why medium:** Sends emails from your Resend-verified domains via RESEND_API_KEY. Key exposure enables email spoofing from your domain.
 - **Category:** communication
@@ -1042,7 +1042,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### DuckDuckGo
 
-`duckduckgo-mcp-server` (pypi, 0.7.0)
+`duckduckgo-mcp-server` (pypi, 0.8.0)
 
 - **Why low:** Local search proxy only. No credential exposure or write capability.
 - **Category:** search
@@ -1053,7 +1053,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Everything
 
-`@modelcontextprotocol/server-everything` (npm, 2.5.0)
+`@modelcontextprotocol/server-everything` (npm, 2.5.1)
 
 - **Why low:** Demo/testing server with no real-world side effects. No credential exposure or network access.
 - **Category:** testing
@@ -1207,7 +1207,7 @@ Registry updated 2026-12-21. [Suggest a correction](https://github.com/koda-ai-s
 
 ### Time
 
-`mcp-server-time` (pypi, 2026.12.18)
+`mcp-server-time` (pypi, 2026.12.25)
 
 - **Why low:** Local computation only. No credential exposure or network access.
 - **Category:** utilities
