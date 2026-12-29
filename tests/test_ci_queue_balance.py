@@ -196,3 +196,22 @@ def test_slow_rebuild_shard_does_not_repeat_the_recorded_cluster():
     loads = [sum(observed.get(path.relative_to(ROOT).as_posix(), 0) for path in shard) for shard in shards]
     # Distribute at least a third of the former cluster to other runners.
     assert max(loads) <= sum(observed.values()) * 2 / 3, loads
+
+
+def test_queue_rebuilds_do_not_concentrate_on_one_runner():
+    from scripts.pytest_ci_plan import DURATIONS_FILE, discover_test_files, load_durations, plan_shards
+
+    # Four independent database setups on shard 6 in queue run 52593543501.
+    # Keep the mutation and configuration boundaries, spread their cost.
+    expensive = {
+        "tests/test_demo_estate_suppression_parity.py",
+        "tests/test_demo_estate_cis_single_source.py",
+        "tests/api/test_posture_counts_precompute.py",
+        "tests/test_demo_estate_vuln_db_isolation.py",
+    }
+    files = discover_test_files(ROOT / "tests")
+    shards = plan_shards(files, total=18, durations=load_durations(DURATIONS_FILE))
+    assert sorted(path for shard in shards for path in shard) == sorted(files)
+    groups = [expensive.intersection(path.relative_to(ROOT).as_posix() for path in shard) for shard in shards]
+    assert set().union(*groups) == expensive
+    assert max(map(len, groups)) <= 2, groups
