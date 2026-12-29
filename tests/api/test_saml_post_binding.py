@@ -6,6 +6,7 @@ import base64
 import json
 import zlib
 from datetime import datetime, timedelta, timezone
+from ipaddress import IPv6Address
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
@@ -62,6 +63,17 @@ def _app() -> FastAPI:
     return app
 
 
+def _peer() -> tuple[str, int]:
+    # Durable rate counters survive fixture teardown. Keep one address per browser.
+    return str(IPv6Address(bytes.fromhex("20010db8") + uuid4().bytes[:12])), 50000
+
+
+def _mock_response() -> str:
+    # Separate logins must have distinct replay digests even on a shared database.
+    # The prefix guarantees "+" and "/" for the form-encoding check.
+    return base64.b64encode(b"\xfb\xff\xff" + uuid4().bytes).decode("ascii")
+
+
 @pytest.fixture
 def client(store, monkeypatch: pytest.MonkeyPatch):
     for name, value in SAML_ENV.items():
@@ -70,7 +82,7 @@ def client(store, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("AGENT_BOM_AUTH_SESSION_ATTEMPTS_PER_MINUTE", "1000")
     monkeypatch.delenv("AGENT_BOM_SAML_ALLOW_IDP_INITIATED", raising=False)
     monkeypatch.setattr("agent_bom.api.saml.saml_runtime_available", lambda: True)
-    with TestClient(_app(), base_url="https://agent-bom.example.test", follow_redirects=False) as test_client:
+    with TestClient(_app(), base_url="https://agent-bom.example.test", follow_redirects=False, client=_peer()) as test_client:
         yield test_client
 
 
@@ -158,12 +170,12 @@ def test_plain_http_is_local_only_and_uses_a_separate_cookie(store, verified: li
     monkeypatch.setenv("AGENT_BOM_SAML_SP_ACS_URL", "http://localhost:8422/v1/auth/saml/login")
     monkeypatch.setenv("AGENT_BOM_BROWSER_SESSION_SIGNING_KEY", "synthetic-" + "saml-binding-signing-key")
     monkeypatch.setattr("agent_bom.api.saml.saml_runtime_available", lambda: True)
-    with TestClient(_app(), base_url="http://localhost:8422", follow_redirects=False) as local:
+    with TestClient(_app(), base_url="http://localhost:8422", follow_redirects=False, client=_peer()) as local:
         response = local.get(START)
         cookie = next(c for c in response.headers.get_list("set-cookie") if c.startswith(f"{SAML_LOGIN_COOKIE_LOCAL}="))
         assert "samesite=lax" in cookie.lower() and "secure" not in cookie.lower()
         relay = parse_qs(urlsplit(response.headers["location"]).query)["RelayState"][0]
-        assert _post_form(local, SAMLResponse="assertion", RelayState=relay).status_code == 303
+        assert _post_form(local, SAMLResponse=_mock_response(), RelayState=relay).status_code == 303
 
         monkeypatch.setattr("agent_bom.api.middleware._production_or_clustered_control_plane", lambda: True)
         assert local.get(START).status_code == 503, "production never downgrades the login cookie"
@@ -185,12 +197,13 @@ def test_https_ignores_the_local_cookie(client: TestClient, verified: list) -> N
 def test_bound_form_post_starts_a_browser_session(client: TestClient, verified: list, store: KeyStore) -> None:
     relay, request_id = _start(client)
     # A base64 "+" must survive urlencoding exactly as a browser form sends it.
-    response = _post_form(client, SAMLResponse="abc+def/==", RelayState=relay)
+    assertion = _mock_response()
+    response = _post_form(client, SAMLResponse=assertion, RelayState=relay)
 
     assert response.status_code == 303, response.text
     assert response.headers["location"] == "/"
     assert response.headers["cache-control"] == "no-cache, no-store"
-    assert verified == [("abc+def/==", relay, request_id)]
+    assert verified == [(assertion, relay, request_id)]
     assert "abom_" not in response.text, "the session key must not be rendered into the browser"
     assert _login_cookie_cleared(response)
     cookies = response.headers.get_list("set-cookie")
@@ -209,7 +222,7 @@ def test_bound_form_post_starts_a_browser_session(client: TestClient, verified: 
 
 def test_form_session_ends_when_its_short_lived_key_is_gone(client: TestClient, verified: list, store: KeyStore) -> None:
     relay, _request_id = _start(client)
-    assert _post_form(client, SAMLResponse="assertion", RelayState=relay).status_code == 303
+    assert _post_form(client, SAMLResponse=_mock_response(), RelayState=relay).status_code == 303
     assert client.get("/v1/auth/me").status_code == 200
 
     key = store.list_keys("tenant-alpha")[0]
@@ -240,7 +253,8 @@ def test_invalid_assertion_is_refused_and_clears_the_login(client: TestClient, v
 def test_relay_state_is_never_a_redirect_target_and_a_mismatch_burns_nothing(client: TestClient, verified: list, hostile: str) -> None:
     relay, _request_id = _start(client)
 
-    response = _post_form(client, SAMLResponse="assertion", RelayState=hostile)
+    assertion = _mock_response()
+    response = _post_form(client, SAMLResponse=assertion, RelayState=hostile)
 
     assert response.status_code == 401
     assert "location" not in response.headers
@@ -248,7 +262,7 @@ def test_relay_state_is_never_a_redirect_target_and_a_mismatch_burns_nothing(cli
     assert verified == []
 
     # The real login is still open: its one-time nonce was not spent by the mismatch.
-    assert _post_form(client, SAMLResponse="assertion", RelayState=relay).status_code == 303
+    assert _post_form(client, SAMLResponse=assertion, RelayState=relay).status_code == 303
 
 
 def test_form_attempts_share_the_session_rate_limit(client: TestClient, verified: list, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -354,12 +368,13 @@ def test_oversized_form_is_refused_before_parsing(client: TestClient, verified: 
 def test_json_contract_is_unchanged_and_never_touches_the_login_cookie(client: TestClient, verified: list) -> None:
     relay = client.post("/v1/auth/saml/relay-state").json()["relay_state"]
 
-    response = client.post(ACS, json={"saml_response": "assertion", "relay_state": relay})
+    assertion = _mock_response()
+    response = client.post(ACS, json={"saml_response": assertion, "relay_state": relay})
 
     assert response.status_code == 201, response.text
     assert response.json()["raw_key"].startswith("abom_")
     assert "set-cookie" not in response.headers
-    assert verified == [("assertion", relay, None)]
+    assert verified == [(assertion, relay, None)]
 
 
 @pytest.mark.parametrize(
@@ -396,7 +411,7 @@ def test_cross_site_json_cannot_start_a_browser_session(client: TestClient, veri
 
 def test_an_existing_session_on_another_route_keeps_its_csrf_checks(client: TestClient, verified: list) -> None:
     relay, _request_id = _start(client)
-    assert _post_form(client, SAMLResponse="assertion", RelayState=relay).status_code == 303
+    assert _post_form(client, SAMLResponse=_mock_response(), RelayState=relay).status_code == 303
 
     # The IdP's cross-site origin opens the ACS alone: session-authenticated writes stay refused.
     forged = client.post("/v1/auth/keys", content="a=b", headers={**FORM, **IDP_ORIGIN})
@@ -405,7 +420,7 @@ def test_an_existing_session_on_another_route_keeps_its_csrf_checks(client: Test
 
     # A signed-in browser returning through the IdP is not stopped at the ACS.
     relay, _request_id = _start(client)
-    assert _post_form(client, SAMLResponse="again", RelayState=relay).status_code == 303
+    assert _post_form(client, SAMLResponse=_mock_response(), RelayState=relay).status_code == 303
 
 
 def test_openapi_documents_the_start_route_and_both_bindings_on_the_real_app() -> None:
