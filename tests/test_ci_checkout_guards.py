@@ -16,6 +16,7 @@ SPARSE = ["ui-standalone", "ui-e2e-shard"]
         ("ci", DASHBOARD + SPARSE + ["test-shard"]),
         ("full-correctness", ["test-main", "test-coverage"]),
         ("runtime-acceptance", ["helm-runtime"]),
+        ("codeql", ["analyze-python", "analyze-actions"]),
     ],
 )
 def test_verified_source_precedes_local_code_and_cannot_mask_failures(workflow, jobs):
