@@ -9,7 +9,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { Sparkles } from "lucide-react";
 
 import { GraphLegend } from "@/components/graph-chrome";
-import { GraphTopRisks } from "@/components/graph-top-risks";
+import { GraphTopRisks, RiskRank } from "@/components/graph-top-risks";
 import { GraphTextAlternative } from "@/components/graph-text-alternative";
 import type { LineageNodeData } from "@/components/lineage-nodes";
 import { useGraphCanvasPalette } from "@/lib/graph-canvas-theme";
@@ -112,6 +112,7 @@ export function SigmaGraphOverview({
   const controlsRef = useRef<HTMLDetailsElement | null>(null);
   const groupEdgesRef = useRef<SVGSVGElement | null>(null);
   const groupLabelsRef = useRef<HTMLDivElement | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const riskPinsRef = useRef<HTMLDivElement | null>(null);
   const palette = useGraphCanvasPalette();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -297,7 +298,7 @@ export function SigmaGraphOverview({
               // Parent focus marks unrelated nodes hidden; retain them as faded context here.
               hidden: selectedNodeIdRef.current ? false : data.hidden,
               highlighted: selected,
-              size: selected ? 7 : data.topRisk || neighbor ? 5.5 : 3.2,
+              size: selected ? 7 : data.topRisk || neighbor ? 6 : currentModel.current.overview.nodes.length > 500 ? 3.2 : 4.2,
               zIndex: selected ? 4 : data.zIndex,
               ...(dimmedBySelection ? { color: palette.stage, size: 0.5 } : {}),
             };
@@ -339,7 +340,7 @@ export function SigmaGraphOverview({
           });
           const placed: OverlayBox[] = [];
           // The legend and asset-type controls sit in the top band of the stage.
-          const stage = { width: dimensions.width, height: dimensions.height, top: 52 };
+          const stage = { width: dimensions.width, height: dimensions.height - 38, top: 52 };
           const toBox = (x: number, y: number, width: number, height: number): OverlayBox => ({ left: x, top: y, right: x + width, bottom: y + height });
           // Named risks claim their space first; a group count can move or wait for zoom, these are the first reading.
           model.overview.topRisks.forEach((risk, index) => {
@@ -449,7 +450,7 @@ export function SigmaGraphOverview({
       }`}
       data-testid="sigma-graph-overview"
     >
-      <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline bg-background/95 px-3 py-1.5 text-xs text-ink-secondary">
+      <div className="estate-toolbar">
         <span className="inline-flex w-fit shrink-0 items-center gap-1.5 text-xs font-semibold text-foreground">
           <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />
           Estate map
@@ -460,7 +461,7 @@ export function SigmaGraphOverview({
         </span>
         {isBudgeted && <details className="relative">
           <summary className="cursor-pointer">Partial overview</summary>
-          <p className={POPOVER}>Lower-signal items are omitted from this overview; use search, filters, or drill-in for exact detail. Connections appear when an asset is selected.</p>
+          <p className={POPOVER}>Only a subset fits on the map. Search or filter to inspect other assets.</p>
         </details>}
         <details className="relative">
           <summary className="cursor-pointer">Graph summary</summary>
@@ -509,7 +510,7 @@ export function SigmaGraphOverview({
         </details>
       </div>}
       <div className="flex min-h-0 flex-1 max-sm:flex-col">
-      {!focused && <GraphTopRisks risks={model.overview.topRisks} loaded={model.overview.sourceNodeCount} onSelect={id => selectDisplayedNode(id, true)} />}
+      {!focused && <GraphTopRisks onPreview={setPreview} risks={model.overview.topRisks} loaded={model.overview.sourceNodeCount} onSelect={id => selectDisplayedNode(id, true)} />}
       <div className="relative min-h-[20rem] min-w-0 flex-1 bg-background" {...wheelGate.handlers}>
         <WheelZoomHint visible={wheelGate.hintVisible} />
         <div
@@ -521,17 +522,18 @@ export function SigmaGraphOverview({
           data-testid="sigma-graph-overview-canvas"
         />
         {!focused && <svg ref={groupEdgesRef} className="pointer-events-none absolute inset-0 h-full w-full text-ink-tertiary" aria-hidden="true">
-          {overviewConnections.map(edge => <line key={`${edge.source}:${edge.target}`} stroke="currentColor" strokeOpacity="0.25" strokeWidth="1" strokeDasharray="3 5"><title>{countLabel(edge.count, "recorded relationship")} between groups</title></line>)}
+          {overviewConnections.map(edge => <line key={`${edge.source}:${edge.target}`} stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.25" strokeDasharray="4 5"><title>{countLabel(edge.count, "recorded relationship")} between groups</title></line>)}
         </svg>}
         <div ref={riskPinsRef} hidden={Boolean(focused)} className="pointer-events-none absolute inset-0 z-[1] overflow-hidden">
-          {model.overview.topRisks.map(risk => <button type="button" key={risk.id} data-testid="graph-risk-pin" title={risk.label} onClick={() => selectDisplayedNode(risk.id)}
-            style={{ visibility: "hidden" }} className="pointer-events-auto absolute left-0 top-0 flex max-w-44 items-center gap-1.5 rounded border border-outline bg-surface px-1.5 py-0.5 text-left text-xs font-medium text-foreground shadow-sm">
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: `var(--severity-ring-${risk.severity ?? "none"}, var(--severity-none))` }} />
+          {model.overview.topRisks.map((risk, index) => <button type="button" key={risk.id} data-testid="graph-risk-pin" title={risk.label}
+            onClick={() => selectDisplayedNode(risk.id, true)} data-preview={preview === risk.id}
+            style={{ visibility: "hidden" }} className="estate-pin">
+            <RiskRank rank={index + 1} severity={risk.severity} />
             <span className="truncate">{risk.label}</span>
           </button>)}
         </div>
         <div ref={groupLabelsRef} hidden={Boolean(focused)} className="pointer-events-none absolute inset-0 overflow-hidden">
-          {model.groups.map((group) => <button type="button" key={group.key} onClick={() => enterScope(group.key)} className="pointer-events-auto absolute left-0 top-0 hidden max-w-36 rounded border border-outline bg-surface/95 px-2 py-1 text-center text-xs text-foreground first-letter:uppercase">{group.label}<span className="block text-ink-secondary">{group.count === group.loadedCount ? group.count.toLocaleString() : `${group.count.toLocaleString()} of ${group.loadedCount.toLocaleString()} shown`}</span></button>)}
+          {model.groups.map((group) => <button type="button" key={group.key} onClick={() => enterScope(group.key)} className="estate-group">{group.label}<span className="block text-ink-secondary">{group.count === group.loadedCount ? group.count.toLocaleString() : `${group.count.toLocaleString()} of ${group.loadedCount.toLocaleString()} shown`}</span></button>)}
         </div>
         {model.scopes.length > 0 && <details ref={scopeControlsRef} className="absolute left-3 top-3 z-10 max-w-64 rounded border border-outline bg-surface/95 p-2 text-xs">
           <summary className="cursor-pointer">{grouping === "environment" ? "Environment groups" : "Asset types"} ({model.scopes.length})</summary>
@@ -563,8 +565,8 @@ export function SigmaGraphOverview({
           </details>
         </div>
         {!captureMode && !focused && (
-        <div className="pointer-events-none absolute bottom-3 left-3 text-[10px] text-ink-tertiary">
-          Select an asset to reveal its connections. Scroll to zoom · drag to pan
+        <div className="estate-guide">
+          Dots group assets by {grouping === "type" ? "type" : "environment"}. Dashed lines link groups with recorded relationships. Select an asset to reveal its connections.
           <span className="sr-only">
             Maximum overview draw budget is {LARGE_GRAPH_OVERVIEW_MAX_RENDERED_NODES.toLocaleString()} nodes and{" "}
             {LARGE_GRAPH_OVERVIEW_MAX_RENDERED_EDGES.toLocaleString()} edges.

@@ -21,20 +21,31 @@
 .cluster-card[data-tone="high"] { border-left-color: var(--severity-high); }
 .cluster-card[data-tone="medium"] { border-left-color: var(--severity-medium); }
 .cluster-card[data-tone="low"] { border-left-color: var(--severity-low); }
-.cluster-card[data-risky="true"] { box-shadow: 0 0 0 2px var(--severity-ring-high), var(--elevation-2); }
-.cluster-card[data-tone="critical"][data-risky="true"] { box-shadow: 0 0 0 2px var(--severity-ring-critical), var(--elevation-2); }
-.cluster-card[data-expanded="true"] { background: var(--surface-panel); border-style: solid; }
+.cluster-card:hover, .cluster-card[data-expanded="true"], .react-flow__node:focus-visible .cluster-card {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cluster-card[data-expanded="true"] { background: var(--surface-panel); }
+.cluster-card-row .cluster-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 16px;
+  font-size: 14px;
+}
 .cluster-card-title { font-size: 13px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cluster-card-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 6px; }
-.cluster-card-count { flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cluster-card-count { flex-shrink: 0; font-size: 14px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .cluster-chip { flex-shrink: 0; border-radius: 9999px; border: 1px solid var(--border-subtle); padding: 0 6px; font-size: 12px; line-height: 16px; color: var(--text-secondary); }
-.cluster-chip[data-tone="critical"] { border-color: var(--severity-critical-border); background: var(--severity-critical-bg); color: var(--severity-critical); }
-.cluster-chip[data-tone="high"] { border-color: var(--severity-high-border); background: var(--severity-high-bg); color: var(--severity-high); }
+.cluster-chip[data-tone="critical"] { border-color: var(--severity-critical-border); background: var(--severity-critical-bg); color: var(--foreground); }
+.cluster-chip[data-tone="high"] { border-color: var(--severity-high-border); background: var(--severity-high-bg); color: var(--foreground); }
 .cluster-chip[data-tone="medium"] { border-color: var(--severity-medium-border); background: var(--severity-medium-bg); color: var(--severity-medium); }
 .cluster-chip[data-tone="low"] { border-color: var(--severity-low-border); background: var(--severity-low-bg); color: var(--severity-low); }
 .cluster-map .react-flow__edge.cluster-edge-path .react-flow__edge-path { stroke: var(--severity-high); }
 .cluster-card-meta { font-size: 12px; line-height: 1.3; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cluster-card-path { flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--severity-high); }
+.cluster-card-path { flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--foreground); font-variant-numeric: tabular-nums; }
 .cluster-member {
   border-left-width: 3px;
   background: var(--surface);
@@ -81,3 +92,35 @@
 @media (prefers-reduced-motion: no-preference) {
   .cluster-card { transition: box-shadow var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out); }
 }
+
+.cluster-toolbar { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-outline px-3 py-2 max-sm:px-1; }
+.cluster-toolbar .graph-page-action { @apply min-h-9 aria-pressed:bg-surface-elevated aria-pressed:text-foreground; }
+.cluster-summary { @apply flex min-w-0 basis-full flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-ink-secondary; }
+.cluster-summary summary { @apply cursor-pointer tabular-nums text-foreground; }
+.cluster-canvas { @apply relative min-h-0 overflow-hidden rounded-lg border border-outline bg-surface; height: max(30rem, calc(100dvh - 18rem)); }
+@media (width < 40rem) { .cluster-canvas { height: max(32rem, calc(100dvh - 16rem)); } }
+
+/* The estate overview shares one rank key between the risk list and the canvas. */
+.estate-toolbar { @apply relative z-20 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline bg-background/95 px-3 py-1.5 text-xs text-ink-secondary; }
+.estate-risks { @apply flex min-h-0 shrink-0 flex-col border-outline bg-surface max-sm:border-b sm:w-72 sm:border-r; }
+.estate-risks li + li { @apply border-t border-outline; }
+.estate-risks li button {
+  @apply grid w-full items-center gap-x-2 gap-y-0.5 rounded-md px-1.5 py-2 text-left hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-emerald-500;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.estate-risks [data-risk-label] { @apply line-clamp-2 break-words text-[13px] font-semibold leading-snug text-foreground; }
+.estate-risks [data-risk-score] { @apply text-sm font-semibold tabular-nums text-foreground; }
+.estate-risk-meta { @apply col-start-2 col-end-4 flex flex-wrap items-center gap-x-1 text-xs text-ink-secondary; }
+.estate-risks [data-rank], .estate-pin [data-rank] {
+  @apply inline-flex size-5 shrink-0 items-center justify-center rounded-full border-2 bg-background text-xs font-semibold tabular-nums text-foreground;
+}
+.estate-investigate {
+  @apply inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500;
+}
+.estate-pin { @apply pointer-events-auto absolute left-0 top-0 flex max-w-44 items-center gap-1.5 rounded-md border border-outline bg-surface py-0.5 pl-1 pr-2 text-left text-xs font-medium text-foreground shadow-sm; }
+.estate-pin:hover, .estate-pin[data-preview="true"] { outline: 2px solid var(--accent); }
+.estate-group { @apply pointer-events-auto absolute left-0 top-0 hidden max-w-36 rounded-md border border-outline bg-surface px-2 py-1 text-center text-xs font-semibold text-foreground first-letter:uppercase hover:bg-surface-elevated; }
+.estate-group span { font-weight: 400; }
+.estate-guide { @apply pointer-events-none absolute inset-x-0 bottom-0 border-t border-outline bg-background/95 px-3 py-1.5 text-xs text-ink-secondary; }
+.cluster-annotations { @apply flex min-h-9 cursor-pointer items-center gap-1.5 text-xs text-foreground; accent-color: var(--accent); }
+.cluster-map:has(.cluster-annotations input:not(:checked)) .cluster-edge-label[data-placed="true"] { display: none; }

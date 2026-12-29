@@ -69,7 +69,19 @@ describe("grouped map", () => {
     expect(npm.getAttribute("data-risky")).toBe("true");
     expect(screen.getByText("1 on path")).toBeTruthy();
     expect(screen.getByTestId("cluster-map-summary").textContent).toContain("4 groups of 16 nodes");
+    expect(screen.getByTestId("cluster-map-summary")).toHaveTextContent("2 links shown");
+    expect(screen.getByTestId("cluster-map-summary")).toHaveTextContent("13 relationships");
+    expect(screen.getByText(/Arrows bundle recorded relationships/)).toBeVisible();
     expect(lastParams().get("scan_id")).toBe("s1");
+  });
+
+  it("can turn off annotations while preserving the grouped data", async () => {
+    renderMap();
+    const toggle = await screen.findByRole("checkbox", { name: "Link labels" });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    await waitFor(() => expect(screen.getByTestId("cluster-map-summary")).toHaveTextContent("2 links shown"));
   });
 
   it("expands a group in place with a pager, pages it, and collapses it back", async () => {

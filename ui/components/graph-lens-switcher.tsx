@@ -65,12 +65,12 @@ export function GraphLensSwitcher({ scanId, variant = "inline" }: GraphLensSwitc
   const lens = params.get("lens");
   const exploring = pathname === "/graph" || Boolean(lens && lens !== "attack-path");
   const options = [
-    { label: "Find a path", active: !exploring, href: "/security-graph?lens=attack-path" },
-    { label: "Explore connections", active: exploring && lens !== "access", href: "/security-graph?lens=estate&rollup=1" },
-    { label: "Trace access", active: lens === "access", href: "/security-graph?lens=access" },
+    { label: "Find a path", hint: "Follow recorded hops from entry point to finding", active: !exploring, href: "/security-graph?lens=attack-path" },
+    { label: "Explore connections", hint: "Explore groups and inspect individual assets", active: exploring && lens !== "access", href: "/security-graph?lens=estate&rollup=1" },
+    { label: "Trace access", hint: "Inspect identities, permissions and resources", active: lens === "access", href: "/security-graph?lens=access" },
   ];
   return <nav aria-label="Investigation workspace" className={variant === "floating" ? "absolute left-3 top-3 z-30 flex gap-4 bg-surface px-3 py-2" : "flex flex-wrap gap-5 max-sm:gap-2 border-b border-outline"}>
-    {options.map(option => <button key={option.label} type="button" aria-current={option.active ? "page" : undefined}
+    {options.map(option => <button key={option.label} title={option.hint} type="button" aria-current={option.active ? "page" : undefined}
       className={`min-h-11 border-b-2 px-1 text-sm font-medium max-sm:text-xs max-sm:min-h-10 ${option.active ? "border-[var(--accent)] text-foreground" : "border-transparent text-ink-secondary hover:text-foreground"}`}
       onClick={() => { if (!option.active) router.push(buildInvestigationLensHref(option.href, {
         get: key => key === "scan" && scanId ? scanId : params.get(key),

@@ -319,6 +319,12 @@ for (const theme of ["light", "dark"]) for (const viewport of VIEWPORTS) {
     // The highest-risk assets are drawn even when the overview budget leaves others out.
     const pins = sigma.getByTestId("graph-risk-pin");
     if (viewport.width > 640) await expect.poll(() => pins.locator("visible=true").count()).toBeGreaterThanOrEqual(3);
+    await expect(pins).toHaveCount(names.length);
+    for (const [i, name] of names.entries()) {
+      await expect(rows.nth(i).locator("[data-rank]")).toHaveText(String(i + 1));
+      await expect(pins.nth(i).locator("[data-rank]")).toHaveText(String(i + 1));
+      await expect(pins.nth(i)).toHaveAttribute("title", name.trim());
+    }
     // One obvious next action, toolbar plus one canvas: no stacked control bands above it.
     const action = rail.getByRole("button", { name: /^Investigate / });
     await expect(action).toHaveCount(1);

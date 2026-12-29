@@ -158,6 +158,13 @@ describe("one reading direction", () => {
 });
 
 describe("collision-free labels", () => {
+  it("keeps the outer lane free of labels that would extend past the map", () => {
+    const cards = [0, 1].map(i => ({ id: String(i), column: 0, slot: 0, band: 0, x: 0, y: i * 110, width: 216, height: 60 }));
+    const [route] = routeBundles(cards, [{ id: "r", source: "0", target: "1", label: "Contains ×172 +1 more" }]);
+    expect(route!.label?.text).toBe("Contains ×172 +1 more");
+    expect(route!.label?.placed).toBe(false);
+  });
+
   it("no two visible labels intersect, and no visible label intersects a card", () => {
     for (const narrow of [false, true]) {
       const { routes, layout } = routed(denseView(), narrow);
