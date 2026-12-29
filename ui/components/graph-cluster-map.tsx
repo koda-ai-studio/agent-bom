@@ -141,18 +141,18 @@ function FindInMap({ scanId, onFocus }: { scanId: string | undefined; onFocus: (
   };
   return <form role="search" onSubmit={event => void submit(event)} className="relative flex items-center gap-1">
     <input aria-label="Find in grouped map" value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a node"
-      className="min-h-9 w-40 rounded-md border border-outline bg-background px-2 text-sm text-foreground max-sm:w-32" />
+      className="cluster-query" />
     <button type="submit" className="graph-page-action graph-action-compact min-h-9">Find</button>
-    {results && <ul role="listbox" aria-label="Matches" className="absolute right-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-outline bg-surface p-1 shadow-lg">
+    {results && <ul role="listbox" aria-label="Matches" className="cluster-matches">
       {results.length === 0 && <li className="px-2 py-1 text-sm text-ink-secondary">No matching node in this snapshot.</li>}
-      {results.map(row => <li key={row.id}><button type="button" role="option" aria-selected={false} className="w-full rounded px-2 py-1 text-left text-sm hover:bg-surface-elevated"
+      {results.map(row => <li key={row.id}><button type="button" role="option" aria-selected={false} className="cluster-option"
         onClick={() => { onFocus(row.id); setResults(null); }}>{row.label} <span className="text-ink-secondary">· {row.entity_type?.replace(/_/g, " ")}</span></button></li>)}
     </ul>}
   </form>;
 }
 
 function BundleReceipt({ bundle, labels, onClose }: { bundle: Pick<ClusterMapEdge, "source" | "target" | "count" | "relationships">; labels: Map<string, string>; onClose: () => void }) {
-  return <div role="dialog" aria-label="Bundled relationship" className="absolute right-2 top-2 z-20 w-72 max-w-[calc(100%-1rem)] rounded-lg border border-outline bg-surface p-3 text-sm shadow-lg">
+  return <div role="dialog" aria-label="Bundled relationship" className="cluster-receipt">
     <div className="flex items-start justify-between gap-2">
       <p className="font-medium text-foreground">{labels.get(bundle.source) ?? bundle.source} → {labels.get(bundle.target) ?? bundle.target}</p>
       <button type="button" aria-label="Close" className="text-ink-secondary" onClick={onClose}>×</button>

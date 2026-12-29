@@ -71,11 +71,12 @@ export function GraphLensSwitcher({ scanId, variant = "inline" }: GraphLensSwitc
   ];
   return <nav aria-label="Investigation workspace" className={variant === "floating" ? "absolute left-3 top-3 z-30 flex gap-4 bg-surface px-3 py-2" : "flex flex-wrap gap-5 max-sm:gap-2 border-b border-outline"}>
     {options.map(option => <button key={option.label} title={option.hint} type="button" aria-current={option.active ? "page" : undefined}
-      className={`min-h-11 border-b-2 px-1 text-sm font-medium max-sm:text-xs max-sm:min-h-10 ${option.active ? "border-[var(--accent)] text-foreground" : "border-transparent text-ink-secondary hover:text-foreground"}`}
+      className="graph-lens-tab"
       onClick={() => { if (!option.active) router.push(buildInvestigationLensHref(option.href, {
         get: key => key === "scan" && scanId ? scanId : params.get(key),
       })); }}>
       {option.label}
     </button>)}
+    {variant === "inline" && <span className="graph-lens-hint">{options.find(option => option.active)?.hint}</span>}
   </nav>;
 }

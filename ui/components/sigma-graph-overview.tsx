@@ -283,7 +283,7 @@ export function SigmaGraphOverview({
           minEdgeThickness: 0.35,
           renderEdgeLabels: false,
           renderLabels: true,
-          stagePadding: 36,
+          stagePadding: 52,
           zIndex: true,
           nodeReducer: (node, data) => {
             const selected = selectedNodeIdRef.current === node;
@@ -340,7 +340,7 @@ export function SigmaGraphOverview({
           });
           const placed: OverlayBox[] = [];
           // The legend and asset-type controls sit in the top band of the stage.
-          const stage = { width: dimensions.width, height: dimensions.height - 38, top: 52 };
+          const stage = { width: dimensions.width, height: dimensions.height - (dimensions.width < 600 ? 60 : 32), top: 52 };
           const toBox = (x: number, y: number, width: number, height: number): OverlayBox => ({ left: x, top: y, right: x + width, bottom: y + height });
           // Named risks claim their space first; a group count can move or wait for zoom, these are the first reading.
           model.overview.topRisks.forEach((risk, index) => {
@@ -348,7 +348,11 @@ export function SigmaGraphOverview({
             if (!pin) return;
             const point = model.graph.hasNode(risk.id) ? activeRenderer.graphToViewport({ x: model.graph.getNodeAttribute(risk.id, "x"), y: model.graph.getNodeAttribute(risk.id, "y") }) : null;
             const width = pin.offsetWidth || 170, height = pin.offsetHeight || 26;
+            // A long, truncated prefix cannot distinguish similarly named assets.
+            // Keep their numbered markers on the dots and the full names in the list.
+            const compact = width < 40;
             const box = point && placeOverlay([
+              ...(compact ? [toBox(point.x - width / 2, point.y - height / 2, width, height)] : []),
               toBox(point.x - width / 2, point.y - height - 10, width, height), toBox(point.x - width / 2, point.y + 10, width, height),
               toBox(point.x + 10, point.y - height / 2, width, height), toBox(point.x - width - 10, point.y - height / 2, width, height),
             ], placed, stage);
@@ -451,7 +455,7 @@ export function SigmaGraphOverview({
       data-testid="sigma-graph-overview"
     >
       <div className="estate-toolbar">
-        <span className="inline-flex w-fit shrink-0 items-center gap-1.5 text-xs font-semibold text-foreground">
+        <span className="estate-title">
           <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />
           Estate map
         </span>
@@ -488,7 +492,7 @@ export function SigmaGraphOverview({
           </div>
         </details>
         {scopeKey && <button type="button" className="graph-chip-neutral" onClick={() => enterScope(null)}>Back to all groups</button>}
-        <button type="button" className="ml-auto shrink-0 rounded-full border border-outline px-3 py-1 text-xs text-ink-secondary" onClick={() => rendererRef.current?.getCamera().setState({ x: 0.5, y: 0.5, angle: 0, ratio: 1.05 })}>Fit map</button>
+        <button type="button" className="estate-fit" onClick={() => rendererRef.current?.getCamera().setState({ x: 0.5, y: 0.5, angle: 0, ratio: 1.05 })}>Fit map</button>
       </div>
 
       {focused && <div className="border-b border-outline bg-surface px-3 py-2 text-xs" aria-label="Focused graph asset">
@@ -511,7 +515,7 @@ export function SigmaGraphOverview({
       </div>}
       <div className="flex min-h-0 flex-1 max-sm:flex-col">
       {!focused && <GraphTopRisks onPreview={setPreview} risks={model.overview.topRisks} loaded={model.overview.sourceNodeCount} onSelect={id => selectDisplayedNode(id, true)} />}
-      <div className="relative min-h-[20rem] min-w-0 flex-1 bg-background" {...wheelGate.handlers}>
+      <div className="estate-stage" {...wheelGate.handlers}>
         <WheelZoomHint visible={wheelGate.hintVisible} />
         <div
           ref={containerRef}
@@ -526,16 +530,16 @@ export function SigmaGraphOverview({
         </svg>}
         <div ref={riskPinsRef} hidden={Boolean(focused)} className="pointer-events-none absolute inset-0 z-[1] overflow-hidden">
           {model.overview.topRisks.map((risk, index) => <button type="button" key={risk.id} data-testid="graph-risk-pin" title={risk.label}
-            onClick={() => selectDisplayedNode(risk.id, true)} data-preview={preview === risk.id}
+            onClick={() => selectDisplayedNode(risk.id, true)} data-preview={preview === risk.id} data-compact={risk.label.length > 20}
             style={{ visibility: "hidden" }} className="estate-pin">
             <RiskRank rank={index + 1} severity={risk.severity} />
             <span className="truncate">{risk.label}</span>
           </button>)}
         </div>
         <div ref={groupLabelsRef} hidden={Boolean(focused)} className="pointer-events-none absolute inset-0 overflow-hidden">
-          {model.groups.map((group) => <button type="button" key={group.key} onClick={() => enterScope(group.key)} className="estate-group">{group.label}<span className="block text-ink-secondary">{group.count === group.loadedCount ? group.count.toLocaleString() : `${group.count.toLocaleString()} of ${group.loadedCount.toLocaleString()} shown`}</span></button>)}
+          {model.groups.map((group) => <button type="button" key={group.key} onClick={() => enterScope(group.key)} className="estate-group">{group.label.replace(/([a-z])([A-Z])/g, "$1 $2")}<span className="block text-ink-secondary">{group.count === group.loadedCount ? group.count.toLocaleString() : `${group.count.toLocaleString()} of ${group.loadedCount.toLocaleString()} shown`}</span></button>)}
         </div>
-        {model.scopes.length > 0 && <details ref={scopeControlsRef} className="absolute left-3 top-3 z-10 max-w-64 rounded border border-outline bg-surface/95 p-2 text-xs">
+        {model.scopes.length > 0 && <details ref={scopeControlsRef} className="estate-scopes">
           <summary className="cursor-pointer">{grouping === "environment" ? "Environment groups" : "Asset types"} ({model.scopes.length})</summary>
           <p className="my-2 text-ink-secondary">{grouping === "environment" ? "Grouped by recorded provider, account and environment. Unknown fields stay unknown." : "Grouped by asset type. Proximity is a layout choice, not an access relationship."}</p>
           <input aria-label="Find a group" className="mb-2 w-full rounded border border-outline bg-background p-1" value={groupQuery} onChange={event => setGroupQuery(event.target.value)} placeholder="Filter groups" />
@@ -554,9 +558,9 @@ export function SigmaGraphOverview({
             WebGL renderer unavailable: {renderError}
           </div>
         )}
-        <div className="pointer-events-auto absolute right-3 top-3 max-w-[min(30rem,calc(100vw-2rem))]">
+        <div className="estate-legend">
           <details className="rounded-xl border border-outline bg-background/85 p-2 backdrop-blur">
-            <summary className="cursor-pointer list-none text-[10px] uppercase tracking-[0.18em] text-ink-secondary [&::-webkit-details-marker]:hidden">
+            <summary className="estate-key">
               Legend
             </summary>
             <div className="mt-2">
@@ -566,7 +570,7 @@ export function SigmaGraphOverview({
         </div>
         {!captureMode && !focused && (
         <div className="estate-guide">
-          Dots group assets by {grouping === "type" ? "type" : "environment"}. Dashed lines link groups with recorded relationships. Select an asset to reveal its connections.
+          Dots by {grouping === "type" ? "asset type" : "environment"} · Dashes show recorded links between groups. Select an asset to reveal its connections.
           <span className="sr-only">
             Maximum overview draw budget is {LARGE_GRAPH_OVERVIEW_MAX_RENDERED_NODES.toLocaleString()} nodes and{" "}
             {LARGE_GRAPH_OVERVIEW_MAX_RENDERED_EDGES.toLocaleString()} edges.
