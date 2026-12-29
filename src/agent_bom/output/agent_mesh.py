@@ -35,11 +35,41 @@ def _agent_vulnerability_count(servers: list[dict]) -> int:
     return sum(len(pkg.get("vulnerabilities", [])) for srv in servers for pkg in srv.get("packages", []))
 
 
+def _append_mesh_tools(nodes: list[dict], edges: list[dict], srv_name: str, tools: list, srv_y: int) -> None:
+    """Display at most eight tools per unique server while stats count the full inventory."""
+    srv_id = f"srv:{srv_name}"
+    tool_y = srv_y - 20
+    for tool in tools[:8]:
+        tool_name = tool.get("name", "") if isinstance(tool, dict) else str(tool)
+        tool_id = f"tool:{srv_name}:{tool_name}"
+        nodes.append(
+            {
+                "id": tool_id,
+                "type": "meshNode",
+                "position": {"x": 750, "y": tool_y},
+                "data": {
+                    "nodeType": "tool",
+                    "label": tool_name,
+                },
+            }
+        )
+        edges.append(
+            {
+                "id": f"e:{srv_id}->{tool_id}",
+                "source": srv_id,
+                "target": tool_id,
+                "type": "smoothstep",
+                "style": {"stroke": "#a855f7"},
+            }
+        )
+        tool_y += 40
+
+
 def build_agent_mesh(agents_data: list[dict], blast_radius: list[dict] | None = None) -> dict:
     """Build ReactFlow nodes/edges for a multi-agent mesh topology.
 
     agents_data: list of agent dicts (from discovery or scan results)
-    blast_radius: optional blast radius entries for vulnerability overlay
+    blast_radius: retained for compatibility. Counts use server package evidence.
 
     Returns: {"nodes": [...], "edges": [...], "stats": {...}}
     """
@@ -47,21 +77,12 @@ def build_agent_mesh(agents_data: list[dict], blast_radius: list[dict] | None = 
     edges = []
     seen_servers: dict[str, str] = {}  # server_name -> node_id (for shared server merging)
 
-    # Build vuln count per package from blast radius
-    pkg_vulns: dict[str, int] = {}
-    if blast_radius:
-        for br in blast_radius:
-            pkg = br.get("package", "")
-            if pkg:
-                pkg_vulns[pkg] = pkg_vulns.get(pkg, 0) + 1
-
     total_servers = 0
     total_packages = 0
     total_tools = 0
     total_credentials = 0
     total_vulns = 0
 
-    agent_x = 0
     y_offset = 0
 
     for agent in agents_data:
@@ -78,7 +99,7 @@ def build_agent_mesh(agents_data: list[dict], blast_radius: list[dict] | None = 
             {
                 "id": agent_id,
                 "type": "meshNode",
-                "position": {"x": agent_x, "y": y_offset},
+                "position": {"x": 0, "y": y_offset},
                 "data": {
                     "nodeType": "agent",
                     "label": agent_name,
@@ -131,7 +152,7 @@ def build_agent_mesh(agents_data: list[dict], blast_radius: list[dict] | None = 
                     {
                         "id": srv_id,
                         "type": "meshNode",
-                        "position": {"x": agent_x + 400, "y": srv_y},
+                        "position": {"x": 400, "y": srv_y},
                         "data": {
                             "nodeType": "server",
                             "label": srv_name,
@@ -156,32 +177,7 @@ def build_agent_mesh(agents_data: list[dict], blast_radius: list[dict] | None = 
                     }
                 )
 
-                # Tool nodes
-                tool_y = srv_y - 20
-                for tool in tools[:8]:
-                    tool_name = tool.get("name", "") if isinstance(tool, dict) else str(tool)
-                    tool_id = f"tool:{srv_name}:{tool_name}"
-                    nodes.append(
-                        {
-                            "id": tool_id,
-                            "type": "meshNode",
-                            "position": {"x": agent_x + 750, "y": tool_y},
-                            "data": {
-                                "nodeType": "tool",
-                                "label": tool_name,
-                            },
-                        }
-                    )
-                    edges.append(
-                        {
-                            "id": f"e:{srv_id}->{tool_id}",
-                            "source": srv_id,
-                            "target": tool_id,
-                            "type": "smoothstep",
-                            "style": {"stroke": "#a855f7"},
-                        }
-                    )
-                    tool_y += 40
+                _append_mesh_tools(nodes, edges, srv_name, tools, srv_y)
 
             srv_y += 120
 

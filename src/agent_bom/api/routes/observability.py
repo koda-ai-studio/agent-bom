@@ -408,76 +408,7 @@ async def receive_push(request: Request, body: PushPayload) -> dict | Response:
     def _persist() -> dict:
         if idempotency_heartbeat is not None:
             idempotency_heartbeat.ensure_owned()
-        job_result = _pushed_job_result(body, job)
-        job.result = job_result
-        fleet_store, previous_endpoint, endpoint = _prepare_push_endpoint(body, job, job_result, tenant_id)
-        job_store = _get_store()
-        job_persisted = False
-        endpoint_persisted = False
-        graph_scan_id = str(job_result.get("scan_id") or job.job_id)
-        # A rollback may only remove what this push wrote. Resolve up front
-        # whether a snapshot with this id already existed (another push, or an
-        # older client that reused a content-derived id): that snapshot is not
-        # ours to delete. Unknown (backend cannot answer) is treated as
-        # pre-existing so a failure can never destroy someone else's graph.
-        graph_snapshot_preexisted = _graph_snapshot_exists(tenant_id, graph_scan_id)
-        # This server-generated token is committed with the graph. A stale
-        # absence check cannot authorize deleting another writer's generation.
-        graph_write_generation = uuid.uuid4().hex
-        # Keep quota admission and all three durable projections in one
-        # compensating transaction. Graph persistence is last and atomic within
-        # its backend; a failure restores the prior endpoint and removes the job,
-        # so retained-job quota cannot diverge from visible evidence.
-        with tenant_quota_guard(tenant_id, lambda: enforce_retained_jobs_quota(tenant_id)), RequestPushLease(job_store, job) as lease:
-            audit_push_admission(job, job_result, actor=_triggered_by(request), request_hash=request_hash)
-            try:
-                lease.store_job()
-                job_persisted = True
-                if endpoint is not None:
-                    fleet_store.put_endpoint(endpoint)
-                    endpoint_persisted = True
-                _persist_graph_snapshot(job, job_result, write_generation=graph_write_generation)
-                # Completion is visible only after the graph commit succeeds.
-                job.status = JobStatus.DONE
-                job.completed_at = _now()
-                lease.store_job()
-                lease.release()
-                _record_push_trend(job, job_result, source_id=body.source_id, target_scope=body.target_scope)
-            except Exception:
-                if graph_snapshot_preexisted:
-                    _logger.warning(
-                        "Graph rollback skipped for scan=%s tenant=%s: snapshot existed before this push",
-                        sanitize_text(graph_scan_id),
-                        sanitize_text(tenant_id),
-                    )
-                else:
-                    try:
-                        _get_graph_store().delete_snapshot(
-                            tenant_id=tenant_id, scan_id=graph_scan_id, expected_generation=graph_write_generation
-                        )
-                    except Exception as rollback_exc:  # noqa: BLE001
-                        _logger.error(
-                            "Graph rollback failed (%s): %s", type(rollback_exc).__name__, sanitize_text(sanitize_error(rollback_exc))
-                        )
-                if endpoint_persisted and body.source_id:
-                    try:
-                        if previous_endpoint is None:
-                            fleet_store.delete_endpoint(body.source_id, tenant_id=tenant_id)
-                        else:
-                            fleet_store.put_endpoint(previous_endpoint)
-                    except Exception as rollback_exc:  # noqa: BLE001
-                        _logger.error(
-                            "Endpoint rollback failed (%s): %s", type(rollback_exc).__name__, sanitize_text(sanitize_error(rollback_exc))
-                        )
-                if job_persisted:
-                    try:
-                        job_store.delete(job.job_id, tenant_id=tenant_id)
-                    except Exception as rollback_exc:  # noqa: BLE001
-                        _logger.error(
-                            "Job rollback failed (%s): %s", type(rollback_exc).__name__, sanitize_text(sanitize_error(rollback_exc))
-                        )
-                raise
-        return job_result
+        return _persist_pushed_job(request, body, job, tenant_id, request_hash)
 
     try:
         if claimed:
@@ -498,17 +429,6 @@ async def receive_push(request: Request, body: PushPayload) -> dict | Response:
             )
         else:
             await asyncio.to_thread(_persist)
-    except HTTPException:
-        if claimed:
-            _release_push_idempotency_claim(
-                idempotency_store,
-                tenant_id=tenant_id,
-                source_id=idempotency_source,
-                idempotency_key=idempotency_key,
-                request_hash=request_hash,
-                owner_token=idempotency_owner,
-            )
-        raise
     except Exception as exc:  # noqa: BLE001
         if claimed:
             _release_push_idempotency_claim(
@@ -519,12 +439,86 @@ async def receive_push(request: Request, body: PushPayload) -> dict | Response:
                 request_hash=request_hash,
                 owner_token=idempotency_owner,
             )
+        if isinstance(exc, HTTPException):
+            raise
         _logger.error("Pushed-result commit failed (%s): %s", type(exc).__name__, sanitize_text(sanitize_error(exc)))
         raise HTTPException(status_code=503, detail="Pushed result could not be committed") from exc
     finally:
         if idempotency_heartbeat is not None:
             idempotency_heartbeat.__exit__()
     return _pushed_job_receipt(job, prewarm_tenant=tenant_id)
+
+
+def _persist_pushed_job(request: Request, body: PushPayload, job: ScanJob, tenant_id: str, request_hash: str) -> dict:
+    """Commit admitted evidence and compensate only this writer's projections on failure."""
+    job_result = _pushed_job_result(body, job)
+    job.result = job_result
+    fleet_store, previous_endpoint, endpoint = _prepare_push_endpoint(body, job, job_result, tenant_id)
+    job_store = _get_store()
+    job_persisted = False
+    endpoint_persisted = False
+    graph_scan_id = str(job_result.get("scan_id") or job.job_id)
+    # A rollback may only remove what this push wrote. Resolve up front
+    # whether a snapshot with this id already existed (another push, or an
+    # older client that reused a content-derived id): that snapshot is not
+    # ours to delete. Unknown (backend cannot answer) is treated as
+    # pre-existing so a failure can never destroy someone else's graph.
+    graph_snapshot_preexisted = _graph_snapshot_exists(tenant_id, graph_scan_id)
+    # This server-generated token is committed with the graph. A stale
+    # absence check cannot authorize deleting another writer's generation.
+    graph_write_generation = uuid.uuid4().hex
+    # Keep quota admission and all three durable projections in one
+    # compensating transaction. Graph persistence is last and atomic within
+    # its backend; a failure restores the prior endpoint and removes the job,
+    # so retained-job quota cannot diverge from visible evidence.
+    with tenant_quota_guard(tenant_id, lambda: enforce_retained_jobs_quota(tenant_id)), RequestPushLease(job_store, job) as lease:
+        audit_push_admission(job, job_result, actor=_triggered_by(request), request_hash=request_hash)
+        try:
+            lease.store_job()
+            job_persisted = True
+            if endpoint is not None:
+                fleet_store.put_endpoint(endpoint)
+                endpoint_persisted = True
+            _persist_graph_snapshot(job, job_result, write_generation=graph_write_generation)
+            # Completion is visible only after the graph commit succeeds.
+            job.status = JobStatus.DONE
+            job.completed_at = _now()
+            lease.store_job()
+            lease.release()
+            _record_push_trend(job, job_result, source_id=body.source_id, target_scope=body.target_scope)
+        except Exception:
+            if graph_snapshot_preexisted:
+                _logger.warning(
+                    "Graph rollback skipped for scan=%s tenant=%s: snapshot existed before this push",
+                    sanitize_text(graph_scan_id),
+                    sanitize_text(tenant_id),
+                )
+            else:
+                try:
+                    _get_graph_store().delete_snapshot(
+                        tenant_id=tenant_id, scan_id=graph_scan_id, expected_generation=graph_write_generation
+                    )
+                except Exception as rollback_exc:  # noqa: BLE001
+                    _logger.error(
+                        "Graph rollback failed (%s): %s", type(rollback_exc).__name__, sanitize_text(sanitize_error(rollback_exc))
+                    )
+            if endpoint_persisted and body.source_id:
+                try:
+                    if previous_endpoint is None:
+                        fleet_store.delete_endpoint(body.source_id, tenant_id=tenant_id)
+                    else:
+                        fleet_store.put_endpoint(previous_endpoint)
+                except Exception as rollback_exc:  # noqa: BLE001
+                    _logger.error(
+                        "Endpoint rollback failed (%s): %s", type(rollback_exc).__name__, sanitize_text(sanitize_error(rollback_exc))
+                    )
+            if job_persisted:
+                try:
+                    job_store.delete(job.job_id, tenant_id=tenant_id)
+                except Exception as rollback_exc:  # noqa: BLE001
+                    _logger.error("Job rollback failed (%s): %s", type(rollback_exc).__name__, sanitize_text(sanitize_error(rollback_exc)))
+            raise
+    return job_result
 
 
 def _new_pushed_job(request: Request, body: PushPayload, tenant_id: str, job_id: str) -> ScanJob:
