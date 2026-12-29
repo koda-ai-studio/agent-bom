@@ -866,7 +866,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Limit the first fetch only. Recovery and event SHA verification must pass.
+      - &checkout-source
+        name: Check out source
+        id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - &retry-checkout
+        name: Retry incomplete checkout
+        if: steps.source.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - *verify-source
 
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
@@ -990,7 +1007,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
+
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
       - name: Install UI dependencies
@@ -1014,15 +1034,28 @@ jobs:
       artifact_id: ${{ steps.publish.outputs.artifact-id }}
       browser_plan: ${{ steps.build.outputs.browser_plan }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Keep the production sources, runner scripts and reference fixtures.
+      - &checkout-source-ui
+        name: Check out source
+        id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: &dashboard-inputs
           sparse-checkout: |
             .github/actions
             scripts
             examples
             ui
           persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - &retry-checkout-ui
+        name: Retry incomplete checkout
+        if: steps.source.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: *dashboard-inputs
+
+      - *verify-source
+
       - uses: ./.github/actions/setup-ui
       # Incremental TypeScript rechecks changed inputs. Never cache compiled
       # assets, dependencies or browser results. Only main publishes metadata.
@@ -1143,7 +1176,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
 
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
@@ -1187,15 +1222,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Keep the production sources, runner scripts and reference fixtures.
-          sparse-checkout: |
-            .github/actions
-            scripts
-            examples
-            ui
-          persist-credentials: false
+      - *checkout-source-ui
+      - *retry-checkout-ui
+      - *verify-source
 
       - name: Set up UI toolchain
         uses: ./.github/actions/setup-ui
@@ -1331,7 +1360,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
 
       - name: UI container smoke test
         run: |
@@ -1618,25 +1649,8 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
-      # A single stalled connection held a shard for 135s before git
-      # retried. Limit only the first checkout. Failure of the second
-      # checkout or a mismatched event commit must fail the job.
-      - &checkout-source
-        name: Check out source
-        id: source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-        timeout-minutes: 1
-        continue-on-error: true
-
-      - &retry-checkout
-        name: Retry incomplete checkout
-        if: steps.source.outcome != 'success'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
+      - *checkout-source
+      - *retry-checkout
       - *verify-source
 
       - uses: ./.github/actions/setup-python
