@@ -356,6 +356,15 @@ signature and sign-off. The original check may turn red briefly. Check the
 new revision and reapprove if required. If main moved again, a subsequent
 ordinary refresh handles the remaining commits.
 
+To allow repair before approval for one consenting author, set the repository
+variable `REFRESH_REPAIR_AUTHOR_ID` to that user's GitHub node ID (obtain it
+with `gh api user --jq .node_id` while signed in as that user). Clear the
+variable to disable this exception. It applies only to the trusted refresh
+job for PRs awaiting review. The PR author and the verified first parent's
+author must both match the configured ID. A request for changes, a queue
+entry or a change of authorization during signing prevents publication.
+This never approves a PR or refreshes an ordinary unapproved branch.
+
 The workflow never certifies earlier commits. For edited merges, multiple
 unsigned updates or missing contributor sign-offs, review the history locally.
 Use `scripts/refresh-pr-branch.sh` only for a single reproducible base update

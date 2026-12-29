@@ -44,6 +44,7 @@ def test_completed_signal_can_only_wake_trusted_refresh_for_one_related_pr():
     assert "ref" not in checkout["with"]
     assert "github.event.workflow_run.pull_requests[0].number" in sign["env"]["PR_NUMBER"]
     assert "github.event_name == 'workflow_run'" in sign["env"]["MIN_AGE_MINUTES"]
+    assert sign["env"]["REFRESH_REPAIR_AUTHOR_ID"] == "${{ vars.REFRESH_REPAIR_AUTHOR_ID }}"
     assert sign["env"]["REFRESH_ONLY"] == "true"
 
 
