@@ -185,3 +185,12 @@ def test_queue_rejects_mismatched_runner_sha():
     heads = {41: HEAD, 42: "e" * 40}
     commits = {number: [_commit(sha)] for number, sha in heads.items()}
     assert _run(commits, current=heads, queue=_queue(), runner_sha="f" * 40)[0] == "error"
+
+
+@pytest.mark.parametrize("workflow", ["mcp-registry-sync", "uv-lock-upgrade", "dependabot-ui-lockfile-normalize"])
+def test_automated_pr_commits_include_signature_and_dco(workflow):
+    config = yaml.load((WORKFLOW.parent / f"{workflow}.yml").read_text(), Loader=yaml.BaseLoader)
+    scripts = (step.get("run", "") for job in config["jobs"].values() for step in job["steps"])
+    commits = [line.split() for script in scripts for line in script.splitlines() if line.strip().startswith("git commit ")]
+    assert len(commits) == 1
+    assert {"-S", "--signoff"} <= set(commits[0])
