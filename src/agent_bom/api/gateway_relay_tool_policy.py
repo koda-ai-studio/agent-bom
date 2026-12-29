@@ -9,6 +9,7 @@ hard-denying it. Layers run in a fixed order; see ``TOOL_POLICY_LAYERS``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -79,11 +80,13 @@ async def apply_identity_scope(runtime: RelayRuntime, ctx: RelayContext, decisio
     try:
         from agent_bom.api.agent_identity_store import active_jit_grant_for_tool, get_agent_identity_store
 
-        jit_grant = active_jit_grant_for_tool(
-            get_agent_identity_store(),
-            tenant_id=identity.tenant_id,
-            identity_id=identity.identity_id,
-            tool_name=decision.tool_name,
+        jit_grant = await asyncio.to_thread(
+            lambda: active_jit_grant_for_tool(
+                get_agent_identity_store(),
+                tenant_id=identity.tenant_id,
+                identity_id=identity.identity_id,
+                tool_name=decision.tool_name,
+            )
         )
     except Exception:  # noqa: BLE001
         jit_grant = None
@@ -140,7 +143,7 @@ async def apply_store_conditional_access(runtime: RelayRuntime, ctx: RelayContex
     """Time window, source CIDR, environment and device guardrails (after JIT)."""
     if not decision.allowed:
         return
-    allowed, reason, policy_id = _evaluate_store_conditional_access(ctx, decision)
+    allowed, reason, policy_id = await asyncio.to_thread(_evaluate_store_conditional_access, ctx, decision)
     if allowed:
         return
     decision.deny(reason, "conditional_access")
@@ -203,7 +206,7 @@ async def apply_drift_enforcement(runtime: RelayRuntime, ctx: RelayContext, deci
     )
     # Drift incidents are keyed by the managed identity's own role blueprint.
     ctx.blueprint_id = str(getattr(ctx.scoped_identity, "blueprint_id", "") or "")
-    lookup = _drift_lookup(ctx, decision.tool_name)
+    lookup = await asyncio.to_thread(_drift_lookup, ctx, decision.tool_name)
     base = {"upstream": ctx.upstream.name, "tenant_id": ctx.tenant_id, "source_agent": ctx.source_agent}
     if lookup.unavailable and secured_enforce:
         decision.deny(lookup.reason, "drift_enforcement")

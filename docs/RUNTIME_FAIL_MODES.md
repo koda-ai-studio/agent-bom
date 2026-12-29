@@ -1326,6 +1326,14 @@ through a complete `docker compose up` on a Linux host.
 
 ## Gateway composition
 
+The relay waits for JIT grant, conditional access and drift lookups in worker
+threads with the request's tenant context. A slow store can delay that call.
+It does not authorize forwarding before the decision. A missing JIT grant
+cannot widen tool scope. If conditional access evaluation fails, only a
+successful second read confirming no active policies permits the call to
+continue. An unavailable drift lookup still denies in secured enforce mode.
+Warning mode records the unavailable binding when an audit sink is configured.
+
 `create_gateway_app` delegates policy reloads and background-task cleanup to
 `runtime/gateway_application_lifecycle.py`, audit admission error responses and
 tenant binding to `api/gateway_app_audit.py`, and health/firewall routes to the
