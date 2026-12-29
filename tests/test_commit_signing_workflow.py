@@ -27,14 +27,29 @@ def _workflow():
     return yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
 
 
-def _run(commits, *, count=None, current=HEAD, outage=False, queue=None, group_head="d" * 40, runner_sha=None):
+def _run(commits, *, count=None, current=HEAD, outage=False, queue=None, group_head="d" * 40, runner_sha=None, opted_in=False, waits=False):
     script = _workflow()["jobs"]["signing"]["steps"][0]["with"]["script"]
     event = {"number": 42, "head": {"sha": HEAD}, "base": {"sha": "b" * 40}, "commits": len(commits) if count is None else count}
+    event["head"]["ref"] = "feature"
+    event["base"]["ref"] = "main"
     fixture = json.dumps(
-        dict(event=event, commits=commits, current=current, outage=outage, queue=queue, group_head=group_head, runner_sha=runner_sha)
+        dict(
+            event=event,
+            commits=commits,
+            current=current,
+            outage=outage,
+            queue=queue,
+            group_head=group_head,
+            runner_sha=runner_sha,
+            opted_in=opted_in,
+        )
     )
     harness = """
-const {event, commits, current, outage, queue, group_head, runner_sha} = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const input = require("fs").readFileSync(0, "utf8");
+const {event, commits, current, outage, queue, group_head, runner_sha} = JSON.parse(input);
+process.env.REPAIR_WINDOW = String(JSON.parse(input).opted_in);
+const delays = [];
+const setTimeout = (done, ms) => { delays.push(ms); done(); };
 const group = {head_sha:group_head,base_ref:"refs/heads/main",base_sha:event.base.sha};
 const payload = queue ? {merge_group:group} : {pull_request:event};
 const context = {repo: {owner:"example",repo:"test"}, payload, runId:5, sha:runner_sha || group_head};
@@ -61,7 +76,7 @@ const github = {
 (async () => {
 """
     result = subprocess.run(
-        ["node", "-e", harness + script + "\n})().then(() => console.log(JSON.stringify({failures, errors, info})));"],
+        ["node", "-e", harness + script + "\n})().then(() => console.log(JSON.stringify({failures, errors, info, delays})));"],
         input=fixture,
         capture_output=True,
         text=True,
@@ -71,6 +86,7 @@ const github = {
     assert "private diagnostics" not in result.stdout
     assert "author@example.org" not in result.stdout
     output = json.loads(result.stdout)
+    assert output["delays"] == ([120_000] if waits else [])
     if output["failures"]:
         return ("failure" if output["errors"] else "error"), " ".join(output["errors"] + output["failures"])
     assert not output["errors"]
@@ -194,3 +210,41 @@ def test_automated_pr_commits_include_signature_and_dco(workflow):
     commits = [line.split() for script in scripts for line in script.splitlines() if line.strip().startswith("git commit ")]
     assert len(commits) == 1
     assert {"-S", "--signoff"} <= set(commits[0])
+
+
+def test_only_verified_web_tip_can_wait_and_it_still_fails_without_replacement():
+    update = _commit(message="Merge branch 'main' into feature")
+    update["committer"] = {"login": "web-flow"}
+    update["parents"] = [{"sha": "c" * 40}, {"sha": "b" * 40}]
+    assert _run([_commit("c" * 40), update], opted_in=True, waits=True)[0] == "failure"
+    assert _run([update])[0] == "failure"
+    for other in (
+        {**update, "committer": {"login": "user"}},
+        {**update, "parents": []},
+        {**update, "commit": {**update["commit"], "verification": {"verified": False}}},
+        {**update, "commit": {**update["commit"], "message": "Edited"}},
+    ):
+        assert _run([other], opted_in=True)[0] == "failure"
+    assert _run([_commit("c" * 40, message="Missing DCO"), update], opted_in=True)[0] == "failure"
+    assert _run([_commit()], opted_in=True)[0] == "success"
+    heads = {41: HEAD, 42: "e" * 40}
+    assert _run({41: [update], 42: [_commit(heads[42])]}, current=heads, queue=_queue(), opted_in=True)[0] == "failure"
+
+
+def test_replacement_supersedes_only_the_same_pr():
+    workflow = _workflow()
+    concurrency = workflow["concurrency"]
+    assert "github.event.pull_request.number" in concurrency["group"]
+    assert "github.run_id" in concurrency["group"]
+    for condition in ("github.event_name == 'pull_request'", "github.run_attempt == 1"):
+        assert condition in concurrency["cancel-in-progress"]
+    window = workflow["jobs"]["signing"]["steps"][0]["env"]["REPAIR_WINDOW"]
+    for condition in (
+        "'synchronize'",
+        "vars.REFRESH_APP_CLIENT_ID != ''",
+        "vars.REFRESH_REPAIR_AUTHOR_ID != ''",
+        "github.event.pull_request.user.node_id == vars.REFRESH_REPAIR_AUTHOR_ID",
+        "github.event.pull_request.head.repo.full_name == github.repository",
+        "github.event.pull_request.base.ref == 'main'",
+    ):
+        assert condition in window
