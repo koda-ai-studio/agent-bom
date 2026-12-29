@@ -2276,9 +2276,6 @@
     "cloud/azure_cis/iam_directory.py": {
       "broad_except": 1
     },
-    "cloud/azure_cis/keyvault.py": {
-      "broad_except": 16
-    },
     "cloud/azure_cis/logging_checks.py": {
       "broad_except": 8
     },
