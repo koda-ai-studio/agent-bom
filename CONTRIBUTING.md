@@ -205,8 +205,9 @@ Branch naming: `feat/`, `fix/`, `docs/`, `chore/` prefixes. Always branch from a
 
 Avoid GitHub's **Update branch** button. Its merge commit can show a verified
 signature while missing the matching DCO trailer required on every PR commit.
-Ask the author to refresh the branch locally before approval. A new push may
-dismiss an existing approval.
+If this happens, check the [signed refresh workflow](docs/operations/CI_RUNBOOK.md)
+for an automatic repair before updating again. Verify checks on the newest
+commit. A new push may dismiss an existing approval.
 
 If GitHub only says **"This branch is out-of-date with the base branch"**, that
 does **not** automatically mean there is a conflict. In this repo, that banner

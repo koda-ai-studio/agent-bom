@@ -11,6 +11,11 @@ permissions:
   contents: read
   pull-requests: read
 
+# A signed replacement gets a fresh check. Reruns and queue heads stay isolated.
+concurrency:
+  group: signing-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
 jobs:
   signing:
     name: Commit signatures and DCO
@@ -19,6 +24,14 @@ jobs:
     steps:
       - name: Check every PR commit
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          REPAIR_WINDOW: >-
+            ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+                github.run_attempt == 1 && github.event.sender.type == 'User' &&
+                !github.event.pull_request.draft && github.event.pull_request.base.ref == 'main' &&
+                github.event.pull_request.head.repo.full_name == github.repository &&
+                vars.REFRESH_APP_CLIENT_ID != '' && vars.REFRESH_REPAIR_AUTHOR_ID != '' &&
+                github.event.pull_request.user.node_id == vars.REFRESH_REPAIR_AUTHOR_ID }}
         with:
           script: |
             const {execFileSync} = require("node:child_process");
@@ -71,6 +84,16 @@ jobs:
               });
             }
 
+            // This only delays reporting. No commit can pass without its own trailer.
+            function awaitingRepair(item) {
+              const pr = context.payload.pull_request;
+              return !group && process.env.REPAIR_WINDOW === "true" &&
+                item.sha === pr.head.sha && item.commit.verification?.verified === true &&
+                item.committer?.login === "web-flow" && item.parents?.length === 2 &&
+                item.parents[1].sha === pr.base.sha &&
+                item.commit.message === `Merge branch '${pr.base.ref}' into ${pr.head.ref}`;
+            }
+
             async function readCommits(pr) {
               const request = {...context.repo, pull_number: pr.number};
               // The pull request commits endpoint returns at most 250 commits.
@@ -87,17 +110,22 @@ jobs:
               const commits = [];
               for (const pr of await sources()) commits.push(...await readCommits(pr));
               if (!commits.length) throw Error();
-              let failures = 0;
-              for (const {sha, commit} of commits) {
+              const failures = [];
+              for (const item of commits) {
+                const {sha, commit} = item;
                 const missing = [];
                 if (commit.verification?.verified !== true) missing.push("verified signature (-S)");
                 if (!signedOff(commit)) missing.push("matching Signed-off-by trailer (-s)");
                 if (missing.length) {
-                  failures++;
-                  core.error(`${sha.slice(0, 12)} needs ${missing.join(" and ")}.`);
+                  failures.push({item, message: `${sha.slice(0, 12)} needs ${missing.join(" and ")}.`});
                 }
               }
-              if (failures) {
+              if (failures.length === 1 && awaitingRepair(failures[0].item)) {
+                core.info("GitHub update lacks DCO. Waiting up to two minutes for a separately signed replacement.");
+                await new Promise(resolve => setTimeout(resolve, 120000));
+              }
+              if (failures.length) {
+                for (const failure of failures) core.error(failure.message);
                 core.setFailed("See CONTRIBUTING.md → Signing your commits. Use git commit -s -S. Avoid Update branch. For an automatic merge, sync the PR locally and run scripts/refresh-pr-branch.sh from its clean branch.");
               } else {
                 core.info(`Verified signatures and matching DCO sign-offs on ${commits.length} commits.`);

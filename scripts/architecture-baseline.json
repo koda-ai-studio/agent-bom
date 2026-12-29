@@ -1047,11 +1047,11 @@
     "api/routes/observability.py": {
       "broad_except": 7,
       "deferred_imports": 13,
-      "file_lines": 991
+      "file_lines": 954
     },
     "api/routes/observability.py::receive_push": {
-      "complexity": 46,
-      "function_lines": 376
+      "complexity": 21,
+      "function_lines": 146
     },
     "api/routes/observability_finops.py": {
       "deferred_imports": 7
@@ -4163,7 +4163,7 @@
       "deferred_imports": 8
     },
     "output/agent_mesh.py::build_agent_mesh": {
-      "function_lines": 166
+      "function_lines": 130
     },
     "output/attack_flow.py::build_lateral_movement_flow": {
       "complexity": 18,
