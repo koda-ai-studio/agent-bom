@@ -154,3 +154,20 @@ def test_runtime_qualification_applies_deployment_worker_budget(monkeypatch):
             limiter.total_tokens = before
 
     asyncio.run(verify())
+
+
+def test_standalone_capacity_examples_enable_the_status_route():
+    """Every capacity command needs the collection route, even with no provider calls."""
+    import shlex
+
+    guide = Path(__file__).resolve().parents[1] / "docs/perf/trace-collection-qualification.md"
+    blocks = [s.split("```", 1)[0] for s in guide.read_text().split("```bash")[1:]]
+    commands = [
+        shlex.split(line)
+        for block in blocks
+        for line in block.replace("\\\n", " ").splitlines()
+        if "scripts.run_runtime_capacity_qualification" in line
+    ]
+    assert len(commands) == 2
+    for args in commands:
+        assert "AGENT_BOM_EXPERIMENTAL=traces" in args[: args.index("uv")]
