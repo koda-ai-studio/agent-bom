@@ -98,9 +98,29 @@ def test_pull_request_never_runs_the_full_musl_suite() -> None:
     alpine = _ci()["jobs"]["test-alpine"]
     matrix = alpine["strategy"]["matrix"]["shard"]
     full = _step(alpine, "Run tests (musl)")["env"]["ALPINE_FULL"]
-    for expression in (matrix.split("fromJSON(", 1)[1].split(" && '[0, 1, 2, 3]'", 1)[0], full):
+    for expression in (matrix.split("fromJSON(", 1)[1].rsplit(" && '[", 1)[0], full):
         for context in _contexts("pull_request"):
             assert not eval(_python(expression), {"__builtins__": {}}, context), expression
+
+
+def test_alpine_matrix_partitions_every_module_once_without_extra_peak_runners() -> None:
+    from scripts.pytest_ci_plan import DURATIONS_FILE, discover_test_files, load_durations, plan_shards
+
+    job = _ci()["jobs"]["test-alpine"]
+    strategy = job["strategy"]
+    assert strategy["max-parallel"] == 4
+    matrix = strategy["matrix"]["shard"]
+    full = _step(job, "Run tests (musl)")["env"]["ALPINE_FULL"]
+    predicate = full.removeprefix("${{ ").removesuffix(" }}")
+    assert matrix == "${{ fromJSON((" + predicate + ") && '" + str(list(range(24))) + "' || '[0]') }}"
+    step = _step(job, "Run tests (musl)")
+    assert step["env"]["ALPINE_TOTAL"] == "${{ strategy.job-total }}"
+    assert 'scripts/ci_pytest_workers.py --distribution "${TESTS[@]}"' in step["run"]
+    assert 'mapfile -t TESTS < "$SELECTION"' in step["run"]
+    files = discover_test_files(ROOT / "tests")
+    partitions = plan_shards(files, total=24, durations=load_durations(DURATIONS_FILE))
+    assert len(partitions) == 24 and all(partitions)
+    assert sorted(itertools.chain.from_iterable(partitions)) == files
 
 
 def test_product_pull_request_runs_every_browser_shard() -> None:
