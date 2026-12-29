@@ -137,13 +137,13 @@ def test_http_current_graph_over_postgres_survives_evidence_older_than_retention
     from datetime import datetime, timedelta, timezone
 
     from agent_bom.api import stores
-    from agent_bom.api.current_graph import CurrentGraphStore
     from agent_bom.api.postgres_common import reset_current_tenant, set_current_tenant
     from agent_bom.api.postgres_graph import PostgresGraphStore
     from agent_bom.api.store import InMemoryJobStore
     from agent_bom.graph import EntityType, UnifiedGraph, UnifiedNode
     from tests.api.test_findings_owner_sla import _completed_job
     from tests.auth_helpers import proxy_headers
+    from tests.current_graph_builds import record_builds
 
     monkeypatch.delenv("AGENT_BOM_GRAPH_RETENTION_DAYS", raising=False)
     jobs, backing = InMemoryJobStore(), PostgresGraphStore()
@@ -160,18 +160,11 @@ def test_http_current_graph_over_postgres_survives_evidence_older_than_retention
     jobs.put(scan)
     monkeypatch.setattr(stores, "_store", jobs)
     monkeypatch.setattr(stores, "_graph_store", backing)
-    builds: list[str] = []
-    materialize = CurrentGraphStore._materialize
-
-    def counted(self, tenant, identity, *args, **kwargs):
-        builds.append(identity)
-        return materialize(self, tenant, identity, *args, **kwargs)
-
-    monkeypatch.setattr(CurrentGraphStore, "_materialize", counted)
+    builds = record_builds(monkeypatch, jobs, backing, tenant_id=TENANT)
     headers = proxy_headers(role="analyst", tenant=TENANT)
     for _ in range(3):
         response = empty_estate_client.get("/v1/graph?limit=100", headers=headers)
         assert response.status_code == 200, response.text
         assert {node["id"] for node in response.json()["nodes"]} == {"aged-package"}
         assert response.json()["created_at"] == scan.completed_at
-    assert len(builds) == 1
+        assert builds == [response.json()["scan_id"]]
