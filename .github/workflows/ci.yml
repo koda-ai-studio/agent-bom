@@ -2416,6 +2416,9 @@ jobs:
         with:
           # check_version_alignment.py verifies PUBLISHED_VERSION names a real
           # release tag; a shallow checkout carries no tags without this.
+          # Retain all tag commits for version and SHA checks. Only the
+          # checked-out revision needs its file contents.
+          filter: blob:none
           fetch-tags: true
 
       - uses: ./.github/actions/setup-python
@@ -2431,7 +2434,9 @@ jobs:
           python scripts/bump-version.py "$PYPROJECT_VER" --check
 
       - name: Verify version alignment across all deploy/docs surfaces
-        run: python scripts/check_version_alignment.py
+        run: |
+          git rev-parse --verify "refs/tags/v$(cat PUBLISHED_VERSION)^{commit}"
+          python scripts/check_version_alignment.py
 
       - name: Verify README/docs consistency
         run: python scripts/check_release_consistency.py

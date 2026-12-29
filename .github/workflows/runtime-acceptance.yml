@@ -2,7 +2,7 @@ name: Runtime Helm Acceptance
 
 on:
   workflow_dispatch:
-  # PRs run this 6-10 minute kind/Helm lane only when the chart, the runtime
+  # PRs run this kind/Helm lane only when the chart, the runtime
   # deployment assets or the lane itself change; gateway/runtime source edits
   # get this proof on the main push (watched by main-failure-alert.yml), so
   # the PR tail is set by the Python and UI lanes instead. Every main commit
@@ -14,6 +14,7 @@ on:
       - 'deploy/runtime/**'
       - 'scripts/demo/*runtime*'
       - 'tests/api/test_gateway_runtime_acceptance.py'
+      - 'tests/test_runtime_proof_workflow.py'
   push:
     branches: [main]
 
@@ -46,27 +47,51 @@ jobs:
       - uses: ./.github/actions/setup-ui
         with:
           node-version: '22.22.2'
-      - name: Install and build production dashboard
-        working-directory: ui
-        run: |
-          npm ci
-          npm run verify:toolchain
-          npm run build
-          cp -R .next/static .next/standalone/.next/static
-          mkdir -p .next/standalone/public
-          cp -R public/. .next/standalone/public/
-          npx playwright install --with-deps chromium
-      - name: Build the control-plane and gateway image
-        run: docker build --build-arg AGENT_BOM_EXTRAS=api,postgres -t agent-bom:runtime-acceptance .
-      - name: Create isolated kind cluster
+      - name: Build and verify persistent and shared gateway recovery
+        shell: bash
         run: |
           set -euo pipefail
-          kind create cluster --name runtime-acceptance --kubeconfig "$RUNNER_TEMP/runtime-kubeconfig" --image kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5
-          kind load docker-image agent-bom:runtime-acceptance --name runtime-acceptance
-      - name: Verify actual Helm gateway delivery and reconnect
-        run: python3 scripts/demo/check_runtime_reconnect.py --kubeconfig "$RUNNER_TEMP/runtime-kubeconfig" --ui-root "$GITHUB_WORKSPACE/ui" --output "$RUNNER_TEMP/runtime-helm-proof.json"
-      - name: Verify shared gateway leases and pod-loss recovery
-        run: python3 scripts/demo/check_runtime_reconnect.py --shared-delivery --kubeconfig "$RUNNER_TEMP/runtime-kubeconfig" --output "$RUNNER_TEMP/runtime-shared-proof.json"
+          kubeconfig="$RUNNER_TEMP/runtime-kubeconfig"
+          proof_dir=$(mktemp -d "$RUNNER_TEMP/acceptance.XXXXXXXX")
+          # Only the browser phase needs the dashboard. Publish readiness after
+          # the standalone bundle and Chromium are both installed.
+          (
+            cd ui
+            npm ci
+            npm run verify:toolchain
+            npm run build
+            cp -R .next/static .next/standalone/.next/static
+            mkdir -p .next/standalone/public
+            cp -R public/. .next/standalone/public/
+            npx playwright install --with-deps chromium
+          ) &
+          dashboard=$!
+          docker build --build-arg AGENT_BOM_EXTRAS=api,postgres -t agent-bom:runtime-acceptance . &
+          image=$!
+          kind create cluster --name runtime-acceptance --kubeconfig "$kubeconfig" --image kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5 &
+          cluster=$!
+
+          # Reap each child separately. A successful last wait must never
+          # mask a failed build, cluster startup or delivery probe.
+          failed=0
+          wait "$cluster" || failed=1
+          wait "$image" || failed=1
+          if (( failed )) || ! kind load docker-image agent-bom:runtime-acceptance --name runtime-acceptance; then
+            wait "$dashboard" || true
+            exit 1
+          fi
+          probe=(python3 scripts/demo/check_runtime_reconnect.py --kubeconfig "$kubeconfig")
+          # Each invocation owns a fresh namespace, database and credentials.
+          "${probe[@]}" --ui-root "$GITHUB_WORKSPACE/ui" --ui-status "$proof_dir/ui" --output "$RUNNER_TEMP/runtime-helm-proof.json" &
+          persistent=$!
+          "${probe[@]}" --shared-delivery --output "$RUNNER_TEMP/runtime-shared-proof.json" &
+          shared=$!
+          wait "$dashboard" || failed=1
+          echo "$failed" > "$proof_dir/ui.tmp"
+          mv "$proof_dir/ui.tmp" "$proof_dir/ui"
+          wait "$persistent" || failed=1
+          wait "$shared" || failed=1
+          exit "$failed"
       - name: Upload non-secret acceptance result
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
