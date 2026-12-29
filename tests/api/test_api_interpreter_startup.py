@@ -15,14 +15,23 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent_bom.api import server_storage
+from tests.startup_heap import isolated_startup_heap
 
 
 @pytest.fixture
-def unfrozen_heap(monkeypatch):
-    gc.unfreeze()
-    server_storage._freeze_startup_heap.cache_clear()
-    yield
-    gc.unfreeze()
+def unfrozen_heap():
+    with isolated_startup_heap():
+        yield
+
+
+def test_next_api_lifespan_can_freeze_after_heap_teardown(unfrozen_heap):
+    from agent_bom.api.server import app
+
+    with isolated_startup_heap():
+        server_storage._freeze_startup_heap()
+    assert gc.get_freeze_count() == 0
+    with TestClient(app):
+        assert gc.get_freeze_count() > 0
 
 
 def test_startup_moves_existing_objects_out_of_later_collections(unfrozen_heap):
