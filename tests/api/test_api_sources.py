@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Event, Thread
@@ -213,12 +212,9 @@ def test_source_cohort_run_is_exact_tenant_bound_and_idempotent(
     assert cross_tenant.status_code == 404
 
 
-def test_source_cohort_same_key_dispatches_each_child_once(
-    source_client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _repository_sources(source_client: TestClient, *names: str) -> list[str]:
     source_ids: list[str] = []
-    for name in ("z-repository", "a-repository"):
+    for name in names:
         created = source_client.post(
             "/v1/sources",
             headers=ANALYST_HEADERS,
@@ -230,17 +226,35 @@ def test_source_cohort_same_key_dispatches_each_child_once(
         )
         assert created.status_code == 201
         source_ids.append(created.json()["source_id"])
+    return source_ids
+
+
+def test_source_cohort_same_key_dispatches_each_child_once(
+    source_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_ids = _repository_sources(source_client, "z-repository", "a-repository")
 
     idempotency = _stores._get_idempotency_store()
     original_get = idempotency.get
-    barrier = threading.Barrier(2)
+    original_claim = idempotency.claim
+    pending_read = Event()
+
+    def _hold_owner(*args, **kwargs):
+        receipt, claimed = original_claim(*args, **kwargs)
+        # Hold the owner outside the store lock until the peer reads the
+        # pending receipt. A late peer would only exercise committed replay.
+        if claimed and args[0] == "/v1/sources/run-cohort":
+            assert pending_read.wait(timeout=5)
+        return receipt, claimed
 
     def _racing_get(*args, **kwargs):
         value = original_get(*args, **kwargs)
-        if args[0] == "/v1/sources/run-cohort" and value is None:
-            barrier.wait(timeout=2)
+        if args[0] == "/v1/sources/run-cohort" and value and value.get("committed") is False:
+            pending_read.set()
         return value
 
+    monkeypatch.setattr(idempotency, "claim", _hold_owner)
     monkeypatch.setattr(idempotency, "get", _racing_get)
     dispatched: list[str] = []
     monkeypatch.setattr("agent_bom.api.scan_cohort_submission.dispatch_scan_job", lambda job: dispatched.append(job.job_id))
@@ -258,6 +272,7 @@ def test_source_cohort_same_key_dispatches_each_child_once(
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _index: _post(), range(2)))
 
+    assert pending_read.is_set()
     assert {status for status, _body in results} == {202}
     assert results[0][1] == results[1][1]
     assert sorted(dispatched) == sorted(results[0][1]["child_job_ids"])
@@ -272,18 +287,7 @@ def test_source_cohort_reconciles_durable_parent_after_receipt_failure(
     source_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    source_ids: list[str] = []
-    for name in ("repo-one", "repo-two"):
-        created = source_client.post(
-            "/v1/sources",
-            headers=ANALYST_HEADERS,
-            json={
-                "display_name": name,
-                "kind": "scan.repo",
-                "config": {"scan_request": {"repo_url": f"https://github.com/example/{name}"}},
-            },
-        )
-        source_ids.append(created.json()["source_id"])
+    source_ids = _repository_sources(source_client, "repo-one", "repo-two")
 
     class _FailCommittedReceiptOnce(InMemoryIdempotencyStore):
         failed = False
@@ -326,18 +330,7 @@ def test_source_cohort_stops_heartbeat_when_post_enqueue_projection_raises(
 ) -> None:
     from agent_bom.api.routes import sources as source_routes
 
-    source_ids: list[str] = []
-    for name in ("heartbeat-one", "heartbeat-two"):
-        created = source_client.post(
-            "/v1/sources",
-            headers=ANALYST_HEADERS,
-            json={
-                "display_name": name,
-                "kind": "scan.repo",
-                "config": {"scan_request": {"repo_url": f"https://github.com/example/{name}"}},
-            },
-        )
-        source_ids.append(created.json()["source_id"])
+    source_ids = _repository_sources(source_client, "heartbeat-one", "heartbeat-two")
 
     exits: list[bool] = []
     original_heartbeat = source_routes.IdempotencyReservationHeartbeat
@@ -365,18 +358,7 @@ def test_source_cohort_reclaims_expired_claim_before_any_dispatch(
     source_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    source_ids: list[str] = []
-    for name in ("expired-one", "expired-two"):
-        created = source_client.post(
-            "/v1/sources",
-            headers=ANALYST_HEADERS,
-            json={
-                "display_name": name,
-                "kind": "scan.repo",
-                "config": {"scan_request": {"repo_url": f"https://github.com/example/{name}"}},
-            },
-        )
-        source_ids.append(created.json()["source_id"])
+    source_ids = _repository_sources(source_client, "expired-one", "expired-two")
     request = SourceCohortRunRequest(source_ids=source_ids, max_age_hours=24)
     request_hash = idempotency_request_fingerprint(request)
     cohort_id = correlation_cohort_id(tenant_id="tenant-alpha", idempotency_key="expired-cohort")
