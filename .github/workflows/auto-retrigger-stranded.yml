@@ -75,12 +75,13 @@ jobs:
         with:
           client-id: ${{ vars.REFRESH_APP_CLIENT_ID }}
           permission-contents: write
-      - name: Refresh approved branches with signed merges
+      - name: Sign eligible refreshes and verified web updates
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           REFRESH_TOKEN: ${{ steps.installation.outputs.token }}
           REFRESH_ONLY: "true"
+          REFRESH_REPAIR_AUTHOR_ID: ${{ vars.REFRESH_REPAIR_AUTHOR_ID }}
           AUTOMATION_SSH_SIGNING_KEY: ${{ secrets.AUTOMATION_SSH_SIGNING_KEY }}
           AUTOMATION_COMMIT_NAME: ${{ vars.REFRESH_SIGNER_NAME }}
           AUTOMATION_COMMIT_EMAIL: ${{ vars.REFRESH_SIGNER_EMAIL }}
