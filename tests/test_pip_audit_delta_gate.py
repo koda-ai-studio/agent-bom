@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
+import yaml
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "pip_audit_delta_gate.py"
 SPEC = importlib.util.spec_from_file_location("pip_audit_delta_gate", MODULE_PATH)
@@ -52,7 +57,7 @@ def test_delta_gate_blocks_new_fixable_findings(tmp_path: Path) -> None:
     current = tmp_path / "current.json"
     base = tmp_path / "base.json"
     _write_json(current, _audit(_dependency(fix_versions=["1.0.1"])))
-    _write_json(base, _audit())
+    _write_json(base, _audit({"name": "clean", "version": "1", "vulns": []}))
 
     assert gate.main(["--mode", "delta", "--current", str(current), "--base", str(base)]) == 1
 
@@ -69,3 +74,58 @@ def test_high_severity_without_fix_is_actionable() -> None:
 
     assert len(findings) == 1
     assert findings[0].severe is True
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"dependencies": None},
+        {"dependencies": [{"name": "missing"}]},
+        {"dependencies": []},
+        {"dependencies": [{"name": "local", "skip_reason": "local"}]},
+    ],
+)
+def test_an_unmeasured_report_cannot_pass_as_clean(tmp_path: Path, payload) -> None:
+    report = tmp_path / "audit.json"
+    _write_json(report, payload)
+    with pytest.raises(SystemExit, match="dependencies"):
+        gate.load_audit(report)
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="Ubuntu workflow")
+@pytest.mark.parametrize(
+    ("mode", "sources", "success"),
+    [("silent", "osv pypi", False), ("fallback", "osv pypi", True), ("finding", "osv", True), ("error", "osv", False)],
+)
+def test_current_audit_requires_fresh_scanner_output(tmp_path: Path, mode: str, sources: str, success: bool) -> None:
+    root = MODULE_PATH.parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/pr-security-gate.yml").read_text())
+    steps = workflow["jobs"]["pip-audit-pr"]["steps"]
+    command = next(step["run"] for step in steps if step.get("name") == "Run pip-audit on current checkout")
+    base = next(step["run"] for step in steps if step.get("name") == "Run pip-audit on PR base for delta comparison")
+    assert "scripts/ci_pip_audit.sh" in command and "scripts/ci_pip_audit.sh" in base
+    stub = """
+    uv() {
+      if [[ $1 == sync ]]; then return 0; fi
+      while [[ $1 != -s ]]; do shift; done
+      echo "$2" >> sources
+      if [[ $mode == error || $mode == finding || ($mode == fallback && $2 == pypi) ]]; then
+        cp fixture.json "${!#}"
+        if [[ $mode == error ]]; then return 2; fi
+        return 1
+      fi
+      return 0
+    }
+    export -f uv
+    export mode=$1
+    """
+    report = tmp_path / "audit.json"
+    _write_json(report, {"stale": True})
+    _write_json(tmp_path / "fixture.json", _audit(_dependency()))
+    (tmp_path / "scripts").symlink_to(root / "scripts", target_is_directory=True)
+    run = subprocess.run(["bash", "-eu", "-c", stub + command, "test", mode], cwd=tmp_path, timeout=10, check=False)
+    assert (run.returncode == 0) is success
+    assert (tmp_path / "sources").read_text().split() == sources.split()
+    if success:
+        assert gate.load_audit(report) == _audit(_dependency())
