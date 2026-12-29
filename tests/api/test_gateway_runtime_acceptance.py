@@ -151,8 +151,8 @@ def test_gateway_call_survives_ingest_restart_and_authenticated_reconnect(
     class VisualFixture:
         enabled = True
 
-        def check(self, *_args):
-            return [
+        def screen(self, *_args):
+            alerts = [
                 Alert(
                     detector="visual_credential_leak",
                     severity=AlertSeverity.CRITICAL,
@@ -161,8 +161,7 @@ def test_gateway_call_survives_ingest_restart_and_authenticated_reconnect(
                 )
             ]
 
-        def redact(self, _blocks):
-            return [{"type": "image", "data": "REDACTED", "mimeType": "image/png"}]
+            return alerts, [{"type": "image", "data": "REDACTED", "mimeType": "image/png"}]
 
     monkeypatch.setattr(gateway_server, "_visual_detector_singleton", VisualFixture())
     sink = build_control_plane_audit_sink("http://control", "acceptance-token", tenant_id="default", sender=sender)

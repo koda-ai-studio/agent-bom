@@ -1,7 +1,5 @@
 """A completed tool call cannot release images when visual enforcement fails."""
 
-from types import SimpleNamespace
-
 import pytest
 from starlette.testclient import TestClient
 
@@ -18,19 +16,19 @@ def test_visual_failure_withholds_completed_result_without_retry_or_false_redact
 
     events = []
     upstream_calls = []
-    detector = SimpleNamespace(enabled=True)
+    detector = visual.VisualLeakDetector(enabled=True)
     monkeypatch.setattr(gateway, "_get_visual_leak_detector", lambda: detector)
 
-    async def check(*args):
+    def check(*args, **kwargs):
         if stage == "check":
             raise failure("private-OCR-token-path")
-        return [SimpleNamespace(details={"leak_type": "fixture"})]
+        return {0: [visual._Match((0, 0, 1, 1), "fixture", "credential_leak")]}
 
-    async def redact(*args):
+    def redact(*args):
         raise failure("private-OCR-token-path")
 
-    monkeypatch.setattr(visual, "run_visual_leak_check", check)
-    monkeypatch.setattr(visual, "run_visual_leak_redact", redact)
+    monkeypatch.setattr(visual, "_collect_matches_by_block", check)
+    monkeypatch.setattr(visual, "_decode_image", redact)
 
     class Audit:
         async def admit_before_tool_execution(self, event):
@@ -76,3 +74,19 @@ def test_visual_failure_withholds_completed_result_without_retry_or_false_redact
         assert events[-1]["event_type"] == "gateway.dlp.result_blocked"
         assert events[-1]["decision"] == "deny"
         assert events[-1]["policy_source"] == "visual_dlp"
+
+
+def test_gateway_real_detector_propagates_incomplete_screening(monkeypatch):
+    from agent_bom import gateway_server as gateway
+    from agent_bom.runtime import visual_leak_detector as visual
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("screening unavailable")
+
+    monkeypatch.setattr(gateway, "_visual_detector_singleton", None)
+    monkeypatch.setattr(visual, "_ocr_available", lambda: True)
+    monkeypatch.setattr(visual, "_extract_response_word_boxes", fail)
+    detector = gateway._get_visual_leak_detector()
+    blocks = [{"type": "image", "data": "fixture"}]
+    with pytest.raises(RuntimeError):
+        detector.screen("capture", blocks)

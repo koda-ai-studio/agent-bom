@@ -120,7 +120,8 @@ Two channels — text and visual — both covered:
 - OCRs every image block in an MCP `content: [{"type": "image", ...}]` response via pytesseract.
 - Feeds extracted text through the *same* patterns the text scanner uses — one source of truth.
 - Paints black boxes over matched OCR bounding rectangles; returns a new content-block list without mutating the original.
-- Degrades gracefully when pytesseract / tesseract binary are absent.
+- One response can contain up to 32 still images, 32 MiB of base64 data and 16,777,216 pixels on the combined canvas, including padding. The default OCR timeout is 1.5 seconds per pass.
+- When screening is active, the gateway withholds a completed result if decoding, OCR or redaction fails. Do not retry the tool automatically. The standalone proxy remains best effort and may pass an uninspected result through. Require gateway readiness for enforcement.
 - Policy hook: `deny_tool_classes: ["screen_capture"]` in a gateway policy blocks any tool whose name matches `screenshot` / `page_screenshot` / `take_screenshot` / `capture_screen` before the upstream is touched. Classifier in [`proxy_policy.py _classify_tool_classes`](../src/agent_bom/proxy_policy.py).
 - Tests: [`tests/test_visual_leak_detector.py`](../tests/test_visual_leak_detector.py).
 

@@ -1518,7 +1518,7 @@ class _StubVisualDetector:
     """Stand-in for VisualLeakDetector that avoids pulling OCR deps in CI.
 
     The real detector is exercised in tests/test_visual_leak_detector.py;
-    here we only need to prove the gateway calls ``check`` + ``redact`` on
+    here we only need to prove the gateway calls ``screen`` on
     the response content when the feature flag is on.
     """
 
@@ -1528,13 +1528,12 @@ class _StubVisualDetector:
         self.redact_calls: list[list] = []
         self.enabled = True
 
-    def check(self, tool_name, content_blocks):
+    def screen(self, tool_name, content_blocks):
         self.check_calls.append((tool_name, content_blocks))
-        return [self._alert] if self._alert is not None else []
-
-    def redact(self, content_blocks):
+        if self._alert is None:
+            return [], content_blocks
         self.redact_calls.append(content_blocks)
-        return [{"type": "image", "data": "REDACTED", "mimeType": "image/png"}]
+        return [self._alert], [{"type": "image", "data": "REDACTED", "mimeType": "image/png"}]
 
 
 def test_visual_leak_detection_off_by_default_no_scan() -> None:
@@ -1677,12 +1676,9 @@ def test_visual_leak_detection_real_timeout_withholds_completed_result(monkeypat
     class _SlowDetector:
         enabled = True
 
-        def check(self, tool_name, content_blocks):
+        def screen(self, tool_name, content_blocks):
             time.sleep(0.2)
-            return []
-
-        def redact(self, content_blocks):
-            return content_blocks
+            return [], content_blocks
 
     detector = _SlowDetector()
     gw._visual_detector_singleton = detector
