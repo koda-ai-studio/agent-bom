@@ -10,6 +10,7 @@ so no surface reports a second grade.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any, cast
 
 from fastapi import HTTPException, Request
@@ -69,7 +70,7 @@ def issue_severity_buckets(issue_counts: dict[str, Any] | None) -> dict[str, int
     return {key: int(issue_counts.get(key, 0) or 0) for key in SEVERITY_DISPLAY_BUCKETS}
 
 
-def issue_counts_payload(issue_counts: dict[str, Any] | None) -> dict[str, Any] | None:
+def issue_counts_payload(issue_counts: Mapping[str, Any] | None) -> dict[str, Any] | None:
     return {key: issue_counts.get(key) for key in _ISSUE_COUNT_KEYS} if issue_counts is not None else None
 
 
@@ -237,22 +238,32 @@ def precompute_posture_evidence(tenant_id: str) -> None:
     posture_evidence_blocks(request, _get_store().list_all(tenant_id=tenant_id))
 
 
-def tenant_headline_posture(tenant_id: str) -> dict[str, Any] | None:
-    """The grade and score ``/v1/overview`` and ``/v1/posture`` serve right now.
+def _tenant_overview(request: Request) -> dict[str, Any]:
+    from agent_bom.api.routes.overview import _build_overview
 
-    Trend points recorded after a write use this so the history plots the
-    same headline the posture endpoints report. ``None`` when unavailable.
-    """
+    return _build_overview(request)
+
+
+def tenant_trend_snapshot(tenant_id: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Read headline and grouped counts together, without a second scan-store read."""
     request = Request({"type": "http", "method": "GET", "path": "/v1/overview", "headers": [], "query_string": b"", "state": {}})
     request.state.tenant_id = tenant_id
     try:
-        posture = canonical_posture_payload(request, {})
+        overview = _tenant_overview(request)
     except Exception:  # broad-except: trend history must never fail a write that already committed
-        _logger.warning("Headline posture unavailable for trend recording; using the scan scorecard")
-        return None
-    if posture.get("grade") in (None, "", "N/A"):
-        return None
-    return {"grade": posture.get("grade"), "score": posture.get("score")}
+        _logger.warning("Headline posture unavailable for trend recording, using the scan scorecard")
+        return None, None
+    posture = overview.get("posture")
+    counts = overview.get("issue_counts")
+    headline = None
+    if isinstance(posture, dict) and posture.get("grade") not in (None, "", "N/A"):
+        headline = {"grade": posture["grade"], "score": posture.get("score")}
+    return headline, counts if isinstance(counts, dict) else None
+
+
+def tenant_headline_posture(tenant_id: str) -> dict[str, Any] | None:
+    """Return the current overview grade and score when available."""
+    return tenant_trend_snapshot(tenant_id)[0]
 
 
 def tenant_issue_counts(tenant_id: str) -> dict[str, Any] | None:
@@ -278,9 +289,7 @@ def canonical_posture_payload(
     tenant's current open findings, or the latest scan when those are
     unavailable, so the two are never confused.
     """
-    from agent_bom.api.routes.overview import _build_overview
-
-    exec_posture = _build_overview(request).get("posture") or {}
+    exec_posture = _tenant_overview(request).get("posture") or {}
     payload: dict[str, Any] = {key: value for key, value in scorecard.items() if key != "grade_basis"}
     payload["scan_scorecard"] = {key: scorecard.get(key) for key in ("grade", "score", "summary") if key in scorecard}
     for key in _EXEC_FIELDS:
@@ -305,4 +314,5 @@ __all__ = [
     "tenant_headline_posture",
     "tenant_issue_counts",
     "tenant_posture_dimensions",
+    "tenant_trend_snapshot",
 ]

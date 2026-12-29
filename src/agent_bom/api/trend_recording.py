@@ -6,13 +6,12 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from agent_bom.api.exec_posture import tenant_headline_posture, tenant_issue_counts
+from agent_bom.api import exec_posture
 from agent_bom.baseline import TrendPoint
 from agent_bom.security import sanitize_error, sanitize_text
 
 _logger = logging.getLogger(__name__)
 _SEVERITIES = ("critical", "high", "medium", "low")
-_ISSUE_KEYS = ("critical", "high", "medium", "low", "unrated", "total", "kev", "approximate", "basis")
 
 
 def _vulnerability_severities(result: Mapping[str, Any]) -> list[str]:
@@ -125,15 +124,6 @@ def trend_point_from_scan_result(
         score = float(scorecard["score"])
     except (KeyError, TypeError, ValueError):
         return None
-    if headline is not None:
-        headline_grade = str(headline.get("grade") or "").strip().upper()
-        headline_score = score
-        try:
-            headline_score = float(headline["score"])
-        except (KeyError, TypeError, ValueError):
-            headline_grade = ""
-        if headline_grade and headline_grade != "N/A":
-            grade, score = headline_grade, headline_score
     resolved_scan_id = str(scan_id or result.get("scan_id") or "").strip()
     if not resolved_scan_id:
         return None
@@ -143,9 +133,7 @@ def trend_point_from_scan_result(
     severities = _vulnerability_severities(result)
     counts = {severity: severities.count(severity) for severity in _SEVERITIES}
     metadata = comparison_metadata(result, scope_id, timestamp)
-    if issue_counts is not None and issue_counts.get("basis") == "issue_groups":
-        metadata["issue_counts"] = {key: issue_counts.get(key) for key in _ISSUE_KEYS}
-    return TrendPoint(
+    point = TrendPoint(
         timestamp=timestamp,
         total_vulns=len(severities),
         kev_count=_kev_issue_count(result),
@@ -159,6 +147,22 @@ def trend_point_from_scan_result(
         scan_id=resolved_scan_id,
         comparison_metadata=metadata,
     )
+    _apply_headline(point, headline, issue_counts)
+    return point
+
+
+def _apply_headline(point: TrendPoint, headline: Mapping[str, Any] | None, issue_counts: Mapping[str, Any] | None) -> None:
+    if issue_counts is not None and issue_counts.get("basis") == "issue_groups":
+        point.comparison_metadata["issue_counts"] = exec_posture.issue_counts_payload(issue_counts)
+    if headline is None:
+        return
+    grade = str(headline.get("grade") or "").strip().upper()
+    if grade and grade != "N/A":
+        try:
+            point.posture_score = float(headline["score"])
+        except (KeyError, TypeError, ValueError):
+            return
+        point.posture_grade = grade
 
 
 def record_scan_trend_best_effort(
@@ -175,17 +179,12 @@ def record_scan_trend_best_effort(
     ``headline_posture`` is for callers that have already persisted the job:
     the point then records the tenant's current headline posture and issue counts.
     """
-    tenant = str(tenant_id or "default")
-    headline = tenant_headline_posture(tenant) if headline_posture else None
-    issue_counts = tenant_issue_counts(tenant) if headline_posture else None
     point = trend_point_from_scan_result(
         result,
         tenant_id=tenant_id,
         scan_id=scan_id,
         completed_at=completed_at,
         scope_id=scope_id,
-        headline=headline,
-        issue_counts=issue_counts,
     )
     if point is None:
         return False
@@ -193,6 +192,8 @@ def record_scan_trend_best_effort(
         from agent_bom.api.stores import _get_trend_store
         from agent_bom.api.trend_comparison import retain_open_interval
 
+        if headline_posture:
+            _apply_headline(point, *exec_posture.tenant_trend_snapshot(point.tenant_id))
         store = _get_trend_store()
         retain_open_interval(point, store.get_history(limit=365, tenant_id=point.tenant_id))
         store.record(point)
