@@ -127,14 +127,24 @@ Application lifespan provisioning, ingress and live provider access are outside
 this command.
 
 ```bash
-AGENT_BOM_STATE_DIR=/tmp/runtime-capacity-state-001 \
+AGENT_BOM_EXPERIMENTAL=traces AGENT_BOM_STATE_DIR=/tmp/runtime-capacity-state-001 \
   uv run python -m scripts.run_runtime_capacity_qualification \
   --output /tmp/runtime-capacity-001
 ```
 
 Use `--backend postgres --replicas 2` with the disposable application and
 maintenance roles above for two PostgreSQL-backed API processes, or `--replicas 4`
-for a four-process profile. Each runtime store pool has a minimum of one and
+for a four-process profile. Both commands opt into the experimental collection
+status route for this process. Without that flag each status read returns 404.
+
+Check the disposable database's application role connection limit before
+starting replicas. The initial 20 slots can run out during four-process startup.
+Budget for the parent verifier and each replica's runtime store, shared pool
+and dedicated admission and idempotency pools. Check the server's total
+connection budget separately. A startup failure is a failed run even if the
+load phase never starts.
+
+Each runtime store pool has a minimum of one and
 maximum of two connections. Set the shared pool and worker limits explicitly
 before comparing runs; the command applies the ordinary API worker cap and
 records all three limits in its receipt:
@@ -143,7 +153,7 @@ records all three limits in its receipt:
 export AGENT_BOM_POSTGRES_POOL_MIN_SIZE=1
 export AGENT_BOM_POSTGRES_POOL_MAX_SIZE=2
 export AGENT_BOM_WORKER_THREAD_LIMIT=2
-AGENT_BOM_STATE_DIR=/tmp/runtime-capacity-state-004 \
+AGENT_BOM_EXPERIMENTAL=traces AGENT_BOM_STATE_DIR=/tmp/runtime-capacity-state-004 \
   uv run python -m scripts.run_runtime_capacity_qualification \
   --backend postgres --replicas 4 --output /tmp/runtime-capacity-004
 ```

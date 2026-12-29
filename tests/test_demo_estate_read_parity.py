@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from agent_bom.api.graph_page_stack import STACK_FANOUT
 from agent_bom.demo_estate.showcase_ids import showcase_agent_id
-from tests._demo_estate_fixtures import VIEWER
+from tests._demo_estate_fixtures import VIEWER, demo_graph_get
 from tests._demo_estate_reads import _TENANT, REQUESTS_CVE, _get, _mcp_blast, _open_requests_rows
 
 
@@ -178,3 +178,51 @@ def test_default_page_shows_a_cve_with_its_full_stack(shared_demo_estate_client:
     assert stack["nodes"] > 0 and stack["fanout_limit"] == STACK_FANOUT
     completeness = payload["completeness"]
     assert completeness["context_nodes"] == len(payload["nodes"]) - completeness["ranked"] - completeness["endpoint_nodes"]
+
+
+_STORY_CVE = "CVE-2020-14343"
+
+
+def _agent_row(client: TestClient, agent: str) -> dict:
+    detail = client.get(f"/v1/agents/{agent}", headers=VIEWER)
+    assert detail.status_code == 200, detail.text
+    rows = [row for row in detail.json().get("blast_radius") or [] if row.get("vulnerability_id") == _STORY_CVE]
+    assert rows, f"{agent} has no {_STORY_CVE} blast radius row"
+    return rows[0]
+
+
+def test_story_credentials_are_the_credentials_affected_servers_hold(shared_demo_estate_client: TestClient) -> None:
+    story = shared_demo_estate_client.get(
+        "/v1/graph/exploit-story", params={"node": f"vuln:{_STORY_CVE}", "package": "pkg:pypi:pyyaml@5.3"}, headers=VIEWER
+    )
+    assert story.status_code == 200, story.text
+    groups = {group["kind"]: group for group in story.json()["at_risk"]["groups"]}
+    story_credentials = {item["label"] for item in groups["credentials"]["items"]}
+    assert groups["credentials"]["count"] == len(story_credentials) == 4
+
+    held: set[str] = set()
+    for agent in ("cursor", "data-pipeline"):
+        row = _agent_row(shared_demo_estate_client, agent)
+        # The advisory carries no impact CWE, so the scan asserts no exposure;
+        # the drawer and remediation plan label that count as impact-filtered.
+        assert row["exposed_credentials"] == []
+        assert row["impact_category"] == "unknown"
+        held.update(row["all_server_credentials"])
+    assert held == story_credentials
+
+
+def test_demo_estate_walk_is_bounded_and_ranks_every_node_once(shared_demo_estate_client: TestClient) -> None:
+    from tests.test_graph_page_context_bound import assert_bounded_marked_page
+
+    params: dict = {"limit": 1000}
+    ranked: list[str] = []
+    total = None
+    for _ in range(20):
+        body = demo_graph_get(shared_demo_estate_client, "/v1/graph", params).json()
+        ranked += assert_bounded_marked_page(body, 1000)
+        assert len(body["nodes"]) <= 1000 + body["completeness"]["context_limit"] + len(body["edges"])
+        total = body["pagination"]["total"]
+        if not body["pagination"]["has_more"]:
+            break
+        params = {"limit": 1000, "cursor": body["pagination"]["next_cursor"]}
+    assert total and len(ranked) == len(set(ranked)) == total
