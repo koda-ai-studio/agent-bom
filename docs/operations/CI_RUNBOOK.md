@@ -339,18 +339,26 @@ the signed local-rebase workflow in `AGENTS.md`, revalidate, and push once with
 `.github/workflows/auto-retrigger-stranded.yml` runs on pushes to `main`, on a
 15-minute schedule and on manual dispatch from `main`.
 Enable auto-merge on an approved branch instead of clicking **Update branch**.
-Enabling auto-merge and submitting an approval with auto-merge enabled
-both wake the refresh check. The notification has no token permissions.
-Only the trusted workflow on main can sign. It requires a single associated
-same-repository PR and checks its live approval, auto-merge state, queue
-membership and missing commits before pushing. A notification without
-a usable PR association leaves recovery to the scheduled check or a manual
-dispatch with the PR number and `refresh_only=true`.
+A human branch update, approval or enabling auto-merge wakes an unprivileged
+signal. The trusted workflow on main checks the associated PR again. A normal
+refresh still requires approval and auto-merge. If the notification lacks a
+single associated PR, use the scheduled check or dispatch from main with
+the PR number and `refresh_only=true`.
 
-Avoid **Update branch**. A native merge can lack a DCO trailer even with
-web sign-off enabled. For an existing automatic merge, use
-`scripts/refresh-pr-branch.sh` from the clean topic branch after reviewing
-the remote head. The automation cannot certify a contributor's changes.
+**Update branch** can produce a verified GitHub merge without DCO even with
+web sign-off enabled. For an approved same-repository PR, the App can replace
+that tip before auto-merge is enabled. It requires GitHub's valid signature,
+the exact single-line update message, two matching parents, a second parent
+on main and an identical locally reproduced merge tree. The replacement
+keeps both parents and all files and carries the automation signer's own
+signature and sign-off. The original check may turn red briefly. Check the
+new revision and reapprove if required. If main moved again, a subsequent
+ordinary refresh handles the remaining commits.
+
+The workflow never certifies earlier commits. For edited merges, multiple
+unsigned updates or missing contributor sign-offs, review the history locally.
+Use `scripts/refresh-pr-branch.sh` only for a single reproducible base update
+on a clean branch. Signing and DCO remain required on every PR commit.
 
 The main workflow first runs
 
