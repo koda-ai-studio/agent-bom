@@ -135,3 +135,14 @@ class TestVulnColor:
 
     def test_high(self):
         assert _vuln_color(10) == "#ef4444"
+
+
+def test_shared_tools_keep_first_position_and_per_agent_counts():
+    tools = [{"name": f"read-{i}"} for i in range(10)]
+    server = _server("files", tools=tools)
+    mesh = build_agent_mesh([_agent("first", [server]), _agent("second", [server])])
+    assert mesh["stats"]["total_tools"] == 20
+    shown = [node for node in mesh["nodes"] if node["data"]["nodeType"] == "tool"]
+    assert [node["position"] for node in shown] == [{"x": 750, "y": 40 * i - 20} for i in range(8)]
+    assert [edge["target"] for edge in mesh["edges"] if edge["source"] == "srv:files"] == [node["id"] for node in shown]
+    assert mesh["edges"][-1]["label"] == "shared"

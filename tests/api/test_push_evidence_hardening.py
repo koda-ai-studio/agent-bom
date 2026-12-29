@@ -337,3 +337,26 @@ def test_push_coerces_object_affected_servers_to_names():
     row = report["blast_radius"][0]
     assert row["affected_servers"] == ["srv-a", "srv-b", "srv-c"]
     assert row["affected_agents"] == ["agent-a", "agent-b"]
+
+
+@pytest.mark.parametrize("status", [409, 503])
+def test_failed_graph_commit_releases_claim_for_same_request(durable_push, monkeypatch, status):
+    from fastapi import HTTPException
+
+    client, jobs, _, _ = durable_push
+
+    def fail(*args, **kwargs):
+        if status == 409:
+            raise HTTPException(status_code=409, detail="graph conflict")
+        raise OSError("private backend error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("agent_bom.api.routes.observability._persist_graph_snapshot", fail)
+        rejected = client.post("/v1/results/push", json=payload())
+    assert rejected.status_code == status
+    assert "private backend error" not in rejected.text
+    assert not jobs.list_all(all_tenants=True)
+    accepted = client.post("/v1/results/push", json=payload())
+    assert accepted.status_code == 201
+    assert client.post("/v1/results/push", json=payload()).json()["job_id"] == accepted.json()["job_id"]
+    assert len(jobs.list_all(all_tenants=True)) == 1
