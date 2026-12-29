@@ -9,7 +9,7 @@ description = "Thin Python alias that re-exports the packaged agent-bom control-
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
-dependencies = ["agent-bom"]
+dependencies = ["agent-bom>=0.115.7"]
 
 [project.urls]
 Homepage = "https://github.com/koda-ai-studio/agent-bom"
