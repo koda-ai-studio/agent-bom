@@ -1,3 +1,4 @@
+import { createExpandedGraphFilters, createIdentityGraphFilters } from "@/components/lineage-filter";
 import { describe, expect, it } from "vitest";
 
 import { clusterMapLayout, columnsPerBand, displayBundles, frameId, overviewBundles, routeCards } from "@/lib/graph-cluster-layout";
@@ -15,7 +16,7 @@ import {
   type ClusterMapNode,
 } from "@/lib/graph-cluster-map";
 import { LABEL_CARD_GAP, LABEL_GAP, boxesIntersect, labelDistance, orderLanes, pathCrossesBox, roundedPath, routeBundles, type Box } from "@/lib/graph-cluster-routes";
-import { toElements } from "@/components/graph-cluster-map";
+import { clusterViewport, toElements } from "@/components/graph-cluster-map";
 
 const cluster = (key: string, tier: number, extra: Partial<ClusterMapNode> = {}): ClusterMapNode => ({
   id: `@group:${key}`, kind: "cluster", cluster_key: key, label: key, tier, member_count: 3, worst_severity: "none", risky: false, expanded: false, ...extra,
@@ -60,8 +61,19 @@ describe("expand, collapse and page state", () => {
 
 describe("when the grouped map leads", () => {
   it("leads the full map only when the ungrouped map would exceed one frame's budget", () => {
-    const base = { hasScan: true, groupingOff: false, unavailable: false, focusedSurface: false, scopeNavigation: false, previewing: false, elements: 242, webgl: false };
+    const base = { filters: createExpandedGraphFilters(), hasScan: true, groupingOff: false, unavailable: false, focusedSurface: false, scopeNavigation: false, previewing: false, elements: 242, webgl: false };
     expect(clusterMapEligible(base)).toBe(true);
+    const full = base.filters;
+    const withoutPackages = { ...full, layers: { ...full.layers, package: false } };
+    for (const filters of [
+      withoutPackages, createIdentityGraphFilters(), { ...full, severity: "high" }, { ...full, agentName: "etl" },
+      { ...full, vulnOnly: true }, { ...full, findingKind: "iac" }, { ...full, runtimeMode: "dynamic" },
+      { ...full, relationshipScope: "runtime" },
+    ] as const) {
+      expect(clusterMapEligible({ ...base, filters })).toBe(false);
+      expect(clusterMapEligible({ ...base, filters, webgl: true })).toBe(false);
+    }
+    expect(clusterMapEligible({ ...base, filters: { ...withoutPackages, layers: full.layers } })).toBe(true);
     expect(clusterMapEligible({ ...base, elements: CLUSTER_MAP_ELEMENT_BUDGET })).toBe(false);
     expect(clusterMapEligible({ ...base, elements: 10, webgl: true })).toBe(true);
     for (const key of ["groupingOff", "unavailable", "focusedSurface", "scopeNavigation", "previewing"] as const) expect(clusterMapEligible({ ...base, [key]: true })).toBe(false);
@@ -146,6 +158,13 @@ describe("one reading direction", () => {
 });
 
 describe("collision-free labels", () => {
+  it("keeps the outer lane free of labels that would extend past the map", () => {
+    const cards = [0, 1].map(i => ({ id: String(i), column: 0, slot: 0, band: 0, x: 0, y: i * 110, width: 216, height: 60 }));
+    const [route] = routeBundles(cards, [{ id: "r", source: "0", target: "1", label: "Contains ×172 +1 more" }]);
+    expect(route!.label?.text).toBe("Contains ×172 +1 more");
+    expect(route!.label?.placed).toBe(false);
+  });
+
   it("no two visible labels intersect, and no visible label intersects a card", () => {
     for (const narrow of [false, true]) {
       const { routes, layout } = routed(denseView(), narrow);
@@ -307,4 +326,13 @@ describe("lane order", () => {
     // Both run upwards: the lane that starts lower goes outside.
     expect(orderLanes([{ key: "a", fromLeft: [300], toRight: [100] }, { key: "b", fromLeft: [200], toRight: [0] }])).toEqual(["b", "a"]);
   });
+});
+
+it("keeps both outside columns in view when an off-center group expands", () => {
+  const bounds = { x: -22, y: 0, width: 1148, height: 1350 };
+  const camera = clusterViewport(bounds, 1118, 646, false, { position: { x: 592, y: 0 }, height: 554 });
+  expect(bounds.x * camera.zoom + camera.x).toBeGreaterThanOrEqual(7);
+  expect((bounds.x + bounds.width) * camera.zoom + camera.x).toBeLessThanOrEqual(1127);
+  expect(camera.y).toBeGreaterThanOrEqual(12);
+  expect(camera.zoom).toBeGreaterThanOrEqual(11 / 12);
 });

@@ -32,3 +32,13 @@ test("a failed grouped read falls back without turning grouping off for the read
   expect(new URL(page.url()).searchParams.get("grouping")).toBeNull();
   await expect(page.getByTestId("regroup-map")).toHaveCount(0);
 });
+
+test("a restricted layer link opens filtered topology without reading the full map", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const clusterReads = await serve(page, fixtures.clusterEstate!);
+  await page.goto("/security-graph?scan=snapshot&lens=estate&rollup=0&map_view=full&layers=cluster,container");
+  await expect(page.locator(".react-flow__node").first()).toBeVisible();
+  expect(clusterReads).toHaveLength(0);
+  await expect(page.getByTestId("graph-cluster-map")).toHaveCount(0);
+  await expect(page.getByTestId("regroup-map")).toHaveCount(0);
+});

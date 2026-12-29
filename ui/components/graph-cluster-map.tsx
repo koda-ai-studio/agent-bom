@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Background, MarkerType, ReactFlow, ReactFlowProvider, useReactFlow, type Edge } from "@xyflow/react";
 
+import { countLabel } from "@/lib/count-label";
 import { clusterNodeTypes, type ClusterCardNode } from "@/components/graph-cluster-node";
 import { useAnimatedLayout } from "@/hooks/use-animated-layout";
 import { useGraphClusterMap } from "@/hooks/use-graph-cluster-map";
@@ -10,7 +11,7 @@ import { api } from "@/lib/api";
 import { clusterEdgeTypes, type BundleEdge } from "@/components/graph-cluster-edge";
 import { clusterMapLayout, displayBundles, frameId, overviewBundles, routeCards } from "@/lib/graph-cluster-layout";
 import { bundleLabel, bundleTitle, relationshipLabel, type ClusterMapEdge, type ClusterMapResponse } from "@/lib/graph-cluster-map";
-import { routeBundles, type Box } from "@/lib/graph-cluster-routes";
+import { ROUTING_WIDTH, routeBundles, type Box } from "@/lib/graph-cluster-routes";
 import { BACKGROUND_COLOR, BACKGROUND_GAP, CONTROLS_CLASS } from "@/lib/graph-utils";
 import { LegibleFitControls } from "@/components/graph-legible-controls";
 
@@ -94,6 +95,19 @@ export function emphasiseBundles<E extends Pick<Edge, "source" | "target"> & { c
 /** Below this zoom the 12px card and label text drops under 11px; the camera pans instead of shrinking further. */
 const MIN_READABLE_ZOOM = 11 / 12;
 
+/** Columns already fit the available width. Only follow an expanded group vertically. */
+export function clusterViewport(box: Box, paneW: number, paneH: number, narrow: boolean, anchor?: Pick<ClusterCardNode, "position" | "height">) {
+  const fitWidth = Math.min(1, paneW / Math.max(box.width, 1));
+  const zoom = narrow ? fitWidth : Math.min(fitWidth, Math.max(paneH / Math.max(box.height, 1), MIN_READABLE_ZOOM));
+  const x = 8 + (paneW - box.width * zoom) / 2 - box.x * zoom;
+  const top = 12 - box.y * zoom;
+  const room = paneH - box.height * zoom;
+  if (!anchor || room >= 0) return { x, y: top + Math.max(0, room / 2), zoom };
+  const center = Math.max(0, (paneH - (anchor.height ?? 0) * zoom) / 2);
+  const y = Math.max(top + room, Math.min(top, 12 + center - anchor.position.y * zoom));
+  return { x, y, zoom };
+}
+
 /** Frames the map after every layout change: whole when it stays readable, otherwise from the top (or the found node) at a readable size. */
 function Camera({ layoutKey, narrow, settled, focusId, bounds }: { layoutKey: string; narrow: boolean; settled: boolean; focusId: string | null; bounds: Box }) {
   const flow = useReactFlow();
@@ -102,25 +116,9 @@ function Camera({ layoutKey, narrow, settled, focusId, bounds }: { layoutKey: st
   useEffect(() => {
     if (!settled) return;
     const frame = requestAnimationFrame(() => {
-      const nodes = flow.getNodes();
-      const box = boundsRef.current;
-      const { width, height } = box;
       const pane = document.querySelector<HTMLElement>("[data-testid='cluster-map-canvas']");
-      const paneW = (pane?.clientWidth ?? 360) - 16, paneH = (pane?.clientHeight ?? 480) - 24;
-      const fitWidth = Math.min(1, paneW / Math.max(width, 1));
-      const zoom = narrow ? fitWidth : Math.min(1, paneW / Math.max(width, 1), paneH / Math.max(height, 1));
-      const readable = narrow ? fitWidth : Math.max(zoom, MIN_READABLE_ZOOM);
-      // A found node, or the group just opened, is brought into view; a tall frame shows from its top.
-      const anchor = focusId ? nodes.find(node => node.id === focusId) : undefined;
-      if (anchor) {
-        const z = narrow ? readable : Math.max(readable, MIN_READABLE_ZOOM);
-        const ax = anchor.position.x + (anchor.width ?? 0) / 2, ah = (anchor.height ?? 0) * z;
-        void flow.setViewport({ x: paneW / 2 + 8 - ax * z, y: ah > paneH ? 24 - anchor.position.y * z : paneH / 2 + 12 - (anchor.position.y + (anchor.height ?? 0) / 2) * z, zoom: z });
-        return;
-      }
-      const x = (width * readable < paneW ? (paneW - width * readable) / 2 + 8 : 8) - box.x * readable;
-      const y = (height * readable < paneH ? (paneH - height * readable) / 2 + 12 : 12) - box.y * readable;
-      void flow.setViewport({ x, y, zoom: readable });
+      const anchor = focusId ? flow.getNode(focusId) : undefined;
+      void flow.setViewport(clusterViewport(boundsRef.current, (pane?.clientWidth ?? 360) - 16, (pane?.clientHeight ?? 480) - 48, narrow, anchor));
     });
     return () => cancelAnimationFrame(frame);
   }, [flow, layoutKey, narrow, settled, focusId]);
@@ -141,18 +139,18 @@ function FindInMap({ scanId, onFocus }: { scanId: string | undefined; onFocus: (
   };
   return <form role="search" onSubmit={event => void submit(event)} className="relative flex items-center gap-1">
     <input aria-label="Find in grouped map" value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a node"
-      className="min-h-9 w-40 rounded-md border border-outline bg-background px-2 text-sm text-foreground max-sm:w-32" />
+      className="cluster-query" />
     <button type="submit" className="graph-page-action graph-action-compact min-h-9">Find</button>
-    {results && <ul role="listbox" aria-label="Matches" className="absolute right-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-outline bg-surface p-1 shadow-lg">
+    {results && <ul role="listbox" aria-label="Matches" className="cluster-matches">
       {results.length === 0 && <li className="px-2 py-1 text-sm text-ink-secondary">No matching node in this snapshot.</li>}
-      {results.map(row => <li key={row.id}><button type="button" role="option" aria-selected={false} className="w-full rounded px-2 py-1 text-left text-sm hover:bg-surface-elevated"
+      {results.map(row => <li key={row.id}><button type="button" role="option" aria-selected={false} className="cluster-option"
         onClick={() => { onFocus(row.id); setResults(null); }}>{row.label} <span className="text-ink-secondary">· {row.entity_type?.replace(/_/g, " ")}</span></button></li>)}
     </ul>}
   </form>;
 }
 
 function BundleReceipt({ bundle, labels, onClose }: { bundle: Pick<ClusterMapEdge, "source" | "target" | "count" | "relationships">; labels: Map<string, string>; onClose: () => void }) {
-  return <div role="dialog" aria-label="Bundled relationship" className="absolute right-2 top-2 z-20 w-72 max-w-[calc(100%-1rem)] rounded-lg border border-outline bg-surface p-3 text-sm shadow-lg">
+  return <div role="dialog" aria-label="Bundled relationship" className="cluster-receipt">
     <div className="flex items-start justify-between gap-2">
       <p className="font-medium text-foreground">{labels.get(bundle.source) ?? bundle.source} → {labels.get(bundle.target) ?? bundle.target}</p>
       <button type="button" aria-label="Close" className="text-ink-secondary" onClick={onClose}>×</button>
@@ -162,13 +160,24 @@ function BundleReceipt({ bundle, labels, onClose }: { bundle: Pick<ClusterMapEdg
   </div>;
 }
 
-function Summary({ view, hidden }: { view: ClusterMapResponse; hidden: ClusterElements["hidden"] }) {
+function Summary({ view, elements }: { view: ClusterMapResponse; elements: ClusterElements }) {
   const s = view.summary;
-  const parts = [`${s.visible_cluster_count} groups of ${s.total_nodes.toLocaleString()} nodes`, `${s.drawn_bundle_count} bundled links for ${s.total_edges.toLocaleString()} relationships`];
-  if (hidden.bundles) parts.push(`${hidden.bundles} links between non-adjacent groups (${hidden.relationships.toLocaleString()}) shown on selection`);
-  if (s.hidden_bundle_count) parts.push(`${s.hidden_bundle_count} smaller links (${s.hidden_bundle_edge_count.toLocaleString()}) not drawn`);
-  if (s.filtered_node_count) parts.push(`${s.filtered_node_count.toLocaleString()} nodes in lower-risk groups hidden`);
-  return <p data-testid="cluster-map-summary" className="min-w-0 text-xs text-ink-secondary">{parts.join(" · ")}</p>;
+  const { hidden, edges } = elements;
+  const parts = [
+    `${countLabel(s.visible_cluster_count, "group")} of ${countLabel(s.total_nodes - s.filtered_node_count, "node")}`,
+    countLabel(s.total_edges - s.filtered_edge_count, "relationship"),
+    `${countLabel(edges.length, "link")} shown`,
+  ];
+  if (hidden.bundles) parts.push(`${hidden.bundles} on focus`);
+  if (s.hidden_bundle_count) parts.push(`${s.hidden_bundle_count} omitted`);
+  if (s.filtered_node_count) parts.push(`${countLabel(s.filtered_node_count, "node")} filtered out`);
+  return <div data-testid="cluster-map-summary" className="cluster-summary">
+    <span>Arrows bundle recorded relationships. Expand a group to see assets.</span>
+    <details>
+      <summary>{parts.join(" · ")}</summary>
+      {countLabel(s.internal_edge_count, "relationship")} within groups · {hidden.relationships.toLocaleString()} on focus · {s.hidden_bundle_edge_count.toLocaleString()} omitted · {s.filtered_edge_count.toLocaleString()} filtered out
+    </details>
+  </div>;
 }
 
 function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, onUnavailable }: GraphClusterMapProps) {
@@ -184,8 +193,8 @@ function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, 
   const [showAll, setShowAll] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const canvasWidth = useCanvasWidth(canvasRef);
-  // The overview wraps its columns to what fits the canvas at a readable zoom.
-  const layoutWidth = canvasWidth ? Math.round((canvasWidth - 24) / 0.95) : undefined;
+  // Reserve both routing gutters before choosing the number of columns.
+  const layoutWidth = canvasWidth ? Math.round((canvasWidth - 16) / MIN_READABLE_ZOOM) - ROUTING_WIDTH : undefined;
   const reveal = useMemo(() => [hoverId, focusId].filter((id): id is string => Boolean(id)), [hoverId, focusId]);
   const elements = useMemo(
     () => (view ? toElements(view, narrow, map.page, { activeMember, showAll, reveal, ...(layoutWidth ? { width: layoutWidth } : {}) })
@@ -204,19 +213,20 @@ function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, 
     [elements.edges, activeMember, hoverId, focusId, hoverEdge],
   );
   return <section aria-label="Grouped map" data-testid="graph-cluster-map" className="cluster-map flex min-h-0 flex-1 flex-col">
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-outline px-3 py-1.5 max-sm:px-1">
+    <div className="cluster-toolbar">
       <span className="text-sm font-medium text-foreground">Grouped map</span>
       <button type="button" aria-pressed={map.state.riskyOnly} onClick={() => map.setRiskyOnly(!map.state.riskyOnly)}
-        className="graph-page-action graph-action-compact min-h-9 aria-pressed:bg-surface-elevated aria-pressed:text-foreground">Risky groups only</button>
-      <button type="button" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}
-        className="graph-page-action graph-action-compact min-h-9 aria-pressed:bg-surface-elevated aria-pressed:text-foreground">Show all links</button>
+        className="graph-page-action graph-action-compact">Risky groups only</button>
+      <button type="button" aria-pressed={showAll} title="Include links between distant groups" onClick={() => setShowAll(value => !value)}
+        className="graph-page-action graph-action-compact">Show all links</button>
+      <label className="cluster-annotations"><input type="checkbox" defaultChecked /> Link labels</label>
       <FindInMap scanId={scanId} onFocus={id => { setBundleId(null); map.focus(id); }} />
       {(map.state.expanded.length > 0 || map.state.focus) && <button type="button" className="graph-page-action graph-action-compact min-h-9" onClick={map.reset}>Collapse all</button>}
       <button type="button" className="graph-page-action graph-action-compact ml-auto min-h-9" onClick={onShowEveryEdge}>Show every edge</button>
-      {view && <div className="basis-full"><Summary view={view} hidden={elements.hidden} /></div>}
+      {view && <Summary view={view} elements={elements} />}
       {view?.focus && !view.focus.found && <p role="status" className="basis-full text-xs text-amber-700 dark:text-amber-200">That node is not in this snapshot.</p>}
     </div>
-    <div ref={canvasRef} data-testid="cluster-map-canvas" className={`relative ${narrow ? "h-[max(32rem,calc(100dvh-16rem))]" : "h-[max(30rem,calc(100dvh-17rem))]"} min-h-0 overflow-hidden rounded-lg border border-outline bg-surface`}>
+    <div ref={canvasRef} data-testid="cluster-map-canvas" className="cluster-canvas">
       {status === "loading" && !view && <p role="status" className="p-6 text-sm text-ink-secondary">Grouping the snapshot…</p>}
       {status === "failed" && <p role="alert" className="p-3 text-sm text-ink-secondary">The grouped map did not load. <button type="button" className="underline" onClick={onShowEveryEdge}>Show every edge</button></p>}
       {view && view.nodes.length === 0 && <p role="status" className="p-6 text-sm text-ink-secondary">{map.state.riskyOnly ? "No group is on an attack path or holds a critical or high finding." : "This snapshot has no nodes."}</p>}
@@ -236,9 +246,9 @@ function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, 
         onEdgeClick={(_event, edge) => setBundleId(edge.id)}
         onPaneClick={() => setBundleId(null)}
       >
-        <Camera layoutKey={layoutKey} narrow={narrow} settled={!motion.animating} focusId={cameraAnchor} bounds={elements.bounds} />
+        <Camera layoutKey={layoutKey + canvasWidth} narrow={narrow} settled={!motion.animating} focusId={cameraAnchor} bounds={elements.bounds} />
         <Background color={BACKGROUND_COLOR} gap={BACKGROUND_GAP} />
-        <LegibleFitControls floor={MIN_READABLE_ZOOM} fitOptions={{ padding: 0.05, maxZoom: 1 }} showInteractive={false} position="bottom-left" className={CONTROLS_CLASS} />
+        <LegibleFitControls floor={MIN_READABLE_ZOOM} fitOptions={{ padding: 0.05, maxZoom: 1 }} showInteractive={false} position="bottom-right" className={CONTROLS_CLASS} />
       </ReactFlow>}
       {bundle && <BundleReceipt bundle={bundle} labels={labels} onClose={() => setBundleId(null)} />}
     </div>

@@ -8,7 +8,7 @@ import { useReactFlow, useNodesInitialized, useViewport } from "@xyflow/react";
 import { type DriftScrubberPair } from "@/components/graph-drift-timeline";
 import { ROLLUP_DECISION_THRESHOLD } from "@/components/graph-rollup-decision-surface";
 import { hasSharedScopeCycle } from "@/lib/graph-scope-preview";
-import { ASSET_DRIFT_GRAPH_SCOPE_PARAM, DEFAULT_FILTERS, createAssetLifecycleDriftGraphFilters, createCanvasLensGraphFilters, graphScopePresetForFilters, type FilterState } from "@/components/lineage-filter";
+import { ASSET_DRIFT_GRAPH_SCOPE_PARAM, DEFAULT_FILTERS, createAssetLifecycleDriftGraphFilters, createCanvasLensGraphFilters, createExpandedGraphFilters, graphScopePresetForFilters, type FilterState } from "@/components/lineage-filter";
 import { type LineageNodeData } from "@/components/lineage-nodes";
 import { type UnifiedNode } from "@/lib/graph-schema";
 import { entityTypesForLayers } from "@/lib/graph-entity-mapping";
@@ -187,7 +187,9 @@ export function useGraphPageData() {
     ) ?? (params.get("scope") === ASSET_DRIFT_GRAPH_SCOPE_PARAM
       ? createAssetLifecycleDriftGraphFilters(params.get("agent"))
       : DEFAULT_FILTERS);
-    return { ...baseline, ...decodeFiltersFromParams(params) };
+    // Retain the untouched preset so an explicit filter link can never be widened by the landing probe.
+    const overrides = decodeFiltersFromParams(params);
+    return Object.keys(overrides).length ? { ...baseline, ...overrides } : baseline;
   });
   const [initializedFocus, setInitializedFocus] = useState(false);
   // Track whether we've already seeded filters from the URL so the
@@ -727,6 +729,14 @@ export function useGraphPageData() {
     scenarioState === "current" && rollupPreferenceRef.current === "default" && !rollupDismissed && rollupStack.length === 0 &&
     searchParams.get("grouping") !== "off" && estateNodeCount >= DEFAULT_GRAPH_ROLLUP_NODE_THRESHOLD &&
     !investigationMode && !selectedAttackPath && !reachabilitySummary && !blastRadius);
+
+  useEffect(() => {
+    // The legacy graph route starts focused. A flat estate with no explicit selection
+    // opens the whole snapshot, so the controls and the URL must show every layer.
+    if (landingProbe === "flat" && filters === DEFAULT_FILTERS) {
+      setFilters(current => current === DEFAULT_FILTERS ? createExpandedGraphFilters() : current);
+    }
+  }, [landingProbe, filters]);
 
   const rollupEligible = scenarioState === "current" && graphRollupEligible({
     hasSelectedScan: Boolean(selectedScanId),

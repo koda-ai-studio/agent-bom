@@ -18,6 +18,9 @@ describe("Investigation navigation", () => {
     render(<GraphLensSwitcher />);
     expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Find a path", "Explore connections", "Trace access"]);
     expect(screen.getByRole("button", { name: "Find a path" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Find a path" })).toHaveAccessibleDescription(/hops/);
+    expect(screen.getByRole("button", { name: "Explore connections" })).toHaveAccessibleDescription(/groups/);
+    expect(screen.getByRole("button", { name: "Trace access" })).toHaveAccessibleDescription(/permissions/);
     expect(screen.queryByText("Legend")).not.toBeInTheDocument();
     expect(screen.queryByText("More views")).not.toBeInTheDocument();
   });

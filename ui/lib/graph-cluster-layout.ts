@@ -20,8 +20,8 @@ export interface DisplayBundle {
   id: string; source: string; target: string; count: number; relationships: ClusterMapEdge["relationships"]; member: boolean; path: boolean;
 }
 
-const WIDE = { cluster: { w: 204, h: 56 }, member: { w: 188, h: 44 }, more: { w: 188, h: 36 }, gap: 112, rowGap: 10, groupGap: 14, bandGap: 64, indent: 8, pad: 6 };
-const NARROW = { cluster: { w: 260, h: 56 }, member: { w: 244, h: 44 }, more: { w: 244, h: 36 }, rowGap: 10, groupGap: 14, tierGap: 30, indent: 8, pad: 6 };
+const WIDE = { cluster: { w: 216, h: 66 }, member: { w: 200, h: 44 }, more: { w: 200, h: 36 }, gap: 80, rowGap: 10, groupGap: 14, bandGap: 84, indent: 8, pad: 6 };
+const NARROW = { cluster: { w: 260, h: 66 }, member: { w: 244, h: 44 }, more: { w: 244, h: 36 }, rowGap: 10, groupGap: 14, tierGap: 30, indent: 8, pad: 6 };
 /** Layout width the overview wraps to when the canvas width is not known yet. */
 export const DEFAULT_LAYOUT_WIDTH = 1200;
 

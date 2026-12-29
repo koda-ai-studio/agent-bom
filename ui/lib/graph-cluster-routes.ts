@@ -23,6 +23,7 @@ export interface RouteLabel extends Box { text: string; placed: boolean }
 export interface BundleRoute { id: string; points: Point[]; reversed: boolean; label: RouteLabel | null }
 
 const GUTTER = 44;
+export const ROUTING_WIDTH = 2 * GUTTER;
 const LANE_MARGIN = 16;
 const CORRIDOR = 56;
 const LABEL_H = 18;
@@ -179,6 +180,10 @@ export function routeBundles(cards: RouteCard[], bundles: RouteBundle[], obstacl
   for (const [k, keys] of laneSets) { const band = gap(k); for (const [key, x] of spread(orderLanes([...keys.values()]), band.left, band.right)) lanes.set(`${k}|${key}`, x); }
   const lane = (k: number, key: string) => lanes.get(`${k}|${key}`)!;
 
+  // Leave long outer-lane labels for pointer or keyboard inspection. A label
+  // outside the routing gutters would push cards below the readable zoom.
+  const leftLimit = Math.min(...obstacles.map(box => box.x)) - GUTTER;
+  const rightLimit = Math.max(...obstacles.map(box => box.x + box.width)) + GUTTER + (cards.every(card => card.slot === 0) ? 26 : 0);
   const placed: Box[] = [];
   const routes = new Map<string, BundleRoute>();
   for (const p of [...plans].sort((x, y) => Number(Boolean(y.bundle.label)) - Number(Boolean(x.bundle.label)))) {
@@ -198,7 +203,8 @@ export function routeBundles(cards: RouteCard[], bundles: RouteBundle[], obstacl
     if (p.bundle.label) {
       const width = labelWidth(p.bundle.label);
       const candidates = labelCandidates(points).map(c => ({ x: c.x - width / 2, y: c.y - LABEL_H / 2, width, height: LABEL_H }));
-      const fit = candidates.find(box => !obstacles.some(card => boxesIntersect(box, card, LABEL_CARD_GAP)) && !placed.some(other => boxesIntersect(box, other, LABEL_GAP / 2)));
+      const fit = candidates.find(box => box.x >= leftLimit && box.x + width <= rightLimit
+        && !obstacles.some(card => boxesIntersect(box, card, LABEL_CARD_GAP)) && !placed.some(other => boxesIntersect(box, other, LABEL_GAP / 2)));
       const box = fit ?? candidates[0] ?? { x: points[0]!.x, y: points[0]!.y - LABEL_H / 2, width, height: LABEL_H };
       if (fit) placed.push(fit);
       label = { ...box, text: p.bundle.label, placed: Boolean(fit) };

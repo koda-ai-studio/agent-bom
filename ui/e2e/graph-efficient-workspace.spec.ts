@@ -83,7 +83,8 @@ test("an investigation's view, counts and Fit all share one control row with the
   const toggle = await page.getByRole("button", { name: "View & layers", exact: true }).boundingBox();
   const fit = await page.getByRole("button", { name: "Fit all", exact: true }).boundingBox();
   const options = await page.getByTestId("graph-options").boundingBox();
-  for (const box of [fit, options]) expect(Math.abs(box!.y + box!.height / 2 - (toggle!.y + toggle!.height / 2))).toBeLessThan(12);
+  const search = await page.getByTitle("Search graph", { exact: true }).boundingBox();
+  for (const box of [fit, options, search]) expect(Math.abs(box!.y + box!.height / 2 - (toggle!.y + toggle!.height / 2))).toBeLessThan(12);
   // One control row: the canvas starts right under it.
   const canvas = await page.locator("[data-graph-adaptive-frame]").boundingBox();
   expect(canvas!.y - (toggle!.y + toggle!.height)).toBeLessThan(40);
