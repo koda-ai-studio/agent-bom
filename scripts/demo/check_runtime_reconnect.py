@@ -68,6 +68,17 @@ def helm_values(image: str, *, shared_delivery: bool) -> dict[str, Any]:
     }
 
 
+def wait_for_dashboard(status: Path, timeout: float = 600) -> None:
+    """Wait for CI's atomic build result before minting a browser session."""
+    deadline = time.monotonic() + timeout
+    while not status.is_file():
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Dashboard build result missing")
+        time.sleep(1)
+    if status.read_text().strip() != "0":
+        raise RuntimeError("Dashboard build failed")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kubeconfig", type=Path, required=True)
@@ -75,6 +86,7 @@ def main() -> None:
     parser.add_argument("--shared-delivery", action="store_true", help="Qualify two gateway pods with Postgres audit leases")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ui-root", type=Path, help="Built standalone UI with Playwright dependencies; enables real browser proof")
+    parser.add_argument("--ui-status", type=Path, help="Optional atomic dashboard build result from CI")
     args = parser.parse_args()
     kube = ["kubectl", "--kubeconfig", str(args.kubeconfig)]
 
@@ -369,6 +381,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ag
             report["shared_delivery_failover"] = {"killed_pod": owner, "recovered_events": 1, "duplicates": 0}
             events += recovered["events"]
         if args.ui_root:
+            if args.ui_status:
+                wait_for_dashboard(args.ui_status)
             print("Verifying authenticated browser themes, mobile layout and live transport reconnect", flush=True)
             cookie = probe(writer, "cookie", role="admin")
             redactions.append(cookie["value"])
