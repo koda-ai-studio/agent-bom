@@ -76,8 +76,9 @@ def test_postgres_registry_credentials_exclude_forks_and_dependabot() -> None:
     assert expression.endswith("|| '{}') }}")
 
 
-def test_native_image_registry_login_excludes_forks_and_dependabot() -> None:
-    steps = _ci()["jobs"]["native-image"]["steps"]
+def test_image_registry_login_excludes_forks_and_dependabot() -> None:
+    jobs = _ci()["jobs"]
+    steps = jobs["native-image"]["steps"]
     login = next(step for step in steps if step.get("uses", "").startswith("docker/login-action@"))
     assert " ".join(login["if"].split()) == (
         "env.DOCKERHUB_PULL_AUTH == 'true' && "
@@ -87,9 +88,12 @@ def test_native_image_registry_login_excludes_forks_and_dependabot() -> None:
     assert login["with"]["username"] == "${{ secrets.DOCKERHUB_USERNAME }}"
     assert login["with"]["password"] == "${{ secrets.DOCKERHUB_READ_TOKEN }}"
     assert not login.get("continue-on-error", False)
-    for step in steps:
-        if step.get("uses", "").startswith("docker/setup-buildx-action@") or "docker buildx build" in step.get("run", ""):
-            assert steps.index(login) < steps.index(step)
+    for job in ("native-image", "mcp-images", "api-image"):
+        steps = jobs[job]["steps"]
+        assert [step for step in steps if step.get("uses", "").startswith("docker/login-action@")] == [login]
+        for step in steps:
+            if step.get("uses", "").startswith("docker/setup-buildx-action@") or "docker build" in step.get("run", ""):
+                assert steps.index(login) < steps.index(step)
 
 
 def test_dependency_updates_share_one_scheduled_owner() -> None:
@@ -742,9 +746,12 @@ def test_fuzzing_runs_after_merge_not_on_pull_requests() -> None:
     assert "pull_request" not in triggers
     assert "push" in triggers and "schedule" in triggers
     main_fuzz = workflow["jobs"]["Main-Fuzzing"]
-    assert "github.event_name == 'push'" in main_fuzz["if"]
+    assert set(workflow["jobs"]) == {"Main-Fuzzing"}
+    assert "workflow_dispatch" in triggers
+    assert sum("build_fuzzers" in step.get("uses", "") for step in main_fuzz["steps"]) == 1
     run = next(step for step in main_fuzz["steps"] if "run_fuzzers" in str(step.get("uses", "")))
     assert run["with"]["mode"] == "batch"
+    assert run["with"]["fuzz-seconds"] == "${{ github.event_name == 'push' && 60 || 600 }}"
 
 
 def test_codeql_pr_analysis_skips_test_code_only() -> None:

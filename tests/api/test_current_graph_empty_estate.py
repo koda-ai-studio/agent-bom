@@ -56,13 +56,11 @@ def test_new_tenant_first_canvas_read_is_served_while_the_child_is_slow(estate, 
     monkeypatch.setattr(stores, "_graph_store", estate[1])
     monkeypatch.setenv("AGENT_BOM_CURRENT_GRAPH_BUILD_WAIT_MS", "500")
 
-    def spawning_child(*_args):
-        raise AssertionError("an evidence-free projection must not wait for the rebuild child")
-
-    monkeypatch.setattr(current_graph_materialize, "_child_runner", spawning_child)
+    calls = _child_runner_calls(monkeypatch)
     record(estate, 9, "repo-a", "other-tenant-package")
     response = empty_estate_client.get("/v1/graph?limit=100&view=canvas", headers=proxy_headers(role="analyst", tenant="brand-new"))
     assert response.status_code == 200, response.text
+    assert calls == []
     body = response.json()
     assert body["evidence_scope"] == "current_estate"
     assert body["scan_id"].startswith("current-estate:")
