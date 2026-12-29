@@ -12,8 +12,10 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import runpy
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -50,6 +52,19 @@ class TestTheRepositoryItself:
         """The exact artifact that drifted; it is an alias for the shipped client."""
         sdk = (ROOT / "sdks" / "python" / "pyproject.toml").read_text(encoding="utf-8")
         assert f'version = "{_release_version()}"' in sdk
+
+    def test_python_sdk_lock_tracks_only_the_editable_package(self):
+        path = "sdks/python/uv.lock"
+        text = (ROOT / path).read_text(encoding="utf-8")
+        packages = tomllib.loads(text)["package"]
+        local = [item for item in packages if item.get("source") == {"editable": "."}]
+        assert [(item["name"], item["version"]) for item in local] == [("agent-bom-sdk", _release_version())]
+        # The registry dependency is published independently from a source bump.
+        locations = runpy.run_path(str(BUMP))["VERSION_LOCATIONS"]
+        [(pattern, template)] = [(pattern, template) for filename, pattern, template in locations if filename == path]
+        rewritten = tomllib.loads(pattern.sub(template.format(v="99.0.0"), text))["package"]
+        local[0]["version"] = "99.0.0"
+        assert rewritten == packages
 
     def test_the_writer_also_owns_the_python_sdk(self):
         """A checker without a matching writer just relocates the manual step."""

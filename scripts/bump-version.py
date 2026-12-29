@@ -73,6 +73,12 @@ VERSION_LOCATIONS: list[tuple[str, re.Pattern, str]] = [
     # scripts/check_release_consistency.py now sweeps for this structurally; this
     # entry is the writer half, so the sweep has nothing to catch.
     ("sdks/python/pyproject.toml", re.compile(r'^(version\s*=\s*")[^"]+(")', re.M), r"\g<1>{v}\g<2>"),
+    # Only the editable SDK follows the source version. Registry packages retain their resolved versions and hashes.
+    (
+        "sdks/python/uv.lock",
+        re.compile(r'(\[\[package\]\]\nname = "agent-bom-sdk"\nversion = ")[^"]+("\nsource = \{ editable = "\." \})'),
+        r"\g<1>{v}\g<2>",
+    ),
 ]
 
 OPENCLAW_SKILL_PATTERNS: list[tuple[str, re.Pattern, str]] = [
