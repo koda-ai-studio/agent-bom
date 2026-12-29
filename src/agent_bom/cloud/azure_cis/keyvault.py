@@ -2,27 +2,139 @@
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
-from agent_bom.security import sanitize_text
-
-from ..aws_cis_benchmark import CheckStatus, CISCheckResult, finalize_read_coverage, not_applicable_if_empty
+from ..aws_cis_benchmark import CheckStatus, CISCheckResult, not_applicable_if_empty
 from ..aws_inventory import is_access_denied_error
-from ..cis_read_errors import read_error_label, record_read_failure
-from ._base import (
-    _KEYVAULT_SECTION,
-    logger,
-)
+from ..azure_errors import azure_read_errors, azure_read_status
+from ..collection_errors import CollectionStatus
+from ._base import _KEYVAULT_SECTION
 
 
-def _finish_vault_items(result: CISCheckResult, items: int, item_kind: str, denied: list[str]) -> None:
-    """Zero items is only an empty estate when every vault could be read."""
-    if not items and denied:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"No {item_kind}(s) readable; {len(denied)} vault(s) could not be read (data-plane access denied)."
-        result.resource_ids = list(denied)[:20]
-        return
-    not_applicable_if_empty(result, items, f"Key Vault {item_kind}")
+@dataclass
+class _Coverage:
+    """Preserve prior findings when enumeration of another vault or page fails."""
+
+    problems: Counter[str] = field(default_factory=Counter)
+    unread: list[str] = field(default_factory=list)
+    inspected: int = 0
+
+    def missing(self, reason: str, name: str = "") -> None:
+        self.problems[reason] += 1
+        if name and len(self.unread) < 20:
+            self.unread.append(name)
+
+    def pages(self, fetch: Callable[[], Iterable[Any]], name: str = "", *, data_plane: bool = False) -> Iterator[Any]:
+        """Catch only at the SDK iterator boundary, including lazy page requests."""
+        try:
+            yield from fetch()
+        except azure_read_errors() as exc:
+            self._record(exc, name, data_plane)
+        except Exception as exc:  # broad-except: injected clients can surface untyped failures on initial or subsequent reads
+            if type(exc) not in (Exception, RuntimeError) and not isinstance(getattr(exc, "status_code", None), int):
+                raise
+            self._record(exc, name, data_plane)
+
+    def _record(self, exc: Exception, name: str, data_plane: bool) -> None:
+        status = azure_read_status(exc)
+        if isinstance(exc, PermissionError) or (type(exc) is Exception and is_access_denied_error(exc)):
+            status = CollectionStatus.DENIED
+        if status == CollectionStatus.DENIED:
+            self.missing("data-plane access denied" if data_plane else "permission denied", name)
+        else:
+            self.missing(status.value, name)
+
+    def finish(self, result: CISCheckResult, resource: str, passed: str) -> CISCheckResult:
+        if self.problems:
+            counts = ", ".join(f"{cause}: {count}" for cause, count in sorted(self.problems.items()))
+            note = f"Incomplete evaluation ({counts})."
+            if "permission denied" in self.problems:
+                note += " Check Microsoft.KeyVault/vaults/read."
+            if "data-plane access denied" in self.problems:
+                note += " Check Key Vault Reader or the vault List policy."
+            if "throttled" in self.problems:
+                note += " Retry after the provider rate limit resets."
+            if result.status == CheckStatus.FAIL:
+                result.evidence += " " + note
+            else:
+                result.status = CheckStatus.ERROR
+                result.evidence = note
+                result.resource_ids = self.unread
+        elif result.status != CheckStatus.FAIL:
+            result.status = CheckStatus.PASS
+            result.evidence = passed
+            not_applicable_if_empty(result, self.inspected, resource)
+        return result
+
+
+def _vaults(client: Any, coverage: _Coverage, *, properties: bool) -> Iterator[tuple[str, Any]]:
+    for vault in coverage.pages(lambda: client.vaults.list()):
+        name = getattr(vault, "name", None)
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9-]+", name):
+            coverage.missing("invalid vault name")
+            continue
+        if not properties:
+            yield name, None
+            continue
+        vault_id = getattr(vault, "id", None)
+        group = re.search(r"/resourcegroups/([^/]+)/", vault_id, re.IGNORECASE) if isinstance(vault_id, str) else None
+        if not group:
+            coverage.missing("missing resource group", name)
+            continue
+        for detail in coverage.pages(lambda: (client.vaults.get(group[1], name),), name):
+            props = getattr(detail, "properties", None)
+            if props is None:
+                coverage.missing("missing vault properties", name)
+            else:
+                yield name, props
+
+
+def _items(name: str, kind: Literal["key", "secret"]) -> Iterable[Any]:
+    from azure.identity import DefaultAzureCredential
+
+    url = f"https://{name}.vault.azure.net/"
+    if kind == "key":
+        from azure.keyvault.keys import KeyClient
+
+        return KeyClient(vault_url=url, credential=DefaultAzureCredential()).list_properties_of_keys()
+    from azure.keyvault.secrets import SecretClient
+
+    return SecretClient(vault_url=url, credential=DefaultAzureCredential()).list_properties_of_secrets()
+
+
+def _check_items(
+    client: Any, result: CISCheckResult, kind: Literal["key", "secret"], *, rbac_only: bool = False, content_type: bool = False
+) -> CISCheckResult:
+    coverage = _Coverage()
+    failing = []
+    for name, props in _vaults(client, coverage, properties=rbac_only):
+        if rbac_only:
+            enabled = getattr(props, "enable_rbac_authorization", None)
+            if not isinstance(enabled, bool):
+                coverage.missing("unknown RBAC mode", name)
+                continue
+            if not enabled:
+                continue
+        for item in coverage.pages(lambda: _items(name, kind), name, data_plane=True):
+            item_name = getattr(item, "name", None)
+            if not isinstance(item_name, str) or not item_name:
+                coverage.missing("invalid item", name)
+                continue
+            coverage.inspected += 1
+            missing = not getattr(item, "content_type", None) if content_type else getattr(item, "expires_on", None) is None
+            if missing:
+                failing.append(f"{name}/{item_name}")
+    attribute = "content type" if content_type else "expiration"
+    scope = " in RBAC vaults" if rbac_only else ""
+    if failing:
+        result.status = CheckStatus.FAIL
+        result.resource_ids = failing
+        result.evidence = f"{kind.title()}s without {attribute}{scope}: {', '.join(failing[:10])}"
+    return coverage.finish(result, f"Key Vault {kind}", f"All {coverage.inspected} {kind}(s){scope} have {attribute} set.")
 
 
 def _check_8_1(kv_client: Any, subscription_id: str) -> CISCheckResult:
@@ -35,54 +147,7 @@ def _check_8_1(kv_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Set an expiration date on all Key Vault keys to enforce key rotation.",
         cis_section=_KEYVAULT_SECTION,
     )
-    try:
-        vaults = list(kv_client.vaults.list())
-        failing_keys: list[str] = []
-        readable = 0
-        items = 0
-        denied: list[str] = []
-
-        for vault in vaults:
-            vault_name = vault.name or "unknown"
-            vault_url = f"https://{vault_name}.vault.azure.net/"
-            try:
-                from azure.identity import DefaultAzureCredential
-                from azure.keyvault.keys import KeyClient
-
-                key_client = KeyClient(vault_url=vault_url, credential=DefaultAzureCredential())
-                for key_prop in key_client.list_properties_of_keys():
-                    items += 1
-                    exp = getattr(key_prop, "expires_on", None)
-                    if exp is None:
-                        failing_keys.append(f"{vault_name}/{key_prop.name}")
-                readable += 1
-            except Exception as exc:
-                # Data-plane read denied (Reader has no vault data-plane) — this
-                # vault is UNREADABLE, not compliant. Never let it fall through
-                # to PASS: a denied vault must not read as "keys have expiration".
-                denied.append(vault_name)
-                logger.debug("Could not enumerate keys in vault %s: %s", vault_name, sanitize_text(exc))
-
-        if failing_keys:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Keys without expiration: {', '.join(failing_keys[:10])}"
-            result.resource_ids = failing_keys
-        elif vaults and readable == 0:
-            result.status = CheckStatus.ERROR
-            result.evidence = (
-                f"Could not read keys in any of {len(vaults)} vault(s) — data-plane access denied. "
-                "Grant the scanner 'Key Vault Reader' (RBAC vaults) or a List access policy "
-                "(access-policy vaults) to evaluate CIS 8.1."
-            )
-        else:
-            note = f" ({len(denied)} vault(s) skipped — data-plane access denied)" if denied else ""
-            result.status = CheckStatus.PASS
-            result.evidence = f"All keys across {readable} readable vault(s) have expiration dates set.{note}"
-            _finish_vault_items(result, items, "key", denied)
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not enumerate Key Vault keys: {read_error_label(exc)}"
-    return result
+    return _check_items(kv_client, result, "key")
 
 
 def _check_8_2(kv_client: Any, subscription_id: str) -> CISCheckResult:
@@ -95,51 +160,7 @@ def _check_8_2(kv_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Set an expiration date on all Key Vault secrets to enforce secret rotation.",
         cis_section=_KEYVAULT_SECTION,
     )
-    try:
-        vaults = list(kv_client.vaults.list())
-        failing_secrets: list[str] = []
-        readable = 0
-        items = 0
-        denied: list[str] = []
-
-        for vault in vaults:
-            vault_name = vault.name or "unknown"
-            vault_url = f"https://{vault_name}.vault.azure.net/"
-            try:
-                from azure.identity import DefaultAzureCredential
-                from azure.keyvault.secrets import SecretClient
-
-                secret_client = SecretClient(vault_url=vault_url, credential=DefaultAzureCredential())
-                for secret_prop in secret_client.list_properties_of_secrets():
-                    items += 1
-                    if getattr(secret_prop, "expires_on", None) is None:
-                        failing_secrets.append(f"{vault_name}/{secret_prop.name}")
-                readable += 1
-            except Exception as exc:
-                # Denied vault is UNREADABLE, not compliant — never fall through to PASS.
-                denied.append(vault_name)
-                logger.debug("Could not enumerate secrets in vault %s: %s", vault_name, sanitize_text(exc))
-
-        if failing_secrets:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Secrets without expiration: {', '.join(failing_secrets[:10])}"
-            result.resource_ids = failing_secrets
-        elif vaults and readable == 0:
-            result.status = CheckStatus.ERROR
-            result.evidence = (
-                f"Could not read secrets in any of {len(vaults)} vault(s) — data-plane access denied. "
-                "Grant the scanner 'Key Vault Reader' (RBAC vaults) or a List access policy "
-                "(access-policy vaults) to evaluate CIS 8.2."
-            )
-        else:
-            note = f" ({len(denied)} vault(s) skipped — data-plane access denied)" if denied else ""
-            result.status = CheckStatus.PASS
-            result.evidence = f"All secrets across {readable} readable vault(s) have expiration dates set.{note}"
-            _finish_vault_items(result, items, "secret", denied)
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not enumerate Key Vault secrets: {read_error_label(exc)}"
-    return result
+    return _check_items(kv_client, result, "secret")
 
 
 def _check_8_3(kv_client: Any, subscription_id: str) -> CISCheckResult:
@@ -152,58 +173,22 @@ def _check_8_3(kv_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Enable both soft-delete and purge protection on all Key Vaults.",
         cis_section=_KEYVAULT_SECTION,
     )
-    try:
-        vaults = list(kv_client.vaults.list())
-        failing = []
-        inspected = 0
-        denied: list[str] = []
-        unavailable: dict[str, list[str]] = {}
-        for vault in vaults:
-            vault_name = vault.name or "unknown"
-            vault_id = getattr(vault, "id", "") or ""
-            parts = vault_id.split("/")
-            try:
-                rg_index = [p.lower() for p in parts].index("resourcegroups")
-                resource_group = parts[rg_index + 1]
-            except (ValueError, IndexError):
-                continue
-            try:
-                full_vault = kv_client.vaults.get(resource_group, vault_name)
-                inspected += 1
-                props = getattr(full_vault, "properties", None)
-                soft_delete = getattr(props, "enable_soft_delete", False) if props else False
-                purge_protection = getattr(props, "enable_purge_protection", False) if props else False
-                if not soft_delete or not purge_protection:
-                    missing = []
-                    if not soft_delete:
-                        missing.append("soft-delete")
-                    if not purge_protection:
-                        missing.append("purge-protection")
-                    failing.append(f"{vault_name} (missing: {', '.join(missing)})")
-            except Exception as exc:
-                if is_access_denied_error(exc):
-                    denied.append(vault_name)
-                else:
-                    record_read_failure(unavailable, vault_name)
-                logger.debug("Could not check recoverability for vault %s: %s", vault_name, sanitize_text(exc))
-        if failing:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Key Vaults without full recoverability: {', '.join(failing[:10])}"
-            result.resource_ids = [f.split(" ")[0] for f in failing]
-        else:
-            finalize_read_coverage(
-                result,
-                inspected=inspected,
-                denied=denied,
-                unavailable=unavailable,
-                permission="Microsoft.KeyVault/vaults/read",
-                resource_kind="Key Vault",
-                pass_evidence="All Key Vault(s) have soft-delete and purge protection enabled.",
-            )
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Key Vault recoverability: {read_error_label(exc)}"
-    return result
+    coverage = _Coverage()
+    failing = []
+    for name, props in _vaults(kv_client, coverage, properties=True):
+        coverage.inspected += 1
+        missing = []
+        if not getattr(props, "enable_soft_delete", False):
+            missing.append("soft-delete")
+        if not getattr(props, "enable_purge_protection", False):
+            missing.append("purge-protection")
+        if missing:
+            result.resource_ids.append(name)
+            failing.append(f"{name} (missing: {', '.join(missing)})")
+    if failing:
+        result.status = CheckStatus.FAIL
+        result.evidence = f"Key Vaults without full recoverability: {', '.join(failing[:10])}"
+    return coverage.finish(result, "Key Vault", "All Key Vault(s) have soft-delete and purge protection enabled.")
 
 
 def _check_8_4(kv_client: Any, subscription_id: str) -> CISCheckResult:
@@ -216,66 +201,7 @@ def _check_8_4(kv_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Set an expiration date on all keys in Key Vaults using RBAC access model.",
         cis_section=_KEYVAULT_SECTION,
     )
-    try:
-        vaults = list(kv_client.vaults.list())
-        failing_keys: list[str] = []
-        rbac_vault_count = 0
-        readable = 0
-        items = 0
-        denied: list[str] = []
-        for vault in vaults:
-            vault_name = vault.name or "unknown"
-            vault_id = getattr(vault, "id", "") or ""
-            parts = vault_id.split("/")
-            try:
-                rg_index = [p.lower() for p in parts].index("resourcegroups")
-                resource_group = parts[rg_index + 1]
-            except (ValueError, IndexError):
-                continue
-            try:
-                full_vault = kv_client.vaults.get(resource_group, vault_name)
-                props = getattr(full_vault, "properties", None)
-                rbac_enabled = getattr(props, "enable_rbac_authorization", False) if props else False
-                if not rbac_enabled:
-                    continue
-                rbac_vault_count += 1
-            except Exception:
-                continue
-            vault_url = f"https://{vault_name}.vault.azure.net/"
-            try:
-                from azure.identity import DefaultAzureCredential
-                from azure.keyvault.keys import KeyClient
-
-                key_client = KeyClient(vault_url=vault_url, credential=DefaultAzureCredential())
-                for key_prop in key_client.list_properties_of_keys():
-                    items += 1
-                    if getattr(key_prop, "expires_on", None) is None:
-                        failing_keys.append(f"{vault_name}/{key_prop.name}")
-                readable += 1
-            except Exception as exc:
-                # Denied RBAC vault is UNREADABLE, not compliant — never PASS.
-                denied.append(vault_name)
-                logger.debug("Could not enumerate keys in RBAC vault %s: %s", vault_name, sanitize_text(exc))
-        if failing_keys:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Keys without expiration in RBAC vaults: {', '.join(failing_keys[:10])}"
-            result.resource_ids = failing_keys
-        elif rbac_vault_count and readable == 0:
-            result.status = CheckStatus.ERROR
-            result.evidence = (
-                f"Could not read keys in any of {rbac_vault_count} RBAC vault(s) — data-plane access denied. "
-                "Grant the scanner 'Key Vault Reader' to evaluate CIS 8.4."
-            )
-            result.resource_ids = denied
-        else:
-            note = f" ({len(denied)} vault(s) skipped — data-plane access denied)" if denied else ""
-            result.status = CheckStatus.PASS
-            result.evidence = f"All keys in {readable} readable RBAC vault(s) have expiration dates set.{note}"
-            _finish_vault_items(result, items, "key", denied)
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Key Vault key expiration: {read_error_label(exc)}"
-    return result
+    return _check_items(kv_client, result, "key", rbac_only=True)
 
 
 def _check_8_5(kv_client: Any, subscription_id: str) -> CISCheckResult:
@@ -288,66 +214,7 @@ def _check_8_5(kv_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Set an expiration date on all secrets in Key Vaults using RBAC access model.",
         cis_section=_KEYVAULT_SECTION,
     )
-    try:
-        vaults = list(kv_client.vaults.list())
-        failing_secrets: list[str] = []
-        rbac_vault_count = 0
-        readable = 0
-        items = 0
-        denied: list[str] = []
-        for vault in vaults:
-            vault_name = vault.name or "unknown"
-            vault_id = getattr(vault, "id", "") or ""
-            parts = vault_id.split("/")
-            try:
-                rg_index = [p.lower() for p in parts].index("resourcegroups")
-                resource_group = parts[rg_index + 1]
-            except (ValueError, IndexError):
-                continue
-            try:
-                full_vault = kv_client.vaults.get(resource_group, vault_name)
-                props = getattr(full_vault, "properties", None)
-                rbac_enabled = getattr(props, "enable_rbac_authorization", False) if props else False
-                if not rbac_enabled:
-                    continue
-                rbac_vault_count += 1
-            except Exception:
-                continue
-            vault_url = f"https://{vault_name}.vault.azure.net/"
-            try:
-                from azure.identity import DefaultAzureCredential
-                from azure.keyvault.secrets import SecretClient
-
-                secret_client = SecretClient(vault_url=vault_url, credential=DefaultAzureCredential())
-                for secret_prop in secret_client.list_properties_of_secrets():
-                    items += 1
-                    if getattr(secret_prop, "expires_on", None) is None:
-                        failing_secrets.append(f"{vault_name}/{secret_prop.name}")
-                readable += 1
-            except Exception as exc:
-                # Denied RBAC vault is UNREADABLE, not compliant — never PASS.
-                denied.append(vault_name)
-                logger.debug("Could not enumerate secrets in RBAC vault %s: %s", vault_name, sanitize_text(exc))
-        if failing_secrets:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Secrets without expiration in RBAC vaults: {', '.join(failing_secrets[:10])}"
-            result.resource_ids = failing_secrets
-        elif rbac_vault_count and readable == 0:
-            result.status = CheckStatus.ERROR
-            result.evidence = (
-                f"Could not read secrets in any of {rbac_vault_count} RBAC vault(s) — data-plane access denied. "
-                "Grant the scanner 'Key Vault Reader' to evaluate CIS 8.5."
-            )
-            result.resource_ids = denied
-        else:
-            note = f" ({len(denied)} vault(s) skipped — data-plane access denied)" if denied else ""
-            result.status = CheckStatus.PASS
-            result.evidence = f"All secrets in {readable} readable RBAC vault(s) have expiration dates set.{note}"
-            _finish_vault_items(result, items, "secret", denied)
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Key Vault secret expiration: {read_error_label(exc)}"
-    return result
+    return _check_items(kv_client, result, "secret", rbac_only=True)
 
 
 def _check_8_6(kv_client: Any, subscription_id: str) -> CISCheckResult:
@@ -360,51 +227,7 @@ def _check_8_6(kv_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Set a content type on all Key Vault secrets to describe the secret's usage.",
         cis_section=_KEYVAULT_SECTION,
     )
-    try:
-        vaults = list(kv_client.vaults.list())
-        failing_secrets: list[str] = []
-        readable = 0
-        items = 0
-        denied: list[str] = []
-        for vault in vaults:
-            vault_name = vault.name or "unknown"
-            vault_url = f"https://{vault_name}.vault.azure.net/"
-            try:
-                from azure.identity import DefaultAzureCredential
-                from azure.keyvault.secrets import SecretClient
-
-                secret_client = SecretClient(vault_url=vault_url, credential=DefaultAzureCredential())
-                for secret_prop in secret_client.list_properties_of_secrets():
-                    items += 1
-                    content_type = getattr(secret_prop, "content_type", None)
-                    if not content_type:
-                        failing_secrets.append(f"{vault_name}/{secret_prop.name}")
-                readable += 1
-            except Exception as exc:
-                # Denied vault is UNREADABLE, not compliant — never PASS.
-                denied.append(vault_name)
-                logger.debug("Could not enumerate secrets in vault %s: %s", vault_name, sanitize_text(exc))
-        if failing_secrets:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Secrets without content type: {', '.join(failing_secrets[:10])}"
-            result.resource_ids = failing_secrets
-        elif vaults and readable == 0:
-            result.status = CheckStatus.ERROR
-            result.evidence = (
-                f"Could not read secrets in any of {len(vaults)} vault(s) — data-plane access denied. "
-                "Grant the scanner 'Key Vault Reader' (RBAC vaults) or a List access policy "
-                "(access-policy vaults) to evaluate CIS 8.6."
-            )
-            result.resource_ids = denied
-        else:
-            note = f" ({len(denied)} vault(s) skipped — data-plane access denied)" if denied else ""
-            result.status = CheckStatus.PASS
-            result.evidence = f"All secrets across {readable} readable vault(s) have content type set.{note}"
-            _finish_vault_items(result, items, "secret", denied)
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Key Vault secret content types: {read_error_label(exc)}"
-    return result
+    return _check_items(kv_client, result, "secret", content_type=True)
 
 
 def _check_8_7(kv_client: Any, subscription_id: str) -> CISCheckResult:
@@ -417,49 +240,12 @@ def _check_8_7(kv_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Configure private endpoints for all Key Vaults to restrict network access.",
         cis_section=_KEYVAULT_SECTION,
     )
-    try:
-        vaults = list(kv_client.vaults.list())
-        failing = []
-        inspected = 0
-        denied: list[str] = []
-        unavailable: dict[str, list[str]] = {}
-        for vault in vaults:
-            vault_name = vault.name or "unknown"
-            vault_id = getattr(vault, "id", "") or ""
-            parts = vault_id.split("/")
-            try:
-                rg_index = [p.lower() for p in parts].index("resourcegroups")
-                resource_group = parts[rg_index + 1]
-            except (ValueError, IndexError):
-                continue
-            try:
-                full_vault = kv_client.vaults.get(resource_group, vault_name)
-                inspected += 1
-                props = getattr(full_vault, "properties", None)
-                pe_conns = getattr(props, "private_endpoint_connections", None) if props else None
-                if not pe_conns:
-                    failing.append(vault_name)
-            except Exception as exc:
-                if is_access_denied_error(exc):
-                    denied.append(vault_name)
-                else:
-                    record_read_failure(unavailable, vault_name)
-                logger.debug("Could not check private endpoints for vault %s: %s", vault_name, sanitize_text(exc))
-        if failing:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Key Vaults without private endpoints: {', '.join(failing)}"
-            result.resource_ids = failing
-        else:
-            finalize_read_coverage(
-                result,
-                inspected=inspected,
-                denied=denied,
-                unavailable=unavailable,
-                permission="Microsoft.KeyVault/vaults/read",
-                resource_kind="Key Vault",
-                pass_evidence="All Key Vault(s) have private endpoints configured.",
-            )
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Key Vault private endpoints: {read_error_label(exc)}"
-    return result
+    coverage = _Coverage()
+    for name, props in _vaults(kv_client, coverage, properties=True):
+        coverage.inspected += 1
+        if not getattr(props, "private_endpoint_connections", None):
+            result.resource_ids.append(name)
+    if result.resource_ids:
+        result.status = CheckStatus.FAIL
+        result.evidence = f"Key Vaults without private endpoints: {', '.join(result.resource_ids[:10])}"
+    return coverage.finish(result, "Key Vault", "All Key Vault(s) have private endpoints configured.")
