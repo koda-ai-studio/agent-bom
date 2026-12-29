@@ -179,3 +179,50 @@ def test_proxy_audit_is_off_loop_and_completed_before_handler(monkeypatch):
     assert events[0][0] == "auth.proxy_header_authenticated"
     assert events[0][2]["tenant_id"] == "tenant-alpha"
     assert events[0][2]["actor"] == "fixture-operator"
+
+
+def test_proxy_audit_failure_stops_dispatch_until_recovery(monkeypatch, caplog):
+    import secrets
+
+    from starlette.applications import Starlette
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+
+    from agent_bom.api import audit_log
+
+    secret = secrets.token_urlsafe(32)
+    monkeypatch.setenv("AGENT_BOM_TRUST_PROXY_AUTH", "1")
+    monkeypatch.setenv("AGENT_BOM_TRUST_PROXY_AUTH_SECRET", secret)
+    attempts = []
+    handled = []
+
+    def record(action, **kwargs):
+        attempts.append((action, kwargs["tenant_id"]))
+        if len(attempts) <= 2:
+            raise RuntimeError(secret)
+
+    async def handler(request):
+        handled.append(request.state.tenant_id)
+        return JSONResponse({"ok": True})
+
+    monkeypatch.setattr(audit_log, "log_action", record)
+    app = Starlette(routes=[Route("/v1/scan", handler, methods=["GET", "POST"])])
+    app.add_middleware(middleware_mod.APIKeyMiddleware, api_key="")
+    headers = {
+        "X-Agent-Bom-Role": "admin",
+        "X-Agent-Bom-Tenant-ID": "tenant-alpha",
+        "X-Agent-Bom-Subject": "fixture-operator",
+        "X-Agent-Bom-Proxy-Secret": secret,
+    }
+    with TestClient(app) as client:
+        for method in ("GET", "POST"):
+            response = client.request(method, "/v1/scan", headers=headers)
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+            assert response.headers["Retry-After"] == "5"
+            assert secret not in response.text and secret not in caplog.text
+            assert handled == []
+        recovered = client.post("/v1/scan", headers={**headers, "X-Agent-Bom-Tenant-ID": "tenant-beta"})
+    assert recovered.status_code == 200
+    assert handled == ["tenant-beta"]
+    assert attempts == [("auth.proxy_header_authenticated", tenant) for tenant in ("tenant-alpha", "tenant-alpha", "tenant-beta")]

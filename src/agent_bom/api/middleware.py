@@ -839,18 +839,12 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
         )
         if not role_header and not subject:
             return None
-        if not self._trusted_proxy_secret:
-            _logger.error("AGENT_BOM_TRUST_PROXY_AUTH is enabled without AGENT_BOM_TRUST_PROXY_AUTH_SECRET")
-            return JSONResponse(
-                status_code=503,
-                content={"detail": "Trusted proxy authentication is not securely configured"},
-            )
-        if not _trusted_proxy_secret_is_strong(self._trusted_proxy_secret):
-            _logger.error("AGENT_BOM_TRUST_PROXY_AUTH_SECRET is too short for trusted proxy authentication")
-            return JSONResponse(
-                status_code=503,
-                content={"detail": "Trusted proxy authentication is not securely configured"},
-            )
+        if not self._trusted_proxy_secret or not _trusted_proxy_secret_is_strong(self._trusted_proxy_secret):
+            if self._trusted_proxy_secret:
+                _logger.error("AGENT_BOM_TRUST_PROXY_AUTH_SECRET is too short for trusted proxy authentication")
+            else:
+                _logger.error("AGENT_BOM_TRUST_PROXY_AUTH is enabled without AGENT_BOM_TRUST_PROXY_AUTH_SECRET")
+            return JSONResponse(status_code=503, content={"detail": "Trusted proxy authentication is not securely configured"})
         presented_secret = request.headers.get("x-agent-bom-proxy-secret", "").strip()
         if not hmac.compare_digest(presented_secret.encode(), self._trusted_proxy_secret.encode()):
             request.state.authentication_failed = bool(presented_secret)
@@ -899,25 +893,28 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
                 content={"detail": f"Forbidden — requires {required.value} role, proxy session has {effective_role.value}"},
             )
 
-        request.state.api_key_name = subject or "proxy-header"
-        request.state.api_key_role = effective_role.value
-        request.state.tenant_id = tenant_id
-        request.state.auth_method = "proxy_header"
-        request.state.proxy_auth_attested = True
-        request.state.auth_issuer = presented_issuer or None
+        actor = subject or "proxy-header"
         try:
             from agent_bom.api.audit_async import log_action_async
 
             await log_action_async(
                 "auth.proxy_header_authenticated",
-                actor=str(request.state.api_key_name),
+                actor=str(actor),
                 resource=str(request.url.path),
                 tenant_id=tenant_id,
                 role=effective_role.value,
                 issuer=presented_issuer or None,
             )
-        except Exception:  # pragma: no cover - audit side effects must not block auth
+        except Exception:
             _logger.error("Failed to record trusted proxy authentication audit event")
+            return JSONResponse(status_code=503, content={"detail": "Authentication audit unavailable"}, headers={"Retry-After": "5"})
+
+        request.state.api_key_name = actor
+        request.state.api_key_role = effective_role.value
+        request.state.tenant_id = tenant_id
+        request.state.auth_method = "proxy_header"
+        request.state.proxy_auth_attested = True
+        request.state.auth_issuer = presented_issuer or None
         return await self._call_with_tenant_context(request, call_next)
 
     async def _call_with_tenant_context(self, request: StarletteRequest, call_next: RequestResponseEndpoint) -> Response:
