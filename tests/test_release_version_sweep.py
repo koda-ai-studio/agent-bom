@@ -19,6 +19,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "check_release_consistency.py"
@@ -65,6 +66,17 @@ class TestTheRepositoryItself:
         rewritten = tomllib.loads(pattern.sub(template.format(v="99.0.0"), text))["package"]
         local[0]["version"] = "99.0.0"
         assert rewritten == packages
+
+    def test_python_sdk_requires_the_compact_path_client(self):
+        sdk = ROOT / "sdks/python"
+        project = tomllib.loads((sdk / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        requirements = [Requirement(dep) for dep in project["dependencies"]]
+        [client] = [req for req in requirements if req.name == "agent-bom"]
+        # The SDK imports expand_compact_attack_path_page unconditionally since 0.115.7.
+        assert "0.115.6" not in client.specifier
+        packages = tomllib.loads((sdk / "uv.lock").read_text(encoding="utf-8"))["package"]
+        [locked] = [item["version"] for item in packages if item["name"] == "agent-bom"]
+        assert locked in client.specifier
 
     def test_the_writer_also_owns_the_python_sdk(self):
         """A checker without a matching writer just relocates the manual step."""
