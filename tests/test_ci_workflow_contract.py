@@ -1332,7 +1332,7 @@ def test_correctness_pytest_lanes_use_every_runner_core() -> None:
         lines = [line for line in run.splitlines() if "uv run pytest " in line]
         assert lines
         for line in lines:
-            dist = '"$DIST"' if "AGENT_BOM_PYTEST_SELECTION=" in line else "worksteal"
+            dist = '"$DIST"' if "ci_pytest_workers.py --distribution" in run else "worksteal"
             assert f'-n "$WORKERS" --dist {dist}' in line, line
             assert "-n 2" not in line, line
 
@@ -1440,16 +1440,18 @@ def test_merge_group_full_suite_runs_in_eighteen_balanced_shards() -> None:
     run = next(step["run"] for step in job["steps"] if step.get("name") == "Run full correctness shard")
     assert 'scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "${{ strategy.job-total }}"' in run
     # The shard collects the test root once; the selection plugin keeps exactly its modules.
-    assert 'printf \'%s\\n\' "${TESTS[@]}" > "$SELECTION"' in run
+    assert 'mapfile -t TESTS < "$SELECTION"' in run
     pytest_line = next(line for line in run.splitlines() if "uv run pytest " in line)
     assert pytest_line.lstrip().startswith('AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests ')
 
 
 def test_main_matrix_partitions_each_interpreter_and_retains_coverage_artifacts() -> None:
     job = _full()["jobs"]["test-main"]
-    assert job["strategy"]["matrix"]["shard"] == [0, 1, 2, 3]
+    total = int(_full()["env"]["FULL_SHARDS"])
+    assert total == 24
+    assert job["strategy"]["matrix"]["shard"] == list(range(total))
     run = next(step["run"] for step in job["steps"] if step.get("name") == "Run full correctness suite")
-    assert 'scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total 4' in run
+    assert 'scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "$FULL_SHARDS"' in run
     assert '"${TESTS[@]}"' in run
     assert 'if [ "${#TESTS[@]}" -eq 0 ]; then' in run
     assert "--cov-report= --cov-fail-under=0" in run
@@ -1470,7 +1472,7 @@ def test_main_coverage_cannot_be_skipped_or_lower_the_combined_floor() -> None:
     assert coverage["if"] == "${{ !cancelled() && needs.test-main.result == 'success' }}"
     run = next(step["run"] for step in coverage["steps"] if step.get("name") == "Require complete combined coverage")
     assert "scripts/combine_ci_coverage.py" in run
-    assert "--shards 4" in run
+    assert '--shards "$FULL_SHARDS"' in run
     assert '"${{ github.run_attempt }}"' in run
     jobs = _ci()["jobs"]
     assert "test-main" in jobs["test-core"]["needs"]

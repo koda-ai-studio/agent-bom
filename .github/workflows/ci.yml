@@ -1585,7 +1585,7 @@ jobs:
           needs.changes.outputs.python == 'true')
         run: uv run python scripts/ci_dcm_self_check.py
 
-  # Every interpreter, four shards each, plus the combined 3.11 coverage floor
+  # Every interpreter, plus the combined 3.11 coverage floor
   # (.github/workflows/full-correctness.yml). Nightly and manual runs only:
   # merge groups prove the full 3.13 suite on every commit that lands, and
   # release.yml reruns this matrix on the tagged commit before publishing.
@@ -1649,7 +1649,10 @@ jobs:
       - name: Run full correctness shard
         run: |
           set -euo pipefail
-          mapfile -t TESTS < <(uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "${{ strategy.job-total }}")
+          SELECTION=$(mktemp)
+          trap 'rm -f "$SELECTION"' EXIT
+          uv run python scripts/pytest_ci_plan.py shard --index "${{ matrix.shard }}" --total "${{ strategy.job-total }}" > "$SELECTION"
+          mapfile -t TESTS < "$SELECTION"
           if [ "${#TESTS[@]}" -eq 0 ]; then
             echo "::error::shard ${{ matrix.shard }} selected no test modules" >&2
             exit 1
@@ -1661,8 +1664,6 @@ jobs:
           # pytest re-collects the tests package once per module argument, which
           # cost 90-170 s per shard. Collect the root once and let
           # tests/_ci_selection.py ignore every module outside this shard.
-          SELECTION=$(mktemp)
-          printf '%s\n' "${TESTS[@]}" > "$SELECTION"
           AGENT_BOM_PYTEST_SELECTION="$SELECTION" uv run pytest tests -v --tb=short --durations=50 -m "not network and not slow and not graph_performance" -n "$WORKERS" --dist "$DIST"
 
       # Smoke is skipped when these shards run; keep its isolated timing gates.
@@ -2518,16 +2519,32 @@ jobs:
         if: needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true'
         run: echo "No package input changed; package build is not required."
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+      - name: Check out package source
+        id: source
+        if: &package-required needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - name: Retry incomplete package checkout
+        if: steps.source.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify package source
+        if: *package-required
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - uses: ./.github/actions/setup-python
-        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        if: *package-required
         with:
           python-version: '3.11'
 
       - name: Build and verify
-        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        if: *package-required
         run: |
           uv run --with build==1.4.0 python -m build
           uvx twine==6.2.0 check dist/*
@@ -2549,14 +2566,14 @@ jobs:
           PY
 
       - name: Smoke clean unlocked wheel MCP protocol
-        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        if: *package-required
         run: |
           python -m venv "$RUNNER_TEMP/agent-bom-wheel-smoke"
           "$RUNNER_TEMP/agent-bom-wheel-smoke/bin/pip" install --disable-pip-version-check dist/*.whl
           "$RUNNER_TEMP/agent-bom-wheel-smoke/bin/python" scripts/smoke_mcp_wheel.py
 
       - name: Smoke clean unlocked wheel HTTP API
-        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        if: *package-required
         run: |
           python -m venv "$RUNNER_TEMP/agent-bom-api-smoke"
           wheel="$(ls dist/agent_bom-*.whl)"
@@ -2564,7 +2581,7 @@ jobs:
           "$RUNNER_TEMP/agent-bom-api-smoke/bin/python" scripts/smoke_api_wheel.py
 
       - name: Upload package
-        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        if: *package-required
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: python-package

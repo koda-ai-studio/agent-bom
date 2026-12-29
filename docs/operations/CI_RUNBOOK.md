@@ -61,8 +61,9 @@ Historical queue and push runner minutes, excluding pre-queue PR runs, from the
 | After, queue-proven push | 126 | about 11 (classifier, Docker, aggregators) | about 137 |
 | After, queue-proven push with a dependency change | 126 | about 109 (adds the full musl suite) | about 235 |
 
-Nightly cost is unchanged (the schedule already ran the matrix). Each release
-adds about 290 job-minutes for the matrix on the tag.
+The matrix runs at most eight jobs at once on the nightly schedule and
+16 on manual and release runs. Smaller partitions reduce work per job but
+repeat setup. Compare total runner minutes and elapsed time separately.
 
 All lanes live in `ci.yml` unless noted. Python correctness jobs have a
 45-minute safety bound (60 for the four-version matrix, whose 3.11 coverage
@@ -70,7 +71,7 @@ shard measured 43.7 minutes); it is not a target duration. A timeout remains a f
 gate until a successful replacement run completes; passing sibling jobs does
 not establish a green main commit.
 
-Nightly, manual and release runs assign every test module to one of four
+Nightly, manual and release runs assign every test module to one of 24
 shards for each supported interpreter, using the same exhaustive plan as PRs.
 `scripts/ci_pytest_workers.py` sizes pytest-xdist workers per job: every core
 of the 4-vCPU, 16 GB hosted runner, capped at three when the selection holds
@@ -99,7 +100,7 @@ reseed or patch keep the per-test `demo_estate_client`. See
 `tests/_demo_estate_fixtures.py`.
 
 Python 3.11 shards upload coverage only after their tests pass. The combined
-coverage job requires all four shards and enforces the repository-wide 75%
+coverage job requires all 24 shards and enforces the repository-wide 75%
 floor. Artifact names include the shard and run attempt, so failed-job retries
 retain successful sibling evidence and preserve earlier artifacts. The combiner
 selects the latest successful artifact for each shard from this workflow run;
@@ -109,7 +110,7 @@ To reproduce the coverage gate after downloading this run's artifacts into
 `coverage-artifacts/` with their artifact-name directories intact:
 
 ```bash
-uv run python scripts/combine_ci_coverage.py coverage-artifacts --shards 4 --attempt 1
+uv run python scripts/combine_ci_coverage.py coverage-artifacts --shards 24 --attempt 1
 ```
 
 Use the actual run attempt. The command retains the shard databases, writes the
@@ -135,7 +136,7 @@ successful merge-group run of its SHA (an admin merge, a lookup failure).
 | Native App image and persistence | yes | yes | no | yes | yes | - |
 | Python affected tests (shard N/total): affected selection + contract smoke | no | no | no | no | yes | - |
 | Full correctness suite, Python 3.13 in 18 shards | yes | yes | no | yes | no | - |
-| Full matrix: Python 3.11/3.12/3.13/3.14 in 4 shards each + combined 3.11 coverage floor (`full-correctness.yml`) | no | no | no | no | yes | yes, before publishing |
+| Full matrix: Python 3.11/3.12/3.13/3.14 in 24 shards each + combined 3.11 coverage floor (`full-correctness.yml`) | no | no | no | no | yes | yes, before publishing |
 | Graph performance, Output scale performance, Extra-gated SDK smoke | yes | yes | no | yes | yes | - |
 | Postgres Integration Contract (live RLS, migrations, schema parity) | yes | yes | no | yes | yes | - |
 | Test (Alpine/musl, shard N) | subset | subset | full in 4 shards on dependency changes | subset on Python changes; full in 4 shards on dependency changes | full in 4 shards nightly, subset manual | - |

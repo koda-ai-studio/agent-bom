@@ -443,7 +443,7 @@ def _full_correctness_names():
 def test_release_runs_every_full_correctness_shard_on_the_tag_itself():
     """The four-interpreter matrix and coverage floor run inside the release, on the tagged SHA."""
     workflow = yaml.safe_load((ROOT / ".github/workflows/full-correctness.yml").read_text(encoding="utf-8"))
-    assert len(_full_correctness_names()) == 16
+    assert len(set(_full_correctness_names())) == 96
     assert workflow["jobs"]["test-coverage"]["name"] == "Combined Python coverage"
     release = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
     assert release["jobs"]["full-correctness"]["uses"] == "./.github/workflows/full-correctness.yml"
