@@ -142,3 +142,64 @@ async def test_reload_serializes_publication_and_skips_unchanged_files(tmp_path)
     with patch("agent_bom.runtime.gateway_policy_reload.asyncio.sleep", sleep), pytest.raises(asyncio.CancelledError):
         await reloader.run()
     assert sleeps == [1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("layer", ["conditional_access", "identity_scope", "drift_enforcement"])
+async def test_policy_store_wait_yields_to_loop_and_preserves_tenant(monkeypatch, layer):
+    import asyncio
+    import threading
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from agent_bom.api import agent_identity_store, postgres_common
+    from agent_bom.api import gateway_relay_tool_policy as policy
+
+    loop = asyncio.get_running_loop()
+    observed = []
+
+    def blocked(*args, **kwargs):
+        # The store needs an unrelated loop callback to proceed. On the loop
+        # thread it would starve that callback until the safety timeout.
+        released = threading.Event()
+        loop.call_soon_threadsafe(released.set)
+        observed.append((postgres_common._current_tenant.get(), released.wait(2)))
+        raise RuntimeError("store unavailable")
+
+    identity = SimpleNamespace(tenant_id="tenant-a", identity_id="user", blueprint_id="bp", tool_allowed=lambda tool: False)
+    ctx = SimpleNamespace(
+        tenant_id="tenant-a",
+        scoped_identity=identity,
+        source_agent="agent",
+        upstream=SimpleNamespace(name="tools"),
+        current_policy={"require_agent_identity": True},
+        managed_identity_lookup_unavailable=False,
+    )
+    runtime = SimpleNamespace(settings=SimpleNamespace(drift_enforcement_mode="enforce"), audit=AsyncMock())
+    decision = policy.ToolDecision("read", {}, True, "")
+    monkeypatch.setattr(policy, "emit_gateway_governance_event", AsyncMock())
+    if layer == "conditional_access":
+        monkeypatch.setattr(policy, "_evaluate_store_conditional_access", lambda *_: policy._conditional_access_fail_closed("tenant-a"))
+        monkeypatch.setattr(agent_identity_store, "get_agent_identity_store", blocked)
+        check = policy.apply_store_conditional_access
+    elif layer == "identity_scope":
+        monkeypatch.setattr(agent_identity_store, "get_agent_identity_store", blocked)
+        check = policy.apply_identity_scope
+    else:
+
+        def unavailable(*args):
+            try:
+                blocked()
+            except RuntimeError:
+                return policy._DriftLookup(unavailable=True, reason="unavailable")
+
+        monkeypatch.setattr(policy, "_open_drift_violates_tool", unavailable)
+        check = policy.apply_drift_enforcement
+
+    token = postgres_common.set_current_tenant("tenant-a")
+    try:
+        await check(runtime, ctx, decision)
+    finally:
+        postgres_common.reset_current_tenant(token)
+    assert observed == [("tenant-a", True)]
+    assert not decision.allowed and decision.policy_source == layer
