@@ -15,10 +15,11 @@ if (mode === "fail") process.exit(7);
 if (mode === "signal") process.kill(process.pid, "SIGTERM");
 if (mode === "failed-test") report.onTestEnd({expectedStatus: "passed"}, {status: "failed"});
 if (mode === "error") report.onError();
-if (mode === "progress") {
+if (mode === "progress" || mode === "stale-clock") {
   let n = 0;
   const timer = setInterval(() => {
     report.onTestEnd({expectedStatus: "passed"}, {status: "passed"});
+    if (mode === "stale-clock") require("node:fs").utimesSync(process.env.SHARD_PROGRESS_FILE, 1, 1);
     if (++n === 6) { report.onEnd({status: "passed"}); clearInterval(timer); }
   }, 100);
 } else if (mode !== "pass") setInterval(() => {}, 1000);
@@ -39,6 +40,7 @@ test("a coordinator stuck before onBegin must start the full suite", () => verif
 test("two startup stalls still fail", () => verify(["starting", "starting"], 124));
 test("a test failure after startup recovery cannot pass", () => verify(["starting", "failed-test"], 124));
 test("progress resets the deadline", () => verify(["progress"], 0));
+test("progress survives stale filesystem timestamps", () => verify(["stale-clock"], 0));
 test("replays a silent shard once", () => verify(["stall", "pass"], 0));
 test("a second stall fails", () => verify(["stall", "stall"], 124));
 test("a failed retry fails", () => verify(["stall", "fail"], 7));

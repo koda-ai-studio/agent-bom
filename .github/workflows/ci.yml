@@ -1913,7 +1913,9 @@ jobs:
       AGENT_BOM_POSTGRES_CONNECT_TIMEOUT_SECONDS: "5"
       PGPASSWORD: testpass
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout-source
+      - *retry-checkout
+      - *verify-source
 
       - uses: ./.github/actions/setup-python
         with:

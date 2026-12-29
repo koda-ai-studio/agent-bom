@@ -301,12 +301,13 @@ def test_security_preserves_history_and_tags_without_fetching_all_historical_blo
     assert options["fetch-depth"] == "${{ needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true' && 1 || 0 }}"
 
 
-def test_graph_budget_uses_the_same_verified_checkout_as_correctness() -> None:
+def test_graph_and_postgres_use_the_same_verified_checkout_as_correctness() -> None:
     jobs = _ci()["jobs"]
-    graph = jobs["graph-performance"]["steps"]
-    assert graph[:3] == jobs["test-shard"]["steps"][:3]
-    assert graph[3]["uses"] == "./.github/actions/setup-python"
-    assert not any(step.get("continue-on-error") for step in graph[1:])
+    for name in ("graph-performance", "postgres-integration"):
+        steps = jobs[name]["steps"]
+        assert steps[:3] == jobs["test-shard"]["steps"][:3]
+        assert steps[3]["uses"] == "./.github/actions/setup-python"
+        assert not any(step.get("continue-on-error") for step in steps[1:])
     assert "if" not in _step(jobs["graph-performance"], "Run measured graph scale assertion")
 
 
