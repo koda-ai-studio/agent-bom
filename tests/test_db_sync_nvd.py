@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 from unittest.mock import patch
@@ -158,3 +159,30 @@ def test_sync_nvd_handles_api_error_gracefully() -> None:
     # Severity should remain unknown — we didn't crash
     row = conn.execute("SELECT severity FROM vulns WHERE id = 'CVE-2024-99003'").fetchone()
     assert row["severity"] == "unknown"
+
+
+@pytest.mark.parametrize("with_score", [False, True])
+def test_sync_nvd_merges_weaknesses_without_losing_existing_fields(with_score: bool) -> None:
+    conn = _make_conn()
+    cve_id = "CVE-2024-99004"
+    _insert_vuln(conn, cve_id, cvss_score=4.2)
+    conn.execute("UPDATE vulns SET cwe_ids = 'CWE-89,CWE-79' WHERE id = ?", (cve_id,))
+    payload = _nvd_payload(cve_id)
+    record = payload["vulnerabilities"][0]["cve"]
+    if not with_score:
+        del record["metrics"]
+    record["weaknesses"] = [{"description": [{"value": "CWE-89"}, {"value": "CWE-22"}]}]
+    with patch("agent_bom.http_client.fetch_json", return_value=payload):
+        assert sync_nvd(conn, max_entries=1) == 1
+
+    result = conn.execute("SELECT severity, cvss_score, cwe_ids FROM vulns WHERE id = ?", (cve_id,)).fetchone()
+    assert tuple(result) == ("high" if with_score else "unknown", 8.1 if with_score else 4.2, "CWE-22,CWE-79,CWE-89")
+    count, metadata = conn.execute("SELECT record_count, metadata_json FROM sync_meta WHERE source='nvd'").fetchone()
+    assert count == 1
+    assert json.loads(metadata) == {
+        "mode": "enrichment_only",
+        "candidate_rows": 1,
+        "selected_rows": 1,
+        "max_entries": 1,
+        "cap_hit": False,
+    }

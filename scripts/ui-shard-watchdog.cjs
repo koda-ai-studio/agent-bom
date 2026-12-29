@@ -39,11 +39,20 @@ function attempt(command, file, { startupMs, idleMs, pollMs }, index) {
     const cancel = () => { cancelled = true; stop(); };
     process.once("SIGINT", cancel);
     process.once("SIGTERM", cancel);
+    // Only appended events count as progress. Filesystem timestamps and
+    // wall-clock adjustments must not determine a reporter's idle time.
+    let bytes = 0;
+    let lastProgress = performance.now();
     const timer = setInterval(() => {
       // A coordinator can stall before onBegin, leaving an empty journal.
       // Give startup its own deadline without shortening any running test.
-      const { size, mtimeMs } = fs.statSync(file);
-      if (Date.now() - mtimeMs < (size ? idleMs : startupMs)) return;
+      const { size } = fs.statSync(file);
+      const now = performance.now();
+      if (size > bytes) {
+        bytes = size;
+        lastProgress = now;
+      }
+      if (now - lastProgress < (bytes ? idleMs : startupMs)) return;
       expired = true;
       clearInterval(timer);
       stop();

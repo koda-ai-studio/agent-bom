@@ -301,12 +301,13 @@ def test_security_preserves_history_and_tags_without_fetching_all_historical_blo
     assert options["fetch-depth"] == "${{ needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true' && 1 || 0 }}"
 
 
-def test_graph_budget_uses_the_same_verified_checkout_as_correctness() -> None:
+def test_graph_and_postgres_use_the_same_verified_checkout_as_correctness() -> None:
     jobs = _ci()["jobs"]
-    graph = jobs["graph-performance"]["steps"]
-    assert graph[:3] == jobs["test-shard"]["steps"][:3]
-    assert graph[3]["uses"] == "./.github/actions/setup-python"
-    assert not any(step.get("continue-on-error") for step in graph[1:])
+    for name in ("graph-performance", "postgres-integration"):
+        steps = jobs[name]["steps"]
+        assert steps[:3] == jobs["test-shard"]["steps"][:3]
+        assert steps[3]["uses"] == "./.github/actions/setup-python"
+        assert not any(step.get("continue-on-error") for step in steps[1:])
     assert "if" not in _step(jobs["graph-performance"], "Run measured graph scale assertion")
 
 
@@ -387,3 +388,13 @@ def test_full_matrix_assigns_all_modules_exactly_once_per_interpreter():
     assert all(shards)
     assert sorted(path for shard in shards for path in shard) == files
     assert workflow["jobs"]["test-main"]["strategy"]["matrix"]["shard"] == list(range(len(shards)))
+
+
+def test_version_alignment_fetches_tag_commits_without_historical_file_contents() -> None:
+    steps = _ci()["jobs"]["version-check"]["steps"]
+    checkout = steps[0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"]["fetch-tags"] is True
+    assert checkout["with"]["filter"] == "blob:none"
+    verify = next(step["run"] for step in steps if "scripts/check_version_alignment.py" in step.get("run", ""))
+    assert 'git rev-parse --verify "refs/tags/v$(cat PUBLISHED_VERSION)^{commit}"' in verify

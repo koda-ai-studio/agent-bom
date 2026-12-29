@@ -50,12 +50,16 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     });
     const params = new URLSearchParams({ lens: "context", scan: "snapshot", root: exact, q: "Carried root label", agent: "Carried display name" });
     await page.goto(`/graph?${params}`);
+    // Under CPU throttling, hydration and the snapshot lookup precede the
+    // graph request. Check the first root before timing the drawer render.
+    await expect.poll(() => requested[0]).toBe(exact);
     const inspector = page.getByTestId("graph-entity-drawer");
     await expect(inspector.getByRole("heading", { name: "Exact file server", exact: true })).toBeVisible();
     expect(requested).toEqual([exact]);
     await expect(page.getByRole("status").filter({ hasText: "Snapshot list unavailable" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    if (width === 390) await expect(inspector.getByRole("dialog")).toHaveCSS("opacity", "1");
     await page.screenshot({ path: testInfo.outputPath(`exact-root-${theme}-${width}.png`), fullPage: true });
     if (width === 390) await inspector.getByRole("button", { name: "Close", exact: true }).click();
     params.set("root", "server:second");

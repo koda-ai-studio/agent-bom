@@ -2924,25 +2924,21 @@
     },
     "db/sync.py": {
       "broad_except": 3,
-      "deferred_imports": 12,
-      "file_lines": 840,
+      "deferred_imports": 2,
+      "file_lines": 775,
       "raw_env_reads": 4
     },
     "db/sync.py::_ingest_ghsa_advisory": {
-      "function_lines": 116
+      "function_lines": 115
     },
     "db/sync.py::sync_db": {
-      "function_lines": 143
+      "function_lines": 131
     },
     "db/sync.py::sync_ghsa": {
-      "function_lines": 132
+      "function_lines": 127
     },
     "db/sync.py::sync_nvd": {
-      "complexity": 21,
-      "function_lines": 185
-    },
-    "db/sync.py::sync_osv": {
-      "function_lines": 83
+      "function_lines": 100
     },
     "db/sync_distributions.py": {
       "broad_except": 1,
