@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
@@ -89,7 +90,8 @@ def run(config: dict) -> dict:
         return {"identity_token": token}
     if mode == "call":
         with httpx.Client(timeout=30, trust_env=False) as client:
-            for i in range(config["count"]):
+
+            def call(i: int) -> None:
                 response = client.post(
                     "http://agent-bom-gateway:8090/mcp/filesystem",
                     headers={"Authorization": "Bearer " + config["transport_token"]},
@@ -101,7 +103,19 @@ def run(config: dict) -> dict:
                     },
                 )
                 assert response.status_code == 200 and "result" in response.json(), "Gateway scoped allow failed"
-        return {"calls": config["count"]}
+
+            # Burst across stream pages, then replay the small post-restart
+            # batch serially. Observe worker exceptions before reading the cursor.
+            count = config["count"]
+            if count > 50:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    futures = [pool.submit(call, i) for i in range(count)]
+                    for future in futures:
+                        future.result()
+            else:
+                for i in range(count):
+                    call(i)
+        return {"calls": count}
     cookie, _ = create_browser_session_token(
         subject="acceptance-operator",
         tenant_id=config.get("tenant", "default"),
