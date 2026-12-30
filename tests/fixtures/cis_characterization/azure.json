@@ -310,7 +310,7 @@
      "account_id": "",
      "check_id": "2.1",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Servers pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -326,7 +326,7 @@
      "account_id": "",
      "check_id": "2.10",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Containers pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -342,7 +342,7 @@
      "account_id": "",
      "check_id": "2.11",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check auto-provisioning settings: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable auto-provisioning of the Log Analytics agent in Defender for Cloud > Environment settings > Auto provisioning.",
      "remediation": {},
@@ -358,7 +358,7 @@
      "account_id": "",
      "check_id": "2.12",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check security contact settings: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Configure additional email addresses in Defender for Cloud > Environment settings > Email notifications.",
      "remediation": {},
@@ -374,7 +374,7 @@
      "account_id": "",
      "check_id": "2.13",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check security alert notification settings: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable email notifications for high severity alerts in Defender for Cloud > Environment settings > Email notifications.",
      "remediation": {},
@@ -390,7 +390,7 @@
      "account_id": "",
      "check_id": "2.2",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for App Services pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -406,7 +406,7 @@
      "account_id": "",
      "check_id": "2.3",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for SQL Servers pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -422,7 +422,7 @@
      "account_id": "",
      "check_id": "2.4",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Storage pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -438,7 +438,7 @@
      "account_id": "",
      "check_id": "2.5",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Key Vault pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -454,13 +454,13 @@
      "account_id": "",
      "check_id": "2.6",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for DNS may not be available for this subscription: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "not_applicable",
+     "status": "error",
      "title": "Microsoft Defender for DNS enabled",
      "vacuous": false
     }
@@ -470,7 +470,7 @@
      "account_id": "",
      "check_id": "2.7",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Resource Manager pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -486,7 +486,7 @@
      "account_id": "",
      "check_id": "2.8",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Open-Source Relational Databases pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -502,7 +502,7 @@
      "account_id": "",
      "check_id": "2.9",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Cosmos DB pricing: permission denied: _DeniedError (AccessDenied)",
+     "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1708,7 +1708,7 @@
      "account_id": "",
      "check_id": "2.1",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Servers pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1724,7 +1724,7 @@
      "account_id": "",
      "check_id": "2.10",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Containers pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1788,7 +1788,7 @@
      "account_id": "",
      "check_id": "2.2",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for App Services pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1804,7 +1804,7 @@
      "account_id": "",
      "check_id": "2.3",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for SQL Servers pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1820,7 +1820,7 @@
      "account_id": "",
      "check_id": "2.4",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Storage pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1836,7 +1836,7 @@
      "account_id": "",
      "check_id": "2.5",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Key Vault pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1852,13 +1852,13 @@
      "account_id": "",
      "check_id": "2.6",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for DNS may not be available for this subscription: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "not_applicable",
+     "status": "error",
      "title": "Microsoft Defender for DNS enabled",
      "vacuous": false
     }
@@ -1868,7 +1868,7 @@
      "account_id": "",
      "check_id": "2.7",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Resource Manager pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1884,7 +1884,7 @@
      "account_id": "",
      "check_id": "2.8",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Open-Source Relational Databases pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -1900,7 +1900,7 @@
      "account_id": "",
      "check_id": "2.9",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Cosmos DB pricing: TypeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3070,7 +3070,7 @@
      "account_id": "",
      "check_id": "2.1",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Servers pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3086,7 +3086,7 @@
      "account_id": "",
      "check_id": "2.10",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Containers pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3102,7 +3102,7 @@
      "account_id": "",
      "check_id": "2.11",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check auto-provisioning settings: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable auto-provisioning of the Log Analytics agent in Defender for Cloud > Environment settings > Auto provisioning.",
      "remediation": {},
@@ -3118,7 +3118,7 @@
      "account_id": "",
      "check_id": "2.12",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check security contact settings: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Configure additional email addresses in Defender for Cloud > Environment settings > Email notifications.",
      "remediation": {},
@@ -3134,7 +3134,7 @@
      "account_id": "",
      "check_id": "2.13",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check security alert notification settings: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable email notifications for high severity alerts in Defender for Cloud > Environment settings > Email notifications.",
      "remediation": {},
@@ -3150,7 +3150,7 @@
      "account_id": "",
      "check_id": "2.2",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for App Services pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3166,7 +3166,7 @@
      "account_id": "",
      "check_id": "2.3",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for SQL Servers pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3182,7 +3182,7 @@
      "account_id": "",
      "check_id": "2.4",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Storage pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3198,7 +3198,7 @@
      "account_id": "",
      "check_id": "2.5",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Key Vault pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3214,13 +3214,13 @@
      "account_id": "",
      "check_id": "2.6",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for DNS may not be available for this subscription: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "not_applicable",
+     "status": "error",
      "title": "Microsoft Defender for DNS enabled",
      "vacuous": false
     }
@@ -3230,7 +3230,7 @@
      "account_id": "",
      "check_id": "2.7",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Resource Manager pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3246,7 +3246,7 @@
      "account_id": "",
      "check_id": "2.8",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Open-Source Relational Databases pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -3262,7 +3262,7 @@
      "account_id": "",
      "check_id": "2.9",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Could not check Defender for Cosmos DB pricing: RuntimeError",
+     "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
@@ -4576,13 +4576,13 @@
      "account_id": "",
      "check_id": "2.1",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for Servers pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for Servers enabled",
      "vacuous": false
     }
@@ -4592,13 +4592,13 @@
      "account_id": "",
      "check_id": "2.10",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for Containers pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for Containers enabled",
      "vacuous": false
     }
@@ -4656,13 +4656,13 @@
      "account_id": "",
      "check_id": "2.2",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for App Services pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for App Services enabled",
      "vacuous": false
     }
@@ -4672,13 +4672,13 @@
      "account_id": "",
      "check_id": "2.3",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for SQL Servers pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for Azure SQL Databases enabled",
      "vacuous": false
     }
@@ -4688,13 +4688,13 @@
      "account_id": "",
      "check_id": "2.4",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for Storage pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for Storage enabled",
      "vacuous": false
     }
@@ -4704,13 +4704,13 @@
      "account_id": "",
      "check_id": "2.5",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for Key Vault pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for Key Vault enabled",
      "vacuous": false
     }
@@ -4720,13 +4720,13 @@
      "account_id": "",
      "check_id": "2.6",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for DNS pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for DNS enabled",
      "vacuous": false
     }
@@ -4736,13 +4736,13 @@
      "account_id": "",
      "check_id": "2.7",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for Resource Manager pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for Resource Manager enabled",
      "vacuous": false
     }
@@ -4752,13 +4752,13 @@
      "account_id": "",
      "check_id": "2.8",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for Open-Source Relational Databases pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for open-source relational DBs enabled",
      "vacuous": false
     }
@@ -4768,13 +4768,13 @@
      "account_id": "",
      "check_id": "2.9",
      "cis_section": "2 - Microsoft Defender for Cloud",
-     "evidence": "Microsoft Defender for Cosmos DB pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+     "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
      "network_exposure": [],
      "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
      "remediation": {},
      "resource_ids": [],
      "severity": "high",
-     "status": "fail",
+     "status": "error",
      "title": "Microsoft Defender for Cosmos DB enabled",
      "vacuous": false
     }
@@ -5910,7 +5910,7 @@
       "attack_techniques": [],
       "check_id": "1.3",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -5932,7 +5932,7 @@
       "attack_techniques": [],
       "check_id": "1.4",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -5981,7 +5981,7 @@
       "attack_techniques": [],
       "check_id": "1.6",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6030,7 +6030,7 @@
       "attack_techniques": [],
       "check_id": "1.8",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6052,7 +6052,7 @@
       "attack_techniques": [],
       "check_id": "1.9",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6101,7 +6101,7 @@
       "attack_techniques": [],
       "check_id": "1.11",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6123,7 +6123,7 @@
       "attack_techniques": [],
       "check_id": "1.12",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6145,7 +6145,7 @@
       "attack_techniques": [],
       "check_id": "1.13",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6167,7 +6167,7 @@
       "attack_techniques": [],
       "check_id": "1.14",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6270,7 +6270,7 @@
       "attack_techniques": [],
       "check_id": "1.18",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6346,7 +6346,7 @@
       "attack_techniques": [],
       "check_id": "1.21",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6368,7 +6368,7 @@
       "attack_techniques": [],
       "check_id": "1.22",
       "cis_section": "",
-      "evidence": "AccessDenied: scenario denied (403)",
+      "evidence": "Incomplete evaluation. Azure check failed: permission denied: _DeniedError (AccessDenied)",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6390,7 +6390,7 @@
       "attack_techniques": [],
       "check_id": "2.1",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Servers pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6414,7 +6414,7 @@
       "attack_techniques": [],
       "check_id": "2.2",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for App Services pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6438,7 +6438,7 @@
       "attack_techniques": [],
       "check_id": "2.3",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for SQL Servers pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6462,7 +6462,7 @@
       "attack_techniques": [],
       "check_id": "2.4",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Storage pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6486,7 +6486,7 @@
       "attack_techniques": [],
       "check_id": "2.5",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Key Vault pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6510,7 +6510,7 @@
       "attack_techniques": [],
       "check_id": "2.6",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for DNS may not be available for this subscription: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6526,7 +6526,7 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "not_applicable",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for DNS enabled"
      },
@@ -6534,7 +6534,7 @@
       "attack_techniques": [],
       "check_id": "2.7",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Resource Manager pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6558,7 +6558,7 @@
       "attack_techniques": [],
       "check_id": "2.8",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Open-Source Relational Databases pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6582,7 +6582,7 @@
       "attack_techniques": [],
       "check_id": "2.9",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Cosmos DB pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6606,7 +6606,7 @@
       "attack_techniques": [],
       "check_id": "2.10",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Containers pricing: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6630,7 +6630,7 @@
       "attack_techniques": [],
       "check_id": "2.11",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check auto-provisioning settings: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable auto-provisioning of the Log Analytics agent in Defender for Cloud > Environment settings > Auto provisioning.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6654,7 +6654,7 @@
       "attack_techniques": [],
       "check_id": "2.12",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check security contact settings: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Configure additional email addresses in Defender for Cloud > Environment settings > Email notifications.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -6678,7 +6678,7 @@
       "attack_techniques": [],
       "check_id": "2.13",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check security alert notification settings: permission denied: _DeniedError (AccessDenied)",
+      "evidence": "Incomplete evaluation after 0 records. Read denied. Check Defender for Cloud read permissions.",
       "recommendation": "Enable email notifications for high severity alerts in Defender for Cloud > Environment settings > Email notifications.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8169,11 +8169,11 @@
       "title": "FTP access disabled for App Service"
      }
     ],
-    "errored": 88,
+    "errored": 89,
     "evaluated": 0,
     "failed": 0,
     "no_data": 0,
-    "not_applicable": 6,
+    "not_applicable": 5,
     "pass_rate": 0.0,
     "passed": 0,
     "subscription_id": "00000000-0000-0000-0000-000000000001",
@@ -8461,7 +8461,7 @@
       "attack_techniques": [],
       "check_id": "1.6",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8510,7 +8510,7 @@
       "attack_techniques": [],
       "check_id": "1.8",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8532,7 +8532,7 @@
       "attack_techniques": [],
       "check_id": "1.9",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8581,7 +8581,7 @@
       "attack_techniques": [],
       "check_id": "1.11",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8603,7 +8603,7 @@
       "attack_techniques": [],
       "check_id": "1.12",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8625,7 +8625,7 @@
       "attack_techniques": [],
       "check_id": "1.13",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8647,7 +8647,7 @@
       "attack_techniques": [],
       "check_id": "1.14",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8750,7 +8750,7 @@
       "attack_techniques": [],
       "check_id": "1.18",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8860,7 +8860,7 @@
       "attack_techniques": [],
       "check_id": "1.22",
       "cis_section": "",
-      "evidence": "'NoneType' object has no attribute 'get'",
+      "evidence": "Incomplete evaluation. Azure check failed: AttributeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8882,7 +8882,7 @@
       "attack_techniques": [],
       "check_id": "2.1",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Servers pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8906,7 +8906,7 @@
       "attack_techniques": [],
       "check_id": "2.2",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for App Services pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8930,7 +8930,7 @@
       "attack_techniques": [],
       "check_id": "2.3",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for SQL Servers pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8954,7 +8954,7 @@
       "attack_techniques": [],
       "check_id": "2.4",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Storage pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -8978,7 +8978,7 @@
       "attack_techniques": [],
       "check_id": "2.5",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Key Vault pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -9002,7 +9002,7 @@
       "attack_techniques": [],
       "check_id": "2.6",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for DNS may not be available for this subscription: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -9018,7 +9018,7 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "not_applicable",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for DNS enabled"
      },
@@ -9026,7 +9026,7 @@
       "attack_techniques": [],
       "check_id": "2.7",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Resource Manager pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -9050,7 +9050,7 @@
       "attack_techniques": [],
       "check_id": "2.8",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Open-Source Relational Databases pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -9074,7 +9074,7 @@
       "attack_techniques": [],
       "check_id": "2.9",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Cosmos DB pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -9098,7 +9098,7 @@
       "attack_techniques": [],
       "check_id": "2.10",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Containers pricing: TypeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -10707,11 +10707,11 @@
       "title": "FTP access disabled for App Service"
      }
     ],
-    "errored": 18,
+    "errored": 19,
     "evaluated": 16,
     "failed": 13,
     "no_data": 4,
-    "not_applicable": 56,
+    "not_applicable": 55,
     "pass_rate": 18.8,
     "passed": 3,
     "subscription_id": "00000000-0000-0000-0000-000000000001",
@@ -10904,7 +10904,7 @@
       "attack_techniques": [],
       "check_id": "1.3",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -10926,7 +10926,7 @@
       "attack_techniques": [],
       "check_id": "1.4",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -10975,7 +10975,7 @@
       "attack_techniques": [],
       "check_id": "1.6",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11024,7 +11024,7 @@
       "attack_techniques": [],
       "check_id": "1.8",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11046,7 +11046,7 @@
       "attack_techniques": [],
       "check_id": "1.9",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11095,7 +11095,7 @@
       "attack_techniques": [],
       "check_id": "1.11",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11117,7 +11117,7 @@
       "attack_techniques": [],
       "check_id": "1.12",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11139,7 +11139,7 @@
       "attack_techniques": [],
       "check_id": "1.13",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11161,7 +11161,7 @@
       "attack_techniques": [],
       "check_id": "1.14",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11264,7 +11264,7 @@
       "attack_techniques": [],
       "check_id": "1.18",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11340,7 +11340,7 @@
       "attack_techniques": [],
       "check_id": "1.21",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11362,7 +11362,7 @@
       "attack_techniques": [],
       "check_id": "1.22",
       "cis_section": "",
-      "evidence": "scenario boom",
+      "evidence": "Incomplete evaluation. Azure check failed: RuntimeError",
       "recommendation": "",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11384,7 +11384,7 @@
       "attack_techniques": [],
       "check_id": "2.1",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Servers pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11408,7 +11408,7 @@
       "attack_techniques": [],
       "check_id": "2.2",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for App Services pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11432,7 +11432,7 @@
       "attack_techniques": [],
       "check_id": "2.3",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for SQL Servers pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11456,7 +11456,7 @@
       "attack_techniques": [],
       "check_id": "2.4",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Storage pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11480,7 +11480,7 @@
       "attack_techniques": [],
       "check_id": "2.5",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Key Vault pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11504,7 +11504,7 @@
       "attack_techniques": [],
       "check_id": "2.6",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for DNS may not be available for this subscription: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11520,7 +11520,7 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "not_applicable",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for DNS enabled"
      },
@@ -11528,7 +11528,7 @@
       "attack_techniques": [],
       "check_id": "2.7",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Resource Manager pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11552,7 +11552,7 @@
       "attack_techniques": [],
       "check_id": "2.8",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Open-Source Relational Databases pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11576,7 +11576,7 @@
       "attack_techniques": [],
       "check_id": "2.9",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Cosmos DB pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11600,7 +11600,7 @@
       "attack_techniques": [],
       "check_id": "2.10",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check Defender for Containers pricing: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11624,7 +11624,7 @@
       "attack_techniques": [],
       "check_id": "2.11",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check auto-provisioning settings: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable auto-provisioning of the Log Analytics agent in Defender for Cloud > Environment settings > Auto provisioning.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11648,7 +11648,7 @@
       "attack_techniques": [],
       "check_id": "2.12",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check security contact settings: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Configure additional email addresses in Defender for Cloud > Environment settings > Email notifications.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -11672,7 +11672,7 @@
       "attack_techniques": [],
       "check_id": "2.13",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Could not check security alert notification settings: RuntimeError",
+      "evidence": "Incomplete evaluation after 0 records. Read unavailable. Check provider availability and retry.",
       "recommendation": "Enable email notifications for high severity alerts in Defender for Cloud > Environment settings > Email notifications.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -13163,11 +13163,11 @@
       "title": "FTP access disabled for App Service"
      }
     ],
-    "errored": 88,
+    "errored": 89,
     "evaluated": 0,
     "failed": 0,
     "no_data": 0,
-    "not_applicable": 6,
+    "not_applicable": 5,
     "pass_rate": 0.0,
     "passed": 0,
     "subscription_id": "00000000-0000-0000-0000-000000000001",
@@ -13932,14 +13932,10 @@
       "title": "MFA enabled for all admin-role users"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.1",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for Servers pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -13955,19 +13951,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for Servers enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.2",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for App Services pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -13983,19 +13975,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for App Services enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.3",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for SQL Servers pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14011,19 +13999,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for Azure SQL Databases enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.4",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for Storage pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14039,19 +14023,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for Storage enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.5",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for Key Vault pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14067,19 +14047,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for Key Vault enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.6",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for DNS pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14095,19 +14071,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for DNS enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.7",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for Resource Manager pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14123,22 +14095,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for Resource Manager enabled"
      },
      {
-      "attack_techniques": [
-       "T1005",
-       "T1041",
-       "T1048",
-       "T1119",
-       "T1530",
-       "T1537"
-      ],
+      "attack_techniques": [],
       "check_id": "2.8",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for Open-Source Relational Databases pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14154,19 +14119,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for open-source relational DBs enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.9",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for Cosmos DB pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14182,19 +14143,15 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for Cosmos DB enabled"
      },
      {
-      "attack_techniques": [
-       "T1078",
-       "T1190",
-       "T1195"
-      ],
+      "attack_techniques": [],
       "check_id": "2.10",
       "cis_section": "2 - Microsoft Defender for Cloud",
-      "evidence": "Microsoft Defender for Containers pricing tier is '<MagicMock name='azure-client.pricings.get().pricing_tier' <addr>>', expected 'Standard'.",
+      "evidence": "Incomplete evaluation. Missing or unrecognized Defender pricing tier.",
       "recommendation": "Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
       "remediation": {
        "docs": "https://learn.microsoft.com/azure/governance/policy/samples/cis-azure-2-0-0",
@@ -14210,7 +14167,7 @@
       },
       "resource_ids": [],
       "severity": "high",
-      "status": "fail",
+      "status": "error",
       "subscription_id": "",
       "title": "Microsoft Defender for Containers enabled"
      },
@@ -15803,12 +15760,12 @@
       "title": "FTP access disabled for App Service"
      }
     ],
-    "errored": 0,
-    "evaluated": 35,
-    "failed": 25,
+    "errored": 10,
+    "evaluated": 25,
+    "failed": 15,
     "no_data": 4,
     "not_applicable": 55,
-    "pass_rate": 28.6,
+    "pass_rate": 40.0,
     "passed": 10,
     "subscription_id": "00000000-0000-0000-0000-000000000001",
     "subscriptions_scanned": [],

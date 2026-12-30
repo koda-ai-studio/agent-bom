@@ -91,11 +91,27 @@ def test_recorded_passes_join_the_blob_and_never_mask_a_failure() -> None:
 
 
 def _scanner_definition(provider: str, check_id: str) -> tuple[str, str, str] | None:
-    """``(title, severity, section literal or constant)`` from the shipped scanner source."""
+    """Read shipped scanner metadata, including controls constructed by shared helpers."""
     import re
     from pathlib import Path
 
     import agent_bom.cloud as cloud_pkg
+
+    if provider == "azure" and check_id.startswith("2."):
+        # Defender controls construct their metadata at runtime. Exercise the
+        # registered check with a local SDK double and verify the verdict too.
+        import sys
+        from unittest.mock import Mock, patch
+
+        from agent_bom.cloud.azure_cis_benchmark import run_benchmark
+
+        sdk = Mock()
+        sdk.SecurityCenter.return_value.pricings.get.return_value.pricing_tier = "Standard"
+        with patch.dict(sys.modules, {"azure.mgmt.security": sdk}):
+            report = run_benchmark("example-sub", checks=[check_id], credential=object())
+        (check,) = report.checks
+        assert check.check_id == check_id and check.status.value == "pass"
+        return check.title, check.severity, check.cis_section
 
     root = Path(cloud_pkg.__file__).parent
     paths = [root / f"{provider}_cis_benchmark.py", *sorted((root / f"{provider}_cis").glob("*.py"))]
