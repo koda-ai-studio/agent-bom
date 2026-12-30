@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Awaitable, Callable
 
 from agent_bom.runtime import injection_protection
+from agent_bom.runtime.detectors import Alert, AlertSeverity
 from agent_bom.runtime.mcp_protocol import MAX_TOOL_CATALOG_PAGES
 
 if TYPE_CHECKING:
@@ -194,7 +195,6 @@ async def scan_request_content(session: ProxySession, call: ToolCall) -> bool:
     scan_config = session.scan_config
     if not scan_config.enabled:
         return False
-    from agent_bom.runtime.detectors import Alert, AlertSeverity
     from agent_bom.runtime.mcp_protocol import inspection_arguments
 
     s_results = session.host.scan_tool_call(call.tool_name, inspection_arguments(call.msg, call.arguments), scan_config)
@@ -449,27 +449,35 @@ async def redact_visual_leaks(session: ProxySession, resp: ServerMessage) -> Non
     vis_content = vis_result.get("content") if isinstance(vis_result, dict) else None
     if not (isinstance(vis_content, list) and vis_content):
         return
-    from agent_bom.runtime.visual_leak_detector import run_visual_leak_check, run_visual_leak_redact
+    from agent_bom.runtime.visual_leak_detector import screen_gateway_images
 
-    vis_tool = session.pending_tool(msg)
-    safe_vis_tool = session.host._sanitize_for_log(vis_tool or "unknown")
+    tool = session.pending_tool(msg) or "unknown"
     try:
-        vis_alerts = await run_visual_leak_check(visual_detector, vis_tool or "unknown", vis_content)
-    except asyncio.TimeoutError:
-        session.host.logger.warning("Visual leak scan timed out for tool=%s", safe_vis_tool)
-        vis_alerts = []
-    if not vis_alerts:
-        return
-    await session.handle_alerts(vis_alerts, session.log_file)
-    if session.options.log_only:
-        return
-    try:
-        redacted = await run_visual_leak_redact(visual_detector, vis_content)
-    except asyncio.TimeoutError:
-        session.host.logger.warning("Visual leak redaction timed out for tool=%s", safe_vis_tool)
+        alerts, screened = await screen_gateway_images(visual_detector, tool, vis_content)
+    except Exception:  # broad-except: decoder and OCR failures must not terminate the relay or disclose image data
+        alert = Alert(
+            detector="visual_screening_failed",
+            severity=AlertSeverity.HIGH,
+            message="Screenshot screening could not complete",
+            action=None if session.options.log_only else "blocked",
+        )
+        await session.handle_alerts([alert], session.log_file)
+        if session.options.log_only:
+            return
+        session.metrics.record_blocked(alert.detector)
+        resp.msg = {
+            "jsonrpc": "2.0",
+            "id": msg.get("id"),
+            "error": {"code": -32000, "message": "Tool response withheld because screenshot screening failed. The tool may have run."},
+        }
     else:
-        msg["result"]["content"] = redacted
-        resp.line = (json.dumps(msg) + "\n").encode()
+        if not alerts:
+            return
+        await session.handle_alerts(alerts, session.log_file)
+        if session.options.log_only:
+            return
+        msg["result"]["content"] = screened
+    resp.line = (json.dumps(resp.msg) + "\n").encode()
 
 
 async def scan_response_content(session: ProxySession, resp: ServerMessage) -> None:

@@ -19,6 +19,15 @@ worker can recover another pod's expired claim without its credentials: the
 replica set uses one dedicated, tenant-bound delivery credential. Health reports
 pending work and loss of acknowledgement; it does not attest the reported agent.
 
+## Stdio screenshot screening
+
+With `--detect-visual-leaks`, the proxy screens each response once. A decoding
+error, unsupported animation, exceeded image budget, timeout or OCR failure
+raises a runtime alert and withholds the whole response. The tool may have
+already executed. Check its side effects before retrying. Later calls can
+continue. Explicit `--log-only` mode reports the failure and forwards the
+original response, including any sensitive content.
+
 ## Summary
 
 | Subsystem | Default posture | Follows `AGENT_BOM_GATEWAY_FAIL_MODE` |

@@ -493,9 +493,19 @@ class _PermissionDerivation:
         return self._result()
 
     def _result(self) -> dict[str, object]:
+        # Inventory privilege estimates and policy attachments are not evaluated resource grants.
+        unverified = sum(
+            1
+            for node in self.principals
+            if node.attributes.get("source") == "cloud-inventory"
+            and node.attributes.get("cloud_provider") == "aws"
+            and node.id not in self.direct_access
+            and (node.id in self.attached_policy_nodes or node.attributes.get("privilege_level") in ("admin", "write", "read", "read_only"))
+        )
         reason_codes = tuple(
             code
             for code, limited in (
+                ("aws_resource_grants_unverified", unverified > 0),
                 ("permission_depth_limit", self.depth_limited),
                 ("permission_witness_limit", self.witness_limited),
                 ("incomplete_source_graph", self.input_limited),
@@ -511,6 +521,7 @@ class _PermissionDerivation:
             limits=self.limits,
             observed={
                 "principal_count": len(self.principals),
+                **({"aws_principals_without_resource_grants": unverified} if unverified else {}),
                 "edge_visits": self.budget.visits,
                 "incomplete_principals": self.budget.incomplete,
                 "has_permission_edges": self.edges_added,
