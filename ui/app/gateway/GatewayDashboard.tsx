@@ -174,7 +174,7 @@ export default function GatewayPage() {
         </div>
         <button
           onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition-colors"
+          className="gateway-create"
         >
           <Plus className="w-4 h-4" />
           Create Policy
@@ -244,7 +244,7 @@ export default function GatewayPage() {
           <AlertTriangle className="w-8 h-8 text-red-500 mx-auto" />
           <p className="text-red-400 text-sm">Failed to load gateway data</p>
           <p className="text-[var(--text-tertiary)] text-xs">{error}</p>
-          <button onClick={load} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] border border-[var(--border-subtle)] rounded-lg text-xs text-[var(--text-secondary)] transition-colors">
+          <button onClick={load} className="gateway-retry">
             <RefreshCw className="w-3.5 h-3.5" /> Retry
           </button>
         </div>
@@ -252,7 +252,7 @@ export default function GatewayPage() {
 
       {/* Create modal */}
       {showCreate && (
-        <div className="bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl p-5 space-y-4">
+        <div className="gateway-form">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">New Gateway Policy</h3>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -260,7 +260,7 @@ export default function GatewayPage() {
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                className="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-3 py-1.5 text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-600"
+                className="gateway-field"
                 placeholder="block-exec-tools"
               />
             </div>
@@ -269,7 +269,7 @@ export default function GatewayPage() {
               <select
                 value={newMode}
                 onChange={(e) => setNewMode(e.target.value as PolicyMode)}
-                className="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-3 py-1.5 text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-600"
+                className="gateway-field"
               >
                 <option value="audit">Audit (log only)</option>
                 <option value="enforce">Enforce (block)</option>
@@ -281,7 +281,7 @@ export default function GatewayPage() {
             <input
               value={newBlockTools}
               onChange={(e) => setNewBlockTools(e.target.value)}
-              className="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-3 py-1.5 text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-600"
+              className="gateway-field"
               placeholder="execute_command, write_file, http_request"
             />
           </div>
@@ -290,21 +290,21 @@ export default function GatewayPage() {
             <input
               value={newDescription}
               onChange={(e) => setNewDescription(e.target.value)}
-              className="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-3 py-1.5 text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-600"
+              className="gateway-field"
               placeholder="Block dangerous command execution tools"
             />
           </div>
           <div className="flex gap-2 justify-end">
             <button
               onClick={() => setShowCreate(false)}
-              className="px-3 py-1.5 text-sm text-[var(--text-secondary)] hover:text-[var(--foreground)] transition-colors"
+              className="gateway-cancel"
             >
               Cancel
             </button>
             <button
               onClick={handleCreate}
               disabled={!newName}
-              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded text-sm font-medium transition-colors"
+              className="gateway-submit"
             >
               Create
             </button>
@@ -332,10 +332,10 @@ export default function GatewayPage() {
             {policies?.map((policy) => {
               const isExpanded = expanded.has(policy.policy_id);
               return (
-                <div key={policy.policy_id} className="bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl overflow-hidden">
+                <div key={policy.policy_id} className="policy-row">
                   <button
                     onClick={() => toggleExpand(policy.policy_id)}
-                    className="w-full px-4 py-3 flex items-center justify-between hover:bg-[var(--surface-elevated)]/50 transition-colors"
+                    className="gateway-policy-toggle"
                   >
                     <div className="flex items-center gap-3">
                       {isExpanded ? <ChevronDown className="w-4 h-4 text-[var(--text-tertiary)]" /> : <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />}
@@ -344,7 +344,7 @@ export default function GatewayPage() {
                         {policy.mode}
                       </span>
                       {!policy.enabled && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded border bg-[var(--surface)] text-[var(--text-tertiary)] border-[var(--border-subtle)]">
+                        <span className="gateway-disabled">
                           disabled
                         </span>
                       )}
@@ -367,7 +367,7 @@ export default function GatewayPage() {
                           <span className="text-xs text-[var(--text-tertiary)] block mb-1">Rules</span>
                           <div className="space-y-1">
                             {policy.rules?.map((rule) => (
-                              <div key={rule.id} className="text-xs bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2 py-1.5 text-[var(--text-secondary)]">
+                              <div key={rule.id} className="gateway-rule">
                                 <span className="text-[var(--foreground)] font-mono">{rule.id}</span>
                                 {rule.description && <span className="ml-2">{rule.description}</span>}
                                 {rule.block_tools.length > 0 && (
@@ -408,13 +408,13 @@ export default function GatewayPage() {
                       <div className="flex items-center gap-2">
                         <button
                           onClick={(e) => { e.stopPropagation(); void handleToggleEnabled(policy); }}
-                          className="text-[10px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]"
+                          className="gateway-switch"
                         >
                           {policy.enabled ? "Disable" : "Enable"}
                         </button>
                         <button
                           onClick={(e) => { e.stopPropagation(); void handleDelete(policy.policy_id); }}
-                          className="text-[10px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)] flex items-center gap-1"
+                          className="gateway-delete"
                         >
                           <Trash2 className="w-3 h-3" />
                           Delete
@@ -477,7 +477,7 @@ export default function GatewayPage() {
               })()}
             <div className="space-y-1">
               {audit?.map((entry) => (
-                <div key={entry.entry_id} className="bg-[var(--surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-2 flex items-center justify-between">
+                <div key={entry.entry_id} className="gateway-entry">
                   <div className="flex items-center gap-3">
                     <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
                       entry.action_taken === "blocked"
@@ -503,7 +503,7 @@ export default function GatewayPage() {
 
       {/* Evaluate tab */}
       {!loading && tab === "evaluate" && (
-        <div className="bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl p-5 space-y-4">
+        <div className="gateway-form">
           <h3 className="text-sm font-semibold text-[var(--foreground)] flex items-center gap-2">
             <Play className="w-4 h-4 text-blue-400" />
             Dry-Run Evaluation
@@ -517,7 +517,7 @@ export default function GatewayPage() {
               <input
                 value={evalTool}
                 onChange={(e) => setEvalTool(e.target.value)}
-                className="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-3 py-1.5 text-sm text-[var(--foreground)] font-mono focus:outline-none focus:border-blue-600"
+                className="gateway-field font-mono"
                 placeholder="execute_command"
               />
             </div>
@@ -526,7 +526,7 @@ export default function GatewayPage() {
               <input
                 value={evalArgs}
                 onChange={(e) => setEvalArgs(e.target.value)}
-                className="w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-3 py-1.5 text-sm text-[var(--foreground)] font-mono focus:outline-none focus:border-blue-600"
+                className="gateway-field font-mono"
                 placeholder='{"command": "rm -rf /"}'
               />
             </div>
@@ -534,7 +534,7 @@ export default function GatewayPage() {
           <button
             onClick={handleEvaluate}
             disabled={!evalTool}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors"
+            className="gateway-evaluate"
           >
             <Play className="w-4 h-4" />
             Evaluate
@@ -616,6 +616,9 @@ function RuntimePostureCard({ runtime }: { runtime: GatewayPolicyRuntimeSummary 
             </span>
           </div>
           <p className="max-w-2xl text-sm text-[var(--text-secondary)]">{runtime.summary}</p>
+          {runtime.rollout_mode === "disabled" && <p className="text-xs text-ink-secondary">
+            This policy set is disabled. The activity feed includes earlier decisions and other gateway controls.
+          </p>}
           {runtime.denied_tool_classes.length > 0 && (
             <p className="text-xs text-[var(--text-tertiary)]">
               Denied tool classes: {runtime.denied_tool_classes.join(", ")}
@@ -658,7 +661,7 @@ function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
               Inter-agent firewall
             </span>
             {enforcementMode && (
-              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+              <span className="gateway-mode">
                 {enforcementMode === "dry_run" ? "dry run" : enforcementMode}
               </span>
             )}
@@ -681,7 +684,7 @@ function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
             {runtime.top_pairs.map((p) => (
               <div
                 key={`${p.source_agent}->${p.target_agent}`}
-                className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--background)]/80 px-3 py-1.5 text-xs"
+                className="gateway-pair"
               >
                 <span className="font-medium text-[var(--foreground)]">{p.source_agent}</span>
                 <span className="text-[var(--text-tertiary)]">→</span>
@@ -701,7 +704,7 @@ function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
           </div>
           <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)]">
             <table className="w-full text-xs">
-              <thead className="bg-[var(--surface)]/60 text-[var(--text-tertiary)] uppercase tracking-[0.14em] text-[10px]">
+              <thead className="gateway-table-heading">
                 <tr>
                   <th className="text-left px-3 py-2 font-medium">When</th>
                   <th className="text-left px-3 py-2 font-medium">Source → Target</th>

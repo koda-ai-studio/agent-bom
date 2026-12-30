@@ -68,8 +68,8 @@ export function ComplianceSnapshotPanel({
             ))}
           </dl>
           <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-secondary">
-            <p>{passed}/{compliance.evaluatedControls} evaluated controls pass</p>
             <p data-testid="overview-compliance-pass-context">
+              <span>{passed}/{compliance.evaluatedControls} evaluated controls pass</span> · {" "}
               <span className="font-medium text-foreground">{Math.round(compliance.overallScore)}% pass rate</span>
               {assessmentCoverage != null ? ` · ${compliance.evaluatedControls} of ${compliance.totalControls} controls assessed (${assessmentCoverage}%)` : ""}
               {` · ${scored.length - unassessed} of ${controlFrameworksLabel(scored.length)} evaluated`}
@@ -89,7 +89,7 @@ export function ComplianceSnapshotPanel({
       {!loading && hasScanEvidence && compliance ? (
         <details className="mt-2 text-xs text-ink-secondary">
           <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-emerald-500">
-            {assessmentCoverage == null ? "Assessment coverage unavailable" : `Assessment: ${compliance.evaluatedControls}/${compliance.totalControls} framework control entries evaluated (${assessmentCoverage}%)`}
+            {assessmentCoverage == null ? "Assessment coverage unavailable" : "How assessment coverage is counted"}
           </summary>
           <p className="mt-2 leading-relaxed">Entries are counted per framework and may overlap. Recorded evaluations can include check errors. Coverage is limited to the framework entries returned for this assessment.</p>
         </details>

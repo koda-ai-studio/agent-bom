@@ -29,7 +29,11 @@ export function RuntimeConnectionStatus({ tenantId, streamState, events, onBlock
     const clock = setInterval(() => setNow(nowForRelativeTime()), 15000);
     return () => { active = false; clearTimeout(timer); clearInterval(clock); };
   }, [tenantId, refresh]);
-  const blocked = events.filter(event => event.decision === "deny").length;
+  const denied = events.filter(event => event.decision === "deny");
+  const blocked = denied.length;
+  const linked = denied.filter(event => event.policy_id || event.policy_ids?.length).length;
+  const reasons = [...new Set(denied.map(event => event.reason_code)
+    .filter(code => typeof code === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(code)))].slice(0, 3);
   const cards = [
     ["Configured", setup?.profiles ?? "Loading setup…", "Saved setup snapshot; client installation is not verified."],
     ["Connected", streamState === "live" ? "Browser stream connected" : streamState === "snapshot" ? "Polled feed snapshot (anonymous read)" : streamState === "connecting" ? "Connecting evidence stream" : "Evidence stream interrupted", "This is the browser-to-platform connection."],
@@ -49,6 +53,10 @@ export function RuntimeConnectionStatus({ tenantId, streamState, events, onBlock
         </div>
       ))}
     </dl>
+    {blocked > 0 && <p className="mt-3 text-xs text-ink-secondary">
+      Recorded denials · {linked} with a policy reference · {blocked - linked} without one.
+      {reasons.length > 0 && <> Reasons include {reasons.map(reason => reason.replaceAll("_", " ")).join(", ")}.</>}
+    </p>}
     <div className="mt-3 flex flex-wrap gap-2 text-xs">
       <Link className="graph-page-action" href="/runtime?tab=gateway">Configure clients and gateway</Link>
       <button className="graph-page-action" disabled={setup === null} onClick={() => { setSetup(null); setRefresh(value => value + 1); }}>Refresh setup</button>

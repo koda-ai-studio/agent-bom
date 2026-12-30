@@ -142,8 +142,9 @@ def agent_metrics(agent: dict[str, Any]) -> dict[str, int]:
         "servers": len(mcp_servers_of(agent)),
         "packages": sum(len(_packages(server)) for server in servers),
         "credentials": sum(server_credential_count(server) for server in servers),
-        # Package vulnerability instances, the same unit the agent mesh counts.
-        "findings": sum(len(package.get("vulnerabilities") or []) for server in servers for package in _packages(server)),
+        "findings": int(agent["attributed_findings"])
+        if "attributed_findings" in agent
+        else sum(len(package.get("vulnerabilities") or []) for server in servers for package in _packages(server)),
     }
 
 

@@ -98,6 +98,9 @@ export function TracePanel({result, root, reverse, family, select, sample}: {
         <button disabled={index+1 >= paths.length} aria-label="Next path" onClick={() => go(index+1)}><ChevronRight size={16}/></button>
       </div>}
     </div>
+    {result.crossScan && <p role="status" className={s.warn}>
+      Some links continue in a different scan. Select the intermediate asset to inspect those links separately.
+    </p>}
     {result.unassignedReference && <p role="status" className={s.warn}>
       Some credential links stop at the server. Check which agent configured each reference before attributing it to a caller.
     </p>}

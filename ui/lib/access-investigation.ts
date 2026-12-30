@@ -70,6 +70,7 @@ export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, f
   const paths: UnifiedEdge[][] = [];
   const from = reverse ? "target" : "source", to = reverse ? "source" : "target";
   let limited = false;
+  let crossScan = false;
   let unverified = 0;
   let unassignedReference = false;
   for (const e of unique(graph.edges)) {
@@ -97,7 +98,11 @@ export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, f
   const queue: {id:string; visited:string[]; path:UnifiedEdge[]}[] = [{id:root,visited:[root],path:[]}];
   expand: for (const {id, visited, path} of queue) {
     for (const e of adjacent.get(id) ?? []) {
-      if (visited.includes(e[to]) || (path.length && path[0]!.source_scan_id !== e.source_scan_id)) continue;
+      if (visited.includes(e[to])) continue;
+      if (path.length && path[0]!.source_scan_id !== e.source_scan_id) {
+        crossScan = true;
+        continue;
+      }
       const next = reverse ? [e, ...path] : [...path, e];
       if (family === "Configuration" && !attributedCredentials(next, nodes)) {
         unassignedReference = true;
@@ -109,7 +114,7 @@ export function accessPaths(graph: TraceGraph, root: string, reverse: boolean, f
     }
   }
   paths.sort((a,b) => b.length - a.length);
-  return { nodes, paths, limited, unverified, unassignedReference };
+  return { nodes, paths, limited, crossScan, unverified, unassignedReference };
 }
 
 export function reviewStep(path: UnifiedEdge[]) {

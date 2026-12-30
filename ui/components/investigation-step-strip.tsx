@@ -88,7 +88,10 @@ export function InvestigationStepStrip({
                   aria-describedby={descriptionId}
                   data-completed={done}
                   title={item.hint}
-                  onClick={() => onStepChange(item.key)}
+                  onClick={(event) => {
+                    event.currentTarget.closest("details[name=investigation-tools]")?.removeAttribute("open");
+                    onStepChange(item.key);
+                  }}
                   className={className}
                 >
                   {content}

@@ -32,7 +32,7 @@ export function Review({row,ai}: {row:EventRow;ai:boolean}) {
   const [message, notify] = useState("");
   const [proof, verify] = useState<Proof>();
   const [plan, prioritize] = useState<Plan>();
-  const [changed, reload] = useState(false);
+  const [changed, reload] = useState(0);
   const id = row.agent_id;
   useEffect(() => {
     const controller = new AbortController();
@@ -45,7 +45,8 @@ export function Review({row,ai}: {row:EventRow;ai:boolean}) {
     return () => controller.abort();
   }, [id, row.tenant_id, changed]);
 
-  const allowed = agent && !development(row) && !changed && !["quarantined","decommissioned"].includes(agent.lifecycle_state);
+  const repair = agent?.lifecycle_state === "quarantined";
+  const allowed = agent && !development(row) && agent.lifecycle_state !== "decommissioned" && (!repair || proof?.outcome === "inconclusive");
   async function act(task:"brief"|"contain"|"retest") {
     if (!admin || pending) return;
     const ref = {ordinal:row.ingest_ordinal,digest:row.event_digest};
@@ -71,7 +72,7 @@ export function Review({row,ai}: {row:EventRow;ai:boolean}) {
       notify(task === "brief" ? "AI unavailable. Continue with the evidence below."
         : "Outcome unknown. Check Fleet and refresh before retrying.");
     } finally {
-      if (task === "contain") { type(""); match(undefined); reload(true); }
+      if (task === "contain") { type(""); match(undefined); reload(value => value + 1); }
       wait("");
     }
   }
@@ -105,7 +106,7 @@ export function Review({row,ai}: {row:EventRow;ai:boolean}) {
     </> : <>
       <p>Confirm <strong>{id}</strong> against <Link href="/fleet">Fleet</Link> and the gateway audit trail. Check the policy scope and contact {agent?.owner || "the service owner"} before interrupting workloads.</p>
       {!admin ? <p>Administrator access is required for containment and retesting.</p> : <>
-        {allowed ? <details><summary>Quarantine this fleet agent</summary>
+        {allowed ? <details><summary>{repair ? "Repair quarantine policy" : "Quarantine this fleet agent"}</summary>
           <p>Blocks every tool for this exact ID on enforcing gateways. Review and restore the lifecycle state in Fleet to roll back.</p>
           <label>Type the agent ID to confirm<input autoComplete="off" value={confirm} onChange={e => type(e.target.value)}/></label>
           <button disabled={!!pending || confirm !== id} onClick={() => void act("contain")}>Confirm quarantine</button>

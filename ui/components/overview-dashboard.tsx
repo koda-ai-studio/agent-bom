@@ -468,6 +468,8 @@ export function OverviewDashboard({ initialReport = null, onExitReport }: { init
         </p>
       )}
 
+      <details className="text-xs text-ink-secondary">
+        <summary className="w-fit cursor-pointer font-medium">Evidence scope and advisory freshness</summary>
       <div aria-label="Evidence scopes" className="[overflow-wrap:anywhere] flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-outline px-3 py-2 text-xs text-ink-secondary">
         <span>Findings: {importedReport ? "Imported report" : "Current tenant · configured window"}</span>
         <span>Inventory: {importedReport ? "Not linked to a graph snapshot" : inventoryLoading ? "Loading snapshot" : inventorySummary?.evidence_scope === "current_estate" ? "Current tenant estate" : inventorySummary?.scan_id ? `Snapshot ${inventorySummary.scan_id}` : inventorySummary ? "No snapshot yet" : "Unavailable"}</span>
@@ -475,6 +477,7 @@ export function OverviewDashboard({ initialReport = null, onExitReport }: { init
         {!importedReport && inventorySummary?.filters && Object.values(inventorySummary.filters).some((value) => Array.isArray(value) ? value.length > 0 : Boolean(value)) ? <span>Inventory filters do not change the findings window</span> : null}
       </div>
       {!importedReport && <AdvisoryFreshness />}
+      </details>
       {!importedReport && <FindingContextPanel />}
       <OverviewCockpit
         localReport={Boolean(importedReport)}
