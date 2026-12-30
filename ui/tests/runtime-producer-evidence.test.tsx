@@ -59,6 +59,9 @@ describe("runtime receipt assurance", () => {
   it("keeps legacy producer identity unknown despite durable storage and fresh transport", async () => {
     stream.rows = [( { ...stream.rows[0] as object, submission_provenance: undefined } )];
     render(<GatewayFeedPanel />); fireEvent.click(screen.getByRole("button", { name: "Events" })); await screen.findByText(/filesystem \/ read_file/);
+    const denials = screen.getByText(/Recorded denials/);
+    expect(denials).toHaveTextContent("0 with a policy reference · 1 without one");
+    expect(denials).not.toHaveTextContent("Reasons include");
     expect(screen.getAllByText("Producer unknown").length).toBeGreaterThan(0);
     expect(screen.queryByText("Reported producer")).not.toBeInTheDocument();
   });

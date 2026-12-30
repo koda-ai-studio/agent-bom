@@ -20,7 +20,7 @@ import anyio.to_thread
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from agent_bom.api.agent_evidence import AgentEvidence, agent_evidence, clear_agent_evidence_cache, job_revision
-from agent_bom.api.agent_findings import agent_scoped_blast_rows, estate_reach_names
+from agent_bom.api.agent_findings import agent_scoped_blast_rows, attach_attributed_counts, estate_reach_names
 from agent_bom.api.agents_listing import LEGACY_AGENT_QUERY, AgentListQuery, agent_list_query, page_agents_response
 from agent_bom.api.mcp_observation_store import MCPObservation, agent_observation_id, merge_observations
 from agent_bom.api.models import JobStatus
@@ -467,6 +467,7 @@ def _cached_agents_response(tenant_id: str, query: AgentListQuery | None = None)
 def _build_and_cache_agents_response(tenant_id: str, query: AgentListQuery | None = None) -> dict[str, Any]:
     revision = job_revision(_get_store(), tenant_id)
     response = _build_agents_response(tenant_id)
+    attach_attributed_counts(response.get("agents", []), _agent_evidence(tenant_id).blast_rows)
     # Stamp when the build finishes: a build longer than the TTL is still served.
     _agents_response_cache[tenant_id] = (time.monotonic(), revision, response)
     return page_agents_response(response, query or LEGACY_AGENT_QUERY)

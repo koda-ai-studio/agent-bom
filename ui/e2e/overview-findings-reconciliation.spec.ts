@@ -369,7 +369,8 @@ for (const theme of ["light", "dark"] as const) {
       expect(metricContrast).toHaveLength(3);
       for (const contrast of metricContrast) expect(contrast).toBeGreaterThanOrEqual(4.5);
       await expect(page.getByText("100% pass rate", { exact: true })).toBeVisible();
-      await expect(page.getByText("Assessment: 6/6 framework control entries evaluated (100%)", { exact: true })).toBeVisible();
+      await expect(page.getByTestId("overview-compliance-pass-context")).toContainText("6 of 6 controls assessed (100%)");
+      await expect(page.getByText("How assessment coverage is counted", { exact: true })).toBeVisible();
       expect(await page.getByRole("button", {name: /^Compliance & frameworks/}).getByText("Compliance & frameworks", {exact: true}).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
       await page.waitForTimeout(350);
       await page.getByRole("tab", { name: "Posture", exact: true }).click();

@@ -10,7 +10,7 @@ import type { AgentSortKey } from "@/lib/api-inventory";
 import { isDeploymentSurfaceAvailable } from "@/lib/deployment-context";
 import { agentRecordDisplayName, entityIdHint } from "@/lib/display-name";
 import { FIRST_SCAN_ACTIONS } from "@/lib/empty-state-actions";
-import { GitBranch, Network, Search, Shield, Workflow, X } from "lucide-react";
+import { Network, Search, Workflow } from "lucide-react";
 import { ASSET_KINDS } from "@/lib/asset-icon-registry";
 import { AGENT_COUNT_SCOPE } from "@/lib/count-scope";
 import Link from "next/link";
@@ -40,7 +40,8 @@ function agentRowKey(agent: Agent, index: number): string {
   return agent.canonical_id || `${agent.name}-${index}`;
 }
 
-function agentFindingCount(agent: Agent): number {
+function agentFindingCount(agent: Agent & { attributed_findings?: number }): number {
+  if (typeof agent.attributed_findings === "number") return agent.attributed_findings;
   return agent.mcp_servers.reduce(
     (sum, server) => sum + server.packages.reduce((inner, pkg) => inner + ((pkg as { vulnerabilities?: unknown[] }).vulnerabilities?.length ?? 0), 0),
     0,
@@ -86,7 +87,7 @@ function agentColumns(scannedFindings: boolean): DataTableColumn<Agent>[] {
     },
     {
       key: "findings",
-      header: <span title="Package vulnerability instances recorded on this agent's scanned packages">Vulns</span>,
+      header: <span title="Distinct advisory and package pairs attributed to this agent">Findings</span>,
       align: "right",
       // Live host discovery runs no CVE scan, so a zero there would claim a clean agent.
       sortable: scannedFindings,
@@ -108,7 +109,6 @@ export function AgentsList() {
   const [state, setState] = useState<AgentListState>(() => readAgentListState(new URLSearchParams(searchParams.toString())));
   const [searchText, setSearchText] = useState(state.q);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [hintDismissed, setHintDismissed] = useState(false);
   const { counts } = useDeploymentContext();
   const estateAgents = counts?.agents?.total ?? null;
 
@@ -171,23 +171,8 @@ export function AgentsList() {
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/agents/architecture" className="agents-secondary-action"><Workflow className="h-4 w-4" />Architecture</Link>
           <Link href="/agents/topology" className="agents-secondary-action"><Network className="h-4 w-4" />Agent mesh</Link>
-          <Link href="/mesh" className="agents-secondary-action"><GitBranch className="h-4 w-4" />Mesh View</Link>
         </div>
       </div>
-
-      {data && population > 0 && !hintDismissed && (
-        <div className="agents-info-callout">
-          <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--accent)]" />
-          <p className="min-w-0 flex-1">
-            <span className="font-semibold text-[color:var(--foreground)]">Inventory-first:</span> this page is useful on
-            discovery alone — MCP servers, transport, tools, and env-backed credentials. Proxy and gateway add runtime
-            enforcement later; they are not required for visibility.
-          </p>
-          <button type="button" onClick={() => setHintDismissed(true)} aria-label="Dismiss hint" className="agents-icon-button">
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
 
       {data && population > 0 && <AgentsKpiStrip summary={summary} classCounts={classCounts} scope={scope} estateAgents={estateAgents} />}
 
@@ -208,7 +193,7 @@ export function AgentsList() {
             </div>
             <p className="text-xs text-[color:var(--text-tertiary)]" aria-live="polite" data-testid="agents-match-count">
               {total.toLocaleString()} of {population.toLocaleString()} agents{filtersActive ? " match" : ""}
-              <span data-testid="agents-sort-state"> · {appliedSort ? `sorted by ${appliedSort.key === "findings" ? "vulns" : appliedSort.key} ${appliedSort.order}` : "first-seen order"}</span>
+              <span data-testid="agents-sort-state"> · {appliedSort ? `sorted by ${appliedSort.key === "findings" ? "findings" : appliedSort.key} ${appliedSort.order}` : "first-seen order"}</span>
             </p>
           </div>
           <AgentsFilterChips

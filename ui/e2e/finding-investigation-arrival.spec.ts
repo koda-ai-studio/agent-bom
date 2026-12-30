@@ -62,6 +62,9 @@ for (const theme of ["light", "dark"]) {
     await page.goto(href);
     await expect(page.getByRole("heading", { name: "Investigation" })).toBeVisible();
     const steps = page.getByTestId("investigation-step-strip");
+    await expect(steps).toBeHidden();
+    await page.getByText("Review steps", { exact: true }).click();
+    await expect(steps).toBeVisible();
     for (const name of [/Path/, /Impact/, /Owner/, /Fix/, /Verify/]) {
       const box = await steps.getByRole("link", { name }).or(steps.getByRole("button", { name })).first().boundingBox();
       expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
@@ -69,6 +72,7 @@ for (const theme of ["light", "dark"]) {
     await page.getByText("Explore & evidence").click();
     const menu = page.getByTestId("investigation-explore-panel");
     await expect(menu).toBeVisible();
+    await expect(steps).toBeHidden();
     const box = (await menu.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);

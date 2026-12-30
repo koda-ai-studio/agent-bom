@@ -109,9 +109,10 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
 
 
       <div className="graph-page-header">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <h1 className="shrink-0 text-lg font-semibold text-foreground max-sm:sr-only sm:mt-1">Investigation</h1>
+        <div className="investigation-heading">
+          <h1>Investigation</h1>
+          <GraphLensSwitcher variant="compact" scanId={selectedScanId || undefined} />
+          <div className="flex min-w-0 items-center gap-3 empty:hidden">
             {investigationMode && !reachabilitySummary && !blastRadius && !loadingBlast && (
               <span data-testid="investigation-focus" className="graph-focus-name">
                 <span className="truncate">Focused on <span className="font-mono text-foreground">{investigationMode.rootLabel || investigationMode.rootId}</span>{investigationMode.truncated ? " · traversal budget reached" : ""}</span>
@@ -119,7 +120,6 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
               </span>
             )}
           </div>
-          <GraphLensSwitcher variant="compact" scanId={selectedScanId || undefined} />
           <div className="hidden sm:block">
             {!investigationMode && <GraphAnalysisStatusBanner
               status={pathAnalysisStatus(graphData?.stats.analysis_status)}

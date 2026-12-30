@@ -38,8 +38,8 @@ export default function AccessSample() {
   }, [scan]);
 
   return <main className={s.workspace}>
-    <div className={s.line}>
-      <h1 className="text-lg font-semibold">Investigation</h1>
+    <div className="investigation-heading">
+      <h1>Investigation</h1>
       <GraphLensSwitcher scanId={graph?.scan_id}/>
     </div>
     {graph === undefined ? <p role="status">Opening sample evidence…</p> : !graph || (scan !== null && graph.scan_id !== scan) ?

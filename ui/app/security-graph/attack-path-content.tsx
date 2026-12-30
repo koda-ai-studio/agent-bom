@@ -759,7 +759,6 @@ export default function AttackPathInvestigationContent() {
           />
         }
       />
-      <GraphRemediationPriorities view={fixFirstView} scanId={graphData?.scan_id || selectedScanId} />
       <InvestigationNotices
         question={Boolean(requestedQuestion)}
         sharedPathMissing={Boolean(requestedSelectedPath && graphData && !allAttackPaths.some(path => attackPathKey(path) === requestedSelectedPath))}
@@ -826,7 +825,6 @@ export default function AttackPathInvestigationContent() {
           coverageNotice={
             loadingFixFirst ? "Ranked paths are ready; fix guidance is still loading."
               : fixFirstLoadError ? "Ranked paths are ready; fix guidance is temporarily unavailable."
-                : pathQueueCounts.truncated ? "More paths are available. Open paths and filters to load the next page."
                   : selectedCampaign ? `Filtered to ${selectedCampaign.crown_jewel_label || selectedCampaign.crown_jewel}.`
                     : undefined
           }
@@ -933,6 +931,7 @@ export default function AttackPathInvestigationContent() {
         />
       )}
 
+      <GraphRemediationPriorities view={fixFirstView} scanId={graphData?.scan_id || selectedScanId} />
       <InvestigationTools
         scope={
         <div className="space-y-4">

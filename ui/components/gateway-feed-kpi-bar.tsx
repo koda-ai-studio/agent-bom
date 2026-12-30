@@ -90,7 +90,7 @@ export function GatewayFeedKpiBar({ refreshKey = 0 }: { refreshKey?: number }) {
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
         <KpiCard label="Calls today" value={fmtCount(kpis?.calls_today)} color="bg-emerald-400" />
-        <KpiCard label="Blocked today" value={fmtCount(kpis?.blocked_today)} color="bg-red-400" />
+        <KpiCard label="Blocked today" value={fmtCount(kpis?.blocked_today)} color="bg-red-400" hint="Recorded decisions across gateway controls" />
         <KpiCard
           label="Shadow AI blocked"
           value={fmtCount(kpis?.shadow_ai_blocked)}

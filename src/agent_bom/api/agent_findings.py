@@ -11,7 +11,7 @@ agent — another agent's credentials are never attributed to it.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from agent_bom.core.severity import normalize_severity, severity_rank
@@ -53,6 +53,14 @@ def _base_priority(row: dict[str, Any]) -> tuple[int, float, str]:
 
 def row_reaches_agent(row: dict[str, Any], agent_id: str) -> bool:
     return bool(agent_id) and agent_id in _names(row.get("affected_agent_ids"))
+
+
+def attach_attributed_counts(agents: list[dict[str, Any]], blast_rows: Callable[[str], list[dict[str, Any]]]) -> None:
+    """Use the same advisory/package groups as detail, without expanding their evidence."""
+    for agent in agents:
+        identity = agent.get("canonical_id") or agent.get("stable_id")
+        if isinstance(identity, str) and identity:
+            agent["attributed_findings"] = len({_fold_key(row) for row in blast_rows(identity) if row_reaches_agent(row, identity)})
 
 
 def agent_scoped_blast_rows(

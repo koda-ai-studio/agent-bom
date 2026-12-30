@@ -661,7 +661,7 @@ export function UnifiedRow({
       <td data-label="Status" className="px-4 py-3">
         {isCloud ? <StatusPill status={row.status} /> : <SourceStatusPill status={row.status} />}
       </td>
-      <td data-label="Last scan" className="whitespace-nowrap px-4 py-3 text-ink-secondary">{formatWhen(row.lastScanAt)}</td>
+      <td data-label="Last scan" className="whitespace-nowrap px-4 py-3 text-ink-secondary">{row.lastScanAt && row.status.toLowerCase() === "pending" ? "Previous · " : ""}{formatWhen(row.lastScanAt)}</td>
       <td data-label="Schedule" className="px-4 py-3">
         {isCloud ? (
           <div className="flex flex-col gap-1.5">

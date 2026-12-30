@@ -701,7 +701,7 @@ export function ConnectionsHub() {
           <dl aria-label="Source status" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             <div className="flex gap-2"><dt className="text-ink-secondary">Cloud accounts</dt><dd className="font-semibold tabular-nums">{loading ? "…" : error ? "Unavailable" : cloudAccountCount}</dd></div>
             <div className="flex gap-2"><dt className="text-ink-secondary">Registered sources</dt><dd className="font-semibold tabular-nums">{sourcesLoading ? "…" : sourcesUnavailable ? "Unavailable" : sources.length}</dd></div>
-            <div className="flex gap-2"><dt className="text-ink-secondary">Last cloud scan</dt><dd>{loading ? "…" : error ? "Unavailable" : formatWhenShort(lastCloudScan)}</dd></div>
+            <div className="flex gap-2"><dt className="text-ink-secondary">Last cloud scan</dt><dd title="Latest across all cloud accounts and inventory scans"><span>{loading ? "…" : error ? "Unavailable" : formatWhenShort(lastCloudScan)}</span>{lastCloudScan && !loading && !error ? " · all accounts" : ""}</dd></div>
           </dl>
         }
       />

@@ -27,7 +27,7 @@ export function StatusPill({ status }: { status: string }) {
         ? AlertTriangle
         : Clock;
   const label =
-    status === "active" ? "Active" : status === "error" ? "Error" : "Pending";
+    status === "active" ? "Active" : status === "error" ? "Error" : status === "pending" ? "Verification pending" : "Unverified";
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusTone(status)}`}

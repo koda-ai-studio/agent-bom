@@ -1,0 +1,30 @@
+/* Fleet and gateway policy controls. */
+.fleet-export { @apply flex items-center gap-1.5 px-3 py-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-[var(--text-secondary)] text-sm font-medium rounded-lg transition-colors; }
+.fleet-sync { @apply flex items-center gap-2 px-4 py-2 bg-[color:var(--accent)] hover:bg-[color:var(--accent-strong)] disabled:opacity-50 text-[color:var(--accent-contrast)] rounded-lg text-sm font-medium transition-colors; }
+.fleet-search-icon { @apply absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-tertiary)]; }
+.fleet-search { @apply w-full bg-[var(--surface)] border border-[var(--border-subtle)] rounded-lg pl-8 pr-3 py-1.5 text-sm text-[var(--foreground)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--border-strong)]; }
+.fleet-warning { @apply rounded-xl border border-[color:var(--severity-medium-border)] bg-[color:var(--severity-medium-bg)] px-4 py-3; }
+.fleet-error { @apply flex items-start justify-between gap-3 rounded-xl border border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] px-4 py-3; }
+.fleet-dismiss { @apply text-xs text-red-800/80 hover:text-red-900 dark:text-red-300/70 dark:hover:text-red-200; }
+.policy-row { @apply bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl overflow-hidden; }
+.fleet-agent-toggle { @apply w-full px-4 py-3 flex flex-col gap-3 text-left transition-colors hover:bg-[var(--surface-elevated)]/50 sm:flex-row sm:items-center sm:justify-between; }
+.fleet-tag { @apply text-xs bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2 py-0.5 text-[var(--text-secondary)]; }
+.fleet-actions { @apply flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3 sm:flex-row sm:items-center; }
+.fleet-quarantine { @apply flex items-center gap-1.5 rounded-md border border-red-500/30 dark:border-red-800 bg-red-500/10 dark:bg-red-950/40 px-3 py-1.5 text-xs font-medium text-red-700 dark:text-red-300 transition-colors hover:bg-red-500/10 dark:hover:bg-red-900/40 disabled:opacity-50; }
+.fleet-threshold { @apply w-full h-1.5 bg-[var(--surface-elevated)] rounded-full appearance-none cursor-pointer accent-emerald-500; }
+.gateway-create { @apply flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition-colors; }
+.gateway-retry { @apply inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] border border-[var(--border-subtle)] rounded-lg text-xs text-[var(--text-secondary)] transition-colors; }
+.gateway-form { @apply bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl p-5 space-y-4; }
+.gateway-field { @apply w-full bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-3 py-1.5 text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-600; }
+.gateway-cancel { @apply px-3 py-1.5 text-sm text-[var(--text-secondary)] hover:text-[var(--foreground)] transition-colors; }
+.gateway-submit { @apply px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded text-sm font-medium transition-colors; }
+.gateway-policy-toggle { @apply w-full px-4 py-3 flex items-center justify-between hover:bg-[var(--surface-elevated)]/50 transition-colors; }
+.gateway-disabled { @apply text-[10px] px-1.5 py-0.5 rounded border bg-[var(--surface)] text-[var(--text-tertiary)] border-[var(--border-subtle)]; }
+.gateway-rule { @apply text-xs bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2 py-1.5 text-[var(--text-secondary)]; }
+.gateway-switch { @apply text-[10px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]; }
+.gateway-delete { @apply text-[10px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)] flex items-center gap-1; }
+.gateway-entry { @apply bg-[var(--surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-2 flex items-center justify-between; }
+.gateway-evaluate { @apply flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors; }
+.gateway-mode { @apply rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--text-secondary)]; }
+.gateway-pair { @apply flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--background)]/80 px-3 py-1.5 text-xs; }
+.gateway-table-heading { @apply bg-[var(--surface)]/60 text-[var(--text-tertiary)] uppercase tracking-[0.14em] text-[10px]; }
