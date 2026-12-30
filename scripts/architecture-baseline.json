@@ -2266,9 +2266,6 @@
     "cloud/azure_cis/database_sql.py": {
       "broad_except": 12
     },
-    "cloud/azure_cis/defender.py": {
-      "broad_except": 13
-    },
     "cloud/azure_cis/iam.py": {
       "broad_except": 4,
       "deferred_imports": 1

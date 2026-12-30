@@ -2,264 +2,122 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from ..aws_cis_benchmark import CheckStatus, CISCheckResult
-from ..cis_read_errors import read_error_label
-from ._base import (
-    _DEFENDER_SECTION,
-)
+from ..azure_errors import azure_read_errors, azure_read_status
+from ..collection_errors import CollectionStatus
+from ._base import _DEFENDER_SECTION
+
+_MAX_RECORDS = 1000
+_MAX_CONTACT_CHARS = 16_384
+_LOCAL_PART = re.compile(r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}")
+_DOMAIN_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
+
+
+def _incomplete(result: CISCheckResult, note: str) -> None:
+    if result.status == CheckStatus.FAIL:
+        result.evidence += " " + note
+    else:
+        result.status = CheckStatus.ERROR
+        result.evidence = note
+
+
+def _read(result: CISCheckResult, fetch: Callable[[], Iterable[Any]]) -> Iterator[Any]:
+    """Guard SDK calls and lazy pages only. Never echo a contact, tier or error body."""
+    count = 0
+    try:
+        for record in fetch():
+            if count == _MAX_RECORDS:
+                _incomplete(result, f"Incomplete evaluation. Reached the {_MAX_RECORDS} record limit.")
+                return
+            count += 1
+            yield record
+        return
+    except azure_read_errors() as exc:
+        status = CollectionStatus.DENIED if isinstance(exc, PermissionError) else azure_read_status(exc)
+    except Exception as exc:  # broad-except: injected clients can raise untyped errors or expose only HTTP status
+        if type(exc) not in (Exception, RuntimeError) and not isinstance(getattr(exc, "status_code", None), int):
+            raise
+        status = azure_read_status(exc)
+
+    guidance = {
+        CollectionStatus.DENIED: "Check Defender for Cloud read permissions.",
+        CollectionStatus.THROTTLED: "Retry after the provider rate limit resets.",
+    }.get(status, "Check provider availability and retry.")
+    unit = "record" if count == 1 else "records"
+    _incomplete(result, f"Incomplete evaluation after {count} {unit}. Read {status.value}. {guidance}")
+
+
+def _plan(client: Any, subscription: str, check: str, name: str, product: str, title: str = "") -> CISCheckResult:
+    result = CISCheckResult(
+        check_id=check,
+        title=title or f"Microsoft Defender for {product} enabled",
+        status=CheckStatus.ERROR,
+        severity="high",
+        recommendation=f"Enable Microsoft Defender for {product} (Standard tier) in Defender for Cloud > Environment settings.",
+        cis_section=_DEFENDER_SECTION,
+    )
+    for price in _read(result, lambda: (client.pricings.get(scope_id=f"/subscriptions/{subscription}", pricing_name=name),)):
+        tier = getattr(price, "pricing_tier", None)
+        if isinstance(tier, str) and tier.lower() == "standard":
+            result.status = CheckStatus.PASS
+            result.evidence = f"Microsoft Defender for {product} is enabled (Standard tier)."
+        elif isinstance(tier, str) and tier.lower() == "free":
+            result.status = CheckStatus.FAIL
+            result.evidence = f"Microsoft Defender for {product} pricing tier is 'Free', expected 'Standard'."
+        else:
+            result.evidence = "Incomplete evaluation. Missing or unrecognized Defender pricing tier."
+    return result
 
 
 def _check_2_1(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.1 — Ensure Microsoft Defender for Servers is enabled."""
-    result = CISCheckResult(
-        check_id="2.1",
-        title="Microsoft Defender for Servers enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for Servers (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="VirtualMachines")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for Servers is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for Servers pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for Servers pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.1", "VirtualMachines", "Servers")
 
 
 def _check_2_2(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.2 — Ensure Microsoft Defender for App Services is enabled."""
-    result = CISCheckResult(
-        check_id="2.2",
-        title="Microsoft Defender for App Services enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for App Services (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="AppServices")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for App Services is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for App Services pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for App Services pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.2", "AppServices", "App Services")
 
 
 def _check_2_3(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.3 — Ensure Microsoft Defender for SQL Servers is enabled."""
-    result = CISCheckResult(
-        check_id="2.3",
-        title="Microsoft Defender for Azure SQL Databases enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for SQL Servers (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="SqlServers")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for SQL Servers is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for SQL Servers pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for SQL Servers pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.3", "SqlServers", "SQL Servers", "Microsoft Defender for Azure SQL Databases enabled")
 
 
 def _check_2_4(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.4 — Ensure Microsoft Defender for Storage is enabled."""
-    result = CISCheckResult(
-        check_id="2.4",
-        title="Microsoft Defender for Storage enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for Storage (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="StorageAccounts")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for Storage is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for Storage pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for Storage pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.4", "StorageAccounts", "Storage")
 
 
 def _check_2_5(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.5 — Ensure Microsoft Defender for Key Vault is enabled."""
-    result = CISCheckResult(
-        check_id="2.5",
-        title="Microsoft Defender for Key Vault enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for Key Vault (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="KeyVaults")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for Key Vault is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for Key Vault pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for Key Vault pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.5", "KeyVaults", "Key Vault")
 
 
 def _check_2_6(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.6 — Ensure Microsoft Defender for DNS is enabled."""
-    result = CISCheckResult(
-        check_id="2.6",
-        title="Microsoft Defender for DNS enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for DNS (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="Dns")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for DNS is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for DNS pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        # DNS Defender may not be available in all subscriptions
-        result.status = CheckStatus.NOT_APPLICABLE
-        result.evidence = f"Microsoft Defender for DNS may not be available for this subscription: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.6", "Dns", "DNS")
 
 
 def _check_2_7(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.7 — Ensure Microsoft Defender for Resource Manager is enabled."""
-    result = CISCheckResult(
-        check_id="2.7",
-        title="Microsoft Defender for Resource Manager enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for Resource Manager (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="Arm")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for Resource Manager is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for Resource Manager pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for Resource Manager pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.7", "Arm", "Resource Manager")
 
 
 def _check_2_8(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.8 — Ensure Microsoft Defender for Open-Source Databases is enabled."""
-    result = CISCheckResult(
-        check_id="2.8",
-        title="Microsoft Defender for open-source relational DBs enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for Open-Source Relational Databases (Standard tier) in Defender for Cloud > Environment settings.",  # noqa: E501 (CIS remediation/log-filter string — kept verbatim for copy-paste)
-        cis_section=_DEFENDER_SECTION,
+    return _plan(
+        security_client,
+        subscription_id,
+        "2.8",
+        "OpenSourceRelationalDatabases",
+        "Open-Source Relational Databases",
+        "Microsoft Defender for open-source relational DBs enabled",
     )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="OpenSourceRelationalDatabases")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for Open-Source Relational Databases is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for Open-Source Relational Databases pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for Open-Source Relational Databases pricing: {read_error_label(exc)}"
-    return result
 
 
 def _check_2_9(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.9 — Ensure Microsoft Defender for Cosmos DB is enabled."""
-    result = CISCheckResult(
-        check_id="2.9",
-        title="Microsoft Defender for Cosmos DB enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for Cosmos DB (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="CosmosDbs")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for Cosmos DB is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for Cosmos DB pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for Cosmos DB pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.9", "CosmosDbs", "Cosmos DB")
 
 
 def _check_2_10(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.10 — Ensure Microsoft Defender for Containers is enabled."""
-    result = CISCheckResult(
-        check_id="2.10",
-        title="Microsoft Defender for Containers enabled",
-        status=CheckStatus.ERROR,
-        severity="high",
-        recommendation="Enable Microsoft Defender for Containers (Standard tier) in Defender for Cloud > Environment settings.",
-        cis_section=_DEFENDER_SECTION,
-    )
-    try:
-        pricing = security_client.pricings.get(scope_id=f"/subscriptions/{subscription_id}", pricing_name="Containers")
-        tier = getattr(pricing, "pricing_tier", "") or ""
-        if tier.lower() == "standard":
-            result.status = CheckStatus.PASS
-            result.evidence = "Microsoft Defender for Containers is enabled (Standard tier)."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = f"Microsoft Defender for Containers pricing tier is '{tier}', expected 'Standard'."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check Defender for Containers pricing: {read_error_label(exc)}"
-    return result
+    return _plan(security_client, subscription_id, "2.10", "Containers", "Containers")
 
 
 def _check_2_11(security_client: Any, subscription_id: str) -> CISCheckResult:
@@ -272,87 +130,135 @@ def _check_2_11(security_client: Any, subscription_id: str) -> CISCheckResult:
         recommendation="Enable auto-provisioning of the Log Analytics agent in Defender for Cloud > Environment settings > Auto provisioning.",  # noqa: E501 (CIS remediation/log-filter string — kept verbatim for copy-paste)
         cis_section=_DEFENDER_SECTION,
     )
-    try:
-        settings = list(security_client.auto_provisioning_settings.list())
-        for setting in settings:
-            if (getattr(setting, "name", "") or "").lower() == "default":
-                auto_provision = getattr(setting, "auto_provision", "") or ""
-                if auto_provision.lower() == "on":
-                    result.status = CheckStatus.PASS
-                    result.evidence = "Auto-provisioning of the Log Analytics agent is enabled."
-                else:
-                    result.status = CheckStatus.FAIL
-                    result.evidence = f"Auto-provisioning of the Log Analytics agent is '{auto_provision}', expected 'On'."
-                return result
+    result.evidence = ""
+    enabled = malformed = False
+    for setting in _read(result, lambda: security_client.auto_provisioning_settings.list()):
+        name = getattr(setting, "name", None)
+        if not isinstance(name, str) or not name.strip():
+            malformed = True
+            continue
+        if name.lower() != "default":
+            continue
+        state = getattr(setting, "auto_provision", None)
+        if isinstance(state, str) and state.lower() == "off":
+            result.status = CheckStatus.FAIL
+            result.evidence = "Auto-provisioning of the Log Analytics agent is 'Off', expected 'On'."
+        elif isinstance(state, str) and state.lower() == "on":
+            enabled = True
+        else:
+            malformed = True
+
+    if malformed:
+        result.evidence = (result.evidence + " Incomplete evaluation. Invalid auto-provisioning setting.").strip()
+    if result.evidence:
+        return result
+    if enabled:
+        result.status = CheckStatus.PASS
+        result.evidence = "Auto-provisioning of the Log Analytics agent is enabled."
+    else:
         result.status = CheckStatus.FAIL
         result.evidence = "No default auto-provisioning setting found."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check auto-provisioning settings: {read_error_label(exc)}"
     return result
 
 
-def _check_2_12(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.12 — Ensure additional email addresses are configured for security alerts."""
-    result = CISCheckResult(
+def _notifications(contact: Any) -> bool | None:
+    settings = getattr(contact, "alert_notifications", None)
+    if settings is None:
+        state = getattr(contact, "alert_notifications_state", None)
+        level = getattr(contact, "alert_notifications_minimal_severity", None)
+    else:
+        state = getattr(settings, "state", None)
+        level = getattr(settings, "minimal_severity", None)
+    if not isinstance(state, str) or state.lower() not in {"on", "off"}:
+        return None
+    if state.lower() == "off":
+        return False
+    # Each documented minimum includes High. Unknown thresholds cannot prove it.
+    if not isinstance(level, str) or level.lower() not in {"low", "medium", "high"}:
+        return None
+    return True
+
+
+def _address(value: str) -> bool:
+    """Accept ordinary unquoted mailbox syntax without DNS or delivery checks."""
+    if len(value) > 254:
+        return False
+    local, _, domain = value.partition("@")
+    if not _LOCAL_PART.fullmatch(local) or local.startswith(".") or local.endswith(".") or ".." in local:
+        return False
+    return "." in domain and all(_DOMAIN_LABEL.fullmatch(part) for part in domain.split("."))
+
+
+def _email(contact: Any) -> bool | None:
+    value = getattr(contact, "emails", None)
+    if not isinstance(value, str) or len(value) > _MAX_CONTACT_CHARS or not value.isprintable():
+        return None
+    if not value.strip():
+        return False
+    if not all(_address(item.strip()) for item in re.split("[;,]", value)):
+        return None
+    return True
+
+
+def contact_checks(client: Any) -> tuple[CISCheckResult, CISCheckResult]:
+    """Reduce one paged read to independent outcomes. Do not cache contact data."""
+    email = CISCheckResult(
         check_id="2.12",
         title="Security contact email addresses configured",
         status=CheckStatus.ERROR,
         severity="medium",
         recommendation="Configure additional email addresses in Defender for Cloud > Environment settings > Email notifications.",
         cis_section=_DEFENDER_SECTION,
+        evidence="",
     )
-    try:
-        contacts = list(security_client.security_contacts.list())
-        has_emails = False
-        for contact in contacts:
-            emails = getattr(contact, "emails", "") or ""
-            if emails.strip():
-                has_emails = True
-                break
-        if has_emails:
-            result.status = CheckStatus.PASS
-            result.evidence = "Additional email addresses are configured for security contact notifications."
-        else:
-            result.status = CheckStatus.FAIL
-            result.evidence = "No additional email addresses configured for security contact notifications."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check security contact settings: {read_error_label(exc)}"
-    return result
-
-
-def _check_2_13(security_client: Any, subscription_id: str) -> CISCheckResult:
-    """CIS 2.13 — Ensure email notification for high severity alerts is enabled."""
-    result = CISCheckResult(
+    alerts = CISCheckResult(
         check_id="2.13",
         title="Email notification for high-severity alerts enabled",
         status=CheckStatus.ERROR,
         severity="medium",
-        recommendation="Enable email notifications for high severity alerts in Defender for Cloud > Environment settings > Email notifications.",  # noqa: E501 (CIS remediation/log-filter string — kept verbatim for copy-paste)
+        recommendation="Enable email notifications for high severity alerts in Defender for Cloud > Environment settings > Email notifications.",  # noqa: E501
         cis_section=_DEFENDER_SECTION,
     )
-    try:
-        contacts = list(security_client.security_contacts.list())
-        notifications_on = False
-        for contact in contacts:
-            alert_notifications = getattr(contact, "alert_notifications", None)
-            if alert_notifications:
-                state = getattr(alert_notifications, "state", "") or ""
-                if state.lower() == "on":
-                    notifications_on = True
-                    break
-            # Fallback for older API versions
-            elif (getattr(contact, "alert_notifications_state", "") or "").lower() == "on":
-                notifications_on = True
-                break
-        if notifications_on:
+    addresses: set[bool | None] = set()
+    notifications: set[bool | None] = set()
+    for contact in _read(email, lambda: client.security_contacts.list()):
+        addresses.add(_email(contact))
+        notifications.add(_notifications(contact))
+    if email.evidence:
+        alerts.evidence = email.evidence
+        return email, alerts
+    for result, observations, field, passed, failed in (
+        (
+            email,
+            addresses,
+            "email addresses",
+            "Additional email addresses are configured for security contact notifications.",
+            "No additional email addresses configured for security contact notifications.",
+        ),
+        (
+            alerts,
+            notifications,
+            "alert state or minimum severity",
+            "Email notifications for high severity alerts are enabled.",
+            "Email notifications for high severity alerts are not enabled.",
+        ),
+    ):
+        if None in observations:
+            result.evidence = f"Incomplete evaluation. Missing or invalid security contact {field}."
+        elif True in observations:
             result.status = CheckStatus.PASS
-            result.evidence = "Email notifications for high severity alerts are enabled."
+            result.evidence = passed
         else:
             result.status = CheckStatus.FAIL
-            result.evidence = "Email notifications for high severity alerts are not enabled."
-    except Exception as exc:
-        result.status = CheckStatus.ERROR
-        result.evidence = f"Could not check security alert notification settings: {read_error_label(exc)}"
-    return result
+            result.evidence = failed
+    return email, alerts
+
+
+def _check_2_12(security_client: Any, subscription_id: str) -> CISCheckResult:
+    """CIS 2.12 — Ensure additional email addresses are configured for security alerts."""
+    return contact_checks(security_client)[0]
+
+
+def _check_2_13(security_client: Any, subscription_id: str) -> CISCheckResult:
+    """CIS 2.13 — Ensure email notification for high severity alerts is enabled."""
+    return contact_checks(security_client)[1]

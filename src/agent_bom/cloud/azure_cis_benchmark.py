@@ -46,10 +46,11 @@ Install: ``pip install 'agent-bom[azure]'``
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
+from functools import cache
 from typing import Any
 
 from agent_bom.cloud.cis_scope import bounded_scope_ids
-from agent_bom.security import sanitize_text
 
 from .aws_cis_benchmark import CheckStatus, CISCheckResult
 from .aws_cis_benchmark import finalize_read_coverage as finalize_read_coverage
@@ -114,6 +115,7 @@ from .azure_cis.defender import _check_2_10 as _check_2_10
 from .azure_cis.defender import _check_2_11 as _check_2_11
 from .azure_cis.defender import _check_2_12 as _check_2_12
 from .azure_cis.defender import _check_2_13 as _check_2_13
+from .azure_cis.defender import contact_checks
 from .azure_cis.iam import _check_1_1 as _check_1_1
 from .azure_cis.iam import _check_1_2 as _check_1_2
 from .azure_cis.iam import _check_1_3 as _check_1_3
@@ -272,6 +274,21 @@ def _check_5_1_1(monitor_client: Any, subscription_id: str, *, credential: Any =
 # ---------------------------------------------------------------------------
 
 
+def _run_check(check_id: str, check_fn: Callable[[], CISCheckResult]) -> CISCheckResult:
+    try:
+        return check_fn()
+    except Exception as exc:
+        label = read_error_label(exc)
+        logger.warning("Azure CIS check %s failed: %s", check_id, label)
+        return CISCheckResult(
+            check_id=check_id,
+            title=f"Check {check_id}",
+            status=CheckStatus.ERROR,
+            severity="unknown",
+            evidence=f"Incomplete evaluation. Azure check failed: {label}",
+        )
+
+
 def run_benchmark(
     subscription_id: str | None = None,
     checks: list[str] | None = None,
@@ -330,10 +347,15 @@ def run_benchmark(
 
         return NetworkManagementClient(credential, resolved_sub)
 
+    @cache
     def _security_client() -> Any:
         from azure.mgmt.security import SecurityCenter
 
         return SecurityCenter(credential, resolved_sub)
+
+    @cache
+    def _contact_results() -> tuple[CISCheckResult, CISCheckResult]:
+        return contact_checks(_security_client())
 
     def _sql_client() -> Any:
         from azure.mgmt.sql import SqlManagementClient
@@ -415,8 +437,8 @@ def run_benchmark(
         ("2.9", lambda: _check_2_9(_security_client(), resolved_sub)),
         ("2.10", lambda: _check_2_10(_security_client(), resolved_sub)),
         ("2.11", lambda: _check_2_11(_security_client(), resolved_sub)),
-        ("2.12", lambda: _check_2_12(_security_client(), resolved_sub)),
-        ("2.13", lambda: _check_2_13(_security_client(), resolved_sub)),
+        ("2.12", lambda: _contact_results()[0]),
+        ("2.13", lambda: _contact_results()[1]),
         # Section 3 — Storage Accounts
         ("3.1", lambda: _check_3_1(_storage_client())),
         ("3.3", lambda: _check_3_3(_storage_client())),
@@ -488,19 +510,7 @@ def run_benchmark(
     for check_id, check_fn in all_checks:
         if checks and check_id not in checks:
             continue
-        try:
-            report.checks.append(check_fn())
-        except Exception as exc:
-            logger.warning("Azure CIS check %s failed with exception: %s", check_id, sanitize_text(exc))
-            report.checks.append(
-                CISCheckResult(
-                    check_id=check_id,
-                    title=f"Check {check_id}",
-                    status=CheckStatus.ERROR,
-                    severity="unknown",
-                    evidence=str(exc),
-                )
-            )
+        report.checks.append(_run_check(check_id, check_fn))
 
     # Structured remediation per #665.
     from agent_bom.cloud.cis_remediation import attach_all
