@@ -54,6 +54,25 @@ def test_store_ignores_non_firewall_events() -> None:
     }
 
 
+def test_late_arrivals_do_not_move_last_seen_backwards() -> None:
+    store = FirewallDecisionStore()
+    for timestamp in (100.0, 300.0, 200.0):
+        store.record(tenant_id="acme", event=_decision_event(timestamp=timestamp))
+    stats = store.stats(tenant_id="acme", recent_limit=2)
+    assert stats["last_seen_ts"] == 300.0
+    assert [row["timestamp"] for row in stats["recent"]] == [300.0, 200.0]
+
+
+@pytest.mark.parametrize("timestamp", [float("nan"), float("inf"), "later"])
+def test_unusable_timestamp_cannot_poison_last_seen(timestamp: Any) -> None:
+    store = FirewallDecisionStore()
+    store.record(tenant_id="acme", event=_decision_event(timestamp=100.0))
+    store.record(tenant_id="acme", event=_decision_event(timestamp=timestamp))
+    stats = store.stats(tenant_id="acme")
+    assert stats["total_decisions"] == 2
+    assert stats["last_seen_ts"] == 100.0
+
+
 def test_store_tallies_deny_and_emits_recent_pair() -> None:
     store = FirewallDecisionStore()
     store.record(tenant_id="acme", event=_decision_event())

@@ -27,6 +27,7 @@ def _agent_to_fleet_dict(agent: Any, *, source_id: str) -> dict[str, Any]:
     for server in getattr(agent, "mcp_servers", []) or []:
         server_payload = asdict(server)
         server_payload.pop("config_path", None)
+        server_payload.pop("launch_root", None)
         server_payload["credential_names"] = list(getattr(server, "credential_names", []) or [])
         mcp_servers.append(server_payload)
     payload: dict[str, Any] = {

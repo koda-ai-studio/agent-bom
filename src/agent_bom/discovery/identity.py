@@ -86,6 +86,8 @@ def _merge_server(target: MCPServer, incoming: MCPServer) -> None:
     target.discovery_sources = _merge_strings(_source_list(target), _source_list(incoming))
     if not target.working_dir:
         target.working_dir = incoming.working_dir
+    if not target.launch_root:
+        target.launch_root = incoming.launch_root
     if not target.url:
         target.url = incoming.url
     if not target.registry_id:

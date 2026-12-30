@@ -21,6 +21,7 @@ analytics history on every poll.
 
 from __future__ import annotations
 
+import math
 import threading
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
@@ -92,6 +93,8 @@ class FirewallDecisionStore:
             ts_float = float(ts) if ts is not None else 0.0
         except (TypeError, ValueError):
             ts_float = 0.0
+        if not math.isfinite(ts_float):
+            ts_float = 0.0
 
         record = FirewallDecisionRecord(
             timestamp=ts_float,
@@ -106,7 +109,8 @@ class FirewallDecisionStore:
         with self._lock:
             state = self._tenants.setdefault(tenant_id, _TenantState(recent=deque(maxlen=self._recent_capacity)))
             state.total += 1
-            state.last_seen_ts = ts_float or state.last_seen_ts
+            # Gateways deliver batches out of order, so arrival is not recency.
+            state.last_seen_ts = max(ts_float, state.last_seen_ts or 0.0) or None
             if effective == "allow":
                 state.allow += 1
             elif effective == "warn":
@@ -140,7 +144,7 @@ class FirewallDecisionStore:
             state = self._tenants.get(tenant_id)
             if state is None:
                 return _empty_stats()
-            recent_slice = list(state.recent)[-max(0, recent_limit) :]
+            newest_first = sorted(reversed(state.recent), key=lambda record: record.timestamp, reverse=True)
             pair_items = sorted(
                 state.pairs.items(),
                 key=lambda kv: (kv[1].deny, kv[1].warn, kv[1].allow),
@@ -163,7 +167,7 @@ class FirewallDecisionStore:
                 "deny": state.deny,
                 "last_seen_ts": state.last_seen_ts,
                 "top_pairs": top_pairs_payload,
-                "recent": [_record_to_payload(r) for r in reversed(recent_slice)],
+                "recent": [_record_to_payload(r) for r in newest_first[: max(0, recent_limit)]],
             }
 
     def reset(self, *, tenant_id: str | None = None) -> None:

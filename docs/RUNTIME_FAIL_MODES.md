@@ -266,6 +266,14 @@ and review the same identity and current revision before retrying the deny
 policy installation. Retest to verify the policy. A failed write never rolls
 back a fleet block.
 
+## Audit admission deadline
+
+A standalone gateway waits up to `AGENT_BOM_FAILOVER_GRACE_SECONDS` (default 20)
+for the control plane to acknowledge a call's audit record. Time spent queued
+behind other calls counts, so an outage denies every waiting call within its own
+window. The denied decision stays in the local backlog for later delivery. A
+call is never admitted without its own receipt.
+
 ## Conditional-access header authority
 
 Gateway transport authentication does not authorize a client to assert its own

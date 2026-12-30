@@ -36,7 +36,10 @@ def test_dense_limits_are_visible_atomic_and_order_independent(monkeypatch, limi
         graph = _graph(reverse)
         result = permissions.apply_effective_permissions(graph)
         assert {(e.source, e.target) for e in graph.edges if e.relationship == R.HAS_PERMISSION} == expected
-        assert result["privilege_escalations"] == 0
+        # The edge list is withheld, but u reaches a role holding grants u lacks.
+        assert result["privilege_escalations"] == 1
+        assert graph.nodes["u"].attributes["can_escalate_privilege"] is True
+        assert "at least one additional resource" in graph.interaction_risks[0].description
         status = GraphAnalysisStatus.from_dict(graph.stats()["analysis_status"]["effective_permissions"])
         assert status.status.value == "limited"
         assert reason in status.reason_codes
@@ -77,3 +80,35 @@ def test_negative_or_stale_receipts_cannot_become_derived_grants(evidence):
     assert not any(e.source == "u" and e.relationship == R.HAS_PERMISSION for e in graph.edges)
     assert not graph.nodes["u"].attributes.get("can_escalate_privilege")
     assert any(e.source == "a" and e.relationship == R.HAS_PERMISSION for e in graph.edges)
+
+
+def test_wide_role_keeps_escalation_and_admin_target(monkeypatch):
+    monkeypatch.setattr(permissions, "_MAX_PRINCIPAL_VISITS", 2)
+    graph = _graph()
+    graph.nodes["a"].label = "owner"
+    permissions.apply_effective_permissions(graph)
+    attributes = graph.nodes["u"].attributes
+    assert attributes["can_escalate_privilege"] and attributes["escalates_to_admin"]
+    assert [target["principal_id"] for target in attributes["admin_escalation_targets"]] == ["a"]
+    assert not any(e.source == "u" and e.relationship == R.HAS_PERMISSION for e in graph.edges)
+
+
+@pytest.mark.parametrize("holder", ["direct", "group"])
+def test_limited_expansion_does_not_flag_access_already_held(monkeypatch, holder):
+    monkeypatch.setattr(permissions, "_MAX_PRINCIPAL_VISITS", 2)
+    graph = _graph()
+    source = "u"
+    if holder == "group":
+        source = "g"
+        graph.add_edge(UnifiedEdge(source="u", target="g", relationship=R.MEMBER_OF))
+    for resource in ("r", "s"):
+        graph.add_edge(UnifiedEdge(source=source, target=resource, relationship=R.CAN_ACCESS))
+    result = permissions.apply_effective_permissions(graph)
+    assert result["privilege_escalations"] == 0
+    assert "can_escalate_privilege" not in graph.nodes["u"].attributes
+
+
+def test_unfinished_role_walk_never_claims_escalation(monkeypatch):
+    monkeypatch.setattr(permissions, "_MAX_PRINCIPAL_VISITS", 0)
+    graph = _graph()
+    assert permissions.apply_effective_permissions(graph)["privilege_escalations"] == 0

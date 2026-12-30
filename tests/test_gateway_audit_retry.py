@@ -189,3 +189,59 @@ async def test_extended_receipt_window_reuses_key_after_five_outages(monkeypatch
     monkeypatch.setattr(gateway_audit_retry.asyncio, "sleep", pause)
     assert await gateway_audit_retry.send_for_receipt(sender, payload, {}) == {"durable_accepted_count": 1}
     assert delays == [1, 2, 4, 5, 5]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_admissions_share_the_outage_window(tmp_path, monkeypatch):
+    import httpx
+
+    from agent_bom import config
+    from agent_bom.runtime import gateway_audit
+
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "FAILOVER_GRACE_SECONDS", 0.4)
+    loop = asyncio.get_running_loop()
+
+    async def exhausted(sender, payload, headers):
+        await asyncio.sleep(0.3)
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(gateway_audit, "send_for_receipt", exhausted)
+    sink = build_control_plane_audit_sink("https://control.example", None)
+    began = loop.time()
+    results = await asyncio.gather(*(sink.admit_before_tool_execution(_event(n)) for n in range(6)), return_exceptions=True)
+    assert all(isinstance(result, GatewayAuditDeliveryUnavailableError) for result in results)
+    # Serialized windows would take at least 0.3 s for each attempt before the circuit opens.
+    assert loop.time() - began < 0.6
+
+    delivered = []
+
+    async def recovered(payload, headers):
+        delivered.extend(event["event_id"] for event in payload["alerts"])
+        return {"accepted_alert_count": len(payload["alerts"]), "durable_accepted_count": len(payload["alerts"])}
+
+    replay = build_control_plane_audit_sink("https://control.example", None, sender=recovered)
+    assert await replay.flush_once()
+    assert sorted(delivered) == [f"decision-{n}" for n in range(6)]
+
+
+@pytest.mark.asyncio
+async def test_admission_queued_behind_a_slow_success_still_needs_its_own_receipt(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_BOM_STATE_DIR", str(tmp_path))
+    started, release, sent = asyncio.Event(), asyncio.Event(), []
+
+    async def sender(payload, headers):
+        sent.append([event["event_id"] for event in payload["alerts"]])
+        started.set()
+        await release.wait()
+        return {"accepted_alert_count": 1, "durable_accepted_count": 1}
+
+    sink = build_control_plane_audit_sink("https://control.example", None, sender=sender)
+    first = asyncio.create_task(sink.admit_before_tool_execution(_event(1)))
+    await asyncio.wait_for(started.wait(), 2)
+    second = asyncio.create_task(sink.admit_before_tool_execution(_event(2)))
+    await asyncio.sleep(0)
+    assert not second.done()
+    release.set()
+    await asyncio.wait_for(asyncio.gather(first, second), 2)
+    assert sent == [["decision-1"], ["decision-2"]]

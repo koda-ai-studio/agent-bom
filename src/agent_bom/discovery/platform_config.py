@@ -343,6 +343,16 @@ PROJECT_CONFIG_FILES = [
 PROJECT_CONFIG_BLOCK_DIRS = [".continue/mcpServers"]
 
 
+def config_launch_root(config_path: Path) -> str:
+    """Project directory that owns a config file, for resolving its relative launch paths."""
+    resolved = config_path.resolve()
+    for name in sorted(PROJECT_CONFIG_FILES, key=len, reverse=True):
+        relative = Path(name).parts
+        if resolved.parts[-len(relative) :] == relative:
+            return str(resolved.parents[len(relative) - 1])
+    return str(resolved.parent)
+
+
 def get_platform() -> str:
     return platform.system()
 

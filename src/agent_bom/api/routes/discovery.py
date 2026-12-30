@@ -189,7 +189,7 @@ def _serialize_agent(
     payload["discovery_provenance"] = agent_provenance
     payload["mcp_servers"] = []
     for server in agent.mcp_servers:
-        server_payload = asdict(server)
+        server_payload = {key: value for key, value in asdict(server).items() if key != "launch_root"}
         credential_names = list(getattr(server, "credential_names", []) or [])
         server_url = getattr(server, "url", None)
         auth_mode = _auth_mode(server)

@@ -485,38 +485,38 @@ console = Console(stderr=True)
 logger = logging.getLogger(__name__)
 
 
+def _launch_path(value: str, root: Path | None) -> Path | None:
+    """Resolve a launch path without consulting this process's own directory."""
+    if not value:
+        return None
+    path = Path(value)
+    if path.is_absolute():
+        return path
+    return root / path if root is not None else None
+
+
 def find_server_directory(server: MCPServer) -> Optional[Path]:
-    """Attempt to find the MCP server's source directory."""
-    # Check working_dir first
-    if server.working_dir and os.path.isdir(server.working_dir):
-        return Path(server.working_dir)
+    """Attempt to find the MCP server's source directory.
 
-    # Check args for paths
+    Relative paths belong to the project that declared the server. Without a
+    known root they stay unresolved: the caller's directory may hold an
+    unrelated project with the same layout.
+    """
+    root = Path(server.launch_root) if server.launch_root else None
+    working_dir = _launch_path(server.working_dir or "", root)
+    if working_dir is not None and os.path.isdir(working_dir):
+        return working_dir
+
     for arg in server.args:
-        if os.path.isdir(arg):
-            return Path(arg)
-        # Check if arg is a file, use its parent
-        if os.path.isfile(arg):
-            return Path(arg).parent
+        path = _launch_path(arg, working_dir or root)
+        if path is None:
+            continue
+        if os.path.isdir(path):
+            return path
+        if os.path.isfile(path):
+            return path.parent
 
-    # For npx/npm commands, check if there's a package reference
-    if server.command in ("npx", "npm"):
-        # npx packages are in node_modules or global cache
-        for arg in server.args:
-            if not arg.startswith("-"):
-                # This is likely the package name
-                return None  # Can't resolve npx packages to local dirs
-
-    # For uvx/uv commands
-    if server.command in ("uvx", "uv"):
-        return None  # Virtual env packages
-
-    # For direct python/node commands, check the script path
-    if server.command in ("python", "python3", "node"):
-        for arg in server.args:
-            if not arg.startswith("-") and os.path.isfile(arg):
-                return Path(arg).parent
-
+    # npx, npm, uvx and uv name packages rather than local directories.
     return None
 
 
