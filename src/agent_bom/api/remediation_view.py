@@ -100,7 +100,8 @@ def remediation_finding_projection(row: dict[str, Any], *, seen: dict[str, dict[
         try:
             key = json.dumps(projected, separators=(",", ":"), allow_nan=False)
         except (TypeError, ValueError, RecursionError):
-            pass
+            # A non-JSON input cannot be reused. Still sanitize the row below.
+            key = None
         if key is not None and key in seen:
             return seen[key]
     payload = safe_finding_response_payload(projected)
