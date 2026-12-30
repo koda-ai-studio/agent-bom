@@ -261,3 +261,20 @@ def test_remediation_keeps_an_open_finding_past_the_default_window(scan_store): 
     assert sorted(row["package"] for row in body["remediation_plan"]) == ["old-lib", "recent-lib"]
     assert body["window"]["days"] == 90
     assert body["window"]["since"] == "2026-07-03T00:00:00+00:00"
+
+
+def test_remediation_skips_unusable_rows_and_reuses_identical_projection_per_request(monkeypatch):
+    from unittest.mock import Mock
+
+    from agent_bom.api import remediation_view as view
+
+    redact = Mock(wraps=view.safe_finding_response_payload)
+    monkeypatch.setattr(view, "safe_finding_response_payload", redact)
+    project = view.remediation_projector()
+    assert project({"title": "posture"}) == {}
+    row = {"package": "lib", "cve_id": "CVE-2024-12345", "severity": "high"}
+    assert project(row) == project({**row, "unrelated": 1})
+    assert redact.call_count == 1
+    assert project({**row, "severity": "low"})["severity"] == "low"
+    view.remediation_projector()(row)
+    assert redact.call_count == 3

@@ -64,6 +64,10 @@ ToolPolicyLayer = Callable[[RelayRuntime, RelayContext, ToolDecision], Awaitable
 _DECISION_RANK = {GatewayDecision.ALLOW: 0, GatewayDecision.QUARANTINE: 1, GatewayDecision.DENY: 2}
 
 
+# Include executor queue time. A store may outlive the wait, so only offload reads.
+_POLICY_READ_TIMEOUT = 1.0
+
+
 async def apply_identity_scope(runtime: RelayRuntime, ctx: RelayContext, decision: ToolDecision) -> None:
     """Managed identities carry a per-identity tool scope; a JIT grant may widen it."""
     if not decision.allowed:
@@ -80,13 +84,16 @@ async def apply_identity_scope(runtime: RelayRuntime, ctx: RelayContext, decisio
     try:
         from agent_bom.api.agent_identity_store import active_jit_grant_for_tool, get_agent_identity_store
 
-        jit_grant = await asyncio.to_thread(
-            lambda: active_jit_grant_for_tool(
-                get_agent_identity_store(),
-                tenant_id=identity.tenant_id,
-                identity_id=identity.identity_id,
-                tool_name=decision.tool_name,
-            )
+        jit_grant = await asyncio.wait_for(
+            asyncio.to_thread(
+                lambda: active_jit_grant_for_tool(
+                    get_agent_identity_store(),
+                    tenant_id=identity.tenant_id,
+                    identity_id=identity.identity_id,
+                    tool_name=decision.tool_name,
+                )
+            ),
+            timeout=_POLICY_READ_TIMEOUT,
         )
     except Exception:  # noqa: BLE001
         jit_grant = None
@@ -143,7 +150,12 @@ async def apply_store_conditional_access(runtime: RelayRuntime, ctx: RelayContex
     """Time window, source CIDR, environment and device guardrails (after JIT)."""
     if not decision.allowed:
         return
-    allowed, reason, policy_id = await asyncio.to_thread(_evaluate_store_conditional_access, ctx, decision)
+    try:
+        allowed, reason, policy_id = await asyncio.wait_for(
+            asyncio.to_thread(_evaluate_store_conditional_access, ctx, decision), timeout=_POLICY_READ_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        allowed, reason, policy_id = False, "conditional access lookup timed out", ""
     if allowed:
         return
     decision.deny(reason, "conditional_access")
@@ -206,7 +218,10 @@ async def apply_drift_enforcement(runtime: RelayRuntime, ctx: RelayContext, deci
     )
     # Drift incidents are keyed by the managed identity's own role blueprint.
     ctx.blueprint_id = str(getattr(ctx.scoped_identity, "blueprint_id", "") or "")
-    lookup = await asyncio.to_thread(_drift_lookup, ctx, decision.tool_name)
+    try:
+        lookup = await asyncio.wait_for(asyncio.to_thread(_drift_lookup, ctx, decision.tool_name), timeout=_POLICY_READ_TIMEOUT)
+    except asyncio.TimeoutError:
+        lookup = _DriftLookup(unavailable=True, reason="drift lookup timed out")
     base = {"upstream": ctx.upstream.name, "tenant_id": ctx.tenant_id, "source_agent": ctx.source_agent}
     if lookup.unavailable and secured_enforce:
         decision.deny(lookup.reason, "drift_enforcement")

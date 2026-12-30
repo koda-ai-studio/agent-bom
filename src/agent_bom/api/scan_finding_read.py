@@ -41,6 +41,7 @@ def iter_tenant_scan_spine_findings(
     scope: Mapping[str, str] | None = None,
     status: str = "all",
     sanitize: bool = True,
+    finding_key: str | None = None,
 ) -> list[dict[str, Any]]:
     """Current scan-spine findings for a tenant — the same source ``/v1/findings`` shows.
 
@@ -53,6 +54,8 @@ def iter_tenant_scan_spine_findings(
     from agent_bom.api.findings_current import scan_only_findings
 
     rows = current_scan_rows_with_lifecycle(tenant_id, since, scan_id)
+    if finding_key is not None:
+        rows = [row for row in rows if finding_key in (row.get("finding_id"), row.get("id"))]
     rows = scan_only_findings(rows, tenant_id, scan_id=scan_id)
     if severity:
         normalized = severity.lower()

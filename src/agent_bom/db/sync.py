@@ -27,7 +27,6 @@ import os
 import sqlite3
 import tempfile
 import time
-import urllib.parse
 import zipfile
 from importlib import import_module
 from pathlib import Path
@@ -55,6 +54,7 @@ from agent_bom.db.sync_common import (
 )
 from agent_bom.db.sync_distributions import sync_alpine_secdb, sync_debian_tracker
 from agent_bom.db.sync_exploit_feeds import sync_epss, sync_kev
+from agent_bom.db.sync_nvd_enrichment import enrich_targets
 from agent_bom.db.sync_nvd_window import KEYLESS_BACKFILL_MAX, NvdBudget, NvdRateLimiter, Progress, resolve_time_budget
 from agent_bom.db.sync_nvd_window import sync_nvd_incremental as sync_nvd_incremental
 from agent_bom.db.sync_parsing import _CVSS_SEVERITY as _CVSS_SEVERITY
@@ -428,29 +428,6 @@ def _backfill_targets(conn: sqlite3.Connection, rows: list[Any], *, max_entries:
     return targets
 
 
-def _apply_nvd_fields(conn: sqlite3.Connection, row_id: str, fields: dict[str, Any]) -> bool:
-    """Merge a single enrichment into the original advisory, preserving absent fields."""
-    score = fields["cvss_score"]
-    weaknesses = fields["cwe_ids"]
-    if score is None and not weaknesses:
-        return False
-
-    merged = None
-    if weaknesses:
-        row = conn.execute("SELECT cwe_ids FROM vulns WHERE id=?", (row_id,)).fetchone()
-        existing = row[0].split(",") if row and row[0] else []
-        merged = ",".join(sorted((set(existing) | set(weaknesses)) - {""}))
-
-    if score is None:
-        conn.execute("UPDATE vulns SET cwe_ids=? WHERE id=?", (merged, row_id))
-    else:
-        conn.execute(
-            "UPDATE vulns SET cvss_score=?, cvss_vector=?, severity=?, cwe_ids=COALESCE(?, cwe_ids) WHERE id=?",
-            (score, fields["cvss_vector"], fields["severity"], merged, row_id),
-        )
-    return True
-
-
 def sync_nvd(
     conn: sqlite3.Connection,
     nvd_api_key: Optional[str] = None,
@@ -514,43 +491,15 @@ def sync_nvd(
     else:
         _logger.info("NVD enrichment: no CVEs missing CVSS data — nothing to do")
 
-    # The key belongs in the request header only.
-    headers = {"Accept": "application/json", **({"apiKey": api_key} if api_key else {})}
-    enriched = 0
-
-    for row_id, cve_id in row_targets:
-        fetch_url = f"{base_url}?{urllib.parse.urlencode({'cveId': cve_id})}"
-        if not limiter.acquire():
-            break
-        try:
-            data = http_client.fetch_json(fetch_url, timeout=30, headers=headers)
-        except Exception as exc:
-            _logger.debug("NVD API error for %s: %s", cve_id, exc)
-            continue
-
-        items = data.get("vulnerabilities") or []
-        if items and _apply_nvd_fields(conn, row_id, _extract_nvd_cve_fields(items[0].get("cve") or {})):
-            enriched += 1
-            if enriched % _BATCH_SIZE == 0:
-                conn.commit()
-                _logger.debug("NVD enriched %d CVEs …", enriched)
-
-    if row_targets:
-        conn.commit()
-    _update_sync_meta(
+    return enrich_targets(
         conn,
-        "nvd",
-        enriched,
-        {
-            "mode": "enrichment_only",
-            "candidate_rows": total_candidates,
-            "selected_rows": len(row_targets),
-            "max_entries": max_entries,
-            "cap_hit": total_candidates > max_entries,
-        },
+        row_targets,
+        base_url=base_url,
+        api_key=api_key,
+        limiter=limiter,
+        total_candidates=total_candidates,
+        max_entries=max_entries,
     )
-    _logger.info("NVD enrichment complete: %d CVEs updated", enriched)
-    return enriched
 
 
 def _sync_nvd_keyless(
@@ -571,7 +520,13 @@ def _sync_nvd_keyless(
         return ingested
     backfill_cap = max_entries if max_entries is not None else KEYLESS_BACKFILL_MAX
     backfilled = sync_nvd(conn, url=url, max_entries=backfill_cap, limiter=limiter, reuse_local_scores=True)
-    _update_sync_meta(conn, "nvd", ingested + backfilled, {**window_meta, "enrichment": _read_sync_metadata(conn, "nvd")})
+    enrichment = _read_sync_metadata(conn, "nvd")
+    if enrichment.get("status") == "partial":
+        if window_meta.get("status") != "partial":
+            window_meta.update(status="partial", partial_reason=enrichment["partial_reason"])
+        if enrichment.get("sync_failed"):
+            window_meta["sync_failed"] = True
+    _update_sync_meta(conn, "nvd", ingested + backfilled, {**window_meta, "enrichment": enrichment})
     return ingested + backfilled
 
 

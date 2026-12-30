@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any, Literal, cast
 
@@ -15,7 +16,7 @@ from agent_bom.ai_components import providers
 from agent_bom.ai_components.ai_policy import control_plane_decision, control_plane_model
 from agent_bom.ai_components.call_audit import ai_call_scope
 from agent_bom.ai_components.call_state import _AI_RUN_ID, AICallBudget, EnrichmentTask
-from agent_bom.api import audit_log, scan_finding_read
+from agent_bom.api import audit_log, compliance_hub_store, scan_finding_read
 from agent_bom.api.ai_call_sink import ensure_ai_call_sink
 from agent_bom.api.ai_explain_limits import consume_explain_allowance
 from agent_bom.api.audit_log import log_action
@@ -134,7 +135,7 @@ def contain(request: Request, body: DefenderContain) -> dict[str, bool]:
         or agent.tenant_id != tenant
         or agent.agent_id != body.agent_id
         or agent.updated_at != body.updated_at
-        or agent.lifecycle_state.value in {"quarantined", "decommissioned"}
+        or agent.lifecycle_state.value == "decommissioned"
     ):
         raise HTTPException(409, "Fleet record changed or unavailable. Refresh before continuing.")
     log_action(
@@ -144,7 +145,30 @@ def contain(request: Request, body: DefenderContain) -> dict[str, bool]:
         resource=f"gateway-activity/{body.ordinal}",
         event_digest=body.digest,
     )
-    fleet_routes.apply_quarantine(request, agent.agent_id, reviewed_at=body.updated_at)
+    try:
+        if agent.lifecycle_state.value == "quarantined":
+            # A failed policy write leaves the fleet block in force. Only a fresh
+            # review may repair that binding, never a replay of the old request.
+            if _probe(tenant, row).outcome == "policy_verified":
+                raise HTTPException(409, "Quarantine already verified.")
+            current = _get_fleet_store().get(body.agent_id, tenant_id=tenant)
+            if (
+                not current
+                or current.tenant_id != tenant
+                or current.agent_id != body.agent_id
+                or current.updated_at != body.updated_at
+                or current.lifecycle_state.value != "quarantined"
+            ):
+                raise HTTPException(409, "Fleet revision changed. Review the current record.")
+            fleet_routes._install_quarantine_policy(
+                current, tenant_id=tenant, actor=getattr(request.state, "api_key_name", "") or "operator"
+            )
+        else:
+            fleet_routes.apply_quarantine(request, agent.agent_id, reviewed_at=body.updated_at)
+    except HTTPException:
+        raise
+    except Exception as exc:  # broad-except: a store may have committed before reporting failure
+        raise HTTPException(503, "Containment unconfirmed. Refresh the fleet record, review it and retry.") from exc
     return {"retest_required": True}
 
 
@@ -287,13 +311,25 @@ class DefenderCases(BaseModel):
     more: bool
 
 
+def _case_bulk_rows(tenant: str) -> Iterator[dict[str, Any]]:
+
+    hub = compliance_hub_store.get_compliance_hub_store()
+    offset = 0
+    while True:
+        rows, _ = hub.list_page(tenant, limit=500, offset=offset, sort="ordinal", origin="bulk_ingest", include_total=False)
+        yield from rows
+        if len(rows) < 500:
+            return
+        offset += len(rows)
+
+
 def _case_finding(tenant: str, key: str) -> tuple[dict[str, Any], str | None]:
     """Require one occurrence. Only the scan lifecycle can attest resolution."""
     match = None
     resolving_scan = None
     for trusted, rows in (
-        (True, scan_finding_read.iter_tenant_scan_spine_findings(tenant, status="all", sanitize=False)),
-        (False, scan_finding_read._bulk_ingested_findings_for_tenant(tenant)),
+        (True, scan_finding_read.iter_tenant_scan_spine_findings(tenant, status="all", sanitize=False, finding_key=key)),
+        (False, _case_bulk_rows(tenant)),
     ):
         for row in rows:
             if key not in (row.get("finding_id"), row.get("id")):

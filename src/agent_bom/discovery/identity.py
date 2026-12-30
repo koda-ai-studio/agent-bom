@@ -294,6 +294,7 @@ def _merge_project_members(root: str, members: list[Agent], label: str) -> Agent
         name=name,
         agent_type=AgentType.CUSTOM,
         config_path=manifest.config_path if manifest is not None else root,
+        identity_config_path=root,
         mcp_servers=servers,
         source="project",
         status=AgentStatus.CONFIGURED if configured else members[0].status,

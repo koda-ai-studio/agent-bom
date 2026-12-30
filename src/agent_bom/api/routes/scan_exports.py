@@ -182,7 +182,7 @@ async def get_scan_agent_bom(
 @router.get("/findings/remediation", tags=["scan"], response_model=CurrentRemediationResponse)
 async def get_current_remediation(request: Request) -> CurrentRemediationResponse:
     """Package upgrade actions from the tenant's current findings across targets."""
-    from agent_bom.api.remediation_view import current_remediation_response, remediation_finding_projection
+    from agent_bom.api.remediation_view import current_remediation_response, remediation_projector
 
     snapshot = await asyncio.to_thread(
         current_findings_snapshot,
@@ -190,10 +190,10 @@ async def get_current_remediation(request: Request) -> CurrentRemediationRespons
         max_findings=10_000,
         window_days=None,
         project_graph_reachability=False,
-        row_projection=remediation_finding_projection,
+        row_projection=remediation_projector(),
     )
     window = time_window.window_metadata(time_window.normalize_window_days(None))
-    return current_remediation_response(snapshot, window)
+    return await asyncio.to_thread(current_remediation_response, snapshot, window)
 
 
 @router.get("/scan/{job_id}/remediation", tags=["scan"])

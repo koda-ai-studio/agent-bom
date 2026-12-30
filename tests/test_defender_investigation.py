@@ -211,7 +211,7 @@ def test_case_receipt_survives_reopen_and_rejects_unrelated_evidence(incident, t
         }
     ]
     monkeypatch.setattr(scan_finding_read, "iter_tenant_scan_spine_findings", lambda tenant, **kw: rows if tenant == "default" else [])
-    monkeypatch.setattr(scan_finding_read, "_bulk_ingested_findings_for_tenant", lambda tenant: [])
+    monkeypatch.setattr("agent_bom.api.routes.defender._case_bulk_rows", lambda tenant: [])
     selection = ref(client.get(URL).json()["events"][0])
     endpoint = URL + "/cases"
     assert client.get(endpoint).status_code == 200
@@ -238,6 +238,64 @@ def test_case_receipt_survives_reopen_and_rejects_unrelated_evidence(incident, t
     assert client.post(endpoint, json={**selection, "finding_id": "issue-a"}).status_code == 200
     assert client.get(endpoint).json()["records"][0]["resolved_by_scan_id"] is None
     bulk = dict(rows.pop(), status="resolved")
-    monkeypatch.setattr(scan_finding_read, "_bulk_ingested_findings_for_tenant", lambda tenant: [bulk])
+    monkeypatch.setattr("agent_bom.api.routes.defender._case_bulk_rows", lambda tenant: [bulk])
     assert client.post(endpoint, json={**selection, "finding_id": "issue-a"}).status_code == 200
     assert client.get(endpoint).json()["records"][0]["resolved_by_scan_id"] is None
+
+
+def test_containment_resumes_missing_policy_only_with_new_review(incident, monkeypatch):
+    client, _, fleet, policies = incident
+    selection = ref(client.get(URL).json()["events"][0])
+
+    def current():
+        return fleet.get("agent-a", tenant_id="default").updated_at
+
+    target = {**selection, "agent_id": "agent-a", "updated_at": current()}
+
+    def offline(*args, **kwargs):
+        raise RuntimeError("private failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(policies, "put_policy", offline)
+        response = client.post(URL + "/contain", json=target)
+        assert response.status_code == 503 and "private failure" not in response.text
+    assert current() != target["updated_at"]
+    assert client.post(URL + "/contain", json=target).status_code == 409
+    refreshed = {**target, "updated_at": current()}
+    assert client.post(URL + "/contain", json=refreshed).status_code == 200
+    assert client.post(URL + "/retest", json=selection).json()["outcome"] == "policy_verified"
+    assert client.post(URL + "/contain", json=refreshed).status_code == 409
+
+
+def test_case_lookup_pages_bulk_and_rejects_ambiguous_records(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from agent_bom.api import compliance_hub_store, scan_finding_read
+    from agent_bom.api.routes import defender
+
+    def page(tenant, *, limit, offset, origin, sort, include_total):
+        assert tenant == "scope" and origin == "bulk_ingest" and sort == "ordinal" and not include_total
+        assert 0 < limit <= 500
+        return ([{"finding_id": "same"}] + [{}] * (limit - 1) if offset == 0 else [{"id": "same"}]), None
+
+    monkeypatch.setattr(compliance_hub_store, "get_compliance_hub_store", lambda: SimpleNamespace(list_page=page))
+    monkeypatch.setattr(scan_finding_read, "iter_tenant_scan_spine_findings", lambda *a, **kw: [])
+    with pytest.raises(HTTPException) as error:
+        defender._case_finding("scope", "same")
+    assert error.value.status_code == 409
+
+
+def test_case_lookup_reconciles_only_matching_scan_ids(monkeypatch):
+    from agent_bom.api import scan_finding_read as read
+
+    target = {"finding_id": "selected"}
+    monkeypatch.setattr(read, "current_scan_rows_with_lifecycle", lambda *_: [{"id": "different"}] * 2000 + [target])
+
+    def reconcile(rows, tenant, **kwargs):
+        assert rows == [target] and tenant == "scope"
+        return rows
+
+    monkeypatch.setattr(read.findings_current, "scan_only_findings", reconcile)
+    assert read.iter_tenant_scan_spine_findings("scope", finding_key="selected", sanitize=False) == [target]

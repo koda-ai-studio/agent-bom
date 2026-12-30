@@ -65,6 +65,7 @@ def build_image_tar_carrier(tar_path: str, packages: list[Package], *, metadata:
 
 def build_filesystem_carrier(fs_path: str, packages: list[Package]) -> Agent:
     """The carrier for a mounted filesystem or disk snapshot (``--filesystem``)."""
+    fs_path = str(Path(fs_path).resolve())
     server = MCPServer(name=f"fs:{fs_path}", surface=ServerSurface.FILESYSTEM)
     server.packages = packages
     return Agent(

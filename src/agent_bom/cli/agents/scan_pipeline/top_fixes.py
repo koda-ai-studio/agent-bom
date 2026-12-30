@@ -67,7 +67,7 @@ def top_risk_lines(report: AIBOMReport, *, limit: int = TOP_RISK_LIMIT) -> list[
     if not risks:
         return []
     shown = risks[:limit]
-    lines = [f"Top risks ({len(shown)} of {len(risks)} high or critical):"]
+    lines = [f"Top risks ({len(shown)} of {len(risks)} high or critical non-CVE findings):"]
     printed: set[str] = set()
     for index, finding in enumerate(shown, 1):
         lines.append(f"{index}. {_risk_headline(finding)}")
