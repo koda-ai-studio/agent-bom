@@ -58,9 +58,13 @@ def row_reaches_agent(row: dict[str, Any], agent_id: str) -> bool:
 def attach_attributed_counts(agents: list[dict[str, Any]], blast_rows: Callable[[str], list[dict[str, Any]]]) -> None:
     """Use the same advisory/package groups as detail, without expanding their evidence."""
     for agent in agents:
+        agent.pop("attributed_findings", None)
         identity = agent.get("canonical_id") or agent.get("stable_id")
         if isinstance(identity, str) and identity:
-            agent["attributed_findings"] = len({_fold_key(row) for row in blast_rows(identity) if row_reaches_agent(row, identity)})
+            groups = {_fold_key(row) for row in blast_rows(identity) if row_reaches_agent(row, identity)}
+            # Package-only reports have no attribution rows. Keep their package counts for display and sorting.
+            if groups:
+                agent["attributed_findings"] = len(groups)
 
 
 def agent_scoped_blast_rows(

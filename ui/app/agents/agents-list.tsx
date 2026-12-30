@@ -87,7 +87,7 @@ function agentColumns(scannedFindings: boolean): DataTableColumn<Agent>[] {
     },
     {
       key: "findings",
-      header: <span title="Distinct advisory and package pairs attributed to this agent">Findings</span>,
+      header: <span title="Distinct advisory and package pairs when attributed, otherwise reported package vulnerability occurrences">Findings</span>,
       align: "right",
       // Live host discovery runs no CVE scan, so a zero there would claim a clean agent.
       sortable: scannedFindings,
