@@ -216,7 +216,7 @@ export function GraphPageView({ page }: { page: GraphPageModel }) {
       >
         <div className={`flex-1 relative min-w-0 flex flex-col ${selectedScenario ? "min-h-[26rem] lg:min-h-0" : "min-h-0"}`} data-testid="investigation-graph-workspace">
           {groupedMapActive ? <GraphClusterMap scanId={selectedScanId || undefined} narrow={narrowViewport} onUnavailable={groupedMapUnavailable}
-            onInvestigate={(rootId, rootLabel) => void loadRootInvestigation({ rootId, rootLabel })} onShowEveryEdge={() => setGroupingOff(true)} /> : <>
+            onInvestigate={(rootId, rootLabel) => void loadRootInvestigation({ rootId, rootLabel })} onViewAssets={() => setGroupingOff(true)} /> : <>
           {searchParams.get("grouping") === "off" && !selectedAttackPath && !investigationMode && !selectedScenarioId && <button type="button" data-testid="regroup-map"
             className="graph-page-action graph-action-compact mb-1 w-fit" onClick={() => setGroupingOff(false)}>Group the map</button>}
           {selectedAttackPath && selectedPathDecision && <GraphFocusedPathDecision path={selectedAttackPath} decision={selectedPathDecision} nodeById={graphNodeById}

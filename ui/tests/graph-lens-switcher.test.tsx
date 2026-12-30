@@ -67,3 +67,13 @@ it("makes Trace access discoverable in the read-only public demo", () => {
     expect(screen.getByRole("button",{name:"Trace access"})).toBeVisible();
   } finally { vi.unstubAllEnvs(); }
 });
+
+it.each([
+  ["attack-path", /hops.*finding/i],
+  ["estate", /groups.*assets/i],
+  ["access", /permissions.*resources/i],
+] as const)("shows the %s task on compact screens without hover", (lens, hint) => {
+  params = new URLSearchParams({ lens });
+  render(<GraphLensSwitcher variant="compact" />);
+  expect(screen.getByText(hint)).toBeVisible();
+});

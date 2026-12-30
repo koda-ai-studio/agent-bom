@@ -42,3 +42,16 @@ test("a restricted layer link opens filtered topology without reading the full m
   await expect(page.getByTestId("graph-cluster-map")).toHaveCount(0);
   await expect(page.getByTestId("regroup-map")).toHaveCount(0);
 });
+
+test("an individual asset link stays ungrouped until the reader switches back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reads = await serve(page, fixtures.clusterEstate!);
+  await page.goto("/security-graph?scan=snapshot&lens=estate&rollup=0&map_view=full&grouping=off");
+  await expect(page.locator(".react-flow__node").first()).toBeVisible();
+  await expect(page.getByTestId("regroup-map")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("grouping")).toBe("off");
+  expect(reads).toHaveLength(0);
+  await page.getByTestId("regroup-map").click();
+  await expect.poll(() => reads.length).toBeGreaterThan(0);
+  expect(new URL(page.url()).searchParams.has("grouping")).toBe(false);
+});

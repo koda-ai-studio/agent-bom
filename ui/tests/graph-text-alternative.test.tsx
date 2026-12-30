@@ -92,6 +92,9 @@ const SUMMARY: LargeGraphOverviewSummary = {
   findings: 2,
   criticalFindings: 1,
   credentials: 1,
+  serverReferences: 0,
+  referenceNames: 0,
+  referenceServers: 0,
   tools: 0,
   topRelationships: [{ relationship: "calls", count: 2 }],
 };

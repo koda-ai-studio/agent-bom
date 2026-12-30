@@ -210,6 +210,7 @@ export function useGraphCanvasModel(page: GraphPageData) {
       || (activeSnapshot?.snapshot_kind === "correlation" ? "dependency" : null);
     if (contextView) nextParams.set("context_view", contextView);
     if (currentSearch.get("map_view") === "full") nextParams.set("map_view", "full");
+    if (currentSearch.get("grouping") === "off") nextParams.set("grouping", "off");
     const previewRoot = currentSearch.get("preview_root");
     if (previewRoot) nextParams.set("preview_root", previewRoot);
     const requestedFlow = currentSearch.get("flow");

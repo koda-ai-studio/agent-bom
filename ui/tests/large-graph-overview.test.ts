@@ -166,3 +166,26 @@ it("keeps agent source colors distinct in the bounded large-graph view", () => {
   expect(model.nodeById.get("claude")?.color).not.toBe(model.nodeById.get("cursor")?.color);
   expect(model.nodeById.get("claude")?.severity).toBe("critical");
 });
+
+it("counts repeated server references separately from distinct names and other credential records", () => {
+  const refs = ["a", "b", "c"].map((server, i) => node(server, {
+    nodeType: "credential", label: i < 2 ? "shared" : "other",
+    attributes: { server, credential_occurrence: { kind: "slot" } },
+  }));
+  const mixed = [...refs, node("resource", { nodeType: "credential" }), node("package")];
+  expect(summarizeLargeGraphOverview(mixed, [])).toMatchObject({
+    credentials: 4, serverReferences: 3, referenceNames: 2, referenceServers: 3,
+  });
+  expect(summarizeLargeGraphOverview(refs.slice(0, 2), [])).toMatchObject({
+    credentials: 2, serverReferences: 2, referenceNames: 1, referenceServers: 2,
+  });
+});
+
+it("counts critical findings without also counting the affected assets", () => {
+  const nodes = [
+    node("image", { nodeType: "container", severity: "critical" }),
+    node("rule", { nodeType: "misconfiguration", severity: "critical" }),
+    node("advisory", { nodeType: "vulnerability", severity: "high" }),
+  ];
+  expect(summarizeLargeGraphOverview(nodes, [])).toMatchObject({ findings: 2, criticalFindings: 1 });
+});

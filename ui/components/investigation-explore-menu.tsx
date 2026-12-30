@@ -23,27 +23,29 @@ export function InvestigationExploreMenu({ question, onQuestion, onBlastRadius, 
   fullGraphHref: string;
 }) {
   return (
-    <details className="investigation-navigation group sm:relative">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-outline bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-muted [&::-webkit-details-marker]:hidden">
-        Explore &amp; evidence <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <div data-testid="investigation-explore-panel" className="absolute inset-x-0 top-full z-30 mt-2 space-y-3 rounded-xl border border-outline bg-surface p-3 shadow-lg sm:inset-x-auto sm:right-0 sm:top-auto sm:w-[min(36rem,calc(100vw-2rem))]">
-        <p className="text-xs text-ink-tertiary">Scope, views and exports</p>
-        <div role="group" aria-label="Investigation starting questions" className="flex flex-wrap gap-2">
-          <button type="button" className="sg-action" aria-pressed={!question} onClick={() => onQuestion(null)}>All ranked paths</button>
-          <button type="button" className="sg-action" aria-pressed={question === "credentials"} onClick={() => onQuestion("credentials")}>Credential exposure</button>
-          <button type="button" className="sg-action" aria-pressed={question === "critical"} onClick={() => onQuestion("critical")}>Critical dependencies</button>
-          <button type="button" className="sg-action" onClick={onBlastRadius}>Potential blast radius</button>
+    <>
+      <GraphLensSwitcher variant="compact" scanId={scanId || undefined} />
+      <details className="investigation-navigation group sm:relative">
+        <summary className="graph-explore-trigger">
+          Explore &amp; evidence <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div data-testid="investigation-explore-panel" className="graph-explore-panel">
+          <p className="text-xs text-ink-tertiary">Scope, views and exports</p>
+          <div role="group" aria-label="Investigation starting questions" className="flex flex-wrap gap-2">
+            <button type="button" className="sg-action" aria-pressed={!question} onClick={() => onQuestion(null)}>All ranked paths</button>
+            <button type="button" className="sg-action" aria-pressed={question === "credentials"} onClick={() => onQuestion("credentials")}>Credential exposure</button>
+            <button type="button" className="sg-action" aria-pressed={question === "critical"} onClick={() => onQuestion("critical")}>Critical dependencies</button>
+            <button type="button" className="sg-action" onClick={onBlastRadius}>Potential blast radius</button>
+          </div>
+          <GraphSnapshotReceipt snapshot={snapshot} scanId={scanId} />
+          <AdvisoryFreshness />
+          <div className="flex flex-wrap gap-2">
+            <InvestigationExportButton path={exposurePath} scanId={scanId} />
+            <Link href={fullGraphHref} className="sg-action">View asset connections <GitBranch className="h-4 w-4" /></Link>
+            <Link href="/remediation" className="sg-action">Remediation <ArrowRight className="h-4 w-4" /></Link>
+          </div>
         </div>
-        <GraphLensSwitcher variant="compact" />
-        <GraphSnapshotReceipt snapshot={snapshot} scanId={scanId} />
-        <AdvisoryFreshness />
-        <div className="flex flex-wrap gap-2">
-          <InvestigationExportButton path={exposurePath} scanId={scanId} />
-          <Link href={fullGraphHref} className="sg-action">Open lineage lens <GitBranch className="h-4 w-4" /></Link>
-          <Link href="/remediation" className="sg-action">Remediation <ArrowRight className="h-4 w-4" /></Link>
-        </div>
-      </div>
-    </details>
+      </details>
+    </>
   );
 }

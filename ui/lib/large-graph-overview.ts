@@ -62,6 +62,9 @@ export interface LargeGraphOverviewSummary {
   findings: number;
   criticalFindings: number;
   credentials: number;
+  serverReferences: number;
+  referenceNames: number;
+  referenceServers: number;
   tools: number;
   topRelationships: Array<{ relationship: string; count: number }>;
 }
@@ -325,6 +328,24 @@ export function summarizeLargeGraphOverview(
   nodes: Node<LineageNodeData>[],
   edges: Edge[],
 ): LargeGraphOverviewSummary {
+  // Count the filtered scope before the draw budget. A server slot and a
+  // Kubernetes Secret can both be credentials, but only the former is a reference.
+  let credentials = 0, serverReferences = 0, findings = 0, criticalFindings = 0, tools = 0;
+  const names = new Set<string>(), servers = new Set<string>();
+  for (const { data } of nodes) {
+    if (data.nodeType === "credential") {
+      credentials++;
+      const server = data.attributes?.server;
+      if (data.attributes?.credential_occurrence && typeof server === "string" && server.trim()) {
+        serverReferences++;
+        servers.add(server);
+        if (data.label) names.add(data.label);
+      }
+    } else if (data.nodeType === "vulnerability" || data.nodeType === "misconfiguration") {
+      findings++;
+      if (severityRank(data.severity) === 4) criticalFindings++;
+    } else if (data.nodeType === "tool") tools++;
+  }
   const relationshipCounts = new Map<string, number>();
   for (const edge of edges) {
     const relationship = edgeRelationship(edge);
@@ -334,13 +355,13 @@ export function summarizeLargeGraphOverview(
   return {
     nodes: nodes.length,
     edges: edges.length,
-    findings: nodes.filter((node) => {
-      const type = node.data.nodeType;
-      return type === "vulnerability" || type === "misconfiguration";
-    }).length,
-    criticalFindings: nodes.filter((node) => severityRank(node.data.severity) >= 4).length,
-    credentials: nodes.filter((node) => node.data.nodeType === "credential").length,
-    tools: nodes.filter((node) => node.data.nodeType === "tool").length,
+    findings,
+    criticalFindings,
+    credentials,
+    serverReferences,
+    referenceNames: names.size,
+    referenceServers: servers.size,
+    tools,
     topRelationships: [...relationshipCounts.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 4)
