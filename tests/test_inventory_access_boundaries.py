@@ -35,6 +35,10 @@ def test_privilege_summary_preserves_attachment_without_granting_every_resource(
     }
     graph = build_unified_graph_from_report({"cloud_inventory": inventory})
     source = f"{kind}:aws:{principal['arn']}"
+    status = graph.stats()["analysis_status"]["effective_permissions"]
+    assert status["status"] == "limited"
+    assert "aws_resource_grants_unverified" in status["reason_codes"]
+    assert status["observed"]["aws_principals_without_resource_grants"] == 1
     assert graph.nodes[source].attributes["privilege_level"] == level
     assert "cloud_resource:aws:s3:bucket:unrelated-11" in graph.nodes
     assert any(e.source == source and e.relationship == R.ATTACHED for e in graph.edges)

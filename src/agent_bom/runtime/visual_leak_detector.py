@@ -382,7 +382,7 @@ class VisualLeakDetector:
         return self._alerts(tool_name, _collect_matches_by_block(content_blocks, strict=False))
 
     def screen(self, tool_name: str, content_blocks: list[dict[str, Any]]) -> tuple[list[Alert], list[dict[str, Any]]]:
-        """Screen once for the gateway. Propagate failures and keep matches local to this request."""
+        """Screen once for the gateway or stdio proxy. Propagate failures and keep matches local to this request."""
         if not self._enabled or not content_blocks:
             return [], content_blocks
         matches = _collect_matches_by_block(content_blocks, strict=True)
