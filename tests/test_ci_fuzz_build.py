@@ -14,7 +14,10 @@ def _run(tmp_path: Path, mode: str, count: int) -> subprocess.CompletedProcess[s
     targets.mkdir(parents=True)
     for index in range(count):
         (targets / f"fuzz_{index}.py").touch()
-    (tmp_path / "python3").symlink_to("/usr/bin/true")
+    # A dangling /usr/bin/true symlink on Alpine lets PATH find the real pip.
+    bootstrap = tmp_path / "python3"
+    bootstrap.write_text('#!/bin/sh\necho "$*" >> "$OUT/bootstrap.log"\n')
+    bootstrap.chmod(0o700)
     compiler = tmp_path / "compile_python_fuzzer"
     compiler.write_text("""#!/bin/bash
 set -eu
@@ -33,7 +36,13 @@ chmod +x "$OUT/$name"
 """)
     compiler.chmod(0o700)
     env = dict(os.environ, SRC=str(tmp_path), OUT=str(tmp_path), SANITIZER="address", MODE=mode, PATH=f"{tmp_path}:{os.environ['PATH']}")
-    return subprocess.run(["bash", str(BUILD)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20)
+    env.pop("ENABLE_PYSECSAN", None)
+    result = subprocess.run(["bash", str(BUILD)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20)
+    assert (tmp_path / "bootstrap.log").read_text().splitlines() == [
+        f"-m pip install --require-hashes -r {tmp_path}/agent-bom/.clusterfuzzlite/requirements.txt",
+        "-m pip install .",
+    ], result.stderr
+    return result
 
 
 def test_fuzz_packaging_isolates_workspaces(tmp_path: Path) -> None:
