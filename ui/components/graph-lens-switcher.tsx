@@ -65,11 +65,11 @@ export function GraphLensSwitcher({ scanId, variant = "inline" }: GraphLensSwitc
   const lens = params.get("lens");
   const exploring = pathname === "/graph" || Boolean(lens && lens !== "attack-path");
   const options = [
-    { label: "Find a path", hint: "Follow recorded hops from entry point to finding", active: !exploring, href: "/security-graph?lens=attack-path" },
-    { label: "Explore connections", hint: "Explore groups and inspect individual assets", active: exploring && lens !== "access", href: "/security-graph?lens=estate&rollup=1" },
-    { label: "Trace access", hint: "Inspect identities, permissions and resources", active: lens === "access", href: "/security-graph?lens=access" },
+    { label: "Find a path", hint: "Follow the hops from an entry point to a finding.", active: !exploring, href: "/security-graph?lens=attack-path" },
+    { label: "Explore connections", hint: "Compare groups and inspect links between assets.", active: exploring && lens !== "access", href: "/security-graph?lens=estate&rollup=1" },
+    { label: "Trace access", hint: "Follow permissions to resources or back to identities.", active: lens === "access", href: "/security-graph?lens=access" },
   ];
-  return <nav aria-label="Investigation workspace" className={variant === "floating" ? "absolute left-3 top-3 z-30 flex gap-4 bg-surface px-3 py-2" : "flex flex-wrap gap-5 max-sm:gap-2 border-b border-outline"}>
+  return <nav aria-label="Investigation workspace" className={variant === "floating" ? "graph-tasks absolute left-3 top-3 z-30 bg-surface px-3 py-2" : "graph-tasks"}>
     {options.map(option => <button key={option.label} title={option.hint} type="button" aria-current={option.active ? "page" : undefined}
       className="graph-lens-tab"
       onClick={() => { if (!option.active) router.push(buildInvestigationLensHref(option.href, {
@@ -77,6 +77,6 @@ export function GraphLensSwitcher({ scanId, variant = "inline" }: GraphLensSwitc
       })); }}>
       {option.label}
     </button>)}
-    {variant === "inline" && <span className="graph-lens-hint">{options.find(option => option.active)?.hint}</span>}
+    <span className="graph-lens-hint">{options.find(option => option.active)?.hint}</span>
   </nav>;
 }

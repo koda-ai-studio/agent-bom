@@ -20,8 +20,8 @@ export interface GraphClusterMapProps {
   narrow: boolean;
   /** Open one member's connections in the investigation canvas. */
   onInvestigate: (id: string, label: string) => void;
-  /** Leave the grouped map for the ungrouped full map (every edge). */
-  onShowEveryEdge: () => void;
+  /** Open the asset view, which can have a smaller display budget. */
+  onViewAssets: () => void;
   /** Called once when the grouped read fails, so the page can fall back to the ungrouped map. */
   onUnavailable?: () => void;
 }
@@ -172,7 +172,7 @@ function Summary({ view, elements }: { view: ClusterMapResponse; elements: Clust
   if (s.hidden_bundle_count) parts.push(`${s.hidden_bundle_count} omitted`);
   if (s.filtered_node_count) parts.push(`${countLabel(s.filtered_node_count, "node")} filtered out`);
   return <div data-testid="cluster-map-summary" className="cluster-summary">
-    <span>Arrows bundle recorded relationships. Expand a group to see assets.</span>
+    <span>Arrows bundle recorded relationships. Expand a group for assets and links.</span>
     <details>
       <summary>{parts.join(" · ")}</summary>
       {countLabel(s.internal_edge_count, "relationship")} within groups · {hidden.relationships.toLocaleString()} on focus · {s.hidden_bundle_edge_count.toLocaleString()} omitted · {s.filtered_edge_count.toLocaleString()} filtered out
@@ -180,7 +180,7 @@ function Summary({ view, elements }: { view: ClusterMapResponse; elements: Clust
   </div>;
 }
 
-function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, onUnavailable }: GraphClusterMapProps) {
+function GraphClusterMapInner({ scanId, narrow, onInvestigate, onViewAssets, onUnavailable }: GraphClusterMapProps) {
   const map = useGraphClusterMap(scanId, true);
   const [bundleId, setBundleId] = useState<string | null>(null);
   const { view, status } = map;
@@ -222,13 +222,13 @@ function GraphClusterMapInner({ scanId, narrow, onInvestigate, onShowEveryEdge, 
       <label className="cluster-annotations"><input type="checkbox" defaultChecked /> Link labels</label>
       <FindInMap scanId={scanId} onFocus={id => { setBundleId(null); map.focus(id); }} />
       {(map.state.expanded.length > 0 || map.state.focus) && <button type="button" className="graph-page-action graph-action-compact min-h-9" onClick={map.reset}>Collapse all</button>}
-      <button type="button" className="graph-page-action graph-action-compact ml-auto min-h-9" onClick={onShowEveryEdge}>Show every edge</button>
+      <button type="button" className="graph-page-action graph-action-compact ml-auto min-h-9" onClick={onViewAssets}>View individual assets</button>
       {view && <Summary view={view} elements={elements} />}
       {view?.focus && !view.focus.found && <p role="status" className="basis-full text-xs text-amber-700 dark:text-amber-200">That node is not in this snapshot.</p>}
     </div>
     <div ref={canvasRef} data-testid="cluster-map-canvas" className="cluster-canvas">
       {status === "loading" && !view && <p role="status" className="p-6 text-sm text-ink-secondary">Grouping the snapshot…</p>}
-      {status === "failed" && <p role="alert" className="p-3 text-sm text-ink-secondary">The grouped map did not load. <button type="button" className="underline" onClick={onShowEveryEdge}>Show every edge</button></p>}
+      {status === "failed" && <p role="alert" className="p-3 text-sm text-ink-secondary">The grouped map did not load. <button type="button" className="underline" onClick={onViewAssets}>View individual assets</button></p>}
       {view && view.nodes.length === 0 && <p role="status" className="p-6 text-sm text-ink-secondary">{map.state.riskyOnly ? "No group is on an attack path or holds a critical or high finding." : "This snapshot has no nodes."}</p>}
       {view && view.nodes.length > 0 && <ReactFlow
         nodes={motion.nodes} edges={shownEdges} nodeTypes={clusterNodeTypes} edgeTypes={clusterEdgeTypes}

@@ -51,9 +51,9 @@ function frame(params: URLSearchParams): ClusterMapResponse {
 function renderMap(extra: Partial<Parameters<typeof GraphClusterMap>[0]> = {}) {
   getGraphClusterMap.mockImplementation((params: URLSearchParams) => Promise.resolve(frame(params)));
   const onInvestigate = vi.fn();
-  const onShowEveryEdge = vi.fn();
-  render(<div style={{ width: 1200, height: 800 }}><GraphClusterMap scanId="s1" narrow={false} onInvestigate={onInvestigate} onShowEveryEdge={onShowEveryEdge} {...extra} /></div>);
-  return { onInvestigate, onShowEveryEdge };
+  const onViewAssets = vi.fn();
+  render(<div style={{ width: 1200, height: 800 }}><GraphClusterMap scanId="s1" narrow={false} onInvestigate={onInvestigate} onViewAssets={onViewAssets} {...extra} /></div>);
+  return { onInvestigate, onViewAssets };
 }
 
 const lastParams = () => getGraphClusterMap.mock.calls.at(-1)![0] as URLSearchParams;
@@ -103,14 +103,14 @@ describe("grouped map", () => {
   });
 
   it("opens a member's connections and offers the ungrouped map", async () => {
-    const { onInvestigate, onShowEveryEdge } = renderMap();
+    const { onInvestigate, onViewAssets } = renderMap();
     await waitFor(() => expect(screen.getAllByTestId("cluster-group")).toHaveLength(4));
     fireEvent.click(screen.getAllByTestId("cluster-group").find(card => card.textContent?.includes("package:npm"))!);
     await waitFor(() => expect(screen.getAllByTestId("cluster-member")).toHaveLength(2));
     fireEvent.click(screen.getAllByTestId("cluster-member")[0]!);
     expect(onInvestigate).toHaveBeenCalledWith("pkg:1", "pkg:1");
-    fireEvent.click(screen.getByRole("button", { name: "Show every edge" }));
-    expect(onShowEveryEdge).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "View individual assets" }));
+    expect(onViewAssets).toHaveBeenCalled();
   });
 
   it("shows only risky groups on request", async () => {
@@ -135,7 +135,7 @@ describe("grouped map", () => {
   it("hands the canvas back when the grouped read fails", async () => {
     getGraphClusterMap.mockRejectedValue(new Error("down"));
     const onUnavailable = vi.fn();
-    render(<GraphClusterMap scanId="s1" narrow={false} onInvestigate={vi.fn()} onShowEveryEdge={vi.fn()} onUnavailable={onUnavailable} />);
+    render(<GraphClusterMap scanId="s1" narrow={false} onInvestigate={vi.fn()} onViewAssets={vi.fn()} onUnavailable={onUnavailable} />);
     await waitFor(() => expect(onUnavailable).toHaveBeenCalled());
   });
 });

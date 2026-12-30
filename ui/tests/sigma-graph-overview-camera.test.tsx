@@ -311,3 +311,20 @@ it("keeps group badges out of the selected-node view and restores them on clear"
   view.rerender(<SigmaGraphOverview nodes={nodes} edges={edges} legendItems={[]} selectedId={null} />);
   expect(labels).not.toHaveAttribute("hidden");
 });
+
+it("labels credential references without treating every credential record as a server slot", () => {
+  const refs = ["a", "b"].map(server => ({
+    id: server, position: { x: 0, y: 0 },
+    data: { nodeType: "credential" as const, label: "shared", attributes: { server, credential_occurrence: {} } },
+  }));
+  const { rerender } = render(<SigmaGraphOverview nodes={refs} edges={[]} legendItems={[]} />);
+  expect(screen.getByText("2 refs · 1 name")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Graph summary"));
+  expect(screen.getByText(/2 references · 1 distinct name across 2 servers/)).toBeVisible();
+  const resource = { id: "resource", position: { x: 0, y: 0 }, data: { nodeType: "credential" as const, label: "resource" } };
+  rerender(<SigmaGraphOverview nodes={[...refs, resource]} edges={[]} legendItems={[]} />);
+  expect(screen.getByText("Credential records")).toBeInTheDocument();
+  expect(screen.getByText("Graph summary").closest("details")).toHaveTextContent("3 credential records");
+  expect(screen.getByLabelText("Graph contents, text equivalent")).toHaveTextContent("3 credential records");
+  expect(screen.queryByText(/3 refs/)).toBeNull();
+});

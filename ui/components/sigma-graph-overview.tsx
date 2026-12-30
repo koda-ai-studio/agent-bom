@@ -67,7 +67,6 @@ type SigmaGraphOverviewProps = {
 );
 
 const FOCUS_SETTLE_MS = 900;
-const POPOVER = "absolute left-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-4rem)] rounded-lg border border-outline bg-surface p-3 text-xs text-ink-secondary shadow-lg";
 
 /** Frames an asset with what it connects to. Instant, so it respects reduced motion and leaves later panning alone. */
 function fitConnections(renderer: Sigma<SigmaNodeAttributes, SigmaEdgeAttributes>, graph: SigmaGraphOverviewModel["graph"], id: string) {
@@ -443,6 +442,7 @@ export function SigmaGraphOverview({
   }, [cameraOwner, cameraPersistenceEnabled, palette, frameRequestedNode]);
 
   const focused = selectedNodeId && model.graph.hasNode(selectedNodeId) ? selectedNodeId : null;
+  const { credentials, serverReferences, referenceNames, referenceServers } = model.summary;
   const neighbors = focused ? model.graph.neighbors(focused).filter((id) => id !== focused) : [];
 
   return (
@@ -465,27 +465,28 @@ export function SigmaGraphOverview({
         </span>
         {isBudgeted && <details className="relative">
           <summary className="cursor-pointer">Partial overview</summary>
-          <p className={POPOVER}>Only a subset fits on the map. Search or filter to inspect other assets.</p>
+          <p className="estate-popover">Only a subset fits on the map. Search or filter to inspect other assets.</p>
         </details>}
         <details className="relative">
           <summary className="cursor-pointer">Graph summary</summary>
-          <div className={POPOVER}>
+          <div className="estate-popover">
             <p>{model.summary.topRelationships.map(item => `${item.relationship.replace(/_/g, " ")}: ${item.count}`).join(" · ")}</p>
-            <p className="mt-2">{model.summary.findings.toLocaleString()} findings · {model.summary.criticalFindings.toLocaleString()} critical · {model.summary.credentials.toLocaleString()} credentials · {model.summary.tools.toLocaleString()} tools</p>
+            <p className="mt-2">{model.summary.findings.toLocaleString()} findings · {model.summary.criticalFindings.toLocaleString()} critical · {countLabel(credentials, "credential record")} · {model.summary.tools.toLocaleString()} tools</p>
+            {serverReferences > 0 && <p className="mt-2">{countLabel(serverReferences, "reference")} · {countLabel(referenceNames, "distinct name")} across {countLabel(referenceServers, "server")}. Each name counts once per server. References alone do not establish use or disclosure.</p>}
           </div>
         </details>
         <details ref={controlsRef} className="relative">
           <summary className="cursor-pointer">Map controls</summary>
-          <div className={POPOVER}>
+          <div className="estate-popover">
             <label className="flex flex-col gap-1">Find a displayed asset
-              <input value={assetQuery} onChange={(event) => setAssetQuery(event.target.value)} className="rounded border border-outline bg-background px-2 py-1 text-foreground" placeholder="Name or exact ID" />
+              <input value={assetQuery} onChange={(event) => setAssetQuery(event.target.value)} className="estate-input" placeholder="Name or exact ID" />
             </label>
             {assetQuery.trim() && <ul className="mt-2 max-h-36 overflow-y-auto">
               {model.overview.nodes.filter((node) => `${node.id} ${node.label}`.toLowerCase().includes(assetQuery.trim().toLowerCase())).slice(0, 10).map((node) => <li key={node.id}><button type="button" className="break-all py-1 text-left text-sky-700 dark:text-sky-300" onClick={() => selectDisplayedNode(node.id)}>{node.label} · {node.id}</button></li>)}
               <li className="mt-1 text-ink-tertiary">Up to 10 matches from displayed assets. Use graph search for broader coverage.</li>
             </ul>}
             <label className="mt-2 flex items-center gap-2">Group displayed assets by
-              <select aria-label="Map grouping" value={grouping} onChange={(event) => { enterScope(null); setGrouping(event.target.value as "type" | "environment"); }} className="rounded border border-outline bg-background px-2 py-1 text-foreground">
+              <select aria-label="Map grouping" value={grouping} onChange={(event) => { enterScope(null); setGrouping(event.target.value as "type" | "environment"); }} className="estate-input">
                 <option value="type">Asset type</option><option value="environment">Environment</option>
               </select>
             </label>
@@ -525,7 +526,7 @@ export function SigmaGraphOverview({
           aria-describedby="sigma-graph-overview-text"
           data-testid="sigma-graph-overview-canvas"
         />
-        {!focused && <p className="estate-purpose">Assets by {grouping === "type" ? "type" : "environment"} · Dashes connect related groups</p>}
+        {!focused && <p className="estate-purpose">Dots show assets{model.overview.topRisks.length > 0 && " · Pins rank risk"}{overviewConnections.length > 0 && " · Dashes link groups"}</p>}
         {!focused && <svg ref={groupEdgesRef} className="pointer-events-none absolute inset-0 h-full w-full text-ink-tertiary" aria-hidden="true">
           {overviewConnections.map(edge => <line key={`${edge.source}:${edge.target}`} stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.25" strokeDasharray="4 5"><title>{countLabel(edge.count, "recorded relationship")} between groups</title></line>)}
         </svg>}
@@ -537,8 +538,18 @@ export function SigmaGraphOverview({
             <span className="truncate">{risk.label}</span>
           </button>)}
         </div>
-        <div ref={groupLabelsRef} hidden={Boolean(focused)} className="pointer-events-none absolute inset-0 overflow-hidden">
-          {model.groups.map((group) => <button type="button" key={group.key} onClick={() => enterScope(group.key)} className="estate-group">{group.label.replace(/([a-z])([A-Z])/g, "$1 $2")}<span className="block text-ink-secondary">{group.count === group.loadedCount ? group.count.toLocaleString() : `${group.count.toLocaleString()} of ${group.loadedCount.toLocaleString()} shown`}</span></button>)}
+        <div ref={groupLabelsRef} hidden={Boolean(focused)} className="estate-groups">
+          {model.groups.map(group => {
+            const credential = grouping === "type" && group.label === "credential";
+            const refs = credential && serverReferences === credentials;
+            const label = credential ? (refs ? "Credentials" : "Credential records") : group.label.replace(/([a-z])([A-Z])/g, "$1 $2");
+            return <button type="button" key={group.key} onClick={() => enterScope(group.key)} className="estate-group">
+              {label}
+              <span className="block text-ink-secondary">{group.count !== group.loadedCount
+                ? `${group.count.toLocaleString()} of ${group.loadedCount.toLocaleString()} shown`
+                : refs ? `${countLabel(group.count, "ref")} · ${countLabel(referenceNames, "name")}` : group.count.toLocaleString()}</span>
+            </button>;
+          })}
         </div>
         {model.scopes.length > 0 && <details ref={scopeControlsRef} className="estate-scopes">
           <summary className="cursor-pointer">{grouping === "environment" ? "Environment groups" : "Asset types"} ({model.scopes.length})</summary>
@@ -555,12 +566,12 @@ export function SigmaGraphOverview({
           summary={model.summary}
         />
         {renderError && (
-          <div className="absolute inset-4 flex items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 dark:bg-red-950/30 p-4 text-sm text-red-800 dark:text-red-100">
+          <div className="estate-failure">
             WebGL renderer unavailable: {renderError}
           </div>
         )}
         <div className="estate-legend">
-          <details className="rounded-xl border border-outline bg-background/85 p-2 backdrop-blur">
+          <details className="estate-legend-box">
             <summary className="estate-key">
               Legend
             </summary>

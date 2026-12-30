@@ -101,6 +101,11 @@
 @media (width < 40rem) { .cluster-canvas { height: max(32rem, calc(100dvh - 16rem)); } }
 
 /* The estate overview shares one rank key between the risk list and the canvas. */
+.estate-popover { @apply absolute left-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-4rem)] rounded-lg border border-outline bg-surface p-3 text-xs text-ink-secondary shadow-lg; }
+@media (width < 48rem) {
+  .estate-toolbar details { position: static; }
+  .estate-popover { left: 0.5rem; }
+}
 .estate-toolbar { @apply relative z-20 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-outline bg-background/95 px-3 py-1.5 text-xs text-ink-secondary; }
 .estate-risks { @apply flex min-h-0 shrink-0 flex-col border-outline bg-surface max-sm:border-b sm:w-72 sm:border-r; }
 .estate-risks li + li { @apply border-t border-outline; }
@@ -119,6 +124,7 @@
 }
 .estate-pin { @apply pointer-events-auto absolute left-0 top-0 flex max-w-44 items-center gap-1.5 rounded-md border border-outline bg-surface py-0.5 pl-1 pr-2 text-left text-xs font-medium text-foreground shadow-sm; }
 .estate-pin:hover, .estate-pin[data-preview="true"] { outline: 2px solid var(--accent); }
+.estate-groups { @apply pointer-events-none absolute inset-0 overflow-hidden; }
 .estate-group { @apply pointer-events-auto absolute left-0 top-0 hidden max-w-36 rounded-md border border-outline bg-surface px-2 py-1 text-center text-xs font-semibold text-foreground first-letter:uppercase hover:bg-surface-elevated; }
 .estate-group span { font-weight: 400; }
 .estate-guide { @apply pointer-events-none absolute inset-x-0 bottom-0 border-t border-outline bg-background/95 px-3 py-1.5 text-xs text-ink-secondary; }
@@ -134,9 +140,10 @@
 .estate-legend { @apply pointer-events-auto absolute right-3 top-3 max-w-[min(30rem,calc(100vw-2rem))]; }
 .estate-stage { @apply relative min-h-[20rem] min-w-0 flex-1 bg-background; }
 .estate-title { @apply inline-flex w-fit shrink-0 items-center gap-1.5 text-xs font-semibold text-foreground; }
-.graph-lens-tab { @apply min-h-11 border-b-2 border-transparent px-1 text-sm font-medium text-ink-secondary hover:text-foreground max-sm:min-h-10 max-sm:text-xs; }
+.graph-tasks { @apply grid min-w-0 max-w-full grid-cols-[auto_auto_auto] items-center gap-x-5 max-sm:gap-x-1; }
+.graph-lens-tab { @apply min-h-10 border-b-2 border-transparent px-1 text-sm font-medium text-ink-secondary hover:text-foreground max-sm:min-h-10 max-sm:text-xs; }
 .graph-lens-tab[aria-current] { @apply text-foreground; border-color: var(--accent); }
-.graph-lens-hint { @apply ml-auto self-center text-xs text-ink-secondary max-lg:hidden; }
+.graph-lens-hint { @apply col-span-full pt-1 text-center text-xs leading-snug text-ink-secondary; }
 
 .estate-pin[data-compact="true"] { border: 0; border-radius: 50%; padding: 0; }
 .estate-pin[data-compact="true"] .truncate { @apply sr-only; }
@@ -154,4 +161,44 @@
 @container (width < 620px) {
   .estate-purpose { @apply top-auto bottom-7 bg-background/95 py-1; }
   .estate-guide { @apply border-0 py-1 text-center; }
+}
+
+.graph-explore-trigger { @apply inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-outline bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-muted; }
+.graph-explore-panel { @apply absolute inset-x-0 top-full z-30 mt-2 space-y-3 rounded-xl border border-outline bg-surface p-3 shadow-lg sm:inset-x-auto sm:right-0 sm:top-auto sm:w-[min(36rem,calc(100vw-2rem))]; }
+.graph-explore-trigger::-webkit-details-marker { display: none; }
+.estate-input { @apply rounded border border-outline bg-background px-2 py-1 text-foreground; }
+.estate-failure { @apply absolute inset-4 flex items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 dark:bg-red-950/30 p-4 text-sm text-red-800 dark:text-red-100; }
+.estate-legend-box { @apply rounded-xl border border-outline bg-background/85 p-2 backdrop-blur; }
+
+/* On a phone, place group counts above the plot so they never obscure the dots. */
+@media (width < 40rem) {
+  .estate-stage:has(.estate-groups:not([hidden]):not(:empty)) { margin-top: 3.5rem; }
+  .estate-groups:not([hidden]) {
+    @apply pointer-events-auto flex items-center gap-2 overflow-x-auto border-b border-outline px-2;
+    inset: auto 0 100%;
+    height: 3.5rem;
+  }
+  .estate-group {
+    position: static;
+    display: block !important;
+    transform: none !important;
+    flex: none;
+    max-width: 15rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .estate-risks ol { max-height: 7rem; }
+  /* Leave room for the task hint and snapshot notice without shrinking touch targets. */
+  #main-content > div:has(.graph-page-header) { padding-top: 0.5rem; }
+  .graph-page-header .graph-tasks { width: 100%; }
+  .graph-page-header > div:first-child > div:first-child:has(h1:only-child) { display: contents; }
+  .cluster-toolbar { column-gap: .5rem; }
+}
+
+/* In the path header the hint can share a row with the tabs on wide screens. */
+@media (width >= 75rem) {
+  #main-content > div:has(.investigation-navigation) { padding-top: 0.5rem; }
+  .graph-tasks:has(+ .investigation-navigation) { display: flex; flex-wrap: wrap; }
+  .graph-tasks:has(+ .investigation-navigation) .graph-lens-hint { padding-top: 0; }
 }

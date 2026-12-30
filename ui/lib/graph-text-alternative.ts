@@ -134,10 +134,10 @@ export function buildGraphTextAlternative(
 
   const drawn = `${model.nodes.length.toLocaleString()} nodes and ${model.edges.length.toLocaleString()} relationships`;
   const scope = `${summary.nodes.toLocaleString()} nodes and ${summary.edges.toLocaleString()} relationships`;
-  const headline =
-    summary.nodes === model.nodes.length && summary.edges === model.edges.length
-      ? `Graph of ${scope}. ${summary.findings.toLocaleString()} findings, of which ${summary.criticalFindings.toLocaleString()} critical; ${summary.credentials.toLocaleString()} credentials and ${summary.tools.toLocaleString()} tools.`
-      : `Graph of ${scope} in scope. The overview contains the highest-signal ${drawn}; ${model.omittedNodeCount.toLocaleString()} nodes and ${model.omittedEdgeCount.toLocaleString()} relationships are omitted from it. ${summary.findings.toLocaleString()} findings, of which ${summary.criticalFindings.toLocaleString()} critical; ${summary.credentials.toLocaleString()} credentials and ${summary.tools.toLocaleString()} tools.`;
+  const coverage = summary.nodes === model.nodes.length && summary.edges === model.edges.length
+    ? ""
+    : ` Showing ${drawn}. Omitted from the map — ${model.omittedNodeCount.toLocaleString()} nodes and ${model.omittedEdgeCount.toLocaleString()} relationships.`;
+  const headline = `Graph of ${scope}.${coverage} ${summary.findings.toLocaleString()} findings, of which ${summary.criticalFindings.toLocaleString()} critical. ${summary.credentials.toLocaleString()} credential records and ${summary.tools.toLocaleString()} tools.`;
 
   return {
     headline,
