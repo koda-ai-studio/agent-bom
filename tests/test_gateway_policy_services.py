@@ -204,3 +204,28 @@ async def test_policy_store_wait_yields_to_loop_and_preserves_tenant(monkeypatch
         postgres_common.reset_current_tenant(token)
     assert observed == [("tenant-a", True)]
     assert not decision.allowed and decision.policy_source == layer
+
+
+@pytest.mark.asyncio
+async def test_queued_policy_reads_have_a_fail_closed_deadline(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from agent_bom.api import gateway_relay_tool_policy as policy
+
+    gate = asyncio.Event()
+
+    async def queued(*args):
+        await gate.wait()
+        return True, "", ""
+
+    monkeypatch.setattr(policy, "_POLICY_READ_TIMEOUT", 0.05, raising=False)
+    monkeypatch.setattr(policy.asyncio, "to_thread", queued)
+    monkeypatch.setattr(policy, "emit_gateway_governance_event", AsyncMock())
+    decisions = [policy.ToolDecision("read", {}, True, "") for _ in range(8)]
+    ctx = SimpleNamespace(tenant_id="tenant-a", source_agent="agent", scoped_identity=None, upstream=SimpleNamespace(name="tools"))
+    runtime = SimpleNamespace(audit=AsyncMock())
+    await asyncio.wait_for(asyncio.gather(*(policy.apply_store_conditional_access(runtime, ctx, d) for d in decisions)), 1)
+    assert all(not d.allowed and d.policy_source == "conditional_access" for d in decisions)
+    assert runtime.audit.await_count == 8

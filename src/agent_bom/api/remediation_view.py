@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -23,14 +25,8 @@ class CurrentRemediationResponse(BaseModel):
     window: dict[str, Any] | None = None
 
 
-def remediation_finding_projection(row: dict[str, Any]) -> dict[str, Any]:
-    """Default-deny projection of the fields consumed by upgrade actions.
-
-    Avoid projecting full control records, graph context and asset attributes
-    for every finding. The retained fields pass through the same safe response
-    boundary as the full finding view; no unredacted values leave this module.
-    """
-    fields = {
+_UPGRADE_FIELDS = frozenset(
+    {
         "cve_id",
         "vulnerability_id",
         "suppressed",
@@ -58,7 +54,29 @@ def remediation_finding_projection(row: dict[str, Any]) -> dict[str, Any]:
         "soc2_tags",
         "cis_tags",
     }
-    projected = {key: row[key] for key in fields if key in row}
+)
+
+
+def remediation_projector() -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Reuse only identical upgrade inputs within one snapshot. Keep a slot for every source row."""
+    seen: dict[str, dict[str, Any]] = {}
+
+    def project(row: dict[str, Any]) -> dict[str, Any]:
+        if row.get("suppressed") or not (row.get("cve_id") or row.get("vulnerability_id")):
+            return {}
+        return remediation_finding_projection(row, seen=seen)
+
+    return project
+
+
+def remediation_finding_projection(row: dict[str, Any], *, seen: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Default-deny projection of the fields consumed by upgrade actions.
+
+    Avoid projecting full control records, graph context and asset attributes
+    for every finding. The retained fields pass through the same safe response
+    boundary as the full finding view; no unredacted values leave this module.
+    """
+    projected = {key: row[key] for key in _UPGRADE_FIELDS if key in row}
     qualified = [
         f"{metadata.slug}:{control}" for metadata in TAG_MAPPED_FRAMEWORKS for control in _strings(projected.get(metadata.tag_field))[:200]
     ]
@@ -77,6 +95,15 @@ def remediation_finding_projection(row: dict[str, Any]) -> dict[str, Any]:
             )
             if key in evidence
         }
+    key: str | None = None
+    if seen is not None:
+        try:
+            key = json.dumps(projected, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError, RecursionError):
+            # A non-JSON input cannot be reused. Still sanitize the row below.
+            key = None
+        if key is not None and key in seen:
+            return seen[key]
     payload = safe_finding_response_payload(projected)
     # Restore only sanitized, catalogued tags already present in this finding.
     # Upgrade actions consume legacy fields; the safe boundary retains the
@@ -85,7 +112,7 @@ def remediation_finding_projection(row: dict[str, Any]) -> dict[str, Any]:
     for tag in _strings(payload.pop("framework_tags", None)):
         framework, separator, control = tag.partition(":")
         metadata = resolve_framework_filter(framework) if separator else None
-        if metadata and metadata.tag_field in fields and control in metadata.catalog:
+        if metadata and metadata.tag_field in _UPGRADE_FIELDS and control in metadata.catalog:
             validated_tags.append(tag)
             tags = payload.setdefault(metadata.tag_field, [])
             if control not in tags:
@@ -95,11 +122,13 @@ def remediation_finding_projection(row: dict[str, Any]) -> dict[str, Any]:
     # Tier-A redaction drops these lists wholesale. Their entries are reference
     # names (env-var and tool names, as the agent detail and per-scan plan
     # already return), so restore only entries shaped like a name, never a value.
-    for key in ("exposed_credentials", "exposed_tools"):
-        if names := _reference_names(row.get(key)):
-            payload[key] = names
+    for field in ("exposed_credentials", "exposed_tools"):
+        if names := _reference_names(row.get(field)):
+            payload[field] = names
     if isinstance(evidence, dict) and isinstance(evidence.get("server_credentials"), list):
         payload.setdefault("evidence", {})["server_credentials"] = _reference_names(evidence["server_credentials"])
+    if seen is not None and key is not None and len(key) <= 4096 and len(seen) < 512:
+        seen[key] = payload
     return payload
 
 

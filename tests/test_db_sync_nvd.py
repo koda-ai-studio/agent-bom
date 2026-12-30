@@ -156,6 +156,10 @@ def test_sync_nvd_handles_api_error_gracefully() -> None:
             count = sync_nvd(conn, url="https://services.nvd.nist.gov/rest/json/cves/2.0", max_entries=10)
 
     assert count == 0
+    metadata = json.loads(conn.execute("SELECT metadata_json FROM sync_meta WHERE source='nvd'").fetchone()[0])
+    assert metadata["status"] == "partial"
+    assert metadata["sync_failed"] is True
+    assert metadata["failed_requests"] == 1
     # Severity should remain unknown — we didn't crash
     row = conn.execute("SELECT severity FROM vulns WHERE id = 'CVE-2024-99003'").fetchone()
     assert row["severity"] == "unknown"
@@ -186,3 +190,18 @@ def test_sync_nvd_merges_weaknesses_without_losing_existing_fields(with_score: b
         "max_entries": 1,
         "cap_hit": False,
     }
+
+
+def test_keyless_enrichment_failure_preserves_window_and_marks_feed_partial():
+    from agent_bom.db import sync
+    from agent_bom.db.sync_common import _read_sync_metadata, _update_sync_meta
+    from agent_bom.db.sync_nvd_window import NvdBudget
+
+    conn = _make_conn()
+    _insert_vuln(conn, "CVE-2024-99003")
+    _update_sync_meta(conn, "nvd", 2, {"status": "synced", "window_end": "preserved"})
+    with patch.object(sync, "sync_nvd_incremental", return_value=2), patch("agent_bom.http_client.fetch_json", side_effect=TimeoutError):
+        assert sync._sync_nvd_keyless(conn, None, 10, None, NvdBudget(None)) == 2
+    meta = _read_sync_metadata(conn, "nvd")
+    assert meta["status"] == "partial" and meta["window_end"] == "preserved"
+    assert meta["enrichment"]["failed_requests"] == 1

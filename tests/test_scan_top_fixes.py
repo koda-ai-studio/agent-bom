@@ -138,7 +138,7 @@ def test_top_risks_list_high_and_critical_reach_findings_first() -> None:
     lines = top_risk_lines(report)
     text = "\n".join(lines)
 
-    assert lines[0] == "Top risks (3 of 4 high or critical):"
+    assert lines[0] == "Top risks (3 of 4 high or critical non-CVE findings):"
     numbered = [line for line in lines if line[:3] in {"1. ", "2. ", "3. "}]
     assert numbered[0] == "1. CRITICAL MCP plaintext secret on postgres (agents: cursor, claude-desktop)"
     assert numbered[1] == f"2. HIGH {_REACH}", "each kind leads once first"
@@ -169,7 +169,7 @@ def test_reach_only_scan_still_ends_with_risks_and_a_next_step() -> None:
     print_top_fixes(con, report, report_path="agent-bom-report.html", scan_target="")
 
     out = buffer.getvalue()
-    assert "Top risks (1 of 1 high or critical):" in out
+    assert "Top risks (1 of 1 high or critical non-CVE findings):" in out
     assert "Top fixes (" not in out
     assert "Next: open agent-bom-report.html" in out
 

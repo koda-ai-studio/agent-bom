@@ -14,7 +14,7 @@ from rich.console import Console
 
 from agent_bom.cli._history_reload import blast_radius_cwe_ids, finding_cwe_index, finding_ownership_index, saved_coverage_receipts
 from agent_bom.compliance_coverage import blast_radius_tag_kwargs
-from agent_bom.output import print_diff
+from agent_bom.output import print_diff, report_diff
 from agent_bom.output.compliance_narrative import ACCEPTED_FRAMEWORK_SLUGS
 from agent_bom.output.report_packing import load_report_document
 
@@ -365,7 +365,7 @@ def diff_cmd(baseline: str, current: Optional[str], output_format: str, output: 
             output,
         )
     else:
-        print_diff(diff, quiet=quiet, console=console)
+        print_diff(diff, quiet=quiet, console=console, labels=report_diff.relationship_labels(current_data))
 
     if diff["summary"]["new_findings"] > 0 or diff.get("comparison", {}).get("status") == "unavailable":
         sys.exit(1)

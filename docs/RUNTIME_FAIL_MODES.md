@@ -254,6 +254,18 @@ answers faster on a hit, which reveals nothing to a caller who does not already
 hold it. The gateway runs key-store reads and verification in a worker thread,
 like the API middleware, so a cache miss never stalls the event loop.
 
+## Tool policy deadlines and containment
+
+The gateway waits up to one second per JIT, conditional access or drift store
+read, including queue time. Expired JIT and conditional access checks deny.
+Drift retains its configured warning or enforcement posture. Running database
+reads can outlive the wait. This deadline excludes audit and upstream latency.
+
+If containment returns 503, the fleet quarantine may already be active. Refresh
+and review the same identity and current revision before retrying the deny
+policy installation. Retest to verify the policy. A failed write never rolls
+back a fleet block.
+
 ## Conditional-access header authority
 
 Gateway transport authentication does not authorize a client to assert its own

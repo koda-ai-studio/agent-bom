@@ -43,7 +43,7 @@ from agent_bom.output.finding_views import (
     package_version,
     sanitize_output_text,
 )
-from agent_bom.output.report_diff import diff_summary_parts
+from agent_bom.output.report_diff import diff_summary_parts, relationship_line
 from agent_bom.security import sanitize_launch_command, sanitize_path_label
 
 
@@ -758,7 +758,7 @@ def print_export_hint(report: AIBOMReport) -> None:
 # ─── Diff Output ─────────────────────────────────────────────────────────────
 
 
-def print_diff(diff: dict, *, quiet: bool = False, console: Console | None = None) -> None:
+def print_diff(diff: dict, *, quiet: bool = False, console: Console | None = None, labels: dict[str, str] | None = None) -> None:
     """Print a human-readable diff between two scan reports."""
     console = console if console is not None else _console()
     baseline_ts = diff["baseline_generated_at"]
@@ -854,7 +854,7 @@ def print_diff(diff: dict, *, quiet: bool = False, console: Console | None = Non
     if isinstance(inventory_diff, dict) and inventory_diff.get("new_relationships"):
         console.print(f"  [cyan]New relationships ({len(inventory_diff['new_relationships'])}):[/cyan]")
         for relationship in inventory_diff["new_relationships"][:10]:
-            console.print(f"    [+] [dim]{relationship.get('from')} -[{relationship.get('type')}]-> {relationship.get('to')}[/dim]")
+            console.print(f"    [+] [dim]{escape(relationship_line(relationship, labels or {}))}[/dim]")
         console.print()
 
 

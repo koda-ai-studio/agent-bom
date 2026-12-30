@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from agent_bom import history
+from agent_bom.security import sanitize_text
+
 
 def diff_summary_parts(diff: dict) -> list[str]:
     summary = diff["summary"]
@@ -37,3 +40,21 @@ def diff_summary_parts(diff: dict) -> list[str]:
         if inv_summary.get(key):
             parts.append(f"[{style}]{inv_summary[key]} {label}[/{style}]")
     return parts
+
+
+def relationship_labels(report: dict) -> dict[str, str]:
+    """Use entity names for display without replacing stable IDs in exported diffs."""
+
+    snapshot = history._get_inventory_snapshot(report)
+    return {
+        str(item["id"]): str(item["name"])
+        for group in ("agents", "servers", "tools", "packages", "resources", "prompts")
+        for item in snapshot.get(group, [])
+        if isinstance(item, dict) and item.get("id") and item.get("name")
+    }
+
+
+def relationship_line(row: dict, labels: dict[str, str]) -> str:
+
+    source, target = str(row.get("from", "")), str(row.get("to", ""))
+    return sanitize_text(f"{labels.get(source, source)} -[{row.get('type')}]-> {labels.get(target, target)}", max_len=240)
