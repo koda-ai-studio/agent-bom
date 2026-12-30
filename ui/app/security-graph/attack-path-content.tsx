@@ -740,7 +740,8 @@ export default function AttackPathInvestigationContent() {
   return (
     <div className={captureMode ? "space-y-2" : "space-y-4"}>
       <InvestigationPageHeader
-        focus={focusLabel || (selectedScanId?.startsWith("current-estate:") ? "Current tenant estate" : "Selected scan snapshot")}
+        focus={focusLabel}
+        snapshot={selectedScanId?.startsWith("current-estate:") ? "Current tenant estate" : "Selected scan snapshot"}
         context={<FindingInvestigationContext compact />}
         pinned={pinnedNodeId ? graphNodeById.get(pinnedNodeId)?.label || "Selected asset" : null}
         steps={!captureMode ? (

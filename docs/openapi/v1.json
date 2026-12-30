@@ -14038,6 +14038,17 @@
             "title": "Agent Type",
             "type": "string"
           },
+          "attributed_findings": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributed Findings"
+          },
           "automation_settings": {
             "items": {
               "additionalProperties": true,

@@ -40,7 +40,7 @@ function agentRowKey(agent: Agent, index: number): string {
   return agent.canonical_id || `${agent.name}-${index}`;
 }
 
-function agentFindingCount(agent: Agent & { attributed_findings?: number }): number {
+function agentFindingCount(agent: Agent): number {
   if (typeof agent.attributed_findings === "number") return agent.attributed_findings;
   return agent.mcp_servers.reduce(
     (sum, server) => sum + server.packages.reduce((inner, pkg) => inner + ((pkg as { vulnerabilities?: unknown[] }).vulnerabilities?.length ?? 0), 0),

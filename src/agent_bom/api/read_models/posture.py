@@ -108,6 +108,8 @@ class DiscoveryProvenance(ReadModel):
 
 class DiscoveredAgent(ReadModel):
     name: str
+    # Distinct advisory/package pairs when agent-scoped evidence is available.
+    attributed_findings: int | None = None
     # The one resolved name every surface shows (recorded name, else the formatted id).
     display_name: str
     agent_type: str
