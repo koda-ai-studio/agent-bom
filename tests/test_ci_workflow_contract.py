@@ -363,6 +363,7 @@ def test_alpine_subset_checks_node_and_git_before_merge() -> None:
     step = next(step for step in job["steps"] if step.get("name") == "Run tests (musl)")
     subset = step["run"].split("else", 1)[1]
     assert "tests/test_commit_signing_workflow.py::test_signed_and_signed_off" in subset
+    assert "tests/test_ci_fuzz_build.py" in subset
     assert "tests/test_release_storefront_contract.py::test_capture_input_digest_matches_the_javascript_mirror" in subset
 
 
