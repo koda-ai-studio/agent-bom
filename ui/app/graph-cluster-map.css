@@ -189,7 +189,16 @@
     text-overflow: ellipsis;
   }
   .estate-risks ol { max-height: 7rem; }
+  /* Leave room for the task hint and snapshot notice without shrinking touch targets. */
+  #main-content > div:has(.graph-page-header) { padding-top: 0.5rem; }
   .graph-page-header .graph-tasks { width: 100%; }
   .graph-page-header > div:first-child > div:first-child:has(h1:only-child) { display: contents; }
   .cluster-toolbar { column-gap: .5rem; }
+}
+
+/* In the path header the hint can share a row with the tabs on wide screens. */
+@media (width >= 75rem) {
+  #main-content > div:has(.investigation-navigation) { padding-top: 0.5rem; }
+  .graph-tasks:has(+ .investigation-navigation) { display: flex; flex-wrap: wrap; }
+  .graph-tasks:has(+ .investigation-navigation) .graph-lens-hint { padding-top: 0; }
 }
