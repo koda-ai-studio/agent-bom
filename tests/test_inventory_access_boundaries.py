@@ -56,3 +56,10 @@ def test_foreign_iam_principals_are_not_members_of_collecting_account():
     assert membership == {(f"role:aws:{role}", f"account:aws:{local}")}
     assert graph.nodes[f"role:aws:{role}"].attributes["account_id"] == local
     assert graph.nodes[f"group:aws:{group}"].attributes["account_id"] == foreign
+
+
+def test_inventory_without_aws_grant_gaps_keeps_existing_receipt():
+    graph = build_unified_graph_from_report({"cloud_inventory": {"provider": "gcp", "project_id": "demo", "status": "ok"}})
+    receipt = graph.stats()["analysis_status"]["effective_permissions"]
+    assert "aws_resource_grants_unverified" not in receipt["reason_codes"]
+    assert "aws_principals_without_resource_grants" not in receipt["observed"]

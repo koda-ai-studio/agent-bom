@@ -521,7 +521,7 @@ class _PermissionDerivation:
             limits=self.limits,
             observed={
                 "principal_count": len(self.principals),
-                "aws_principals_without_resource_grants": unverified,
+                **({"aws_principals_without_resource_grants": unverified} if unverified else {}),
                 "edge_visits": self.budget.visits,
                 "incomplete_principals": self.budget.incomplete,
                 "has_permission_edges": self.edges_added,
