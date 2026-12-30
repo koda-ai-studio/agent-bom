@@ -25,7 +25,7 @@ export function InvestigationExploreMenu({ question, onQuestion, onBlastRadius, 
   return (
     <>
       <GraphLensSwitcher variant="compact" scanId={scanId || undefined} />
-      <details className="investigation-navigation group sm:relative">
+      <details name="investigation-tools" className="investigation-navigation group sm:relative">
         <summary className="graph-explore-trigger">
           Explore &amp; evidence <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" aria-hidden="true" />
         </summary>

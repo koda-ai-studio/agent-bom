@@ -18,7 +18,8 @@ pytest.importorskip("fastapi", reason="fastapi not installed")
 from fastapi.testclient import TestClient
 
 import agent_bom.api.routes.discovery as discovery
-from agent_bom.api.agent_findings import agent_scoped_blast_rows
+from agent_bom.api.agent_findings import agent_scoped_blast_rows, attach_attributed_counts
+from agent_bom.api.agents_listing import agent_metrics
 from agent_bom.api.models import JobStatus, ScanJob, ScanRequest
 from agent_bom.api.server import app
 from agent_bom.api.store import InMemoryJobStore
@@ -176,3 +177,20 @@ def test_fold_is_deterministic_and_does_not_mutate_inputs() -> None:
     assert len(folded) == 1
     assert folded[0]["severity"] == "high"
     assert folded[0]["risk_score"] == 6.0
+
+
+def test_agent_list_counts_match_detail_by_identity(shared_estate):
+    client = TestClient(app)
+    response = client.get("/v1/agents").json()
+    assert response["agents"]
+    for agent in response["agents"]:
+        detail = client.get("/v1/agents/" + agent["canonical_id"]).json()
+        assert agent["attributed_findings"] == detail["summary"]["total_vulnerabilities"] == 2
+
+
+def test_package_only_findings_survive_missing_attribution() -> None:
+    agent = _agent("A", "agent-a", "KEY_A", "tool-a")
+    agent["mcp_servers"][0]["packages"] = [{"name": "pkg", "vulnerabilities": [{"id": "CVE-2023-32681"}]}]
+    attach_attributed_counts([agent], lambda _: [])
+    assert agent_metrics(agent)["findings"] == 1
+    assert "attributed_findings" not in agent

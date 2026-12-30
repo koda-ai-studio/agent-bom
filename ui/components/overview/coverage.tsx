@@ -6,7 +6,8 @@ ServiceId
 } from "@/lib/api-types";
 import { ArrowRight, Bot, Bug, Cloud, CodeXml, Database, Info, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, type ElementType } from "react";
+import { api } from "@/lib/api";
+import { useEffect, useId, useState, type ElementType } from "react";
 import { OverviewCockpitProps } from "./shared";
 
 export const COVERAGE_SEVERITY_BANDS: { key: keyof OverviewCoverageLane["severity"]; label: string }[] = [
@@ -56,6 +57,36 @@ export function missingLaneSource(
     return null;
   }
   return RUN_SCAN;
+}
+
+function VulnerabilityIssues({ lane, expanded }: { lane: OverviewCoverageLane; expanded: boolean }) {
+  const [count, setCount] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setCount(null);
+    // Read the same grouped facet as Findings. Posture severity bands count
+    // occurrences and remain available only in the expanded breakdown.
+    void Promise.resolve().then(() => api.listFindings({
+      groupOccurrences: true, includeFacets: true, limit: 1, approximateTotal: true,
+    })).then(result => {
+      const total = result.facets?.lane?.vulnerabilities;
+      if (!active) return;
+      const prefix = result.lane_counts_approximate ? "≈" : "";
+      setCount(typeof total === "number" && Number.isSafeInteger(total) && total >= 0
+        ? `${prefix}${total.toLocaleString()} ${total === 1 ? "issue" : "issues"}` : "Count unavailable");
+    }).catch(() => { if (active) setCount("Count unavailable"); });
+    return () => { active = false; };
+  }, [lane]);
+  return <Link href="/findings?lane=vulnerabilities" data-testid="coverage-lane-vuln"
+    className="min-w-0 rounded-md border-b border-outline px-2 py-3 text-sm font-semibold hover:bg-surface-muted">
+    <span className="flex flex-wrap items-center gap-2">
+      <Bug className="h-4 w-4" />Vulnerability management
+      <span className="ml-auto tabular-nums">{count ?? "Loading issues…"}</span>
+    </span>
+    {expanded && <span className="mt-1 block text-xs font-normal text-ink-secondary">
+      {lane.count_exact === false ? "Partial occurrence counts" : "Occurrences"} · {COVERAGE_SEVERITY_BANDS.map(b => `${b.label} ${lane.severity[b.key]}`).join(" · ")}
+    </span>}
+  </Link>;
 }
 
 export function SecurityCoverageLanes({
@@ -122,6 +153,9 @@ export function SecurityCoverageLanes({
                 </Link>
               </div>
             );
+          }
+          if (lane.domain === "vuln" && known && total > 0) {
+            return <VulnerabilityIssues key={lane.domain} lane={lane} expanded={showSeverity} />;
           }
           return (
             <Link

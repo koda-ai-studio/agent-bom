@@ -2,6 +2,7 @@
 @import "./connections.css";
 @import "./graph-card-text.css";
 @import "./form-fields.css";
+@import "./fleet-gateway.css";
 @import "./graph-motion.css";
 @import "./graph-cluster-map.css";
 @import "./graph-provider-mark.css";
@@ -722,7 +723,6 @@ body {
 .agents-flow-controls { @apply !rounded-lg !border-[color:var(--border-subtle)] !bg-[color:var(--surface-muted)] [&>button]:!border-[color:var(--border-subtle)] [&>button]:!bg-[color:var(--surface-elevated)] [&>button]:!text-[color:var(--text-secondary)]; }
 .agents-section-chip { @apply rounded border border-[color:var(--border-subtle)] bg-[color:var(--surface-muted)]/60 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[color:var(--text-secondary)]; }
 .agents-mono-chip { @apply rounded border border-[color:var(--border-subtle)] bg-[color:var(--surface)] px-1.5 py-0.5 font-mono text-[color:var(--text-secondary)]; }
-.agents-info-callout { @apply flex items-start gap-2 rounded-lg border border-[color:var(--accent-border)] bg-[color:var(--accent-soft)] px-3 py-2 text-xs leading-5 text-[color:var(--text-secondary)]; }
 .agents-flow-header { @apply absolute inset-x-0 top-0 z-10 flex items-center justify-between border-b border-[color:var(--border-subtle)] bg-[color:var(--surface)]/90 px-4 py-3 backdrop-blur-sm; }
 .agents-flow-export { @apply flex items-center gap-1 rounded border border-[color:var(--border-subtle)] px-2 py-1 text-xs text-[color:var(--text-secondary)] hover:text-[color:var(--foreground)]; }
 .agents-status-chip { @apply rounded border border-emerald-800 bg-emerald-950/60 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-emerald-300; }
@@ -732,7 +732,6 @@ body {
 .agents-scan-action { @apply flex items-center gap-2 rounded-lg bg-[color:var(--accent)] px-4 py-2 text-sm font-medium text-[color:var(--accent-contrast)] transition-colors hover:bg-[color:var(--accent-strong)]; }
 .agents-section-label { @apply flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--text-tertiary)]; }
 .agents-row-button { @apply flex w-full items-center justify-between px-4 py-3 transition-colors hover:bg-[color:var(--surface-elevated)]/50; }
-.agents-icon-button { @apply shrink-0 rounded p-0.5 text-[color:var(--text-tertiary)] transition-colors hover:text-[color:var(--foreground)]; }
 .agents-back-link-sm { @apply mb-2 flex items-center gap-1 text-sm text-[color:var(--text-tertiary)] hover:text-[color:var(--text-secondary)]; }
 .agents-sticky-header { @apply sticky top-0 z-10 border-b border-[color:var(--border-subtle)] bg-[color:var(--surface)]/80 backdrop-blur-sm; }
 .agents-search-icon { @apply pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--text-tertiary)]; }

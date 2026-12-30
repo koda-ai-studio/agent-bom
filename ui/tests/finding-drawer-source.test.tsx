@@ -97,6 +97,7 @@ it.each(["infra/main.tf", undefined, "/private/host/infra/main.tf", "../outside/
 it("shows the finding's own remediation guidance as the next action", async () => {
   const guidance = "Broker credentials through a short-lived token issuer instead of exposing them to the agent.";
   render(<FindingDrawer vuln={{ ...base, remediation_items: [{ package: "agent", ecosystem: "agent", current_version: "", fixed_version: null, action: "review", command: null, verify_command: null, references: [], risk_narrative: guidance }] }} triage={undefined} triageBusy={false} onTriageDecision={vi.fn()} onClose={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Remediate" }).className).toContain("var(--accent-contrast)");
   await userEvent.setup().click(screen.getByRole("button", { name: "Remediate" }));
   expect(screen.getByText(guidance)).toBeVisible();
   expect(screen.queryByText("Review the evidence and determine the appropriate fix.")).not.toBeInTheDocument();

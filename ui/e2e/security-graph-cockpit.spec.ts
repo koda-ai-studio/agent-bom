@@ -2078,7 +2078,9 @@ for (const theme of ["light", "dark"] as const) {
       completeness: { complete: true },
     } }));
     await page.goto(`/security-graph?scan=${scanId}&lens=attack-path`);
+    await page.getByText("Review steps", { exact: true }).click();
     await page.getByTestId("investigation-step-strip").getByRole("button", { name: /Impact/ }).click();
+    await expect(page.getByTestId("investigation-step-strip")).toBeHidden();
     await expect(page.getByRole("region", { name: "Path impact" })).toContainText("3 assets exposed to this finding");
     await expect(page.getByRole("link", { name: "Explore exposed assets" })).toHaveAttribute("href", /direction=reverse/);
     await page.screenshot({ path: testInfo.outputPath(`path-impact-${theme}.png`), fullPage: true });

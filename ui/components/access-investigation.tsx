@@ -68,8 +68,8 @@ function Investigation({ tenant, scan, initial }: { tenant: string | undefined; 
   }
 
   return <main className={s.workspace}>
-    <div className={s.line}>
-      <h1 className="text-lg font-semibold">Investigation</h1>
+    <div className="investigation-heading">
+      <h1>Investigation</h1>
       <GraphLensSwitcher scanId={page?.scan_id || scanId}/>
       <button onClick={() => { update({ ...selection, cursors: [] }); pin(undefined); reload(refresh+1); }}>Refresh inventory</button>
     </div>

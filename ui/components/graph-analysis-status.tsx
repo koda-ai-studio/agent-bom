@@ -132,5 +132,8 @@ export function GraphAnalysisStatusBanner({
 /** Above a populated path queue: a capped, skipped or failed analysis must not read as the complete list. */
 export function PathQueueAnalysisNotice({ status }: { status?: GraphAnalysisStatus | undefined }) {
   if (!status || status.status === "complete" || status.status === "not_recorded") return null;
-  return <div data-testid="path-queue-analysis-notice"><GraphAnalysisStatusBanner status={status} /></div>;
+  return <details data-testid="path-queue-analysis-notice" className="w-fit text-xs">
+    <summary className="cursor-pointer"><GraphAnalysisStatusBanner status={status} compact /></summary>
+    <div className="mt-2"><GraphAnalysisStatusBanner status={status} /></div>
+  </details>;
 }

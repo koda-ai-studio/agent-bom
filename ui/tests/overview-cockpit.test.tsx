@@ -127,7 +127,8 @@ describe("OverviewCockpit", () => {
     expect(within(results).getByText("Controls failed").nextElementSibling).toHaveTextContent("1");
     expect(within(results).getByText("Controls need review").nextElementSibling).toHaveTextContent("0");
     expect(screen.getByText("50% pass rate")).toBeVisible();
-    const assessment = screen.getByText("Assessment: 2/12 framework control entries evaluated (17%)");
+    expect(screen.getByTestId("overview-compliance-pass-context")).toHaveTextContent("2 of 12 controls assessed (17%)");
+    const assessment = screen.getByText("How assessment coverage is counted");
     expect(assessment).toBeVisible();
     expect(assessment.closest("details")).not.toHaveAttribute("open");
     await user.click(assessment);

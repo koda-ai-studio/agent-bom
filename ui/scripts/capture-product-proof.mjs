@@ -187,6 +187,7 @@ function buildFindingFacets(findings) {
     severity,
     status: { open: total, resolved: 0 },
     domain: { cspm: 0, vuln: total, aspm: 0, dspm: 0, aispm: 0 },
+    lane: { vulnerabilities: new Set(findings.map(item => item.canonical_id)).size },
     freshness: { last_24_hours: total, last_7_days: 0, last_30_days: 0, older: 0, unavailable: 0 },
     reachability: { reachable: 0, unreachable: 0, unassessed: total },
     exploit_intelligence: { kev_and_epss: 0, kev_only: 0, epss_only: 0, unavailable: total },
@@ -2880,6 +2881,8 @@ async function captureWorkflows(newCapturePage) {
     const postureTab = dashboardPage.getByRole("tab", { name: "Posture", exact: true });
     await expect(postureTab).toHaveAttribute("aria-selected", "true");
     await dashboardPage.getByRole("tabpanel", { name: "Posture", exact: true }).waitFor({ state: "visible" });
+    const issues = new Set(buildBlastRadius().map(item => item.vulnerability_id)).size;
+    await expect(dashboardPage.getByTestId("coverage-lane-vuln")).toContainText(`${issues} issues`);
   };
   const postureAssertions = {
     expectedText: [/Posture score/i, /Open issues/i, /Top risks/i, /Assets & coverage/i],

@@ -196,9 +196,16 @@
   .cluster-toolbar { column-gap: .5rem; }
 }
 
-/* In the path header the hint can share a row with the tabs on wide screens. */
-@media (width >= 75rem) {
-  #main-content > div:has(.investigation-navigation) { padding-top: 0.5rem; }
-  .graph-tasks:has(+ .investigation-navigation) { display: flex; flex-wrap: wrap; }
-  .graph-tasks:has(+ .investigation-navigation) .graph-lens-hint { padding-top: 0; }
+
+.investigation-heading {
+  @apply relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2;
+}
+.investigation-heading > h1 { @apply shrink-0 text-lg font-semibold text-foreground max-sm:sr-only; }
+.investigation-heading .graph-tasks { @apply mr-auto shrink-0; }
+.investigation-heading .graph-lens-hint { @apply sr-only; }
+#main-content:has(.investigation-heading) > div:has(.investigation-heading) { padding-top: .5rem; }
+.graph-page-header:has(.investigation-heading) { padding: 0; }
+@media (width < 40rem) {
+  .investigation-heading .graph-tasks { width: 100%; }
+  .investigation-heading > details { position: static; }
 }

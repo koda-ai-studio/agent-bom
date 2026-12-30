@@ -84,6 +84,7 @@ it("does not join edges across source scans or through ambiguous IDs", () => {
   const generation = "b".repeat(32);
   Object.assign(graph,{scan_id:"current-estate:"+generation, snapshot_generation:generation, projection_source_scan_ids:["s","t"]});
   graph.edges[0]!.source_scan_id = "t";
+  expect(accessPaths(graph, "bucket", true, "Access", snapshotTime).crossScan).toBe(true);
   const paths = () => accessPaths(graph, "bucket", true, "Access", snapshotTime).paths;
   expect(paths().filter(p => p.length === 2)).toHaveLength(1);
   graph.nodes.push({...graph.nodes[1]!,label:"other account"});

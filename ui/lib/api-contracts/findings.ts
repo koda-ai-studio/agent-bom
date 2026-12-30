@@ -199,6 +199,8 @@ export interface FindingTriageVexResponse {
 export type AgentStatus = "configured" | "installed-not-configured";
 
 export interface Agent {
+  /** Distinct advisory/package pairs when agent-scoped evidence is available. */
+  attributed_findings?: number | null;
   canonical_id?: string;
   stable_id?: string;
   name: string;

@@ -740,7 +740,8 @@ export default function AttackPathInvestigationContent() {
   return (
     <div className={captureMode ? "space-y-2" : "space-y-4"}>
       <InvestigationPageHeader
-        focus={focusLabel || (selectedScanId?.startsWith("current-estate:") ? "Current tenant estate" : "Selected scan snapshot")}
+        focus={focusLabel}
+        snapshot={selectedScanId?.startsWith("current-estate:") ? "Current tenant estate" : "Selected scan snapshot"}
         context={<FindingInvestigationContext compact />}
         pinned={pinnedNodeId ? graphNodeById.get(pinnedNodeId)?.label || "Selected asset" : null}
         steps={!captureMode ? (
@@ -759,7 +760,6 @@ export default function AttackPathInvestigationContent() {
           />
         }
       />
-      <GraphRemediationPriorities view={fixFirstView} scanId={graphData?.scan_id || selectedScanId} />
       <InvestigationNotices
         question={Boolean(requestedQuestion)}
         sharedPathMissing={Boolean(requestedSelectedPath && graphData && !allAttackPaths.some(path => attackPathKey(path) === requestedSelectedPath))}
@@ -826,7 +826,6 @@ export default function AttackPathInvestigationContent() {
           coverageNotice={
             loadingFixFirst ? "Ranked paths are ready; fix guidance is still loading."
               : fixFirstLoadError ? "Ranked paths are ready; fix guidance is temporarily unavailable."
-                : pathQueueCounts.truncated ? "More paths are available. Open paths and filters to load the next page."
                   : selectedCampaign ? `Filtered to ${selectedCampaign.crown_jewel_label || selectedCampaign.crown_jewel}.`
                     : undefined
           }
@@ -933,6 +932,7 @@ export default function AttackPathInvestigationContent() {
         />
       )}
 
+      <GraphRemediationPriorities view={fixFirstView} scanId={graphData?.scan_id || selectedScanId} />
       <InvestigationTools
         scope={
         <div className="space-y-4">
