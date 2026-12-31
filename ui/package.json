@@ -60,7 +60,7 @@
       "typescript": "$typescript"
     },
     "minimatch": "11.0.31",
-    "glob": "15.0.5",
+    "glob": "15.0.14",
     "picomatch": "$picomatch"
   },
   "devDependencies": {
