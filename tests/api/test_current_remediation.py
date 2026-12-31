@@ -101,10 +101,11 @@ def test_current_remediation_requires_finding_read_scope(monkeypatch):
         configure_api(api_key=None)
 
 
-def test_remediation_reads_retained_jobs_once_and_does_not_query_graph(scan_store, monkeypatch):  # noqa: F811
+def test_remediation_skips_full_job_reads_on_sqlite_and_does_not_query_graph(scan_store, monkeypatch):  # noqa: F811
     from unittest.mock import Mock
 
     from agent_bom.api import finding_page_read
+    from agent_bom.api.store import SQLiteJobStore
 
     row = pushed(8, scope="v1:" + "a" * 64)
     template = row.result["findings"][0]
@@ -129,7 +130,7 @@ def test_remediation_reads_retained_jobs_once_and_does_not_query_graph(scan_stor
         response = client.get("/v1/findings/remediation")
         assert response.status_code == 200
         assert response.json()["source_findings"] == 1001
-        assert reads.call_count == 1
+        assert reads.call_count == (0 if isinstance(scan_store, SQLiteJobStore) else 1)
         assert graph_reads.call_count == 0
     scan_store.put(pushed(9, scope="v1:" + "a" * 64, empty=True))
     assert _plan()["source_findings"] == 0
