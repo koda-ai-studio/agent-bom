@@ -257,7 +257,7 @@ export function KeyLifecyclePanel({
         <div className="rounded-2xl border border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <div>
-              <p className="text-sm font-semibold text-[color:var(--status-success)]">{issuedSecret.title}</p>
+              <p className="text-sm font-semibold text-status-success">{issuedSecret.title}</p>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">{issuedSecret.detail}</p>
               <p className="mt-2 text-xs text-[var(--text-tertiary)]">This raw key is shown once. Store it securely before you close this panel.</p>
             </div>
@@ -265,7 +265,7 @@ export function KeyLifecyclePanel({
               onClick={() => void copyIssuedSecret()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-secondary)] transition hover:bg-[var(--surface-elevated)]"
             >
-              {copied ? <CheckCircle2 className="h-4 w-4 text-[color:var(--status-success)]" /> : <Copy className="h-4 w-4" />}
+              {copied ? <CheckCircle2 className="h-4 w-4 text-status-success" /> : <Copy className="h-4 w-4" />}
               {copied ? "Copied" : "Copy raw key"}
             </button>
           </div>

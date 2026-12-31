@@ -384,7 +384,7 @@ function ActivityPage() {
                     </td>
                     <td className="py-1.5 px-3">
                       {q.is_agent_query ? (
-                        <span className="px-2 py-0.5 rounded text-xs bg-[color:var(--status-success-bg)] text-[color:var(--status-success)] border border-[color:var(--status-success-border)]">
+                        <span className="px-2 py-0.5 rounded text-xs tone-success border">
                           {q.agent_pattern}
                         </span>
                       ) : (
@@ -424,10 +424,10 @@ function ActivityPage() {
  */
 function SourceStrip({ sources }: { sources: ActivitySource[] }) {
   const tone: Record<string, string> = {
-    active: "text-[color:var(--status-success)] bg-[color:var(--status-success-bg)] border-[color:var(--status-success-border)]",
+    active: "tone-success",
     empty: "text-[var(--text-secondary)] bg-[var(--surface-elevated)] border-[var(--border-subtle)]",
     not_configured: "text-[color:var(--severity-medium)] bg-[color:var(--severity-medium-bg)] border-[color:var(--severity-medium-border)]",
-    unavailable: "text-[color:var(--severity-critical)] bg-[color:var(--severity-critical-bg)] border-[color:var(--severity-critical-border)]",
+    unavailable: "tone-critical",
   };
   const label: Record<string, string> = {
     active: "active",
@@ -478,9 +478,9 @@ function StatCard({
 function StatusBadge({ status }: { status: string }) {
   const color =
     status === "SUCCESS"
-      ? "text-[color:var(--status-success)] bg-[color:var(--status-success-bg)] border-[color:var(--status-success-border)]"
+      ? "tone-success"
       : status === "FAIL" || status === "FAILED"
-        ? "text-[color:var(--severity-critical)] bg-[color:var(--severity-critical-bg)] border-[color:var(--severity-critical-border)]"
+        ? "tone-critical"
         : "text-[var(--text-secondary)] bg-[var(--surface-elevated)] border-[var(--border-subtle)]";
 
   return (

@@ -38,7 +38,7 @@ function AgentDetails({ data }: { data: LineageNodeData }) {
         className={`text-xs px-2 py-1 rounded border font-mono ${
           data.agentStatus === "installed-not-configured"
             ? "border-[color:var(--severity-medium-border)] bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)]"
-            : "border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] text-[color:var(--status-success)]"
+            : "tone-success"
         }`}
       >
         {data.agentStatus === "installed-not-configured"

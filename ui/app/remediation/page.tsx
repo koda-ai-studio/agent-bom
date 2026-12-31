@@ -172,7 +172,7 @@ function NarrativeRow({
             {item.severity}
           </span>
           {item.is_kev && (
-            <span className="ml-1.5 text-xs font-mono bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] text-[color:var(--severity-critical)] rounded px-1.5 py-0.5">
+            <span className="ml-1.5 text-xs font-mono tone-critical border rounded px-1.5 py-0.5">
               KEV
             </span>
           )}
@@ -181,7 +181,7 @@ function NarrativeRow({
         {/* Fix target */}
         <td className="px-4 py-3 text-xs">
           {item.fixed_version ? (
-            <span className="font-mono text-[color:var(--status-success)]">{item.fixed_version}</span>
+            <span className="font-mono text-status-success">{item.fixed_version}</span>
           ) : (
             <span className="text-ink-tertiary">N/A</span>
           )}
@@ -323,7 +323,7 @@ function NarrativeRow({
                 {item.command ? (
                   <div className="rounded-xl border border-outline bg-[var(--background)] px-3 py-3">
                     <div className="text-[11px] uppercase tracking-[0.18em] text-ink-tertiary">Recommended command</div>
-                    <code className="mt-2 block whitespace-pre-wrap font-mono text-xs leading-6 text-[color:var(--status-success)]">
+                    <code className="mt-2 block whitespace-pre-wrap font-mono text-xs leading-6 text-status-success">
                       {item.command}
                     </code>
                   </div>
@@ -535,17 +535,17 @@ function RemediationPage() {
     {
       key: "critical",
       label: `Critical (${counts.critical.toLocaleString()})`,
-      color: "text-[color:var(--severity-critical)]",
+      color: "text-severity-critical",
     },
     {
       key: "high",
       label: `High (${counts.high.toLocaleString()})`,
-      color: "text-[color:var(--severity-high)]",
+      color: "text-severity-high",
     },
     {
       key: "medium",
       label: `Medium (${counts.medium.toLocaleString()})`,
-      color: "text-[color:var(--status-warn)]",
+      color: "text-status-warn",
     },
     { key: "low", label: `Low (${counts.low.toLocaleString()})`, color: "text-blue-800 dark:text-blue-400" },
   ];
@@ -630,7 +630,7 @@ function RemediationPage() {
       {/* Error */}
       {!loading && error && (
         <div className="text-center py-12 border border-dashed border-outline rounded-xl">
-          <p className="text-[color:var(--severity-critical)] text-sm mb-3">{error}</p>
+          <p className="text-severity-critical text-sm mb-3">{error}</p>
           <button
             onClick={load}
             className="px-3 py-1.5 bg-surface-elevated hover:bg-surface-muted border border-outline text-ink-secondary text-sm rounded-lg transition-colors"
@@ -702,7 +702,7 @@ function RemediationPage() {
                   onClick={() => setFixableOnly((v) => !v)}
                   className={`px-3 py-1 text-xs font-medium rounded-md border transition-colors ${
                     fixableOnly
-                      ? "text-[color:var(--status-success)] border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)]"
+                      ? "tone-success"
                       : "text-ink-tertiary border-outline hover:border-outline hover:text-ink-secondary"
                   }`}
                 >

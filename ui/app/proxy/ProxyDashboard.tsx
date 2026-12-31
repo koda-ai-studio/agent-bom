@@ -219,7 +219,7 @@ export default function ProxyDashboard() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         {!embedded ? <div>
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-            <Shield className="w-6 h-6 text-[color:var(--status-success)]" />
+            <Shield className="w-6 h-6 text-status-success" />
             Proxy Dashboard
           </h1>
           <p className="text-[var(--text-secondary)] text-sm mt-1">
@@ -230,8 +230,8 @@ export default function ProxyDashboard() {
           <div className="flex items-center gap-1.5 text-xs">
             {wsConnected ? (
               <>
-                <Wifi className="w-3.5 h-3.5 text-[color:var(--status-success)]" />
-                <span className="text-[color:var(--status-success)]">{liveTransport ? "Live transport" : "Connected"}</span>
+                <Wifi className="w-3.5 h-3.5 text-status-success" />
+                <span className="text-status-success">{liveTransport ? "Live transport" : "Connected"}</span>
               </>
             ) : (
               <>
@@ -266,7 +266,7 @@ export default function ProxyDashboard() {
       {error && !loading && (
         <div className="text-center py-10 border border-dashed border-red-900/50 rounded-xl space-y-3">
           <AlertTriangle className="w-8 h-8 text-red-500 mx-auto" />
-          <p className="text-[color:var(--severity-critical)] text-sm">Failed to load proxy data</p>
+          <p className="text-severity-critical text-sm">Failed to load proxy data</p>
           <p className="text-[var(--text-tertiary)] text-xs">{error}</p>
           <button
             onClick={load}
@@ -317,19 +317,19 @@ export default function ProxyDashboard() {
               label="Tool Calls"
               value={totalCalls.toLocaleString()}
               icon={Zap}
-              color="text-[color:var(--status-success)]"
+              color="text-status-success"
             />
             <StatCard
               label="Blocked"
               value={totalBlocked.toLocaleString()}
               icon={Ban}
-              color="text-[color:var(--severity-critical)]"
+              color="text-severity-critical"
             />
             <StatCard
               label="Alerts (60s)"
               value={String(alertCount)}
               icon={ShieldAlert}
-              color="text-[color:var(--severity-high)]"
+              color="text-severity-high"
             />
             <StatCard
               label="P95 Latency"

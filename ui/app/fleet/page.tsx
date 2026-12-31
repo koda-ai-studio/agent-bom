@@ -63,8 +63,8 @@ const STATE_LABELS: Record<FleetLifecycleState, string> = {
 const STATE_COLORS: Record<FleetLifecycleState, string> = {
   discovered: "bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]",
   pending_review: "bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)] border-[color:var(--severity-medium-border)]",
-  approved: "bg-[color:var(--status-success-bg)] text-[color:var(--status-success)] border-[color:var(--status-success-border)]",
-  quarantined: "bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)]",
+  approved: "tone-success",
+  quarantined: "tone-critical",
   decommissioned: "bg-[var(--surface)] text-[var(--text-tertiary)] border-[var(--border-subtle)]",
 };
 
@@ -85,9 +85,9 @@ function trustColor(score: number): string {
 }
 
 function trustTextColor(score: number): string {
-  if (score >= 80) return "text-[color:var(--status-success)]";
-  if (score >= 50) return "text-[color:var(--status-warn)]";
-  return "text-[color:var(--severity-critical)]";
+  if (score >= 80) return "text-status-success";
+  if (score >= 50) return "text-status-warn";
+  return "text-severity-critical";
 }
 
 // ─── Page ───────────────────────────────────────────────────────────────────
@@ -236,7 +236,7 @@ export default function FleetPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-            <Users className="w-6 h-6 text-[color:var(--status-success)]" />
+            <Users className="w-6 h-6 text-status-success" />
             Fleet
           </h1>
           <p className="text-[var(--text-secondary)] text-sm mt-1">
@@ -330,7 +330,7 @@ export default function FleetPage() {
       {error && !loading && (
         <div className="text-center py-16 border border-dashed border-red-900/50 rounded-xl">
           <AlertTriangle className="w-8 h-8 text-red-500 mx-auto mb-3" />
-          <p className="text-[color:var(--severity-critical)] text-sm">Failed to load fleet data</p>
+          <p className="text-severity-critical text-sm">Failed to load fleet data</p>
           <p className="text-[var(--text-tertiary)] text-xs mt-1">{error}</p>
         </div>
       )}
@@ -406,10 +406,10 @@ export default function FleetPage() {
                       <span className="flex items-center gap-1"><Server className="w-3 h-3" />{agent.server_count}</span>
                       <span className="flex items-center gap-1"><Package className="w-3 h-3" />{agent.package_count}</span>
                       {agent.credential_count > 0 && (
-                        <span className="flex items-center gap-1 text-[color:var(--status-warn)]"><KeyRound className="w-3 h-3" />{agent.credential_count}</span>
+                        <span className="flex items-center gap-1 text-status-warn"><KeyRound className="w-3 h-3" />{agent.credential_count}</span>
                       )}
                       {agent.vuln_count > 0 && (
-                        <span className="flex items-center gap-1 text-[color:var(--severity-critical)]"><Bug className="w-3 h-3" />{agent.vuln_count}</span>
+                        <span className="flex items-center gap-1 text-severity-critical"><Bug className="w-3 h-3" />{agent.vuln_count}</span>
                       )}
                     </div>
                   </div>
@@ -558,7 +558,7 @@ export default function FleetPage() {
           </div>
           <div className="flex items-center gap-4">
             <span className="text-xs text-[var(--text-secondary)]">
-              <span className="font-mono text-[color:var(--status-warn)]">{belowThresholdCount}</span> agents below threshold
+              <span className="font-mono text-status-warn">{belowThresholdCount}</span> agents below threshold
             </span>
           </div>
         </div>

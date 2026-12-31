@@ -222,7 +222,7 @@ function TracesPageContent() {
                 </p>
               ) : result.flagged.length === 0 ? (
                 <div className="rounded-2xl border border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] px-4 py-3">
-                  <div className="flex items-center gap-2 text-sm text-[color:var(--status-success)]">
+                  <div className="flex items-center gap-2 text-sm text-status-success">
                     <CheckCircle2 className="h-4 w-4" />
                     No matches to known vulnerable assets were returned for this payload. Scan coverage and completeness are not established by this result.
                   </div>
@@ -268,7 +268,7 @@ function TracesPageContent() {
                             <span
                               className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium capitalize ${
                                 flagged.severity === "high"
-                                  ? "border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)]"
+                                  ? "tone-critical"
                                   : "border-[color:var(--severity-medium-border)] bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)]"
                               }`}
                             >

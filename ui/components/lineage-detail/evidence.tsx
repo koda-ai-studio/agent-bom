@@ -22,7 +22,7 @@ export function EvidenceTierBadge({
 
   if (tier === "safe_to_store") {
     return (
-      <div className="flex items-center gap-1.5 rounded border border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] px-2 py-1 text-[10px] font-mono text-[color:var(--status-success)]">
+      <div className="flex items-center gap-1.5 rounded border tone-success px-2 py-1 text-[10px] font-mono">
         <Lock className="w-3 h-3" />
         <span>Safe to store</span>
       </div>
@@ -81,7 +81,7 @@ export function RuntimeEvidenceBadge({
     },
     runtime_blocked: {
       text: "Runtime blocked path",
-      className: "border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)]",
+      className: "tone-critical",
     },
   };
   const chip = labels[tier];

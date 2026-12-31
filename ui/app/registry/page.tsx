@@ -32,9 +32,9 @@ const REGISTRY_PAGE_SIZE = 25;
 
 function riskColor(risk: string) {
   switch (risk) {
-    case "high": return "text-[color:var(--severity-critical)] bg-[color:var(--severity-critical-bg)] border-[color:var(--severity-critical-border)]";
+    case "high": return "tone-critical";
     case "medium": return "text-[color:var(--severity-medium)] bg-[color:var(--severity-medium-bg)] border-[color:var(--severity-medium-border)]";
-    case "low": return "text-[color:var(--status-success)] bg-[color:var(--status-success-bg)] border-[color:var(--status-success-border)]";
+    case "low": return "tone-success";
     default: return "text-[color:var(--text-secondary)] bg-[color:var(--surface-elevated)] border-[color:var(--border-subtle)]";
   }
 }
@@ -179,7 +179,7 @@ function RegistryDetail({ serverId }: { serverId: string }) {
             {server.risk_level} capability
           </span>
           {server.verified && (
-            <span className="text-[11px] px-1.5 py-0.5 rounded border font-mono border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] text-[color:var(--status-success)]">
+            <span className="text-[11px] px-1.5 py-0.5 rounded border font-mono tone-success">
               verified
             </span>
           )}

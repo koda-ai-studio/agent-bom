@@ -151,7 +151,7 @@ export function TraceExplorerPanel({ agent, scanId }: { agent?: string | undefin
               <span
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-full border ${
                   span.verdict === "blocked"
-                    ? "border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)]"
+                    ? "tone-critical"
                     : "border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950 text-sky-800 dark:text-sky-300"
                 }`}
               >
@@ -215,7 +215,7 @@ export function TraceExplorerPanel({ agent, scanId }: { agent?: string | undefin
             <div className="flex flex-wrap gap-2">
               <span className={`rounded border px-2 py-0.5 text-xs uppercase ${
                 selectedSpan.verdict === "blocked"
-                  ? "border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)]"
+                  ? "tone-critical"
                   : "border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950 text-sky-800 dark:text-sky-300"
               }`}>
                 {selectedSpan.verdict}

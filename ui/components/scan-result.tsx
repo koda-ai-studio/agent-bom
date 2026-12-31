@@ -237,7 +237,7 @@ export function ScanResultView({ id }: { id: string }) {
 
       {/* Error */}
       {job?.status === "failed" && (
-        <div className="bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] rounded-xl p-4 text-sm text-[color:var(--severity-critical)]">
+        <div className="tone-critical border rounded-xl p-4 text-sm">
           <strong>Scan failed:</strong> {job.error ?? "Unknown error"}
         </div>
       )}
@@ -408,7 +408,7 @@ export function ScanResultView({ id }: { id: string }) {
                       {agent.status === "installed-not-configured" ? (
                         <span className="text-[10px] font-mono bg-[color:var(--severity-medium-bg)] border border-[color:var(--severity-medium-border)] text-[color:var(--severity-medium)] rounded px-1.5 py-0.5">not configured</span>
                       ) : (
-                        <span className="text-[10px] font-mono bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success)] rounded px-1.5 py-0.5">configured</span>
+                        <span className="text-[10px] font-mono tone-success border rounded px-1.5 py-0.5">configured</span>
                       )}
                     </div>
                     <span className="text-xs text-ink-tertiary">{agent.source}</span>
@@ -425,8 +425,8 @@ export function ScanResultView({ id }: { id: string }) {
                               <span
                                 key={k}
                                 className={`text-xs font-mono px-2 py-0.5 rounded ${
-                                  hasCrit ? "bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] text-[color:var(--severity-critical)]"
-                                  : hasHigh ? "bg-[color:var(--severity-high-bg)] border border-[color:var(--severity-high-border)] text-[color:var(--severity-high)]"
+                                  hasCrit ? "tone-critical border"
+                                  : hasHigh ? "bg-[color:var(--severity-high-bg)] border border-[color:var(--severity-high-border)] text-severity-high"
                                   : "bg-surface-elevated border border-outline text-ink-secondary"
                                 }`}
                               >
@@ -682,8 +682,8 @@ function EvidenceMetric({
 }
 
 function JobStatusBadge({ status, streaming }: { status: string; streaming: boolean }) {
-  if (status === "done") return <span className="text-xs bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success)] rounded-full px-2 py-0.5 font-mono">done</span>;
-  if (status === "failed") return <span className="text-xs bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] text-[color:var(--severity-critical)] rounded-full px-2 py-0.5 font-mono">failed</span>;
+  if (status === "done") return <span className="text-xs tone-success border rounded-full px-2 py-0.5 font-mono">done</span>;
+  if (status === "failed") return <span className="text-xs tone-critical border rounded-full px-2 py-0.5 font-mono">failed</span>;
   if (status === "running" || streaming) return (
     <span className="text-xs bg-[color:var(--severity-medium-bg)] border border-[color:var(--severity-medium-border)] text-[color:var(--severity-medium)] rounded-full px-2 py-0.5 font-mono flex items-center gap-1">
       <Loader2 className="w-3 h-3 animate-spin" /> running
@@ -704,7 +704,7 @@ function BlastRadiusCard({ blast }: { blast: BlastRadius }) {
           <div className="flex items-center gap-3 mb-1">
             <SeverityBadge severity={blast.severity} />
             {blast.cisa_kev && (
-              <span className="text-xs bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] text-[color:var(--severity-critical)] rounded px-2 py-0.5 font-mono font-semibold">CISA KEV</span>
+              <span className="text-xs tone-critical border rounded px-2 py-0.5 font-mono font-semibold">CISA KEV</span>
             )}
           </div>
           <h3 className="font-mono font-semibold text-foreground">{blast.vulnerability_id}</h3>
@@ -773,7 +773,7 @@ function RemediationPlan({ items }: { items: RemediationItem[] }) {
                   <span className="text-ink-tertiary">&rarr;</span>
                   <span className="text-xs text-emerald-400 font-mono font-semibold">{item.fixed_version}</span>
                   <span className={`text-xs font-medium px-2 py-0.5 rounded border ${severityColor(item.severity)}`}>{item.severity}</span>
-                  {item.is_kev && <span className="text-xs font-mono bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] text-[color:var(--severity-critical)] rounded px-1.5 py-0.5">KEV</span>}
+                  {item.is_kev && <span className="text-xs font-mono tone-critical border rounded px-1.5 py-0.5">KEV</span>}
                 </div>
                 <p className="text-xs text-ink-tertiary mt-0.5">Clears {item.vulnerabilities.length} vuln{item.vulnerabilities.length !== 1 ? "s" : ""} · {item.ecosystem}</p>
               </div>
@@ -820,7 +820,7 @@ function RemediationPlan({ items }: { items: RemediationItem[] }) {
 
 function ImpactBox({ label, items, pct, color }: { label: string; items: string[]; pct: number; color: "emerald" | "yellow" | "blue" }) {
   const colors = {
-    emerald: { bg: "bg-[color:var(--status-success-bg)]", border: "border-[color:var(--status-success-border)]", text: "text-[color:var(--status-success)]", bar: "bg-emerald-500" },
+    emerald: { bg: "bg-[color:var(--status-success-bg)]", border: "border-[color:var(--status-success-border)]", text: "text-status-success", bar: "bg-emerald-500" },
     yellow: { bg: "bg-[color:var(--severity-medium-bg)]", border: "border-[color:var(--severity-medium-border)]", text: "text-[color:var(--severity-medium)]", bar: "bg-yellow-500" },
     blue: { bg: "bg-blue-50 dark:bg-blue-950/30", border: "border-blue-300 dark:border-blue-900/50", text: "text-blue-800 dark:text-blue-400", bar: "bg-blue-500" },
   };
