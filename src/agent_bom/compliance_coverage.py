@@ -406,6 +406,19 @@ def _normalize_framework_ident(value: str) -> str:
     return _FRAMEWORK_IDENT_RE.sub("", value.strip().lower())
 
 
+def _framework_lookup() -> dict[str, ComplianceFrameworkMetadata]:
+    """Index the static catalog once, preserving first-match precedence for aliases."""
+    lookup: dict[str, ComplianceFrameworkMetadata] = {}
+    for meta in TAG_MAPPED_FRAMEWORKS:
+        for name in (meta.slug, meta.output_key, meta.tag_field.removesuffix("_tags")):
+            if key := _normalize_framework_ident(name):
+                lookup.setdefault(key, meta)
+    return lookup
+
+
+_FRAMEWORK_LOOKUP = _framework_lookup()
+
+
 def resolve_framework_filter(value: str) -> ComplianceFrameworkMetadata | None:
     """Resolve a UI/API framework identifier to its tag-mapped metadata.
 
@@ -417,18 +430,7 @@ def resolve_framework_filter(value: str) -> ComplianceFrameworkMetadata | None:
     normalized. Returns ``None`` for an unrecognized identifier so the caller
     can return an honest empty result rather than raising.
     """
-    key = _normalize_framework_ident(value)
-    if not key:
-        return None
-    for meta in TAG_MAPPED_FRAMEWORKS:
-        candidates = {
-            _normalize_framework_ident(meta.slug),
-            _normalize_framework_ident(meta.output_key),
-            _normalize_framework_ident(meta.tag_field.removesuffix("_tags")),
-        }
-        if key in candidates:
-            return meta
-    return None
+    return _FRAMEWORK_LOOKUP.get(_normalize_framework_ident(value))
 
 
 # Mirrors the checks registered in ``cloud.aisvs_benchmark``; kept as data here so

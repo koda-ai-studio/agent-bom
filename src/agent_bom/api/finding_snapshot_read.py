@@ -76,6 +76,7 @@ def current_findings_snapshot(
     reachability: str | None = None,
     triage: str | None = None,
     project_graph_reachability: bool = True,
+    include_inventory: bool = True,
     row_projection: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     lane: str | None = None,
     fix: str | None = None,
@@ -84,6 +85,8 @@ def current_findings_snapshot(
 
     Uses the same merged scan + current-ingest keyset stream as GET /v1/findings.
     A bound hit is explicit partial evidence, never a complete snapshot.
+    Projection-only readers may omit report inventory. The occurrence stream,
+    warnings and bounds are identical regardless of that choice.
     """
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
@@ -131,27 +134,15 @@ def current_findings_snapshot(
         if not cursor:
             break
 
-    return _snapshot_response(request, rows, scan_id, first_total, first_metadata, cursor, max_findings, warnings)
-
-
-def _snapshot_response(
-    request: Request,
-    rows: list[dict[str, Any]],
-    scan_id: str | None,
-    first_total: int | None,
-    first_metadata: dict[str, Any] | None,
-    cursor: str | None,
-    max_findings: int,
-    warnings: list[str],
-) -> dict[str, Any]:
-    """Attach current-job coverage to the bounded finding stream."""
     tenant_id = _tenant_id(request)
-    retained_jobs = _completed_jobs_for_tenant(tenant_id)
-    jobs = (
-        current_scan_jobs(retained_jobs, since=None, scan_id=scan_id)
-        if scan_id
-        else _finding_snapshot_jobs(retained_jobs, since=None, require_authoritative_evidence=True)[0]
-    )
+    jobs = None
+    if include_inventory:
+        retained_jobs = _completed_jobs_for_tenant(tenant_id)
+        jobs = (
+            current_scan_jobs(retained_jobs, since=None, scan_id=scan_id)
+            if scan_id
+            else _finding_snapshot_jobs(retained_jobs, since=None, require_authoritative_evidence=True)[0]
+        )
     return snapshot_envelope(
         tenant_id=tenant_id,
         rows=rows,

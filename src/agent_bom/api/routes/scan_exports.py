@@ -190,6 +190,7 @@ async def get_current_remediation(request: Request) -> CurrentRemediationRespons
         max_findings=10_000,
         window_days=None,
         project_graph_reachability=False,
+        include_inventory=False,
         row_projection=remediation_projector(),
     )
     window = time_window.window_metadata(time_window.normalize_window_days(None))

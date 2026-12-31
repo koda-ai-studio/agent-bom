@@ -58,3 +58,24 @@ def test_shared_cve_on_another_package_or_agent_does_not_mark_the_row() -> None:
 def test_row_without_package_or_agents_stays_unknown() -> None:
     rows = [{"id": "x", "cve_id": _CVE}]
     assert project_attack_path_reachability(rows, [_path("agent-1", "svc-a")]) == 0
+
+
+def test_explicit_finding_ids_skip_unrelated_paths_but_keep_legacy_fallback(monkeypatch):
+    from unittest.mock import Mock
+
+    from agent_bom.api import finding_reachability as reach
+
+    paths = [_path("agent-1", "svc-a") for _ in range(40)]
+    for i, path in enumerate(paths):
+        path.finding_ids = [f"other-{i}"]
+    paths.append(_path("agent-1", "svc-a"))
+    matched = Mock(wraps=reach._keys_match_row)
+    monkeypatch.setattr(reach, "_keys_match_row", matched)
+    assert project_attack_path_reachability([_row()], paths) == 1
+    assert matched.call_count == 1
+    anonymous = _row()
+    anonymous.pop("id")
+    assert project_attack_path_reachability([anonymous], paths[:-1]) == 1
+    exact = _row()
+    exact["id"] = "other-2"
+    assert project_attack_path_reachability([exact], paths[:-1]) == 1

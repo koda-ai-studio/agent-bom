@@ -297,3 +297,20 @@ def test_remediation_cache_key_failure_still_sanitizes_each_row(monkeypatch):
     assert project(row) == expected
     assert project(row) == expected
     assert redact.call_count == 2
+
+
+@pytest.mark.parametrize(("route", "field"), [("remediation", "source_findings"), ("context-summary", "count")])
+def test_projection_only_reads_do_not_load_inventory_for_metadata(scan_store, monkeypatch, route, field):  # noqa: F811
+    from unittest.mock import Mock
+
+    from agent_bom.api import finding_snapshot_read
+
+    scan_store.put(pushed(8, scope="v1:" + "a" * 64))
+    inventory = Mock(wraps=finding_snapshot_read._completed_jobs_for_tenant)
+    monkeypatch.setattr(finding_snapshot_read, "_completed_jobs_for_tenant", inventory)
+    with TestClient(app) as client:
+        for tenant, expected in [("history-tenant", 1), ("another-tenant", 0)]:
+            response = client.get(f"/v1/findings/{route}", headers=proxy_headers(role="analyst", tenant=tenant))
+            assert response.status_code == 200
+            assert response.json()[field] == expected
+    inventory.assert_not_called()

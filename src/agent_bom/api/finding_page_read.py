@@ -40,7 +40,7 @@ from agent_bom.api.storage.finding_materialized import group_id_for_key
 from agent_bom.api.stores import _get_graph_store
 from agent_bom.core.estate_read_boundary import estate_read_boundary
 from agent_bom.core.severity import severity_rank
-from agent_bom.security import sanitize_error, sanitize_text
+from agent_bom.security import sanitize_error, sanitize_text, sanitize_text_memo
 
 # Importing the reader surface registers its bounded graph-commit warm-up.
 __all__ = ["_finding_reachability_prewarm"]
@@ -434,7 +434,8 @@ def _finding_group_page(
     if not groups:
         return [], None
     projected, freshness = _reachability_page(groups, warnings, tenant_id=tenant_id, scan_id=scan_id)
-    return [_serialize_finding_group(group) for group in projected], freshness
+    with sanitize_text_memo():
+        return [_serialize_finding_group(group) for group in projected], freshness
 
 
 def _reachability_page(

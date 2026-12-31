@@ -290,3 +290,16 @@ def test_route_scoped_first_page_reports_an_exact_total() -> None:
     assert paged["total"] == 2
     assert paged["count_metadata"]["total_kind"] == "exact"
     assert "total_approximate" not in paged
+
+
+def test_framework_filter_normalizes_only_the_query_per_lookup(monkeypatch):
+    from unittest.mock import Mock
+
+    from agent_bom import compliance_coverage as coverage
+
+    normalize = Mock(wraps=coverage._normalize_framework_ident)
+    monkeypatch.setattr(coverage, "_normalize_framework_ident", normalize)
+    for meta in coverage.TAG_MAPPED_FRAMEWORKS:
+        for name in (meta.slug, meta.output_key, meta.tag_field.removesuffix("_tags")):
+            assert resolve_framework_filter(name) is meta
+    assert normalize.call_count == 3 * len(coverage.TAG_MAPPED_FRAMEWORKS)

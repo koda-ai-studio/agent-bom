@@ -101,3 +101,43 @@ def test_single_version_group_title_keeps_its_version():
     rows = [{**_row(f"a{i}", None, None, f"pkg:a{i}"), "package": "ws@8.17.0", "title": "CVE-2024-37890: ws@8.17.0"} for i in range(3)]
     public = _serialize_finding_group(_group_occurrence_rows(rows)[0])
     assert public["title"] == "CVE-2024-37890: ws@8.17.0"
+
+
+def test_occurrence_projection_keeps_public_fields_without_processing_control_mappings(monkeypatch):
+    from agent_bom import finding_scope
+    from agent_bom.api.finding_list_helpers import _finding_occurrence_summary, _serialize_finding_group
+
+    rows = [_row(str(i), ["worker"], ["server"], "pkg:a") for i in range(3)]
+    for row in rows:
+        row.update(
+            controls=[{"framework": "test", "control": "A"}] * 100,
+            framework_tags=["test:A"],
+            status="open",
+            lifecycle_status="reopened",
+            owner="operator@example.invalid",
+            asset={"asset_type": "package", "name": "demo", "private": "hidden"},
+            graph_reachable=True,
+            graph_min_hop_distance=2,
+            graph_reachable_from_agents=["agent:worker"],
+        )
+    rows[1].update(suppressed=True, graph_reachable_from_agents=[], graph_reachable_from=["workload:a"])
+    rows[2].update(
+        graph_reachable_from_agents=[],
+        asset={"asset_type": "iac_resource", "name": "/private/work/main.tf"},
+        evidence={"line_number": 17, "details": "hidden"},
+    )
+    expected = [_finding_occurrence_summary(finding_scope.safe_finding_response_payload(row)) for row in rows]
+    mapped = []
+    project = finding_scope._safe_control_projection
+
+    def record(value):
+        if value:
+            mapped.append(len(value))
+        return project(value)
+
+    monkeypatch.setattr(finding_scope, "_safe_control_projection", record)
+    group = _serialize_finding_group(_group_occurrence_rows(rows)[0])
+    assert group["occurrences"] == expected
+    assert [item.get("graph_reachable") for item in expected] == [True, True, None]
+    assert expected[2]["asset"]["name"] == "main.tf:17"
+    assert len(mapped) == 1  # Only the representative can include mappings.
