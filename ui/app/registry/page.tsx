@@ -179,7 +179,7 @@ function RegistryDetail({ serverId }: { serverId: string }) {
             {server.risk_level} capability
           </span>
           {server.verified && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded border font-mono border-emerald-800 bg-emerald-950 text-emerald-400">
+            <span className="text-[11px] px-1.5 py-0.5 rounded border font-mono border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] text-[color:var(--status-success)]">
               verified
             </span>
           )}
@@ -544,7 +544,7 @@ function RegistryList() {
                   <td className="px-4 py-3 font-mono text-xs text-[color:var(--text-secondary)]">{server.latest_version ?? "—"}</td>
                   <td className="px-4 py-3">
                     <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
+                      className={`text-[11px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
                       title={server.risk_justification ?? "Capability risk from tools, credentials, and category."}
                     >
                       {server.risk_level}
@@ -580,7 +580,7 @@ function RegistryList() {
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
+                    className={`text-[11px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
                     title={server.risk_justification ?? "Capability risk"}
                   >
                     {server.risk_level}
@@ -595,7 +595,7 @@ function RegistryList() {
               )}
 
               {/* Stats row */}
-              <div className="flex items-center gap-3 text-[10px] text-[color:var(--text-tertiary)]">
+              <div className="flex items-center gap-3 text-[11px] text-[color:var(--text-tertiary)]">
                 {server.packages && server.packages.length > 0 && (
                   <span className="flex items-center gap-0.5">
                     <Package className="w-2.5 h-2.5" /> {server.packages[0]!.ecosystem}

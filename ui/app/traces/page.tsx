@@ -221,8 +221,8 @@ function TracesPageContent() {
                   No tool-call evidence was parsed. Check the span names and tool attributes; this is not a clean security verdict.
                 </p>
               ) : result.flagged.length === 0 ? (
-                <div className="rounded-2xl border border-emerald-900/40 bg-emerald-950/20 px-4 py-3">
-                  <div className="flex items-center gap-2 text-sm text-emerald-400">
+                <div className="rounded-2xl border border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] px-4 py-3">
+                  <div className="flex items-center gap-2 text-sm text-[color:var(--status-success)]">
                     <CheckCircle2 className="h-4 w-4" />
                     No matches to known vulnerable assets were returned for this payload. Scan coverage and completeness are not established by this result.
                   </div>

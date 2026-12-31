@@ -55,6 +55,14 @@ describe("scope preview navigation", () => {
     expect(investigate).not.toHaveBeenCalled();
   });
 
+  it("says how many estate issues sit outside the shown scope, and nothing when it holds them all", () => {
+    const estate = { issue_count: 1926, severity_counts: { critical: 336, high: 790 } };
+    const { rerender } = render(<GraphScopeOverview items={[root, ...children]} edges={edges} onDrill={vi.fn()} onInvestigate={vi.fn()} estateIssueBasis={estate} />);
+    expect(screen.getByTestId("graph-preview-scope-counts")).toHaveTextContent("1,923 open issues · 3 of 1,926 issues are outside this org (none critical or high)");
+    rerender(<GraphScopeOverview items={[root, ...children]} edges={edges} onDrill={vi.fn()} onInvestigate={vi.fn()} estateIssueBasis={{ ...estate, issue_count: 1923 }} />);
+    expect(screen.getByTestId("graph-preview-scope-counts")).not.toHaveTextContent("outside");
+  });
+
   it("does not manufacture an issue count when an older response has no issue total", () => {
     const unknown = { ...root, aggregate: { ...root.aggregate, issue_count: undefined } };
     render(<GraphScopeOverview items={[unknown, ...children]} edges={edges} onDrill={vi.fn()} onInvestigate={vi.fn()} />);

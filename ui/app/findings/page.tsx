@@ -14,6 +14,7 @@ import { PageLaneHeader } from "@/components/page-lane";
 import { PaginationBar } from "@/components/pagination-bar";
 import { PageEmptyState,PageLoadingState } from "@/components/states/page-state";
 import { useDeepLinkFinding } from "@/hooks/use-deep-link-finding";
+import { useListPageSize } from "@/hooks/use-narrow-viewport";
 import {
 api,
 type FindingTriageDecision,
@@ -210,7 +211,7 @@ function FindingsPage() {
   const [hasMoreFindings, setHasMoreFindings] = useState(false);
   const [nextFindingsCursor, setNextFindingsCursor] = useState("");
   const [pageCursors, setPageCursors] = useState<string[]>([""]);
-  const PAGE_SIZE = 25;
+  const pageSize = useListPageSize();
   // Advanced-filter popover (scope / domain / cloud scope) — kept behind a
   // single "Filters (n)" control so the primary toolbar stays compact.
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -531,8 +532,8 @@ function FindingsPage() {
           ...signals.query,
           ...(lane !== "all" ? { lane } : {}),
           sort: serverFindingsSort(sortKey),
-          limit: PAGE_SIZE,
-          ...(!currentCursor ? { offset: (page - 1) * PAGE_SIZE } : {}),
+          limit: pageSize,
+          ...(!currentCursor ? { offset: (page - 1) * pageSize } : {}),
           ...(currentCursor ? { cursor: currentCursor } : {}),
           approximateTotal: true,
           groupOccurrences: true,
@@ -581,7 +582,7 @@ function FindingsPage() {
     reachabilityFilter,
     pathContextFilter, triageFilter, statusFilter,
     frameworkFilter, controlFilter, lane, issueTypeFilter,
-    signals, windowDays, sortKey, pageCursors, readAttempt,
+    signals, windowDays, sortKey, pageCursors, readAttempt, pageSize,
   ]);
 
   function handleSort(field: SortKey) {
@@ -599,7 +600,7 @@ function FindingsPage() {
 
   const displayed = vulns;
 
-  // Reset page when filters change
+  // Reset page when filters or the page size change
   useEffect(() => {
     setPage(1);
     setPageCursors((existing) =>
@@ -626,11 +627,12 @@ function FindingsPage() {
     frameworkFilter,
     controlFilter,
     windowDays,
+    pageSize,
   ]);
 
   const totalPages = findingsTotal == null
     ? null
-    : Math.max(1, Math.ceil(findingsTotal / PAGE_SIZE));
+    : Math.max(1, Math.ceil(findingsTotal / pageSize));
   const selectedVuln = useMemo(
     () =>
       displayed.find((vuln) => vulnRowKey(vuln) === selectedId || vuln.id === selectedId) ??

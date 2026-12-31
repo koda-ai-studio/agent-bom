@@ -18,6 +18,7 @@ import { GraphProviderMark } from "@/components/graph-provider-mark";
 
 import { GraphAgentConnections } from "@/components/graph-agent-connections";
 import { GraphScopeFindings } from "@/components/graph-scope-findings";
+import { scopeEstateComparison } from "@/lib/graph-issue-labels";
 import type { GraphRollupContainer } from "@/lib/api-types";
 
 type Props = ComponentProps<typeof GraphRollupDecisionSurface> & {
@@ -46,6 +47,7 @@ export function GraphScopeOverview(props: Props) {
   const originalUnavailable = useCallback(() => setUnavailable(unavailableRoot), [unavailableRoot]);
   if (!preview || props.edges.length < 3) return <GraphRollupDecisionSurface {...props} />;
   const scope = preview.root;
+  const estateComparison = scopeEstateComparison(scope, props.estateIssueBasis);
   const originalConnections = scope.entity_type === "agent" && props.scanId && props.onInspectNode && unavailable !== scope.id;
   const contextIds = new Set(preview.edges.filter(edge => edge.data?.supportingContext).flatMap(edge => [edge.source, edge.target]).filter(id => id !== scope.id));
   const ordered = narrow ? [...preview.nodes].sort((a, b) => Number(contextIds.has(a.id)) - Number(contextIds.has(b.id))) : preview.nodes;
@@ -84,6 +86,7 @@ export function GraphScopeOverview(props: Props) {
       {scope.has_children && <p data-testid="graph-preview-scope-counts">
         {scope.aggregate.descendant_count.toLocaleString()} contained nodes · {scope.direct_child_count.toLocaleString()} direct children
         {typeof scope.aggregate.issue_count === "number" && <> · {scope.aggregate.issue_count.toLocaleString()} open {scope.aggregate.issue_count === 1 ? "issue" : "issues"}</>}
+        {estateComparison && <> · {estateComparison}</>}
       </p>}
 
         <span>{preview.shownRelationships} of {preview.availableRelationships} loaded relationships for this scope{props.completeness?.truncated ? " · partial inventory" : ""}</span>

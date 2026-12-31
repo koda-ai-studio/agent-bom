@@ -208,7 +208,7 @@ export function ActivityEventStream({
             <span
               className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
                 liveGateway
-                  ? "border-emerald-800 bg-emerald-950 text-emerald-400"
+                  ? "border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] text-[color:var(--status-success)]"
                   : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)]"
               }`}
             >

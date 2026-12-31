@@ -408,7 +408,7 @@ export function ScanResultView({ id }: { id: string }) {
                       {agent.status === "installed-not-configured" ? (
                         <span className="text-[10px] font-mono bg-[color:var(--severity-medium-bg)] border border-[color:var(--severity-medium-border)] text-[color:var(--severity-medium)] rounded px-1.5 py-0.5">not configured</span>
                       ) : (
-                        <span className="text-[10px] font-mono bg-emerald-950 border border-emerald-800 text-emerald-400 rounded px-1.5 py-0.5">configured</span>
+                        <span className="text-[10px] font-mono bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success)] rounded px-1.5 py-0.5">configured</span>
                       )}
                     </div>
                     <span className="text-xs text-ink-tertiary">{agent.source}</span>
@@ -682,7 +682,7 @@ function EvidenceMetric({
 }
 
 function JobStatusBadge({ status, streaming }: { status: string; streaming: boolean }) {
-  if (status === "done") return <span className="text-xs bg-emerald-950 border border-emerald-900 text-emerald-400 rounded-full px-2 py-0.5 font-mono">done</span>;
+  if (status === "done") return <span className="text-xs bg-[color:var(--status-success-bg)] border border-[color:var(--status-success-border)] text-[color:var(--status-success)] rounded-full px-2 py-0.5 font-mono">done</span>;
   if (status === "failed") return <span className="text-xs bg-[color:var(--severity-critical-bg)] border border-[color:var(--severity-critical-border)] text-[color:var(--severity-critical)] rounded-full px-2 py-0.5 font-mono">failed</span>;
   if (status === "running" || streaming) return (
     <span className="text-xs bg-[color:var(--severity-medium-bg)] border border-[color:var(--severity-medium-border)] text-[color:var(--severity-medium)] rounded-full px-2 py-0.5 font-mono flex items-center gap-1">
@@ -820,9 +820,9 @@ function RemediationPlan({ items }: { items: RemediationItem[] }) {
 
 function ImpactBox({ label, items, pct, color }: { label: string; items: string[]; pct: number; color: "emerald" | "yellow" | "blue" }) {
   const colors = {
-    emerald: { bg: "bg-emerald-950/30", border: "border-emerald-900/50", text: "text-emerald-400", bar: "bg-emerald-500" },
+    emerald: { bg: "bg-[color:var(--status-success-bg)]", border: "border-[color:var(--status-success-border)]", text: "text-[color:var(--status-success)]", bar: "bg-emerald-500" },
     yellow: { bg: "bg-[color:var(--severity-medium-bg)]", border: "border-[color:var(--severity-medium-border)]", text: "text-[color:var(--severity-medium)]", bar: "bg-yellow-500" },
-    blue: { bg: "bg-blue-950/30", border: "border-blue-900/50", text: "text-blue-400", bar: "bg-blue-500" },
+    blue: { bg: "bg-blue-50 dark:bg-blue-950/30", border: "border-blue-300 dark:border-blue-900/50", text: "text-blue-800 dark:text-blue-400", bar: "bg-blue-500" },
   };
   const c = colors[color];
   return (

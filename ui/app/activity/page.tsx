@@ -303,7 +303,7 @@ function ActivityPage() {
       {Object.keys(patternCounts).length > 0 && (
         <div className="bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl p-5">
           <h3 className="text-sm font-semibold text-[var(--text-secondary)] mb-1">Agent Query Patterns</h3>
-          <p className="text-[10px] text-[var(--text-tertiary)] mb-4">Query count by detected agent pattern</p>
+          <p className="text-[11px] text-[var(--text-tertiary)] mb-4">Query count by detected agent pattern</p>
           <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -384,7 +384,7 @@ function ActivityPage() {
                     </td>
                     <td className="py-1.5 px-3">
                       {q.is_agent_query ? (
-                        <span className="px-2 py-0.5 rounded text-xs bg-emerald-950 text-emerald-400 border border-emerald-800">
+                        <span className="px-2 py-0.5 rounded text-xs bg-[color:var(--status-success-bg)] text-[color:var(--status-success)] border border-[color:var(--status-success-border)]">
                           {q.agent_pattern}
                         </span>
                       ) : (
@@ -424,7 +424,7 @@ function ActivityPage() {
  */
 function SourceStrip({ sources }: { sources: ActivitySource[] }) {
   const tone: Record<string, string> = {
-    active: "text-emerald-400 bg-emerald-950/40 border-emerald-800",
+    active: "text-[color:var(--status-success)] bg-[color:var(--status-success-bg)] border-[color:var(--status-success-border)]",
     empty: "text-[var(--text-secondary)] bg-[var(--surface-elevated)] border-[var(--border-subtle)]",
     not_configured: "text-[color:var(--severity-medium)] bg-[color:var(--severity-medium-bg)] border-[color:var(--severity-medium-border)]",
     unavailable: "text-[color:var(--severity-critical)] bg-[color:var(--severity-critical-bg)] border-[color:var(--severity-critical-border)]",
@@ -478,7 +478,7 @@ function StatCard({
 function StatusBadge({ status }: { status: string }) {
   const color =
     status === "SUCCESS"
-      ? "text-emerald-400 bg-emerald-950 border-emerald-800"
+      ? "text-[color:var(--status-success)] bg-[color:var(--status-success-bg)] border-[color:var(--status-success-border)]"
       : status === "FAIL" || status === "FAILED"
         ? "text-[color:var(--severity-critical)] bg-[color:var(--severity-critical-bg)] border-[color:var(--severity-critical-border)]"
         : "text-[var(--text-secondary)] bg-[var(--surface-elevated)] border-[var(--border-subtle)]";

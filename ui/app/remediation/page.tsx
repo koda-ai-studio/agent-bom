@@ -27,7 +27,7 @@ import {
 import { severityRank } from "@/lib/severity";
 import { RiskCampaignCommandCenter } from "@/components/risk-campaign-command-center";
 import { RemediationCardList } from "@/components/remediation-mobile-cards";
-import { useNarrowViewport } from "@/hooks/use-narrow-viewport";
+import { useListPageSize, useNarrowViewport } from "@/hooks/use-narrow-viewport";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -46,7 +46,6 @@ function downloadJson(data: unknown, filename: string) {
 type SeverityFilter = "all" | "critical" | "high" | "medium" | "low";
 type FrameworkFilter = "all" | "owasp" | "atlas";
 
-const PAGE_SIZE = 25;
 
 // ─── Risk Taxonomy Mapping Summary ────────────────────────────────────────────────
 
@@ -152,13 +151,13 @@ function NarrativeRow({
             {item.vulnerabilities.slice(0, 2).map((cve) => (
               <span
                 key={cve}
-                className="rounded border border-outline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary"
+                className="rounded border border-outline bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary"
               >
                 {cve}
               </span>
             ))}
             {item.vulnerabilities.length > 2 && (
-              <span className="text-[10px] text-ink-tertiary">+{item.vulnerabilities.length - 2}</span>
+              <span className="text-[11px] text-ink-tertiary">+{item.vulnerabilities.length - 2}</span>
             )}
           </div>
         </td>
@@ -227,13 +226,13 @@ function NarrativeRow({
             {allTags.slice(0, 3).map((tag) => (
               <span
                 key={tag}
-                className="text-[10px] font-mono bg-surface-elevated border border-outline rounded px-1.5 py-0.5 text-ink-secondary"
+                className="text-[11px] font-mono bg-surface-elevated border border-outline rounded px-1.5 py-0.5 text-ink-secondary"
               >
                 {tag}
               </span>
             ))}
             {allTags.length > 3 && (
-              <span className="text-[10px] text-ink-tertiary">
+              <span className="text-[11px] text-ink-tertiary">
                 +{allTags.length - 3}
               </span>
             )}
@@ -298,7 +297,7 @@ function NarrativeRow({
                   {item.vulnerabilities.map((cve) => (
                     <span
                       key={cve}
-                      className="rounded border border-outline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary"
+                      className="rounded border border-outline bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary"
                     >
                       {cve}
                     </span>
@@ -306,13 +305,13 @@ function NarrativeRow({
                 </div>
                 {(item.reachable_tools?.length ?? 0) > 0 && (
                   <div className="flex flex-wrap gap-1">
-                    <span className="mr-1 text-[10px] font-medium uppercase tracking-wide text-ink-tertiary">
+                    <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-ink-tertiary">
                       Reachable tools
                     </span>
                     {item.reachable_tools.map((t) => (
                       <span
                         key={t}
-                        className="rounded border border-outline bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-tertiary"
+                        className="rounded border border-outline bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] text-ink-tertiary"
                       >
                         {t}
                       </span>
@@ -324,7 +323,7 @@ function NarrativeRow({
                 {item.command ? (
                   <div className="rounded-xl border border-outline bg-[var(--background)] px-3 py-3">
                     <div className="text-[11px] uppercase tracking-[0.18em] text-ink-tertiary">Recommended command</div>
-                    <code className="mt-2 block whitespace-pre-wrap font-mono text-xs leading-6 text-emerald-300">
+                    <code className="mt-2 block whitespace-pre-wrap font-mono text-xs leading-6 text-[color:var(--status-success)]">
                       {item.command}
                     </code>
                   </div>
@@ -378,6 +377,7 @@ function RemediationPage() {
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   // A phone reads stacked cards; the nine-column table needs a desktop width.
   const narrow = useNarrowViewport();
+  const pageSize = useListPageSize();
   const [frameworkFilter, setFrameworkFilter] =
     useState<FrameworkFilter>("all");
   const [fixableOnly, setFixableOnly] = useState(false);
@@ -506,10 +506,10 @@ function RemediationPage() {
   // Reset page on filter/sort change
   useEffect(() => {
     setPage(1);
-  }, [queryParam, severityFilter, frameworkFilter, fixableOnly, sortKey, sortDir]);
+  }, [queryParam, severityFilter, frameworkFilter, fixableOnly, sortKey, sortDir, pageSize]);
 
-  const totalPages = Math.max(1, Math.ceil(displayed.length / PAGE_SIZE));
-  const paged = displayed.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(displayed.length / pageSize));
+  const paged = displayed.slice((page - 1) * pageSize, page * pageSize);
 
   const counts = useMemo(() => {
     const c = { critical: 0, high: 0, medium: 0, low: 0 };
@@ -535,19 +535,19 @@ function RemediationPage() {
     {
       key: "critical",
       label: `Critical (${counts.critical.toLocaleString()})`,
-      color: "text-red-400",
+      color: "text-[color:var(--severity-critical)]",
     },
     {
       key: "high",
       label: `High (${counts.high.toLocaleString()})`,
-      color: "text-orange-400",
+      color: "text-[color:var(--severity-high)]",
     },
     {
       key: "medium",
       label: `Medium (${counts.medium.toLocaleString()})`,
-      color: "text-yellow-400",
+      color: "text-[color:var(--status-warn)]",
     },
-    { key: "low", label: `Low (${counts.low.toLocaleString()})`, color: "text-blue-400" },
+    { key: "low", label: `Low (${counts.low.toLocaleString()})`, color: "text-blue-800 dark:text-blue-400" },
   ];
 
   const FRAMEWORK_FILTERS: {
@@ -630,7 +630,7 @@ function RemediationPage() {
       {/* Error */}
       {!loading && error && (
         <div className="text-center py-12 border border-dashed border-outline rounded-xl">
-          <p className="text-red-400 text-sm mb-3">{error}</p>
+          <p className="text-[color:var(--severity-critical)] text-sm mb-3">{error}</p>
           <button
             onClick={load}
             className="px-3 py-1.5 bg-surface-elevated hover:bg-surface-muted border border-outline text-ink-secondary text-sm rounded-lg transition-colors"
@@ -702,7 +702,7 @@ function RemediationPage() {
                   onClick={() => setFixableOnly((v) => !v)}
                   className={`px-3 py-1 text-xs font-medium rounded-md border transition-colors ${
                     fixableOnly
-                      ? "text-emerald-400 border-emerald-800 bg-emerald-950/40"
+                      ? "text-[color:var(--status-success)] border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)]"
                       : "text-ink-tertiary border-outline hover:border-outline hover:text-ink-secondary"
                   }`}
                 >
@@ -720,7 +720,7 @@ function RemediationPage() {
               <span aria-hidden="true">·</span>
               <span>{paged.length} on this page</span>
               <span aria-hidden="true">·</span>
-              <span>{PAGE_SIZE} per page</span>
+              <span>{pageSize} per page</span>
             </p>
           </div>
 

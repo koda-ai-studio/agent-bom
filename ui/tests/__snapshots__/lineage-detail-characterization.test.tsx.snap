@@ -1,105 +1,105 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`lineage inspector rendering before extraction > preserves all tabs in docked mode > Attributes 1`] = `"5fd3a1d16853538b973c936742a4b95a27383d4e96bace7e65e57e61e0012df9"`;
+exports[`lineage inspector rendering before extraction > preserves all tabs in docked mode > Attributes 1`] = `"1fcf6256c0e73d7cbfd805e8025a1b1989f2dbe510902db56111e333f9683de6"`;
 
 exports[`lineage inspector rendering before extraction > preserves all tabs in docked mode > Impact 1`] = `"f15cdc7c0f510b5b5e663df1930cf14781ab5e411e87519e3392dbeaccbc635d"`;
 
-exports[`lineage inspector rendering before extraction > preserves all tabs in docked mode > Overview 1`] = `"da4a7b73662607c2b7d6430fa46a112277dd9cd6b7c08a70ad7467b7bbd2e0f6"`;
+exports[`lineage inspector rendering before extraction > preserves all tabs in docked mode > Overview 1`] = `"fb4702b3e65d7425a96b3b13babd0444f7fbf453a1e2c1ddd4f615214389dff3"`;
 
 exports[`lineage inspector rendering before extraction > preserves all tabs in docked mode > Relationships 1`] = `"326b6703e500244d82892979101c2cfa75f8dc34cd08a497c596d30b1c6aa0f1"`;
 
-exports[`lineage inspector rendering before extraction > preserves all tabs in inline mode > Attributes 1`] = `"1cc8f7cc05660dfb5462fb8bff66c68b434cc89c58337ba1b5b4e18ddd1ac1c0"`;
+exports[`lineage inspector rendering before extraction > preserves all tabs in inline mode > Attributes 1`] = `"15c4fb5593556f4034f87571937b04989b08a5a3b21e19e7b429f81d7ae97e2f"`;
 
 exports[`lineage inspector rendering before extraction > preserves all tabs in inline mode > Impact 1`] = `"097dd293999107c8019ebfa7b3b0256c8a1545747ddfcfc762e8eb65e4055467"`;
 
-exports[`lineage inspector rendering before extraction > preserves all tabs in inline mode > Overview 1`] = `"875efe04634fece94de735757045a42b110934941cf64779057f8dd9fbc2ad0b"`;
+exports[`lineage inspector rendering before extraction > preserves all tabs in inline mode > Overview 1`] = `"774c670b3a3c840687e32b9964b87cd9b4c23f4fb3df003e8ceb82cedaf77d50"`;
 
 exports[`lineage inspector rendering before extraction > preserves all tabs in inline mode > Relationships 1`] = `"3c719f9e28ff784def010c98e4fbdbfe746b8970a19ea386199c785d2c3f27ca"`;
 
-exports[`lineage inspector rendering before extraction > preserves all tabs in overlay mode > Attributes 1`] = `"2ea396befcfca5b8730fbcb9bb461c05628da6919fb0113566908c9007b5c152"`;
+exports[`lineage inspector rendering before extraction > preserves all tabs in overlay mode > Attributes 1`] = `"f45d267f3b5036789b5dcdeccab9b68791c521021c6fd23726490510cd92cc05"`;
 
 exports[`lineage inspector rendering before extraction > preserves all tabs in overlay mode > Impact 1`] = `"7112754feecd6b26f583e74fd19f2046afedcdf0d6571b97481635f147c17d33"`;
 
-exports[`lineage inspector rendering before extraction > preserves all tabs in overlay mode > Overview 1`] = `"9b86f842c84ff492e692c36e18144b8648043c0f31bb1ab24ff3c4e2e7f8e53f"`;
+exports[`lineage inspector rendering before extraction > preserves all tabs in overlay mode > Overview 1`] = `"18720c3390a1e88a4e574387ffbcd0a752f598df214c1bfdd2e60176bd67cb49"`;
 
 exports[`lineage inspector rendering before extraction > preserves all tabs in overlay mode > Relationships 1`] = `"be4024b99453b7d6ccbda7d4cf55f34611ec1f3143324a9c7bdd92ba70adde56"`;
 
-exports[`lineage inspector rendering before extraction > preserves the accessGrant overview DOM 1`] = `"c8cbe413016692ee88410a5cc45cc99993b60dd6a5e2f11fc28ea13da4bbbf92"`;
+exports[`lineage inspector rendering before extraction > preserves the accessGrant overview DOM 1`] = `"04dd391a0901ece1423462e30e395e4ef767d272dd05bca65307891a4c8e5eb1"`;
 
-exports[`lineage inspector rendering before extraction > preserves the accessPolicy overview DOM 1`] = `"482ad8477a4a6fcb3068ec5842a3bc4637f651c544201902fa50a9bbcefe194c"`;
+exports[`lineage inspector rendering before extraction > preserves the accessPolicy overview DOM 1`] = `"2fd54aaedb7c94a202c7adca91fa80671d1ea6f51515097f7e068dea475e7a78"`;
 
-exports[`lineage inspector rendering before extraction > preserves the account overview DOM 1`] = `"976e14fa8dd58df121ca44e5b15c4adad05a88ab0e9690431c7b4ac93760b68c"`;
+exports[`lineage inspector rendering before extraction > preserves the account overview DOM 1`] = `"839816e11d2e5cb0ca798103f926e66a9528802991b426cf2fc24e25a47a40c3"`;
 
-exports[`lineage inspector rendering before extraction > preserves the agent overview DOM 1`] = `"0db833b6732723865317b43054517fe5ffd023c1f4909b6373af677cd8c7445f"`;
+exports[`lineage inspector rendering before extraction > preserves the agent overview DOM 1`] = `"a17b20db65d76fae4acb631a7503a9cf22f2983327ef6aadf2e639c09243c90d"`;
 
-exports[`lineage inspector rendering before extraction > preserves the apiGateway overview DOM 1`] = `"264d6bcff88c3a945a0de48e5dbba476ab2f166f179a0958a4d73e176198187b"`;
+exports[`lineage inspector rendering before extraction > preserves the apiGateway overview DOM 1`] = `"020f0b5451b1118c542c418e848fbce50892476a9479ebfbe8c860fe94246e49"`;
 
-exports[`lineage inspector rendering before extraction > preserves the blueprint overview DOM 1`] = `"257249620ef278f7138072a7fe136bfe32ccbfc80f8e0fdc3741c529dd0f19f9"`;
+exports[`lineage inspector rendering before extraction > preserves the blueprint overview DOM 1`] = `"2d6baeb23101b2b8f0d85832139badba034d6d1cca3b5491258dd1d206d90737"`;
 
-exports[`lineage inspector rendering before extraction > preserves the ciJob overview DOM 1`] = `"88623a093fd69c1a1fa91967cc99e0e56a8e0de2bf618bd52090008954170257"`;
+exports[`lineage inspector rendering before extraction > preserves the ciJob overview DOM 1`] = `"44543cec43670abfcc9eb97b1ab3798078d1479a380ec30876ba7436505ce69a"`;
 
-exports[`lineage inspector rendering before extraction > preserves the cloudResource overview DOM 1`] = `"f0f57e1e60932d22bbd414964929803d6c564b4fd1b80588096bef61f1989c33"`;
+exports[`lineage inspector rendering before extraction > preserves the cloudResource overview DOM 1`] = `"16fbd0239a6d7fa8c370f303714499b573990a4a7a77d125605df996bbfc1f10"`;
 
-exports[`lineage inspector rendering before extraction > preserves the cluster overview DOM 1`] = `"151bc56aca8101de22ed845eefb3f26cada2732927cdae408fe34e4c8ceb46d6"`;
+exports[`lineage inspector rendering before extraction > preserves the cluster overview DOM 1`] = `"bb338447b3e78593e5787969d1964b19edd6f03bb52a7dd352d898e5fe855105"`;
 
-exports[`lineage inspector rendering before extraction > preserves the codeModule overview DOM 1`] = `"48ba700a27e6fdd8eb6bacd060a6f67eb25134a59bebf574eba843f585db7f98"`;
+exports[`lineage inspector rendering before extraction > preserves the codeModule overview DOM 1`] = `"a30e89101d57236a787e2bad4043c24dfb5b37e3d7c71ecef93c04a8e8be2f62"`;
 
-exports[`lineage inspector rendering before extraction > preserves the configFile overview DOM 1`] = `"6d446218f68a0c727b36389fdd29efe8cce8d97824e9904ce0c1e0d4e726f6fb"`;
+exports[`lineage inspector rendering before extraction > preserves the configFile overview DOM 1`] = `"01951d5db5e73d401b84eb573be3fdaf13b89cba2aab23a2315061cd94c5957f"`;
 
-exports[`lineage inspector rendering before extraction > preserves the container overview DOM 1`] = `"2005c32c02532b56e1186ccbdccc532f58bb172c536c8b9d5249dc9b9266bb13"`;
+exports[`lineage inspector rendering before extraction > preserves the container overview DOM 1`] = `"c53237feef6764e724ee792380b73073a7e461b5126979e4ab07255b26a9f2a7"`;
 
-exports[`lineage inspector rendering before extraction > preserves the credential overview DOM 1`] = `"ebc36ad7e2e7056b65d73b0e3a14a480d33b2dce4fc74a4487d88f0ab50b4536"`;
+exports[`lineage inspector rendering before extraction > preserves the credential overview DOM 1`] = `"dce079943975dacf322f86ff82fc858e47bae98ea48d6980f983f0618015b2be"`;
 
-exports[`lineage inspector rendering before extraction > preserves the dataStore overview DOM 1`] = `"a05134cde485091e56c124c92deda6c69d74c0bf0fb033d8610b01fdc9eddebf"`;
+exports[`lineage inspector rendering before extraction > preserves the dataStore overview DOM 1`] = `"96e039694886b1d8bc1f18e1ce667ef7e2760889dae9bd903e2d18e8b2bba72b"`;
 
-exports[`lineage inspector rendering before extraction > preserves the dataset overview DOM 1`] = `"c3083c83ff14f1577975293d2d18c1bedfdc7f9f0a9dea07982c3fccc29e5c9a"`;
+exports[`lineage inspector rendering before extraction > preserves the dataset overview DOM 1`] = `"39f4b3bdef80c0753daf1794cb72ed603fe2d25b6eb8704749361b155a125759"`;
 
-exports[`lineage inspector rendering before extraction > preserves the directory overview DOM 1`] = `"dda7921dacf7d4c1ec774c823192ad84e77c3b6e63f77efd02b12a3ec3b67a33"`;
+exports[`lineage inspector rendering before extraction > preserves the directory overview DOM 1`] = `"fa4725e229c55c6bf49e2f3645a611ad186434a39808436a00cab134b045874d"`;
 
-exports[`lineage inspector rendering before extraction > preserves the driftIncident overview DOM 1`] = `"8a29406cfbff1d2d5cb86045477a829c3a8e94359291c323a3300e0c4e0cf7af"`;
+exports[`lineage inspector rendering before extraction > preserves the driftIncident overview DOM 1`] = `"d167d17ce2eab91a31ff90d3f642318a42225830e51630041510c36bd1ca84b9"`;
 
-exports[`lineage inspector rendering before extraction > preserves the environment overview DOM 1`] = `"8ee222f9d510df81a449e167c8f11c6b2f7751e2bc9b461f5cb30a9f6e683543"`;
+exports[`lineage inspector rendering before extraction > preserves the environment overview DOM 1`] = `"ca01b08a1b684636a37c651ec82a3bf47dcc9b10577e8c104779267f5a835801"`;
 
-exports[`lineage inspector rendering before extraction > preserves the evalSuite overview DOM 1`] = `"84df7c01f23c5201db234c51285dec9483a80155baf9002a1abfc005aac67468"`;
+exports[`lineage inspector rendering before extraction > preserves the evalSuite overview DOM 1`] = `"196a699ea92dcd49f9f3042406d00f2818be3003eb62fe83311119bf69488705"`;
 
-exports[`lineage inspector rendering before extraction > preserves the federatedIdentity overview DOM 1`] = `"0cf193c9f6280fd53d5c3fb1cc74fb3ccbaceff8f4b8c3c24bf43d2314e779a5"`;
+exports[`lineage inspector rendering before extraction > preserves the federatedIdentity overview DOM 1`] = `"170727af0505bee43b89c1f4f51294eb23d74a4806fd991b5b1444a0864fc44f"`;
 
-exports[`lineage inspector rendering before extraction > preserves the fleet overview DOM 1`] = `"367102428542730f8efb34f940ec4e405a6603723dd74b8043eb4e6f1e88da4c"`;
+exports[`lineage inspector rendering before extraction > preserves the fleet overview DOM 1`] = `"d15f6dffacb1ab325215670e044a6a8b031e7672de14745f096c164634d9245d"`;
 
-exports[`lineage inspector rendering before extraction > preserves the framework overview DOM 1`] = `"f4b861da4c8866b93ba8ca05efa797478c662b98e5d727c55d4cb22d097847dd"`;
+exports[`lineage inspector rendering before extraction > preserves the framework overview DOM 1`] = `"9bad458b0466f264032f7fe65d248aace28304e7c8bc9dbb3cd34b8ea44edd91"`;
 
-exports[`lineage inspector rendering before extraction > preserves the group overview DOM 1`] = `"803e44453cfd20d092d42c052610adc6d4fda0043097d4d766e585f6584f3c34"`;
+exports[`lineage inspector rendering before extraction > preserves the group overview DOM 1`] = `"0fb53aeaf01554fca6f7f00924b359dd7ee9e8f5712d7d6fbe46197173b04487"`;
 
-exports[`lineage inspector rendering before extraction > preserves the managedIdentity overview DOM 1`] = `"e78216e05bf534dc4e92722ff13025202702a5df250f7ac295a88ab5992f5c36"`;
+exports[`lineage inspector rendering before extraction > preserves the managedIdentity overview DOM 1`] = `"df5aac96913333835cc14c6821e187258ee1218d0b90acb4eb5bec0ca53d2a4d"`;
 
-exports[`lineage inspector rendering before extraction > preserves the misconfiguration overview DOM 1`] = `"b16eba3df60dfc63750a1290637351bb26f4f75b9953a1b4cc4ace92905045e9"`;
+exports[`lineage inspector rendering before extraction > preserves the misconfiguration overview DOM 1`] = `"85e0b08c9b922771e1eea83ab5713e0d503a8126f9aa9257b20ac51182990756"`;
 
-exports[`lineage inspector rendering before extraction > preserves the model overview DOM 1`] = `"0c5fd580d00274c53df1c94365418ed0e84234d51b574eed17acf2f5a00217a2"`;
+exports[`lineage inspector rendering before extraction > preserves the model overview DOM 1`] = `"31c54a07d41d890eb392f72b217d8d39e5940600a837b0c8d9f111ad3fd6be6f"`;
 
-exports[`lineage inspector rendering before extraction > preserves the org overview DOM 1`] = `"c284e529bbe9bcbcb5b4dfd7d514c882c38a71b2ce0a8956ed0c5254f100ea4b"`;
+exports[`lineage inspector rendering before extraction > preserves the org overview DOM 1`] = `"8e927f96a2bf3e649f557a8182c9685519064d08f0fc7a3366a1703e749def66"`;
 
-exports[`lineage inspector rendering before extraction > preserves the package overview DOM 1`] = `"a0674abfb659d374467e562349ed042c77c7bf8b204eeaf7230e6fdd6b04a6d6"`;
+exports[`lineage inspector rendering before extraction > preserves the package overview DOM 1`] = `"d06d55f9fbecc9dfc6b1fc8737c2fd80d6b997723fffa3d6baa3f4fda6c8a339"`;
 
-exports[`lineage inspector rendering before extraction > preserves the policy overview DOM 1`] = `"383990b74f82374c31423dd6010b1942fa7f05440ece32e3802c4b4d9185b434"`;
+exports[`lineage inspector rendering before extraction > preserves the policy overview DOM 1`] = `"23bdec5fdc07480497ada32554a5dfec50049899223304d43c73b16255c3736c"`;
 
-exports[`lineage inspector rendering before extraction > preserves the provider overview DOM 1`] = `"0cadfc4db12f58e9a3704213ed23777d43dd6d687112990a40c66a83a2980116"`;
+exports[`lineage inspector rendering before extraction > preserves the provider overview DOM 1`] = `"d80ceec0c842bd083bc86ff85e11dec073dcf85f60b82ce5b7a942d34d9a6ad5"`;
 
-exports[`lineage inspector rendering before extraction > preserves the role overview DOM 1`] = `"2fd8805c0e76d05c1d0fe93d5c686c5442931790e93cbab4189bf2e822246f4d"`;
+exports[`lineage inspector rendering before extraction > preserves the role overview DOM 1`] = `"9b772a5db90c44bc94838f4134dde100c16e1a2387c2f304fd3647502ebbd749"`;
 
-exports[`lineage inspector rendering before extraction > preserves the server overview DOM 1`] = `"95f40cc0ec0c76c33cfa34b44bda4368351305b414407e0a49f2ece3094eb4bd"`;
+exports[`lineage inspector rendering before extraction > preserves the server overview DOM 1`] = `"ff83755b24a87b3421d5014b2dd879c3ce70f717034be7fefbe71882941e1302"`;
 
-exports[`lineage inspector rendering before extraction > preserves the serviceAccount overview DOM 1`] = `"a23e2ad7a4ffdcb1ead6b9e29bdc95469ffe3c9efeae4ddbcf76285af69060e5"`;
+exports[`lineage inspector rendering before extraction > preserves the serviceAccount overview DOM 1`] = `"fbe5820fa3b046854b3793398f548f504854ba14a2f9a6fcaf0a5fb0eb05e8d6"`;
 
-exports[`lineage inspector rendering before extraction > preserves the servicePrincipal overview DOM 1`] = `"b06605baee268f272d22a7bf1a1872d0f3155829089e4bd8ab0d79a144260f9e"`;
+exports[`lineage inspector rendering before extraction > preserves the servicePrincipal overview DOM 1`] = `"ff6df1aa842a9c232a6b53de5f884f40967a09bbd01c79ddf232f0784c534d27"`;
 
-exports[`lineage inspector rendering before extraction > preserves the sharedServer overview DOM 1`] = `"961eb1c04a3a3ecd0ccffe8f04af3b2647bdd71ac6336045fe66716e84b045c7"`;
+exports[`lineage inspector rendering before extraction > preserves the sharedServer overview DOM 1`] = `"05b59b703d754ebff4b18ef56dfe48a99ad0cd09beb96b96fdd0be2e74766f83"`;
 
-exports[`lineage inspector rendering before extraction > preserves the sourceFile overview DOM 1`] = `"444ca0ffe60e8ba10e6bf56b26bfe57ab26e3c6997b54eb15acb8473e0a3ce08"`;
+exports[`lineage inspector rendering before extraction > preserves the sourceFile overview DOM 1`] = `"4c0dc110979ca76410edff4d4fa29bb60006d57a3c7298ab209e7bfaee7fb421"`;
 
-exports[`lineage inspector rendering before extraction > preserves the tool overview DOM 1`] = `"0d8e3aa4d5ebb5262f3e456075ba034186ba5fe44133d367eb4db3ffdde3a388"`;
+exports[`lineage inspector rendering before extraction > preserves the tool overview DOM 1`] = `"d7f50c2646340a13c9640a106bf82c611b9f9209aa0b17e130dd8774be9a2859"`;
 
-exports[`lineage inspector rendering before extraction > preserves the toolCall overview DOM 1`] = `"89b73b11ce7fc11ef3823844daa29bed14ecde7a8c298bf1888b7405617cdc19"`;
+exports[`lineage inspector rendering before extraction > preserves the toolCall overview DOM 1`] = `"16d1e211624028cb7343a66a73ea266a3311ef27726ac344ac2aecedfa7e4785"`;
 
-exports[`lineage inspector rendering before extraction > preserves the user overview DOM 1`] = `"078e767fb28e3943f92b83dbcb8fe57119c5479dc03a1d45633e3c9f0c168d47"`;
+exports[`lineage inspector rendering before extraction > preserves the user overview DOM 1`] = `"27267880c8bce786e2c567c94e1987b7463d6eef40eff7ff7e3fa21279f1b16c"`;
 
-exports[`lineage inspector rendering before extraction > preserves the vulnerability overview DOM 1`] = `"5795d9167ea8258e00c4184f4e0ee6cb59d99e62073061ec1da71ad665100145"`;
+exports[`lineage inspector rendering before extraction > preserves the vulnerability overview DOM 1`] = `"50bbec53af14ad5203c5e8597290dd201f373e289e6018b7b99df4203472ad98"`;

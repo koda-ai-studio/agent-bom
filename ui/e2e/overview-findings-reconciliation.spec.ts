@@ -249,7 +249,7 @@ test("overview and current-state findings remain readable without mobile overflo
 
   await page.getByRole("link", { name: /^High 28/i }).click();
   await expect(page.getByRole("heading", { name: "Findings", exact: true })).toBeVisible();
-  await expect(page.getByText("Page 1 of 2 (26 issues)")).toBeVisible();
+  await expect(page.getByText("Page 1 of 3 (26 issues)")).toBeVisible();
   const overflow = await page.evaluate(() => {
     const viewportWidth = document.documentElement.clientWidth;
     return Array.from(document.querySelectorAll<HTMLElement>("body *"))

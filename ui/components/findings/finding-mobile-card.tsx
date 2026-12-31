@@ -66,7 +66,7 @@ export function MobileFindingCard({ vuln, columns, triage, handlers }: {
       <dl className="mt-3 grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-xs">
         {columns.map((key) => (
           <div key={key} className="min-w-0">
-            <dt className="text-[10px] font-medium uppercase tracking-wide text-ink-tertiary">{FINDING_COLUMN_LABELS[key]}</dt>
+            <dt className="text-[11px] font-medium uppercase tracking-wide text-ink-tertiary">{FINDING_COLUMN_LABELS[key]}</dt>
             <dd className="mt-0.5 break-words text-ink-secondary">{fields[key]}</dd>
           </div>
         ))}

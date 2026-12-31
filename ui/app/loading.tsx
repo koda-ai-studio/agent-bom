@@ -2,7 +2,7 @@ export default function Loading() {
   return (
     <div className="min-h-[70vh] animate-pulse" role="status" aria-live="polite" aria-label="Loading dashboard">
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-900/60 bg-emerald-950/30">
+        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)]">
           <span className="h-5 w-5 rounded border border-emerald-400/60" aria-hidden="true" />
         </div>
         <div>

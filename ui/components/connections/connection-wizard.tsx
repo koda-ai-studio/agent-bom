@@ -423,7 +423,7 @@ export function AddConnectionWizard({
                         aria-pressed={selected}
                         className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
                           selected
-                            ? "border-emerald-500 bg-emerald-950/20"
+                            ? "border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)]"
                             : "border-outline bg-surface-elevated hover:border-outline-strong"
                         }`}
                       >
@@ -577,7 +577,7 @@ export function AddConnectionWizard({
                     </div>
                   )}
                   {isAws ? (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-900/50 bg-emerald-950/20 px-2.5 py-2">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] px-2.5 py-2">
                       <div className="min-w-0">
                         <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-emerald-800 dark:text-emerald-200/80">
                           ExternalId (embedded in the script above)
