@@ -83,10 +83,8 @@ def current_findings_snapshot(
 ) -> dict[str, Any]:
     """Collect the canonical current finding queue for an internal consumer.
 
-    Uses the same merged scan + current-ingest keyset stream as GET /v1/findings.
-    A bound hit is explicit partial evidence, never a complete snapshot.
-    Projection-only readers may omit report inventory. The occurrence stream,
-    warnings and bounds are identical regardless of that choice.
+    Use the GET /v1/findings stream. Bounds still mark partial evidence
+    when projection-only readers omit inventory metadata.
     """
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
@@ -134,6 +132,21 @@ def current_findings_snapshot(
         if not cursor:
             break
 
+    return _snapshot_response(request, rows, scan_id, first_total, first_metadata, cursor, max_findings, warnings, include_inventory)
+
+
+def _snapshot_response(
+    request: Request,
+    rows: list[dict[str, Any]],
+    scan_id: str | None,
+    first_total: int | None,
+    first_metadata: dict[str, Any] | None,
+    cursor: str | None,
+    max_findings: int,
+    warnings: list[str],
+    include_inventory: bool,
+) -> dict[str, Any]:
+    """Attach current-job coverage only for readers that use it."""
     tenant_id = _tenant_id(request)
     jobs = None
     if include_inventory:
