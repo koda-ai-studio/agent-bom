@@ -99,7 +99,7 @@ export function ApiOfflineState({
             <details className="mt-4 rounded-2xl border border-[var(--border-subtle)] p-4">
               <summary className="cursor-pointer text-sm font-medium text-[var(--foreground)]">Local setup instructions</summary>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <div className="rounded-2xl border border-emerald-900/60 bg-emerald-950/20 p-5">
+                <div className="rounded-2xl border border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)] p-5">
                   <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
                     <PlayCircle className="h-4 w-4" />
                     Recommended: start the full product surface
@@ -114,7 +114,7 @@ export function ApiOfflineState({
                   </code>
                 </div>
 
-                <div className="rounded-2xl border border-blue-900/60 bg-blue-950/20 p-5">
+                <div className="rounded-2xl border border-blue-300 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/20 p-5">
                   <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-blue-800 dark:text-blue-300">
                     <Server className="h-4 w-4" />
                     API only

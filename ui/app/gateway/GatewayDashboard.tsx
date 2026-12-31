@@ -45,16 +45,16 @@ import { useChartTheme } from "@/lib/theme-colors";
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 const MODE_COLORS: Record<PolicyMode, string> = {
-  audit: "bg-blue-950 text-blue-300 border-blue-800",
-  enforce: "bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)]",
+  audit: "bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800",
+  enforce: "tone-critical",
 };
 
 const RUNTIME_COLORS: Record<GatewayPolicyRuntimeSummary["rollout_mode"], string> = {
   disabled: "bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]",
-  advisory_only: "bg-blue-950 text-blue-300 border-blue-800",
+  advisory_only: "bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800",
   mixed: "bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)] border-[color:var(--severity-medium-border)]",
-  default_deny: "bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)]",
-  blocking: "bg-emerald-950 text-emerald-300 border-emerald-800",
+  default_deny: "tone-critical",
+  blocking: "tone-success",
 };
 
 // ─── Page ───────────────────────────────────────────────────────────────────
@@ -165,7 +165,7 @@ export default function GatewayPage() {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-            <Lock className="w-6 h-6 text-blue-400" />
+            <Lock className="w-6 h-6 text-blue-800 dark:text-blue-400" />
             Gateway Policies
           </h1>
           <p className="text-[var(--text-secondary)] text-sm mt-1">
@@ -193,9 +193,9 @@ export default function GatewayPage() {
           )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <StatCard label="Total Policies" value={stats.total_policies} icon={Lock} color="text-[var(--text-secondary)]" />
-            <StatCard label="Enforce Mode" value={stats.enforce_count} icon={ShieldAlert} color="text-red-400" />
-            <StatCard label="Audit Mode" value={stats.audit_count} icon={ShieldCheck} color="text-blue-400" />
-            <StatCard label="Blocked" value={stats.blocked_count} icon={ShieldAlert} color="text-orange-400" />
+            <StatCard label="Enforce Mode" value={stats.enforce_count} icon={ShieldAlert} color="text-severity-critical" />
+            <StatCard label="Audit Mode" value={stats.audit_count} icon={ShieldCheck} color="text-blue-800 dark:text-blue-400" />
+            <StatCard label="Blocked" value={stats.blocked_count} icon={ShieldAlert} color="text-severity-high" />
           </div>
         </>
       )}
@@ -242,7 +242,7 @@ export default function GatewayPage() {
       {error && !loading && tab !== "feed" && tab !== "profiles" && (
         <div className="text-center py-10 border border-dashed border-red-900/50 rounded-xl space-y-3">
           <AlertTriangle className="w-8 h-8 text-red-500 mx-auto" />
-          <p className="text-red-400 text-sm">Failed to load gateway data</p>
+          <p className="text-severity-critical text-sm">Failed to load gateway data</p>
           <p className="text-[var(--text-tertiary)] text-xs">{error}</p>
           <button onClick={load} className="gateway-retry">
             <RefreshCw className="w-3.5 h-3.5" /> Retry
@@ -340,7 +340,7 @@ export default function GatewayPage() {
                     <div className="flex items-center gap-3">
                       {isExpanded ? <ChevronDown className="w-4 h-4 text-[var(--text-tertiary)]" /> : <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />}
                       <span className="font-medium text-[var(--foreground)]">{policy.name}</span>
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded border ${MODE_COLORS[policy.mode]}`}>
+                      <span className={`text-[11px] px-1.5 py-0.5 rounded border ${MODE_COLORS[policy.mode]}`}>
                         {policy.mode}
                       </span>
                       {!policy.enabled && (
@@ -371,12 +371,12 @@ export default function GatewayPage() {
                                 <span className="text-[var(--foreground)] font-mono">{rule.id}</span>
                                 {rule.description && <span className="ml-2">{rule.description}</span>}
                                 {rule.block_tools.length > 0 && (
-                                  <span className="ml-2 text-red-400">
+                                  <span className="ml-2 text-severity-critical">
                                     blocks: {rule.block_tools.join(", ")}
                                   </span>
                                 )}
                                 {rule.tool_name_pattern && (
-                                  <span className="ml-2 text-yellow-400">
+                                  <span className="ml-2 text-status-warn">
                                     pattern: {rule.tool_name_pattern}
                                   </span>
                                 )}
@@ -458,7 +458,7 @@ export default function GatewayPage() {
                 return (
                   <div className="bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl p-5">
                     <h3 className="text-sm font-semibold text-[var(--text-secondary)] mb-1">Enforcement Actions by Tool</h3>
-                    <p className="text-[10px] text-[var(--text-tertiary)] mb-4">Top tools by blocked + alerted count</p>
+                    <p className="text-[11px] text-[var(--text-tertiary)] mb-4">Top tools by blocked + alerted count</p>
                     <div className="h-44">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={chartData} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
@@ -479,12 +479,12 @@ export default function GatewayPage() {
               {audit?.map((entry) => (
                 <div key={entry.entry_id} className="gateway-entry">
                   <div className="flex items-center gap-3">
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                    <span className={`text-[11px] px-1.5 py-0.5 rounded border ${
                       entry.action_taken === "blocked"
-                        ? "bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)]"
+                        ? "tone-critical"
                         : entry.action_taken === "alerted"
                         ? "bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)] border-[color:var(--severity-medium-border)]"
-                        : "bg-emerald-950 text-emerald-300 border-emerald-800"
+                        : "tone-success"
                     }`}>
                       {entry.action_taken}
                     </span>
@@ -505,7 +505,7 @@ export default function GatewayPage() {
       {!loading && tab === "evaluate" && (
         <div className="gateway-form">
           <h3 className="text-sm font-semibold text-[var(--foreground)] flex items-center gap-2">
-            <Play className="w-4 h-4 text-blue-400" />
+            <Play className="w-4 h-4 text-blue-800 dark:text-blue-400" />
             Dry-Run Evaluation
           </h3>
           <p className="text-xs text-[var(--text-tertiary)]">
@@ -542,16 +542,16 @@ export default function GatewayPage() {
           {evalResult && (
             <div className={`rounded-lg border p-4 ${
               evalResult.allowed
-                ? "border-emerald-800 bg-emerald-950/50"
+                ? "border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)]"
                 : "border-[color:var(--severity-critical-border)] bg-[color:var(--severity-critical-bg)]"
             }`}>
               <div className="flex items-center gap-2">
                 {evalResult.allowed ? (
-                  <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                  <ShieldCheck className="w-5 h-5 text-status-success" />
                 ) : (
-                  <ShieldAlert className="w-5 h-5 text-red-400" />
+                  <ShieldAlert className="w-5 h-5 text-severity-critical" />
                 )}
-                <span className={`text-sm font-semibold ${evalResult.allowed ? "text-[color:var(--status-success)]" : "text-[color:var(--status-danger)]"}`}>
+                <span className={`text-sm font-semibold ${evalResult.allowed ? "text-status-success" : "text-[color:var(--status-danger)]"}`}>
                   {evalResult.allowed ? "Allowed" : "Blocked"}
                 </span>
               </div>
@@ -611,7 +611,7 @@ function RuntimePostureCard({ runtime }: { runtime: GatewayPolicyRuntimeSummary 
             <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--text-tertiary)]">
               Runtime posture
             </span>
-            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] ${RUNTIME_COLORS[runtime.rollout_mode]}`}>
+            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.14em] ${RUNTIME_COLORS[runtime.rollout_mode]}`}>
               {runtime.rollout_mode.replaceAll("_", " ")}
             </span>
           </div>
@@ -628,7 +628,7 @@ function RuntimePostureCard({ runtime }: { runtime: GatewayPolicyRuntimeSummary 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {highlights.map((item) => (
             <div key={item.label} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--background)]/80 px-3 py-2">
-              <div className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)]">{item.label}</div>
+              <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-tertiary)]">{item.label}</div>
               <div className="mt-1 text-sm font-semibold text-[var(--foreground)]">{item.value}</div>
             </div>
           ))}
@@ -641,9 +641,9 @@ function RuntimePostureCard({ runtime }: { runtime: GatewayPolicyRuntimeSummary 
 // ─── Inter-agent firewall runtime card (#982 PR 4) ─────────────────────────
 
 const FIREWALL_DECISION_COLORS: Record<"allow" | "warn" | "deny", string> = {
-  allow: "text-emerald-400",
-  warn: "text-amber-400",
-  deny: "text-rose-400",
+  allow: "text-status-success",
+  warn: "text-status-warn",
+  deny: "text-severity-critical",
 };
 
 function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
@@ -672,14 +672,14 @@ function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
         </div>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           <FirewallStat label="Total" value={runtime.total_decisions} tone="text-[var(--foreground)]" />
-          <FirewallStat label="Allow" value={runtime.allow} tone="text-emerald-400" />
-          <FirewallStat label="Warn" value={runtime.warn} tone="text-amber-400" />
-          <FirewallStat label="Deny" value={runtime.deny} tone="text-rose-400" />
+          <FirewallStat label="Allow" value={runtime.allow} tone="text-status-success" />
+          <FirewallStat label="Warn" value={runtime.warn} tone="text-status-warn" />
+          <FirewallStat label="Deny" value={runtime.deny} tone="text-severity-critical" />
         </div>
       </div>
       {runtime.top_pairs.length > 0 && (
         <div>
-          <div className="text-[10px] uppercase tracking-[0.18em] text-[var(--text-tertiary)] mb-2">Top pairs</div>
+          <div className="text-[11px] uppercase tracking-[0.18em] text-[var(--text-tertiary)] mb-2">Top pairs</div>
           <div className="flex flex-wrap gap-2">
             {runtime.top_pairs.map((p) => (
               <div
@@ -689,9 +689,9 @@ function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
                 <span className="font-medium text-[var(--foreground)]">{p.source_agent}</span>
                 <span className="text-[var(--text-tertiary)]">→</span>
                 <span className="font-medium text-[var(--foreground)]">{p.target_agent}</span>
-                {p.deny > 0 && <span className="text-rose-400">{p.deny}d</span>}
-                {p.warn > 0 && <span className="text-amber-400">{p.warn}w</span>}
-                {p.allow > 0 && <span className="text-emerald-400">{p.allow}a</span>}
+                {p.deny > 0 && <span className="text-severity-critical">{p.deny}d</span>}
+                {p.warn > 0 && <span className="text-status-warn">{p.warn}w</span>}
+                {p.allow > 0 && <span className="text-status-success">{p.allow}a</span>}
               </div>
             ))}
           </div>
@@ -699,7 +699,7 @@ function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
       )}
       {runtime.recent.length > 0 && (
         <div>
-          <div className="text-[10px] uppercase tracking-[0.18em] text-[var(--text-tertiary)] mb-2">
+          <div className="text-[11px] uppercase tracking-[0.18em] text-[var(--text-tertiary)] mb-2">
             Recent decisions
           </div>
           <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)]">
@@ -750,7 +750,7 @@ function FirewallRuntimeCard({ runtime }: { runtime: FirewallRuntimeStats }) {
 function FirewallStat({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
     <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--background)]/80 px-3 py-2">
-      <div className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)]">{label}</div>
+      <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-tertiary)]">{label}</div>
       <div className={`mt-1 text-sm font-semibold ${tone}`}>{value}</div>
     </div>
   );

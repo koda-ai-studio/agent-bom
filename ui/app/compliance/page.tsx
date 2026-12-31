@@ -558,7 +558,7 @@ function CompliancePageContent() {
       cell: (c) => (
         <div className="min-w-0">
           <div className="font-mono text-xs font-medium text-[color:var(--foreground)]">{c.code}</div>
-          <div className="truncate text-xs text-[color:var(--text-tertiary)]">
+          <div className="text-xs text-[color:var(--text-tertiary)] [overflow-wrap:anywhere]">
             {sectionCatalog?.[c.code] ?? c.name}
           </div>
         </div>
@@ -583,8 +583,7 @@ function CompliancePageContent() {
             </span>
             {reason ? (
               <span
-                className="mt-0.5 block truncate text-xs text-[color:var(--text-tertiary)]"
-                title={reason}
+                className="mt-0.5 block text-xs text-[color:var(--text-tertiary)]"
                 data-testid="control-evidence-reason"
               >
                 {reason}

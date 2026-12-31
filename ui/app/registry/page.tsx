@@ -32,9 +32,9 @@ const REGISTRY_PAGE_SIZE = 25;
 
 function riskColor(risk: string) {
   switch (risk) {
-    case "high": return "text-[color:var(--severity-critical)] bg-[color:var(--severity-critical-bg)] border-[color:var(--severity-critical-border)]";
+    case "high": return "tone-critical";
     case "medium": return "text-[color:var(--severity-medium)] bg-[color:var(--severity-medium-bg)] border-[color:var(--severity-medium-border)]";
-    case "low": return "text-[color:var(--status-success)] bg-[color:var(--status-success-bg)] border-[color:var(--status-success-border)]";
+    case "low": return "tone-success";
     default: return "text-[color:var(--text-secondary)] bg-[color:var(--surface-elevated)] border-[color:var(--border-subtle)]";
   }
 }
@@ -179,7 +179,7 @@ function RegistryDetail({ serverId }: { serverId: string }) {
             {server.risk_level} capability
           </span>
           {server.verified && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded border font-mono border-emerald-800 bg-emerald-950 text-emerald-400">
+            <span className="text-[11px] px-1.5 py-0.5 rounded border font-mono tone-success">
               verified
             </span>
           )}
@@ -544,7 +544,7 @@ function RegistryList() {
                   <td className="px-4 py-3 font-mono text-xs text-[color:var(--text-secondary)]">{server.latest_version ?? "—"}</td>
                   <td className="px-4 py-3">
                     <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
+                      className={`text-[11px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
                       title={server.risk_justification ?? "Capability risk from tools, credentials, and category."}
                     >
                       {server.risk_level}
@@ -580,7 +580,7 @@ function RegistryList() {
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
+                    className={`text-[11px] px-1.5 py-0.5 rounded border font-mono uppercase ${riskColor(server.risk_level)}`}
                     title={server.risk_justification ?? "Capability risk"}
                   >
                     {server.risk_level}
@@ -595,7 +595,7 @@ function RegistryList() {
               )}
 
               {/* Stats row */}
-              <div className="flex items-center gap-3 text-[10px] text-[color:var(--text-tertiary)]">
+              <div className="flex items-center gap-3 text-[11px] text-[color:var(--text-tertiary)]">
                 {server.packages && server.packages.length > 0 && (
                   <span className="flex items-center gap-0.5">
                     <Package className="w-2.5 h-2.5" /> {server.packages[0]!.ecosystem}

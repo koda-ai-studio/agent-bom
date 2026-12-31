@@ -76,7 +76,7 @@ export function GraphPanelSkeleton({
 export function GraphRefreshOverlay({ label = "Refreshing graph window" }: { label?: string }) {
   return (
     <div
-      className="pointer-events-none absolute right-4 top-4 z-10 rounded-xl border border-sky-500/30 bg-sky-950/80 px-3 py-2 text-xs text-sky-100 shadow-lg backdrop-blur"
+      className="pointer-events-none absolute right-4 top-4 z-10 rounded-xl border border-sky-300 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-950/80 px-3 py-2 text-xs text-sky-900 dark:text-sky-100 shadow-lg backdrop-blur"
       data-testid="graph-refresh-overlay"
     >
       {label}

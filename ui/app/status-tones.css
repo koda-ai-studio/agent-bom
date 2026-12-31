@@ -1,0 +1,10 @@
+@theme inline {
+  --color-status-success: var(--status-success);
+  --color-status-warn: var(--status-warn);
+  --color-severity-critical: var(--severity-critical);
+  --color-severity-high: var(--severity-high);
+}
+
+/* Status chips: one class per tone, readable in both themes. */
+.tone-success { color: var(--status-success); background-color: var(--status-success-bg); border-color: var(--status-success-border); }
+.tone-critical { color: var(--severity-critical); background-color: var(--severity-critical-bg); border-color: var(--severity-critical-border); }

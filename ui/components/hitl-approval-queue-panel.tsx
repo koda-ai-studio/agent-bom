@@ -136,9 +136,9 @@ export function HitlApprovalQueuePanel() {
                   <span
                     className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium capitalize ${
                       item.status === "approved"
-                        ? "border-emerald-800 bg-emerald-950 text-emerald-300"
+                        ? "tone-success"
                         : item.status === "denied"
-                          ? "border-rose-800 bg-rose-950 text-rose-300"
+                          ? "tone-critical"
                           : "border-[color:var(--severity-medium-border)] bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)]"
                     }`}
                   >

@@ -146,11 +146,11 @@ const columns = [
       // Those fell through `styles[s]` / `labels[s]` as `undefined`, rendering
       // an EMPTY pill with the literal string "undefined" in its class list.
       const styles: Record<string, string> = {
-        pass: "bg-emerald-950 text-emerald-300 border-emerald-800",
+        pass: "tone-success",
         warning: "bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)] border-[color:var(--severity-medium-border)]",
-        fail: "bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)]",
+        fail: "tone-critical",
         error: "bg-[color:var(--severity-medium-bg)] text-[color:var(--severity-medium)] border-[color:var(--severity-medium-border)]",
-        applicable: "bg-cyan-950 text-cyan-300 border-cyan-800",
+        applicable: "bg-cyan-50 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800",
         not_applicable: "bg-[color:var(--surface-muted)] text-[color:var(--text-tertiary)] border-[color:var(--border-subtle)]",
         not_evaluated: "bg-[color:var(--surface-muted)] text-[color:var(--text-tertiary)] border-[color:var(--border-subtle)]",
       };

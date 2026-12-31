@@ -37,7 +37,7 @@ export function TagList({
 }) {
   const toneClass =
     tone === "blue"
-      ? "bg-blue-950 text-blue-300 border-blue-800"
+      ? "bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800"
       : "bg-surface-elevated text-ink-secondary border-outline";
   return (
     <div>

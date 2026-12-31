@@ -19,12 +19,12 @@
 .gateway-cancel { @apply px-3 py-1.5 text-sm text-[var(--text-secondary)] hover:text-[var(--foreground)] transition-colors; }
 .gateway-submit { @apply px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded text-sm font-medium transition-colors; }
 .gateway-policy-toggle { @apply w-full px-4 py-3 flex items-center justify-between hover:bg-[var(--surface-elevated)]/50 transition-colors; }
-.gateway-disabled { @apply text-[10px] px-1.5 py-0.5 rounded border bg-[var(--surface)] text-[var(--text-tertiary)] border-[var(--border-subtle)]; }
+.gateway-disabled { @apply text-[11px] px-1.5 py-0.5 rounded border bg-[var(--surface)] text-[var(--text-tertiary)] border-[var(--border-subtle)]; }
 .gateway-rule { @apply text-xs bg-[var(--surface-elevated)] border border-[var(--border-subtle)] rounded px-2 py-1.5 text-[var(--text-secondary)]; }
-.gateway-switch { @apply text-[10px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]; }
-.gateway-delete { @apply text-[10px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)] flex items-center gap-1; }
+.gateway-switch { @apply text-[11px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]; }
+.gateway-delete { @apply text-[11px] px-2 py-0.5 rounded border transition-colors hover:opacity-80 bg-[color:var(--severity-critical-bg)] text-[color:var(--severity-critical)] border-[color:var(--severity-critical-border)] flex items-center gap-1; }
 .gateway-entry { @apply bg-[var(--surface)] border border-[var(--border-subtle)] rounded-lg px-4 py-2 flex items-center justify-between; }
 .gateway-evaluate { @apply flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors; }
-.gateway-mode { @apply rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--text-secondary)]; }
+.gateway-mode { @apply rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--text-secondary)]; }
 .gateway-pair { @apply flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--background)]/80 px-3 py-1.5 text-xs; }
-.gateway-table-heading { @apply bg-[var(--surface)]/60 text-[var(--text-tertiary)] uppercase tracking-[0.14em] text-[10px]; }
+.gateway-table-heading { @apply bg-[var(--surface)]/60 text-[var(--text-tertiary)] uppercase tracking-[0.14em] text-[11px]; }

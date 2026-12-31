@@ -119,7 +119,7 @@ export function TraceExplorerPanel({ agent, scanId }: { agent?: string | undefin
               }}
               className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${
                 selectedSessionId === session.session_id
-                  ? "border-emerald-700/60 bg-emerald-950/30"
+                  ? "border-[color:var(--status-success-border)] bg-[color:var(--status-success-bg)]"
                   : "border-[var(--border-subtle)] bg-[var(--background)]/60 hover:border-[var(--border-subtle)]"
               }`}
             >
@@ -144,15 +144,15 @@ export function TraceExplorerPanel({ agent, scanId }: { agent?: string | undefin
               style={{ paddingInlineStart: `${12 + Math.min(span.depth ?? 0, 8) * 16}px` }}
               className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
                 selectedSpanId === span.span_id
-                  ? "border-sky-700/60 bg-sky-950/20"
+                  ? "border-sky-300 dark:border-sky-700/60 bg-sky-50 dark:bg-sky-950/20"
                   : "border-[var(--border-subtle)] bg-[var(--background)]/60 hover:border-[var(--border-subtle)]"
               }`}
             >
               <span
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-full border ${
                   span.verdict === "blocked"
-                    ? "border-rose-800 bg-rose-950 text-rose-300"
-                    : "border-sky-800 bg-sky-950 text-sky-300"
+                    ? "tone-critical"
+                    : "border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950 text-sky-800 dark:text-sky-300"
                 }`}
               >
                 {span.verdict === "blocked" ? <ShieldAlert className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -215,8 +215,8 @@ export function TraceExplorerPanel({ agent, scanId }: { agent?: string | undefin
             <div className="flex flex-wrap gap-2">
               <span className={`rounded border px-2 py-0.5 text-xs uppercase ${
                 selectedSpan.verdict === "blocked"
-                  ? "border-rose-800 bg-rose-950 text-rose-300"
-                  : "border-sky-800 bg-sky-950 text-sky-300"
+                  ? "tone-critical"
+                  : "border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950 text-sky-800 dark:text-sky-300"
               }`}>
                 {selectedSpan.verdict}
               </span>

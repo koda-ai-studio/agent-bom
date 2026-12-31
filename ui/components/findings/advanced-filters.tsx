@@ -77,7 +77,7 @@ export function FindingsAdvancedFilters({
       className="absolute right-0 z-40 mt-2 flex w-[min(22rem,90vw)] flex-col gap-3 rounded-xl border border-outline bg-surface p-3 shadow-xl"
     >
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Time window</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Time window</span>
         <select
           value={windowDays}
           onChange={(e) => setWindowDays(Number(e.target.value))}
@@ -92,7 +92,7 @@ export function FindingsAdvancedFilters({
         </select>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Domain</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Domain</span>
         <div className="flex flex-wrap items-center gap-1">
           {DOMAIN_FILTERS.map(({ key, label }) => (
             <button
@@ -111,7 +111,7 @@ export function FindingsAdvancedFilters({
         </div>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Cloud</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Cloud</span>
         <select
           value={providerFilter}
           onChange={(e) => setProviderFilter(e.target.value)}
@@ -126,7 +126,7 @@ export function FindingsAdvancedFilters({
         </select>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Account</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Account</span>
         <input
           type="text"
           placeholder="e.g. aws:123456789012"
@@ -136,7 +136,7 @@ export function FindingsAdvancedFilters({
         />
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Environment</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Environment</span>
         <input
           type="text"
           placeholder="e.g. prod"
@@ -146,7 +146,7 @@ export function FindingsAdvancedFilters({
         />
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Owner</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Owner</span>
         <input
           type="text"
           placeholder="e.g. payments-security"
@@ -156,7 +156,7 @@ export function FindingsAdvancedFilters({
         />
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">SLA</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">SLA</span>
         <select
           value={slaFilter}
           onChange={(e) => setSlaFilter(e.target.value as "" | "overdue" | "due" | "unassigned")}
@@ -169,7 +169,7 @@ export function FindingsAdvancedFilters({
         </select>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Reachability</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Reachability</span>
         <select
           value={reachabilityFilter}
           onChange={(e) => setReachabilityFilter(e.target.value as ReachabilityFilter)}
@@ -182,7 +182,7 @@ export function FindingsAdvancedFilters({
         </select>
       </div>
       {signals && <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Fix</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Fix</span>
         <select
           aria-label="Fix availability"
           value={signals.fix}
@@ -195,7 +195,7 @@ export function FindingsAdvancedFilters({
         </select>
       </div>}
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Triage</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink-tertiary">Triage</span>
         <select
           value={triageFilter}
           onChange={(e) => setTriageFilter(e.target.value as TriageFilter)}
