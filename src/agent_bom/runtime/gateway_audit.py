@@ -10,7 +10,6 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
-from agent_bom import config
 from agent_bom.core.settings import env_str
 from agent_bom.runtime.audit_delivery import (
     AuditDeliveryController,
@@ -20,7 +19,7 @@ from agent_bom.runtime.audit_delivery import (
     audit_delivery_paths,
 )
 from agent_bom.runtime.gateway_audit_registry import _GatewayAuditTenantRegistry
-from agent_bom.runtime.gateway_audit_retry import send_for_receipt
+from agent_bom.runtime.gateway_audit_retry import queue_slot, receipt_deadline, send_for_receipt
 from agent_bom.runtime.gateway_contracts import GatewayAuditDeliveryUnavailableError, GatewayAuditSender
 from agent_bom.runtime.gateway_events import canonicalize_gateway_enforcement_event, ensure_gateway_event_identity
 from agent_bom.storage import state_home
@@ -302,11 +301,12 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
                 await asyncio.sleep(0)
             return
 
-        async with self._lock:
+        deadline = receipt_deadline() if require_remote_ack else None
+        async with queue_slot(self._lock, deadline) as acquired:
             self._persist(event)
             flushed = False
-            if not self._delivery_state.controller.is_circuit_open():
-                flushed = await self._flush_locked(strict=require_remote_ack)
+            if acquired and not self._delivery_state.controller.is_circuit_open():
+                flushed = await self._flush_locked(strict=require_remote_ack, deadline=deadline)
             if not flushed and not self._persistence_available:
                 raise GatewayAuditDeliveryUnavailableError("durable audit backlog is unavailable")
             if require_remote_ack and not flushed:
@@ -328,7 +328,7 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
             return
         await self._persist_and_flush(event, require_remote_ack=True)
 
-    async def _flush_locked(self, *, strict: bool = False) -> bool:
+    async def _flush_locked(self, *, strict: bool = False, deadline: float | None = None) -> bool:
         try:
             claim = self._delivery_state.store.claim_spillover()
         except Exception as exc:  # noqa: BLE001 - health must report local durability failure
@@ -341,7 +341,6 @@ class ControlPlaneAuditSink(GatewayAuditSinkBase):
         if not claim.events:
             self._delivery_state.store.acknowledge_claim(claim)
             return True
-        deadline = asyncio.get_running_loop().time() + config.FAILOVER_GRACE_SECONDS if strict else None
         active_claim: AuditSpilloverClaim | None = claim
         try:
             while active_claim is not None:

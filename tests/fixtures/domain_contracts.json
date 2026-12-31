@@ -1166,7 +1166,8 @@
         "identity_bindings",
         "imported_canonical_id",
         "plaintext_env_secrets",
-        "package_binding_of"
+        "package_binding_of",
+        "launch_root"
       ]
     },
     "MCPTool": {

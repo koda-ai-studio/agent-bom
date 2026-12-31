@@ -196,6 +196,8 @@ def discover_project_configs(project_dir: Optional[str] = None) -> list[Agent]:
                 servers = _parse_project_config_file(config_path)
 
                 if servers:
+                    for server in servers:
+                        server.launch_root = str(search_dir.resolve())
                     agent = Agent(
                         name=f"project:{search_dir.name}",
                         agent_type=AgentType.CUSTOM,

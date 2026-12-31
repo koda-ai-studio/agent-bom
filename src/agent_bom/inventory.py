@@ -518,6 +518,11 @@ def _inventory_agent(agent_data: dict, inventory_data: dict, inventory_provenanc
     if isinstance(agent_data.get("metadata"), dict):
         metadata_payload = sanitize_sensitive_payload(agent_data.get("metadata", {}))
         sanitized_metadata = metadata_payload if isinstance(metadata_payload, dict) else {}
+    # A declared relative path means the project the inventory file sits in; stdin has none.
+    source_file = Path(source_path)
+    if source_file.is_file():
+        for server in mcp_servers:
+            server.launch_root = str(source_file.resolve().parent)
     return Agent(
         name=agent_data.get("name", "unknown"),
         agent_type=coerce_agent_type_for_inventory(

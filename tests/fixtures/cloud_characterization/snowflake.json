@@ -63,7 +63,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -177,7 +178,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -262,7 +264,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -358,7 +361,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -454,7 +458,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -593,7 +598,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -678,7 +684,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -763,7 +770,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -846,7 +854,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -929,7 +938,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -1083,7 +1093,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -1166,7 +1177,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -1533,7 +1545,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -1622,7 +1635,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -1711,7 +1725,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -1929,7 +1944,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2043,7 +2059,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2128,7 +2145,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2211,7 +2229,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2294,7 +2313,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2377,7 +2397,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2460,7 +2481,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2614,7 +2636,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2697,7 +2720,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2764,7 +2788,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2851,7 +2876,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,
@@ -2938,7 +2964,8 @@
        "identity_bindings": [],
        "imported_canonical_id": null,
        "plaintext_env_secrets": {},
-       "package_binding_of": null
+       "package_binding_of": null,
+       "launch_root": null
       }
      ],
      "version": null,

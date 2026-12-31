@@ -314,6 +314,8 @@ class MCPServer:
     # Canonical id of the MCP server that already binds these packages from the
     # same directory; set on a project manifest group so totals count them once.
     package_binding_of: Optional[str] = None
+    # Base for relative launch paths. Local evidence only: excluded from identity and reports.
+    launch_root: Optional[str] = None
 
     def __post_init__(self) -> None:
         """Scope child tool/resource/prompt identities to this server."""

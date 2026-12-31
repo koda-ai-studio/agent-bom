@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from agent_bom.discovery.platform_config import config_launch_root
 from agent_bom.models import Agent, AgentStatus, AgentType, MCPServer, TransportType
 
 logger = logging.getLogger(__name__)
@@ -241,6 +242,8 @@ def _detect_json_mcp(path: Path, data: dict) -> Optional[Agent]:
 
     if not servers:
         return None
+    for server in servers:
+        server.launch_root = server.launch_root or config_launch_root(path)
 
     return Agent(
         name=f"dynamic:{path.stem}",

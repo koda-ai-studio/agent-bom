@@ -344,10 +344,28 @@ class _PermissionDerivation:
         paths.pop(principal_id)
         return paths
 
-    def _effective(self, principal_id: str) -> tuple[set[str], set[str], set[str], set[str], dict[str, dict[str, Any]]]:
+    def _proves_escalation(self, principal_id: str, groups: Mapping[str, Any], assumed: Mapping[str, Any]) -> bool:
+        """Whether an assumed role certainly grants a resource the principal does not already hold.
+
+        Used when listing every resource exceeds the budget. Both walks are
+        complete here, so all access the principal already has is known.
+        """
+        held = [grants for source in (principal_id, *groups) if (grants := self.direct_access.get(source))]
+        ceiling = sum(len(grants) for grants in held)
+        roles = [grants for role in sorted(assumed) if (grants := self.direct_access.get(role))]
+        if any(len(grants) > ceiling for grants in roles):
+            return True
+        for grants in roles:
+            if not self.budget.compare(len(grants) * len(held)):
+                return False
+            if any(all(resource not in known for known in held) for resource in grants):
+                return True
+        return False
+
+    def _effective(
+        self, principal_id: str, groups: Mapping[str, tuple[str, ...]], assumed: Mapping[str, tuple[str, ...]]
+    ) -> tuple[set[str], set[str], set[str], dict[str, dict[str, Any]]]:
         direct = self.direct_access.get(principal_id, set())
-        groups = self._walk(principal_id, self.member_of_groups, self.membership_edges)
-        assumed = self._walk(principal_id, self.assumes, self.assume_edges)
         via_group: set[str] = set()
         via_assume: set[str] = set()
         proofs: dict[str, dict[str, Any]] = {}
@@ -384,7 +402,7 @@ class _PermissionDerivation:
                         }
                     )
         all_resources = direct | via_assume | via_group
-        return all_resources, via_assume - direct - via_group, via_group - direct, set(assumed), proofs
+        return all_resources, via_assume - direct - via_group, via_group - direct, proofs
 
     def _witnessed_window(self, proof: Mapping[str, Any]) -> tuple[str, str | None]:
         intervals = []
@@ -398,8 +416,9 @@ class _PermissionDerivation:
         end = None if any(end is None for _start, end in intervals) else max(end for _start, end in intervals if end is not None)
         return start.isoformat(), end.isoformat() if end is not None else None
 
-    def _emit_escalation(self, principal: UnifiedNode, escalated: set[str], assumed: set[str]) -> None:
-        if escalated:
+    def _emit_escalation(self, principal: UnifiedNode, escalated: set[str], assumed: set[str], *, unlisted: bool = False) -> None:
+        """Record an escalation; ``unlisted`` means it is proven but too large to enumerate."""
+        if escalated or unlisted:
             principal.attributes["can_escalate_privilege"] = True
             to_admin = bool(assumed & self.admin_principals)
             to_conditional_admin = not to_admin and bool(assumed & self.conditional_admin_principals)
@@ -443,9 +462,12 @@ class _PermissionDerivation:
                     agents=[principal.label],
                     risk_score=risk,
                     description=(
-                        f"{principal.label} reaches {len(escalated)} additional resource(s) by assuming "
+                        f"{principal.label} reaches "
+                        + ("at least one additional resource" if unlisted else f"{len(escalated)} additional resource(s)")
+                        + " by assuming "
                         + target_phrase
                         + (f", including {len(exposed)} internet-exposed." if exposed else ".")
+                        + (" The full list exceeds the analysis limit, so internet exposure was not checked." if unlisted else "")
                     ),
                     owasp_agentic_tag=None,
                 )
@@ -455,8 +477,8 @@ class _PermissionDerivation:
     def run(self) -> dict[str, object]:
         self._index_sources()
         self._classify_admins()
-        # Stable selection under tight budgets. No half-computed actor can
-        # contribute an escalation when another grant is still unexamined.
+        # Stable selection under tight budgets. A half-computed actor publishes no
+        # edges, and an escalation only when its complete walks prove one.
         for principal in sorted(self.principals, key=lambda node: node.id):
             for stale in (*_ESCALATION_ADMIN_ATTRIBUTES, "can_escalate_privilege"):
                 principal.attributes.pop(stale, None)
@@ -464,9 +486,16 @@ class _PermissionDerivation:
                 continue
             self.budget.principal_visits = 0
             try:
-                all_resources, escalated, via_group_only, assumed, proofs = self._effective(principal.id)
+                groups = self._walk(principal.id, self.member_of_groups, self.membership_edges)
+                assumed = self._walk(principal.id, self.assumes, self.assume_edges)
+            except IncompleteExpansionError:
+                continue
+            try:
+                all_resources, escalated, via_group_only, proofs = self._effective(principal.id, groups, assumed)
                 self.budget.check_output(self.edges_added, len(all_resources))
             except IncompleteExpansionError:
+                if self._proves_escalation(principal.id, groups, assumed):
+                    self._emit_escalation(principal, set(), set(assumed), unlisted=True)
                 continue
             for resource_id in sorted(all_resources):
                 if resource_id in escalated:
@@ -489,7 +518,7 @@ class _PermissionDerivation:
                     )
                 )
                 self.edges_added += 1
-            self._emit_escalation(principal, escalated, assumed)
+            self._emit_escalation(principal, escalated, set(assumed))
         return self._result()
 
     def _result(self) -> dict[str, object]:

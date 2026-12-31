@@ -401,7 +401,7 @@ async def test_finding_feedback_uses_authenticated_actor_and_tenant(isolated_exc
             package="requests",
             state="accepted_risk",
             reason="compensating control",
-            expires_at="2026-12-31T00:00:00Z",
+            expires_at=approvable_expiry(),
         ),
     )
 
@@ -487,7 +487,7 @@ async def test_finding_triage_queue_is_tenant_scoped_and_records_decisions(isola
             queue_state="assigned",
             decision="under_investigation",
             decision_reason="needs runtime confirmation",
-            expires_at="2026-12-31T00:00:00Z",
+            expires_at=approvable_expiry(),
         ),
     )
     enterprise.create_finding_triage(

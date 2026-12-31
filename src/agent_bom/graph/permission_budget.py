@@ -15,6 +15,7 @@ class PermissionBudget:
     visits: int = 0
     principal_visits: int = 0
     incomplete: int = 0
+    comparisons: int = 0
     reasons: set[str] = field(default_factory=set)
 
     def _stop(self, reason: str) -> None:
@@ -30,6 +31,13 @@ class PermissionBudget:
             self._stop("permission_work_limit")
         self.visits += count
         self.principal_visits += count
+
+    def compare(self, count: int) -> bool:
+        """Reserve set comparisons used to confirm an escalation without listing it."""
+        if self.comparisons + count > self.max_edge_visits:
+            return False
+        self.comparisons += count
+        return True
 
     def check_output(self, emitted: int, requested: int) -> None:
         if emitted + requested > self.max_derived_edges:

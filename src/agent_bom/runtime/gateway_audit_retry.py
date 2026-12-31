@@ -1,12 +1,39 @@
 """Short recovery window for idempotent, pre-execution audit delivery."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
 
 from agent_bom import config
 from agent_bom.runtime.gateway_contracts import GatewayAuditSender
+
+
+def receipt_deadline() -> float:
+    """End of the recovery window for a caller arriving now."""
+    return asyncio.get_running_loop().time() + config.FAILOVER_GRACE_SECONDS
+
+
+@asynccontextmanager
+async def queue_slot(lock: asyncio.Lock, deadline: float | None) -> AsyncIterator[bool]:
+    """Hold ``lock``, or yield False once ``deadline`` passes in the queue.
+
+    Waiting counts against the caller's own window, so failed attempts ahead of
+    it cannot stack up. False means no delivery was attempted for this caller.
+    """
+    acquired = True
+    try:
+        async with asyncio.timeout_at(deadline):
+            await lock.acquire()
+    except TimeoutError:
+        acquired = False
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            lock.release()
 
 
 async def send_for_receipt(sender: GatewayAuditSender, payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
