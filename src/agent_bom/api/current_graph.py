@@ -84,6 +84,10 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str, separators=(",", ":")).encode()).hexdigest()
 
 
+def _projection_id(tenant: str, fingerprint: str, revisions: tuple[tuple[str, str], ...]) -> str:
+    return CURRENT_PREFIX + _digest([_PROJECTION_FORMAT, __version__, tenant, fingerprint, revisions])[:32]
+
+
 def _durable_locator(graph_store: Any) -> str:
     if isinstance(graph_store, SQLiteGraphStore):
         # Until the database has an identity, keep lease and sweep protection
@@ -259,7 +263,7 @@ class CurrentGraphStore:
             self,
             tenant,
             entity_type,
-            lambda fingerprint, revisions: CURRENT_PREFIX + _digest([_PROJECTION_FORMAT, __version__, tenant, fingerprint, revisions])[:32],
+            lambda fingerprint, revisions: _projection_id(tenant, fingerprint, revisions),
             _generation_rotating,
             _UNPINNED_READ_ATTEMPTS,
         )
@@ -422,12 +426,36 @@ class CurrentGraphStore:
                 return True
         return bool(await_current_build(self, tenant, seconds=seconds, prepared=(epoch, *evidence)))
 
+    def empty_first_page_id(self, tenant: str) -> str:
+        """Resolve a cold, unpinned page without writing a projection for an empty tenant."""
+        _refuse_current_read_while_seeding(tenant)
+        key = (f"current-graph:{id(self)}", tenant)
+        if cached_read(key) is not None or tenant in self._cache or self._promotion_epoch(tenant):
+            return ""
+        evidence = self._evidence_state(tenant, request_scoped=True)
+        summaries, _, jobs, fingerprint = evidence
+        if summaries or jobs:
+            # Reuse this cold evidence read and pin the usual generation for the page.
+            read_once(key, lambda: self._resolve_evidence(tenant, "", evidence))
+            return ""
+        self._check_count_evidence(tenant, fingerprint)
+        if self._graph_store.snapshot_identity(tenant_id=tenant, for_paging=True)[0]:
+            return ""  # Legacy graph-only stores still serve their latest snapshot.
+        # Summary and revision are separate reads. A racing first write must
+        # not give an empty page the generation of a populated projection.
+        if self._evidence_state(tenant, request_scoped=False)[3] != fingerprint or self._promotion_epoch(tenant):
+            raise _generation_rotating()
+        return _projection_id(tenant, fingerprint, ())
+
     def _resolve_current_id(self, tenant: str) -> str:
         # Read the promotion stamp before the evidence: a promotion after this
         # point, by this or any other worker, means the evidence below may be
         # older than the live generation.
         epoch = self._promotion_epoch(tenant)
         evidence = self._evidence_state(tenant, request_scoped=True)
+        return self._resolve_evidence(tenant, epoch, evidence)
+
+    def _resolve_evidence(self, tenant: str, epoch: str, evidence: tuple[list[dict[str, Any]], Any, list[Any] | None, str]) -> str:
         self._check_count_evidence(tenant, evidence[3])
         if not evidence[0] and self._graph_store.snapshot_identity(tenant_id=tenant, for_paging=True)[0]:
             return ""  # Legacy graph-only stores retain their explicit latest view.
@@ -481,7 +509,7 @@ class CurrentGraphStore:
                 jobs = [self._job_store.get(row["job_id"], tenant_id=tenant) for row in summaries]
             jobs = [job for job in jobs if job is not None and job.tenant_id == tenant]
             selected, revisions, coverage_reasons = self._available_sources(tenant, jobs)
-            identity = CURRENT_PREFIX + _digest([_PROJECTION_FORMAT, __version__, tenant, fingerprint, revisions])[:32]
+            identity = _projection_id(tenant, fingerprint, revisions)
             try:
                 if not self._reusable(tenant, identity):
                     self._materialize(tenant, identity, selected, revisions)
