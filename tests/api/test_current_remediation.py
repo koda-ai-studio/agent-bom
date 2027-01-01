@@ -101,10 +101,11 @@ def test_current_remediation_requires_finding_read_scope(monkeypatch):
         configure_api(api_key=None)
 
 
-def test_remediation_reads_retained_jobs_once_and_does_not_query_graph(scan_store, monkeypatch):  # noqa: F811
+def test_remediation_skips_full_job_reads_on_sqlite_and_does_not_query_graph(scan_store, monkeypatch):  # noqa: F811
     from unittest.mock import Mock
 
     from agent_bom.api import finding_page_read
+    from agent_bom.api.store import SQLiteJobStore
 
     row = pushed(8, scope="v1:" + "a" * 64)
     template = row.result["findings"][0]
@@ -129,7 +130,7 @@ def test_remediation_reads_retained_jobs_once_and_does_not_query_graph(scan_stor
         response = client.get("/v1/findings/remediation")
         assert response.status_code == 200
         assert response.json()["source_findings"] == 1001
-        assert reads.call_count == 1
+        assert reads.call_count == (0 if isinstance(scan_store, SQLiteJobStore) else 1)
         assert graph_reads.call_count == 0
     scan_store.put(pushed(9, scope="v1:" + "a" * 64, empty=True))
     assert _plan()["source_findings"] == 0
@@ -296,3 +297,20 @@ def test_remediation_cache_key_failure_still_sanitizes_each_row(monkeypatch):
     assert project(row) == expected
     assert project(row) == expected
     assert redact.call_count == 2
+
+
+@pytest.mark.parametrize(("route", "field"), [("remediation", "source_findings"), ("context-summary", "count")])
+def test_projection_only_reads_do_not_load_inventory_for_metadata(scan_store, monkeypatch, route, field):  # noqa: F811
+    from unittest.mock import Mock
+
+    from agent_bom.api import finding_snapshot_read
+
+    scan_store.put(pushed(8, scope="v1:" + "a" * 64))
+    inventory = Mock(wraps=finding_snapshot_read._completed_jobs_for_tenant)
+    monkeypatch.setattr(finding_snapshot_read, "_completed_jobs_for_tenant", inventory)
+    with TestClient(app) as client:
+        for tenant, expected in [("history-tenant", 1), ("another-tenant", 0)]:
+            response = client.get(f"/v1/findings/{route}", headers=proxy_headers(role="analyst", tenant=tenant))
+            assert response.status_code == 200
+            assert response.json()[field] == expected
+    inventory.assert_not_called()

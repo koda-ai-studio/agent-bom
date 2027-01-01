@@ -127,6 +127,22 @@ def _finding_occurrence_summary(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _public_occurrence(row: dict[str, Any]) -> dict[str, Any]:
+    """Sanitize only the sample fields and inputs needed to validate them."""
+    from agent_bom.finding_scope import safe_finding_response_payload
+
+    projected = _finding_occurrence_summary(row)
+    # Status, corroborated reachability and IaC asset labels depend on evidence
+    # outside the public sample. Never return those helper fields directly.
+    for key in ("lifecycle_status", "suppressed", "graph_reachable_from_agents", "graph_reachable_from"):
+        if key in row:
+            projected[key] = row[key]
+    evidence = row.get("evidence")
+    if isinstance(evidence, Mapping) and "line_number" in evidence:
+        projected["evidence"] = {"line_number": evidence["line_number"]}
+    return _finding_occurrence_summary(safe_finding_response_payload(projected))
+
+
 def _multi_version_title(title: str, package: str, version_count: int) -> str:
     """Name the package once with its version count, as the UI label does.
 
@@ -163,9 +179,5 @@ def _serialize_finding_group(group: dict[str, Any]) -> dict[str, Any]:
     if public["package_version_count"] > 1 and isinstance(public.get("title"), str):
         public["title"] = _multi_version_title(public["title"], str(public.get("package") or ""), public["package_version_count"])
     samples = group.get("_occurrence_rows")
-    public["occurrences"] = [
-        _finding_occurrence_summary(safe_finding_response_payload(row))
-        for row in (samples if isinstance(samples, list) else [])
-        if isinstance(row, dict)
-    ]
+    public["occurrences"] = [_public_occurrence(row) for row in (samples if isinstance(samples, list) else []) if isinstance(row, dict)]
     return public

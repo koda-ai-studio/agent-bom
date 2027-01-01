@@ -68,7 +68,7 @@ def snapshot_envelope(
     *,
     tenant_id: str,
     rows: list[dict],
-    jobs: list,
+    jobs: list | None,
     first_total: int | None,
     first_metadata: dict | None,
     cursor: str | None,
@@ -85,7 +85,7 @@ def snapshot_envelope(
         "findings": rows,
         "count": len(rows),
         "total": first_total,
-        **snapshot_metadata(jobs, rows),
+        **(snapshot_metadata(jobs, rows) if jobs is not None else {}),
         "warnings": list(dict.fromkeys(warnings)),
         "count_metadata": first_metadata or {},
         "completeness": {

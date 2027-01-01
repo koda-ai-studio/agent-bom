@@ -273,6 +273,7 @@ class _PathIndex:
     scan_id: str
     by_finding: dict[str, list[AttackPath]]
     by_vulnerability: dict[str, list[AttackPath]]
+    unbound_by_vulnerability: dict[str, list[AttackPath]]
     truncated: bool = False
     keys: dict[int, _PathKeys] = field(default_factory=dict)
     budget_limited: bool = False
@@ -345,6 +346,7 @@ def _path_search_budget_limited(graph_store: GraphStoreProtocol, tenant_id: str,
 def _build_index(paths: Iterable[AttackPath], *, scan_id: str = "", truncated: bool = False, budget_limited: bool = False) -> _PathIndex:
     by_finding: dict[str, list[AttackPath]] = {}
     by_vulnerability: dict[str, list[AttackPath]] = {}
+    unbound: dict[str, list[AttackPath]] = {}
     keys: dict[int, _PathKeys] = {}
     for path in paths:
         if not _path_has_reachability_evidence(path):
@@ -360,7 +362,9 @@ def _build_index(paths: Iterable[AttackPath], *, scan_id: str = "", truncated: b
             by_finding.setdefault(finding_id, []).append(path)
         for vulnerability_id in path_keys.vulnerability_ids:
             by_vulnerability.setdefault(vulnerability_id, []).append(path)
-    return _PathIndex(scan_id, by_finding, by_vulnerability, truncated, keys, budget_limited)
+            if not path_keys.finding_ids:
+                unbound.setdefault(vulnerability_id, []).append(path)
+    return _PathIndex(scan_id, by_finding, by_vulnerability, unbound, truncated, keys, budget_limited)
 
 
 def _snapshot_index(graph_store: GraphStoreProtocol, *, tenant_id: str, scan_id: str, path_limit: int) -> _PathIndex:
@@ -477,8 +481,13 @@ def _row_evidence(row: dict[str, Any], path_index: _PathIndex) -> _ReachabilityE
     candidates: dict[int, AttackPath] = {}
     for finding_id in finding_ids:
         candidates.update((id(path), path) for path in path_index.by_finding.get(finding_id, ()))
+    # With IDs on both sides only an exact match can qualify. Those paths
+    # were already collected above. Legacy evidence still needs its fallback.
+    fallback = path_index.unbound_by_vulnerability if finding_ids else path_index.by_vulnerability
     for vulnerability_id in vulnerability_ids:
-        candidates.update((id(path), path) for path in path_index.by_vulnerability.get(vulnerability_id, ()))
+        candidates.update((id(path), path) for path in fallback.get(vulnerability_id, ()))
+    if not candidates:
+        return None
     evidence: _ReachabilityEvidence | None = None
     holders = _row_node_ids(row)
     occurrences = frozenset() if holders else _row_occurrences(row)

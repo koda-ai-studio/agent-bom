@@ -76,14 +76,15 @@ def current_findings_snapshot(
     reachability: str | None = None,
     triage: str | None = None,
     project_graph_reachability: bool = True,
+    include_inventory: bool = True,
     row_projection: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     lane: str | None = None,
     fix: str | None = None,
 ) -> dict[str, Any]:
     """Collect the canonical current finding queue for an internal consumer.
 
-    Uses the same merged scan + current-ingest keyset stream as GET /v1/findings.
-    A bound hit is explicit partial evidence, never a complete snapshot.
+    Use the GET /v1/findings stream. Bounds still mark partial evidence
+    when projection-only readers omit inventory metadata.
     """
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
@@ -131,7 +132,7 @@ def current_findings_snapshot(
         if not cursor:
             break
 
-    return _snapshot_response(request, rows, scan_id, first_total, first_metadata, cursor, max_findings, warnings)
+    return _snapshot_response(request, rows, scan_id, first_total, first_metadata, cursor, max_findings, warnings, include_inventory)
 
 
 def _snapshot_response(
@@ -143,15 +144,18 @@ def _snapshot_response(
     cursor: str | None,
     max_findings: int,
     warnings: list[str],
+    include_inventory: bool,
 ) -> dict[str, Any]:
-    """Attach current-job coverage to the bounded finding stream."""
+    """Attach current-job coverage only for readers that use it."""
     tenant_id = _tenant_id(request)
-    retained_jobs = _completed_jobs_for_tenant(tenant_id)
-    jobs = (
-        current_scan_jobs(retained_jobs, since=None, scan_id=scan_id)
-        if scan_id
-        else _finding_snapshot_jobs(retained_jobs, since=None, require_authoritative_evidence=True)[0]
-    )
+    jobs = None
+    if include_inventory:
+        retained_jobs = _completed_jobs_for_tenant(tenant_id)
+        jobs = (
+            current_scan_jobs(retained_jobs, since=None, scan_id=scan_id)
+            if scan_id
+            else _finding_snapshot_jobs(retained_jobs, since=None, require_authoritative_evidence=True)[0]
+        )
     return snapshot_envelope(
         tenant_id=tenant_id,
         rows=rows,

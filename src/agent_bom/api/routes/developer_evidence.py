@@ -45,7 +45,7 @@ def _context_row(row: dict) -> dict:
 
 
 def _context_counts(request: Request) -> dict:
-    snapshot = current_findings_snapshot(request, project_graph_reachability=False, row_projection=_context_row)
+    snapshot = current_findings_snapshot(request, project_graph_reachability=False, include_inventory=False, row_projection=_context_row)
     counts: dict[str, Counter[str]] = {key: Counter() for key in CONTEXTS}
     for row in snapshot["findings"]:
         counts[row["path_context"]][row["severity"]] += 1
