@@ -258,7 +258,7 @@ async def get_graph(
     min_rank = SEVERITY_RANK.get(min_severity.lower(), 0) if min_severity else 0
     if not requested_scan_id:
         first = not (offset or cursor or relationships or static_only or dynamic_only) and snapshot_generation is None
-        empty = await _runtime._graph_store_call(require_latest_page, graph_store, tenant, limit, projection, first)
+        empty = await require_latest_page(graph_store, tenant, limit, projection, first)
         if empty is not None:
             return empty
     page_offset = offset or int(bool(cursor))

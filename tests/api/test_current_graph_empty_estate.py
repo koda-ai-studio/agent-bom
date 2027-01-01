@@ -247,3 +247,28 @@ def test_one_sided_evidence_is_not_a_new_tenant(estate, empty_estate_client, mon
         assert "graph_evidence_unavailable" in body["collection_coverage"]["reason_codes"]
     else:
         assert [node["id"] for node in body["nodes"]] == ["legacy-package"]
+
+
+def test_pinned_empty_page_waits_only_for_its_budget(estate, empty_estate_client, private_build_queue, monkeypatch):  # noqa: F811
+    from agent_bom.db.graph_write_admission import graph_writer_admission
+
+    monkeypatch.setattr(stores, "_store", estate[0])
+    monkeypatch.setattr(stores, "_graph_store", estate[1])
+    monkeypatch.setenv("AGENT_BOM_CURRENT_GRAPH_BUILD_WAIT_MS", "500")
+    store = stores._get_graph_store()
+    headers = proxy_headers(role="analyst", tenant=TENANT)
+    url = "/v1/graph?limit=100&view=canvas"
+    with graph_writer_admission(store._cache_path):
+        first = empty_estate_client.get(url, headers=headers)
+        assert first.status_code == 200, first.text
+        generation = first.json()["snapshot_generation"]
+        pinned_url = url + "&snapshot_generation=" + generation
+        waiting = empty_estate_client.get(pinned_url, headers=headers)
+        assert waiting.status_code == 503, waiting.text
+        assert waiting.json()["detail"]["code"] == "current_estate_building"
+        assert waiting.headers["retry-after"] == "1"
+    assert private_build_queue.wait_idle(10)
+    retry = empty_estate_client.get(pinned_url, headers=headers)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["snapshot_generation"] == generation
+    assert retry.json()["nodes"] == []
