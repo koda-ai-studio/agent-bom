@@ -95,6 +95,7 @@ from agent_bom.api.routes.graph_routes._runtime import _get_graph_store_or_503 a
 from agent_bom.api.routes.graph_routes._runtime import _graph_compute_call as _graph_compute_call
 from agent_bom.api.routes.graph_routes._runtime import _graph_store_call as _graph_store_call
 from agent_bom.api.routes.graph_routes._runtime import _tenant as _tenant
+from agent_bom.api.routes.graph_routes.empty_page import require_latest_page
 from agent_bom.api.routes.graph_routes.lean_view import GRAPH_INCLUDE_DESCRIPTION, GRAPH_VIEW_DESCRIPTION, GraphView, resolve_projection
 from agent_bom.api.routes.graph_routes.page_edges import _page_edges
 from agent_bom.api.routes.graph_routes.params import _FILTERED_GRAPH_ATTACK_PATH_LIMIT as _FILTERED_GRAPH_ATTACK_PATH_LIMIT
@@ -252,23 +253,19 @@ async def get_graph(
     graph_store = _runtime._get_graph_store_or_503()
     requested_scan_id = _coalesce_alias(scan_id, scan, primary_name="scan_id", alias_name="scan")
 
-    if not requested_scan_id and not await _runtime._graph_store_call(graph_store.latest_snapshot_id, tenant_id=tenant):
-        raise HTTPException(status_code=503, detail="Graph snapshots not found. Run a scan first.")
-    store_cursor, snapshot_generation = node_page_continuation(requested_scan_id or "", cursor, snapshot_generation, tenant)
-
+    store_cursor, snapshot_generation = node_page_continuation(requested_scan_id, cursor, snapshot_generation, tenant)
+    et_set = _parse_entity_type_filter(entity_types)
+    min_rank = SEVERITY_RANK.get(min_severity.lower(), 0) if min_severity else 0
+    if not requested_scan_id:
+        first = not (offset or cursor or relationships or static_only or dynamic_only) and snapshot_generation is None
+        empty = await require_latest_page(graph_store, tenant, limit, projection, first)
+        if empty is not None:
+            return empty
+    page_offset = offset or int(bool(cursor))
     identity = await _runtime._graph_store_call(
-        optional_generation,
-        graph_store,
-        tenant=tenant,
-        scan_id=requested_scan_id,
-        generation=snapshot_generation,
-        offset=offset or int(bool(cursor)),
+        optional_generation, graph_store, tenant=tenant, scan_id=requested_scan_id, generation=snapshot_generation, offset=page_offset
     )
     requested_scan_id = identity[0] if identity is not None else requested_scan_id
-
-    et_set = _parse_entity_type_filter(entity_types)
-
-    min_rank = SEVERITY_RANK.get(min_severity.lower(), 0) if min_severity else 0
 
     if relationships or static_only or dynamic_only:
         # This branch materializes the whole snapshot. Bound it: at 200k nodes an uncapped load measured ~783 MB and 8.3s, and several of
