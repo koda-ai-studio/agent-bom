@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS graph_nodes (
     dimensions      TEXT DEFAULT '{}',
     scan_id         TEXT NOT NULL,
     tenant_id       TEXT NOT NULL DEFAULT 'default',
-    PRIMARY KEY (id, scan_id, tenant_id)
+    PRIMARY KEY (tenant_id, scan_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_gn_entity_type ON graph_nodes(entity_type);
@@ -221,19 +221,13 @@ CREATE TABLE IF NOT EXISTS graph_edges (
     activity_id     INTEGER DEFAULT 1,
     scan_id         TEXT NOT NULL,
     tenant_id       TEXT NOT NULL DEFAULT 'default',
-    PRIMARY KEY (source_id, target_id, relationship, scan_id, tenant_id)
+    PRIMARY KEY (tenant_id, scan_id, relationship, source_id, target_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_ge_source ON graph_edges(source_id);
-CREATE INDEX IF NOT EXISTS idx_ge_target ON graph_edges(target_id);
 CREATE INDEX IF NOT EXISTS idx_ge_rel ON graph_edges(relationship);
 CREATE INDEX IF NOT EXISTS idx_ge_scan ON graph_edges(scan_id);
--- Frontier lookup for every incremental walk (traverse_subgraph, bfs_paths,
--- impact_of): "which edges touch these node ids, in this snapshot?", asked
--- once per visited node. The single-column idx_ge_source/idx_ge_target cannot
--- serve it -- they carry no tenant/scan prefix, so without these the planner
--- read EVERY edge of the snapshot on EVERY hop, making the walk cost
--- visited x snapshot_edges.
+-- Frontier lookup seeks by tenant, snapshot and endpoint once per hop.
+-- Without the scoped prefix the planner scanned every edge for every visit.
 --
 -- The indexes are necessary but NOT sufficient: SQLite will not drive them
 -- from a single (source_id IN ... OR target_id IN ...) disjunction, which is
@@ -245,6 +239,10 @@ CREATE INDEX IF NOT EXISTS idx_ge_scan ON graph_edges(scan_id);
 -- so the copies older stores carry are dropped below.
 CREATE INDEX IF NOT EXISTS idx_ge_adjacency_out ON graph_edges(tenant_id, scan_id, source_id, target_id, relationship);
 CREATE INDEX IF NOT EXISTS idx_ge_adjacency_in ON graph_edges(tenant_id, scan_id, target_id, source_id, relationship);
+-- Retire global endpoint indexes after both scoped seeks exist. A batch
+-- otherwise dirties pages across unrelated snapshots for every endpoint.
+DROP INDEX IF EXISTS idx_ge_source;
+DROP INDEX IF EXISTS idx_ge_target;
 DROP INDEX IF EXISTS idx_ge_tenant_scan;
 DROP INDEX IF EXISTS idx_ge_tenant_scan_source;
 DROP INDEX IF EXISTS idx_ge_tenant_scan_target;
