@@ -171,3 +171,27 @@ def test_a_missing_digest_falls_back_to_the_decode_and_logs_once(store, caplog):
         assert _rows(a) == expected
     fallbacks = [record for record in caplog.records if "findings digest not stored" in record.getMessage()]
     assert len(fallbacks) == 1
+
+
+def test_trend_metadata_follows_tenant_and_row_version(store, monkeypatch):
+    from agent_bom.api.overview_projection import _trend_jobs
+
+    a, b = _tenants()
+    for tenant, score in ((a, 20), (b, 80)):
+        with tenant_scope(tenant):
+            report = _job(tenant)
+            report.result["posture_scorecard"] = {"score": score}
+            assert store_job_with_digest(store, report)
+    _fresh_process()
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "jobs_with_versions", lambda *a: pytest.fail("full report loaded"))
+        for tenant, score in ((b, 80), (a, 20)):
+            with tenant_scope(tenant):
+                (current,) = _trend_jobs(store, tenant)
+                assert current.tenant_id == tenant
+                assert current.result["posture_scorecard"]["score"] == score
+    with tenant_scope(a):
+        changed = _job(a)
+        changed.result["posture_scorecard"] = {"score": 55}
+        store.put(changed)
+        assert _trend_jobs(store, a)[0].result["posture_scorecard"]["score"] == 55

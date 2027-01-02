@@ -8,10 +8,12 @@ from typing import Any, cast
 from fastapi import Request
 
 from agent_bom.api.exec_posture import tenant_exec_posture
+from agent_bom.api.finding_read_context import cached_read, read_once
 from agent_bom.api.findings_current import current_scan_jobs, job_has_authoritative_scan_evidence
 from agent_bom.api.models import JobStatus
 from agent_bom.api.overview_rollup import _combined_severity, _tenant_id
 from agent_bom.api.stores import _get_fleet_store
+from agent_bom.api.trend_inputs import TrendJob, has_non_cloud_evidence, stored_trend_jobs
 from agent_bom.evidence.cloud_posture import CloudPosture, serialized_cloud_posture
 from agent_bom.fleet.trust_scoring import LOW_TRUST_THRESHOLD
 from agent_bom.posture import _score_to_grade, load_posture_policy
@@ -31,7 +33,8 @@ def _posture_snapshot(jobs: list[Any]) -> dict[str, Any]:
         observed = serialized_cloud_posture(result)
         if observed.present and not job_has_authoritative_scan_evidence(job):
             observed.incomplete = True
-        cloud_only &= observed.present and not _has_non_cloud_evidence(result)
+        mixed = job.has_non_cloud if isinstance(job, TrendJob) else has_non_cloud_evidence(result)
+        cloud_only &= observed.present and not mixed
         cloud.merge(observed)
     if not cloud.present:
         return snapshot
@@ -57,13 +60,6 @@ def _posture_snapshot(jobs: list[Any]) -> dict[str, Any]:
         cloud_controls=cloud.controls(),
     )
     return snapshot
-
-
-def _has_non_cloud_evidence(result: dict[str, Any]) -> bool:
-    """Same inventory test the scan scorecard applies: any MCP server or analyzed vulnerability."""
-    if result.get("blast_radius"):
-        return True
-    return any(isinstance(agent, dict) and agent.get("mcp_servers") for agent in result.get("agents") or [])
 
 
 def _latest_posture_snapshot(jobs: list[Any]) -> dict[str, Any]:
@@ -240,3 +236,22 @@ def _identity_status(identity: dict[str, Any]) -> str:
     if identity["fleet_agents"] or identity["managed_identities"]:
         return "ok"
     return "idle"
+
+
+def _trend_jobs(store: Any, tenant_id: str) -> list[Any]:
+    """Only completed reports contribute. Surrounding revision checks fence these reads."""
+    versions = getattr(store, "done_job_versions", None)
+    load = getattr(store, "jobs_with_versions", None)
+    if not callable(versions) or not callable(load):
+        return list(store.list_all(tenant_id=tenant_id))
+    listed = dict(versions(tenant_id))
+    by_id = stored_trend_jobs(store, tenant_id, listed)
+    missing = [key for key in listed if key not in by_id]
+    for version, job in load(tenant_id, missing) if missing else ():
+        if job.tenant_id == tenant_id and job.status == JobStatus.DONE and version == listed.get(job.job_id):
+            by_id[job.job_id] = job
+    if len(by_id) != len(listed):
+        return list(store.list_all(tenant_id=tenant_id))
+    if cached_read(("trend_rows", tenant_id)) is not None:
+        read_once(("trend_versions", tenant_id), lambda: (store, tuple(listed.items())))
+    return [by_id[job_id] for job_id in listed]

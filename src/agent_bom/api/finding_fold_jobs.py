@@ -45,6 +45,7 @@ import zstandard as zstd
 from pydantic_core import from_json
 
 from agent_bom import __version__
+from agent_bom.api.finding_read_context import cached_read
 from agent_bom.api.finding_row_inputs import history_ledger_reads_enabled
 from agent_bom.api.finding_walk_cache import reuse_enabled
 from agent_bom.api.models import JobStatus, ScanJob
@@ -175,7 +176,12 @@ def _stored(
         version = listed.get(job_id)
         if version is None or row["job_version"] != version or row["row_schema"] != schema:
             continue
-        slim = ScanJob.model_validate_json(row["slim_job"])
+        try:
+            slim = ScanJob.model_validate_json(row["slim_job"])
+        except (ValueError, TypeError):
+            continue
+        if slim.job_id != job_id or slim.tenant_id != tenant_id:
+            continue
         if slim.status != JobStatus.DONE or not slim.result:
             continue
         history = int(row["history_rows"])
@@ -230,7 +236,10 @@ def fold_jobs(
     if not callable(list_versions) or not callable(load) or not reuse_enabled() or history_ledger_reads_enabled():
         return None
     fingerprint, horizon = inputs
-    versions = list_versions(tenant_id)
+    # Reuse only the listing inside one revision-checked trend attempt.
+    # The surrounding before/after checks always query the store directly.
+    snapshot = cached_read(("trend_versions", tenant_id))
+    versions = snapshot[1] if snapshot is not None and snapshot[0] is store else list_versions(tenant_id)
     held: dict[str, tuple[str, _Digest]] = {}
     with _LOCK:
         for job_id, version in versions:
@@ -264,7 +273,16 @@ def fold_jobs(
     def rows_for(slim: ScanJob) -> list[dict[str, Any]]:
         version, digest = by_slim[id(slim)]
         if _rows_fresh(digest, fingerprint) and digest.packed is not None:
-            return _unpack(digest.packed)
+            blob = digest.packed
+            # Trend composition folds the same rows for posture and issue
+            # counts. Only share immutable inputs within this revision attempt.
+            memo: dict[tuple[str, bytes], list[dict[str, Any]]] | None = cached_read(("trend_rows", tenant_id))
+            if memo is None:
+                return _unpack(blob)
+            key = (version, blob)
+            if key not in memo:
+                memo[key] = _unpack(blob)
+            return memo[key]
         full = decoded.get(slim.job_id)
         if full is None:
             reloaded = [job for _, job in load(tenant_id, [slim.job_id]) if job.job_id == slim.job_id and job.tenant_id == tenant_id]

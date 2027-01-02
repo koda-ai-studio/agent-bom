@@ -248,6 +248,7 @@ def tenant_trend_snapshot(tenant_id: str) -> tuple[dict[str, Any] | None, dict[s
     """Read headline and grouped counts together, without a second scan-store read."""
     request = Request({"type": "http", "method": "GET", "path": "/v1/overview", "headers": [], "query_string": b"", "state": {}})
     request.state.tenant_id = tenant_id
+    request.state.trend_only = True
     try:
         overview = _tenant_overview(request)
     except Exception:  # broad-except: trend history must never fail a write that already committed
