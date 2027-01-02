@@ -281,3 +281,51 @@ def test_the_precompute_waits_for_the_foreground_to_go_quiet_before_it_reads_any
     posture_counts_cache.schedule_posture_precompute(TENANT_A)
     assert posture_counts_cache.wait_for_posture_precompute(30)
     assert order == [f"defer:{posture_counts_cache.PRECOMPUTE_QUIET_SECONDS}", f"precompute:{TENANT_A}"]
+
+
+def test_busy_deadline_skips_optional_history_read_and_keeps_later_work(monkeypatch):
+    from agent_bom.api import exec_posture, foreground_activity, posture_counts_cache
+
+    events = []
+
+    def idle(**kwargs):
+        if not events:
+            events.append("busy")
+            posture_counts_cache.schedule_posture_precompute(TENANT_A)
+            return False
+        events.append("idle")
+        return True
+
+    monkeypatch.setattr(foreground_activity, "defer_until_idle", idle)
+    monkeypatch.setattr(exec_posture, "precompute_posture_evidence", events.append)
+    posture_counts_cache.schedule_posture_precompute(TENANT_A)
+    assert posture_counts_cache.wait_for_posture_precompute(30)
+    assert events == ["busy", "idle", TENANT_A]
+
+
+@pytest.mark.parametrize("next_tenant", [TENANT_A, TENANT_B])
+def test_writes_during_wait_coalesce_but_writes_during_refresh_run_again(monkeypatch, next_tenant):
+    from agent_bom.api import exec_posture, foreground_activity, posture_counts_cache
+
+    reads = []
+    waits = []
+    pending_at_read = []
+
+    def idle(**kwargs):
+        waits.append(True)
+        if len(waits) == 1:
+            posture_counts_cache.schedule_posture_precompute(TENANT_A)
+        return True
+
+    def refresh(tenant):
+        reads.append(tenant)
+        if len(reads) == 1:
+            pending_at_read.append(tenant in posture_counts_cache._PRECOMPUTE_PENDING)
+            posture_counts_cache.schedule_posture_precompute(next_tenant)
+
+    monkeypatch.setattr(foreground_activity, "defer_until_idle", idle)
+    monkeypatch.setattr(exec_posture, "precompute_posture_evidence", refresh)
+    posture_counts_cache.schedule_posture_precompute(TENANT_A)
+    assert posture_counts_cache.wait_for_posture_precompute(30)
+    assert pending_at_read == [False]
+    assert reads == [TENANT_A, next_tenant]
