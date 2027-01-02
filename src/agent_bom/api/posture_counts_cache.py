@@ -187,8 +187,14 @@ def _precompute_loop() -> None:
         try:
             from agent_bom.api import exec_posture, foreground_activity
 
-            # Bounded wait (foreground_activity.MAX_DEFER_SECONDS): a read that finds no block computes its own.
-            foreground_activity.defer_until_idle(quiet=PRECOMPUTE_QUIET_SECONDS)
+            # A deadline is not an idle signal. The read path computes any
+            # missing block on demand without starting a competing history scan.
+            if not foreground_activity.defer_until_idle(quiet=PRECOMPUTE_QUIET_SECONDS) or stopping():
+                continue
+            with _PRECOMPUTE_COND:
+                # The read that follows covers updates received while waiting.
+                # Writes after this point must still trigger a new pass.
+                _PRECOMPUTE_PENDING.pop(tenant_id, None)
             with background_work():
                 run_tenant_bound(tenant_id, exec_posture.precompute_posture_evidence, tenant_id)
         except Exception:  # noqa: BLE001
