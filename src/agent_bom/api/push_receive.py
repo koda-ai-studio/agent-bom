@@ -192,6 +192,9 @@ def durable_job_status(job_id: str, tenant_id: str) -> str | None:
     """Status of a job without decoding its (possibly 100 MB) result."""
 
     store = _get_store()
+    status = getattr(store, "get_job_status", None)
+    if callable(status):
+        return cast(str | None, status(job_id, tenant_id))
     view = getattr(store, "get_status_view", None)
     if callable(view):
         row = view(job_id, tenant_id)

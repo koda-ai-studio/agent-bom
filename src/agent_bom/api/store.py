@@ -27,7 +27,7 @@ from agent_bom.api.storage.finding_history_adapters import (
 )
 from agent_bom.api.storage.finding_history_schema import initialize_sqlite_finding_history
 from agent_bom.api.storage.finding_lifecycle_schema import forget_job_evidence, initialize_sqlite_finding_lifecycle
-from agent_bom.api.storage.job_detail_reads import memory_status_view, sqlite_detail_projection, sqlite_status_view
+from agent_bom.api.storage.job_detail_reads import memory_status_view, sqlite_detail_projection, sqlite_job_status, sqlite_status_view
 from agent_bom.api.storage.job_read_projections import sqlite_demo_exists, sqlite_job_revision
 from agent_bom.api.storage.job_search_text import _job_search_text, _job_summary_search_text
 from agent_bom.api.storage.jobs import get_job, parse_job_payload, put_job, require_job_tenant
@@ -295,6 +295,7 @@ class SQLiteJobStore:
     finding_lifecycle_session = sqlite_lifecycle_session
     finding_lifecycle_unbackfilled_tenants = sqlite_unbackfilled_tenants
     has_usable_demo_job = sqlite_demo_exists
+    get_job_status = sqlite_job_status
     get_status_view = sqlite_status_view
     get_detail_projection = sqlite_detail_projection
     done_job_versions = sqlite_done_versions
