@@ -50,7 +50,16 @@ def corpus_findings(tmp_path_factory: pytest.TempPathFactory):
     root = tmp_path_factory.mktemp("iac_corpus")
     for name in CORPUS_DIRS:
         shutil.copytree(FIXTURES / name, root / name)
+    # Keep deliberately unsafe deployments inert outside the temporary scan root.
+    gateway = root / "iac_rule_coverage" / "ai_gateway" / "compose.yaml.fixture"
+    gateway.rename(gateway.with_suffix(""))
     return scan_iac_directory(root)
+
+
+def test_exposed_gateway_is_only_runnable_in_the_temporary_corpus(corpus_findings) -> None:
+    gateway = FIXTURES / "iac_rule_coverage" / "ai_gateway"
+    assert not (gateway / "compose.yaml").exists()
+    assert any(f.rule_id == "COMPOSE-012" and f.severity == "high" for f in corpus_findings)
 
 
 def test_v0110_rule_ids_are_still_registered() -> None:

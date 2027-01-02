@@ -120,6 +120,7 @@ IAC_ATTACK_MAP: dict[str, list[str]] = {
     "COMPOSE-009": ["T1611", "T1552.001"],  # sensitive host path mounted
     "COMPOSE-010": ["T1611"],  # user: root
     "COMPOSE-011": ["T1548.001"],  # setuid escalation allowed → Setuid and Setgid
+    "COMPOSE-012": ["T1133"],  # AI gateway on every interface → External Remote Services
     # ── Docker daemon ───────────────────────────────────────────────────────
     "DOCKERD-001": ["T1133", "T1610"],  # Unauthenticated TCP API → External Remote Services + Deploy Container
     "DOCKERD-002": ["T1557"],  # Insecure registry → Adversary-in-the-Middle

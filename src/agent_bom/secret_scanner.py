@@ -41,7 +41,7 @@ from agent_bom.scanners.credential_validation import CredentialValidator, Valida
 from agent_bom.scanners.public_source_samples import documentation_lines, mask_public_docstrings, mask_public_module_links
 from agent_bom.scanners.repo_ignore import RepositoryIgnore
 from agent_bom.scanners.secret_lines import ENTROPY_PLACEHOLDER_RE as _ENTROPY_PLACEHOLDER_RE
-from agent_bom.scanners.secret_lines import is_comment_line, is_documentation_sample, match_credential, match_file_secret
+from agent_bom.scanners.secret_lines import is_comment_line, is_documentation_sample, match_credentials, match_file_secret
 from agent_bom.scanners.secret_models import SecretFinding as SecretFinding
 from agent_bom.scanners.secret_models import SecretScanResult as SecretScanResult
 from agent_bom.scanners.secret_path_context import apply_path_context as apply_path_context
@@ -103,6 +103,8 @@ _SCAN_EXTENSIONS = frozenset(
         ".yaml",
         ".yml",
         ".json",
+        # Coding assistants keep session history here, pasted keys included.
+        ".jsonl",
         ".toml",
         ".ini",
         ".cfg",
@@ -407,11 +409,9 @@ def _scan_file(
             continue
         in_docstring = line_num in docstring_lines
 
-        credential = match_credential(line, code_file=code_file)
-        if credential is not None and in_docstring and is_documentation_sample(credential[1], line):
-            credential = None
-        if credential is not None:
-            secret_type, secret_match = credential
+        for secret_type, secret_match in match_credentials(line, code_file=code_file):
+            if in_docstring and is_documentation_sample(secret_match, line):
+                continue
             validation_status: ValidationStatus | None = (
                 validator.validate(secret_type, secret_match.group(0)) if validator is not None else None
             )
