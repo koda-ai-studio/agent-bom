@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from agent_bom import __version__
 from agent_bom import config as _config
-from agent_bom.api import current_graph_prewarm
+from agent_bom.api import current_graph_builds, current_graph_prewarm
 from agent_bom.api import host_guard as _host_guard
 from agent_bom.api import push_ingest_process as _push_ingest_process
 from agent_bom.api import scan_queue as _scan_queue_module
@@ -197,6 +197,24 @@ def _log_rate_limit_key_status() -> None:
         _logger.debug("rate_limit_key_rotation status check skipped", exc_info=False)
 
 
+async def _drain_scan_workers(worker: _scan_queue_module.DistributedScanWorker | None, deadline: float) -> None:
+    """Scans can enqueue projections. Drain in that order under one shutdown deadline."""
+    clock = asyncio.get_running_loop().time
+    try:
+        drain = asyncio.to_thread(shutdown_scan_executor, wait=True, cancel_futures=False)
+        await asyncio.wait_for(drain, timeout=max(0.0, deadline - clock()))
+    except asyncio.TimeoutError:
+        _logger.warning("Shutdown budget exhausted; force-cancelling in-flight scans")
+        shutdown_scan_executor(wait=False, cancel_futures=True)
+    if worker is not None:
+        worker.stop_heartbeat()
+    try:
+        if not await asyncio.to_thread(lambda: current_graph_builds.wait_for_current_builds(max(0.0, deadline - clock()))):
+            _logger.warning("Shutdown budget exhausted; unfinished graph builds will retry on demand")
+    finally:
+        _push_ingest_process.shutdown_pool()  # an unfinished child ingest rolls back and stays admitted
+
+
 @asynccontextmanager
 async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     """Start background cleanup task on startup, cancel on shutdown."""
@@ -313,14 +331,13 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     _graceful_shutdown.install_sigterm_drain()
     yield
 
-    # ── Graceful shutdown ──
-    # Flip readiness to not-ready so upstream load balancers stop routing new
-    # traffic while in-flight requests drain. The readiness probe reads
-    # _shutting_down under the same module; see meta_routes.
+    # Fail readiness before draining so load balancers stop routing new traffic.
     global _shutting_down
     _shutting_down = True
-    await _report_worker.stop(float(os.environ.get("AGENT_BOM_SHUTDOWN_DRAIN_SECONDS", "25")))
-    await _demo_boot_seed.drain_demo_estate_boot_seed(demo_seed_task, float(os.environ.get("AGENT_BOM_SHUTDOWN_DRAIN_SECONDS", "25")))
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + float(os.environ.get("AGENT_BOM_SHUTDOWN_DRAIN_SECONDS", "25"))
+    await _report_worker.stop(max(0.0, deadline - clock()))
+    await _demo_boot_seed.drain_demo_estate_boot_seed(demo_seed_task, max(0.0, deadline - clock()))
     # Stop claiming new distributed work before draining in-flight scans.
     if _scan_worker is not None:
         try:
@@ -331,24 +348,7 @@ async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
     for task in (*background, _advisory_rematch_task, _auto_correlation_task, _cleanup_task):
         if task:
             task.cancel()
-    # Drain in-flight scans. Honor the operator-configured drain budget so the
-    # pod exits before Kubernetes force-kills at terminationGracePeriodSeconds.
-    # Default 25s leaves a 5s margin under the recommended 30s Helm value.
-    _drain_seconds = float(os.environ.get("AGENT_BOM_SHUTDOWN_DRAIN_SECONDS", "25"))
-    try:
-        await asyncio.wait_for(
-            asyncio.to_thread(lambda: shutdown_scan_executor(wait=True, cancel_futures=False)),
-            timeout=_drain_seconds,
-        )
-    except asyncio.TimeoutError:
-        _logger.warning(
-            "shutdown drain timeout after %.1fs; force-cancelling in-flight scans",
-            _drain_seconds,
-        )
-        shutdown_scan_executor(wait=False, cancel_futures=True)
-    if _scan_worker is not None:
-        _scan_worker.stop_heartbeat()
-    _push_ingest_process.shutdown_pool()  # an unfinished child ingest rolls back and stays admitted
+    await _drain_scan_workers(_scan_worker, deadline)
     # Close Postgres connection pool if active
     try:
         if postgres_deployment_configured():
