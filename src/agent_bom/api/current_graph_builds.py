@@ -72,7 +72,9 @@ def build_refusal(*, failed: bool = False) -> HTTPException:
 
 
 def _build(store: Any, tenant: str, prepared: tuple[Any, ...] | None) -> str:
-    with finding_read_scope():
+    # Select each source once. Keep graph pins and cleanup callbacks, but
+    # do not retain every decoded report while the projection is written.
+    with finding_read_scope(fresh=True, retain_shared=False):
         if prepared is not None:
             with store._building(tenant, wait=True):
                 return cast(str, store._build_and_promote(tenant, *prepared))

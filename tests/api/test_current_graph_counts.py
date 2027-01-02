@@ -285,3 +285,41 @@ def test_source_metadata_not_cached_under_version_that_changed_during_read(tmp_p
     monkeypatch.setattr(jobs, "get", replace_after_get)
     graph_source_jobs(jobs, TENANT, [{"job_id": scan.job_id}], None, None, store._source_metadata)
     assert not store._source_metadata.tokens(TENANT)
+
+
+def test_background_build_releases_each_decoded_job_between_sources(tmp_path, monkeypatch):
+    import weakref
+    from types import SimpleNamespace
+
+    from agent_bom.api.current_graph_builds import _build
+    from agent_bom.api.current_graph_counts import graph_source_jobs
+    from agent_bom.api.finding_read_context import read_once
+    from agent_bom.api.store import SQLiteJobStore
+
+    monkeypatch.delenv("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS", raising=False)
+    store = SQLiteJobStore(str(tmp_path / "evidence.db"))
+    for month in (6, 7, 8):
+        store.put(job(month, tenant=TENANT, target=str(month), findings=[]))
+    summaries = store.list_summary(tenant_id=TENANT)
+    decoded = []
+    get = store.get
+
+    def tracked(key, tenant_id):
+        assert not any(ref() is not None for ref in decoded)
+        scan = get(key, tenant_id=tenant_id)
+        decoded.append(weakref.ref(scan))
+        return scan
+
+    monkeypatch.setattr(store, "get", tracked)
+
+    def select_sources(tenant):
+        sources = graph_source_jobs(store, tenant, summaries, None, None)
+        assert len(decoded) == 3
+        assert all(ref() is None for ref in decoded)
+        assert [item.job_id for item in sources] == [row["job_id"] for row in summaries]
+        return "current"
+
+    with finding_read_scope():
+        marker = read_once(("evidence", TENANT), object)
+        assert _build(SimpleNamespace(_current_id=select_sources), TENANT, None) == "current"
+        assert read_once(("evidence", TENANT), object) is marker
