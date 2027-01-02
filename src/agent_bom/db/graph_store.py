@@ -21,6 +21,7 @@ from agent_bom.core.background_yield import yielding
 from agent_bom.db.graph_bootstrap import backfill_edge_metadata
 from agent_bom.db.graph_drill_scopes import ensure_relationship_counts_column, write_drill_scopes
 from agent_bom.db.graph_node_aliases import upgrade_node_alias_key
+from agent_bom.db.graph_projection_rows import ProjectionRows, SnapshotRows
 from agent_bom.db.graph_revision import ensure_sqlite_revisions
 from agent_bom.db.graph_store_correlation import _correlation_run_from_row as _correlation_run_from_row
 from agent_bom.db.graph_store_correlation import claim_correlation_run_execution as claim_correlation_run_execution
@@ -88,11 +89,7 @@ from agent_bom.db.graph_tenant_backfill import _backfill_empty_tenant_ids as _ba
 from agent_bom.db.graph_write_admission import graph_writer_admission
 from agent_bom.graph import (
     AttackPath,
-    EntityType,
     InteractionRisk,
-    NodeDimensions,
-    NodeStatus,
-    RelationshipType,
     UnifiedEdge,
     UnifiedGraph,
     UnifiedNode,
@@ -540,6 +537,7 @@ def load_graph(
     min_severity_rank: int = 0,
     relationship_types: frozenset[str] | None = None,
     node_budget: int | None = None,
+    _projection: ProjectionRows | None = None,
 ) -> UnifiedGraph:
     """Load a UnifiedGraph from a specific scan snapshot.
 
@@ -575,7 +573,13 @@ def load_graph(
         where += f" AND {sev_sql}"
         params.extend(sev_params)
 
-    query = f"SELECT * FROM graph_nodes WHERE {where}"  # nosec B608 - where is built from static clause fragments
+    # Select stored fields by name in a fixed order. ProjectionRows uses
+    # the slice between id and tenant_id even on older physical layouts.
+    query = (
+        "SELECT id, entity_type, label, category_uid, class_uid, type_uid, status, risk_score, severity, severity_id, "
+        "first_seen, last_seen, attributes, compliance_tags, data_sources, dimensions, tenant_id "
+        f"FROM graph_nodes WHERE {where}"  # nosec B608 - internal filter with bound values
+    )
     budget = resolve_node_budget(node_budget)
     total_nodes = 0
     if budget is not None:
@@ -595,29 +599,10 @@ def load_graph(
         # index choice. Correlation receipts hash the ordered snapshot serialization.
         query += " ORDER BY id"
 
+    target = _projection or SnapshotRows(graph)
     node_ids: set[str] = set()
     for row in yielding(conn.execute(query, params)):
-        sev = row["severity"] or ""
-        graph.add_node(
-            UnifiedNode.from_stored(
-                id=row["id"],
-                entity_type=EntityType(row["entity_type"]),
-                label=row["label"],
-                category_uid=row["category_uid"],
-                class_uid=row["class_uid"],
-                type_uid=row["type_uid"],
-                status=NodeStatus(row["status"]),
-                risk_score=row["risk_score"],
-                severity=sev,
-                severity_id=row["severity_id"],
-                first_seen=row["first_seen"],
-                last_seen=row["last_seen"],
-                attributes=json.loads(row["attributes"]),
-                compliance_tags=json.loads(row["compliance_tags"]),
-                data_sources=json.loads(row["data_sources"]),
-                dimensions=NodeDimensions.from_dict(json.loads(row["dimensions"])),
-            )
-        )
+        target.add_node(row, graph.created_at)
         node_ids.add(row["id"])
 
     returned_nodes = len(node_ids)
@@ -664,26 +649,7 @@ def load_graph(
     for row in yielding(conn.execute(eq, eparams)):
         if row["source_id"] not in node_ids or row["target_id"] not in node_ids:
             continue
-        graph.add_stored_edge(
-            UnifiedEdge.from_stored(
-                source=row["source_id"],
-                target=row["target_id"],
-                relationship=RelationshipType(row["relationship"]),
-                direction=row["direction"],
-                weight=row["weight"],
-                traversable=bool(row["traversable"]),
-                first_seen=row["first_seen"],
-                last_seen=row["last_seen"],
-                valid_from=row["valid_from"] or row["first_seen"],
-                valid_to=row["valid_to"],
-                confidence=row["confidence"],
-                provenance=json.loads(row["provenance"] or "{}"),
-                source_scan_id=row["source_scan_id"] or row["scan_id"],
-                source_run_id=row["source_run_id"] or "",
-                evidence=json.loads(row["evidence"]),
-                activity_id=row["activity_id"],
-            )
-        )
+        target.add_edge(row, graph.created_at)
 
     if not relationship_types:
         apq = f"SELECT {ATTACK_PATH_SELECT} FROM attack_paths WHERE tenant_id = ? AND scan_id = ? ORDER BY {ATTACK_PATH_ORDER}"  # nosec B608
