@@ -2,6 +2,7 @@
 
 import sqlite3
 import uuid
+from collections.abc import Iterable
 from typing import Any
 
 
@@ -32,3 +33,11 @@ def read_snapshot_identity(conn: Any, tenant: str, scan: str, for_paging: bool, 
     else:
         row = conn.execute(sql + "AND snapshot_kind = 'scan' ORDER BY created_at DESC, scan_id DESC LIMIT 1", (tenant,)).fetchone()  # nosec B608 - fixed SQL and validated placeholder
     return (str(row[0]), str(row[2] if for_paging else row[1])) if row else (scan, "")
+
+
+def source_revisions(store: Any, tenant: str, scans: Iterable[str]) -> tuple[tuple[str, str], ...]:
+    """Read committed source revisions in order, including absent sources."""
+    ids = tuple(scans)
+    if len(ids) > 1 and all(ids) and callable(getattr(type(store), "snapshot_read_revisions", None)):
+        return tuple(store.snapshot_read_revisions(tenant_id=tenant, scan_ids=ids))
+    return tuple(store.snapshot_identity(tenant_id=tenant, scan_id=scan, for_paging=True) for scan in ids)

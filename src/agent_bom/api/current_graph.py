@@ -1,8 +1,6 @@
 """Serve a derived current estate without changing immutable scan observations.
 
-The projection reuses finding replacement semantics and the existing immutable
-query engine in a private rebuildable cache. Its identifier describes a set of evidence revisions,
-never a new scan. Explicit historical scan reads and all writes pass through.
+The private projection identifies evidence revisions. Historical reads and writes pass through.
 
 Workers sharing a durable state directory reuse projections only while
 their identity, including every source generation, remains unchanged.
@@ -44,7 +42,9 @@ from agent_bom.api.findings_current import _finding_snapshot_jobs, scan_collecti
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.models import JobStatus
 from agent_bom.api.neptune_graph import NeptuneGraphStore
+from agent_bom.api.storage.job_payload_cache import JobPayloadCache
 from agent_bom.core.estate_read_boundary import inside_estate_read_boundary
+from agent_bom.db.graph_revision import source_revisions
 from agent_bom.demo_estate.boot_seed import SEEDING_CODE, SEEDING_MESSAGE, SEEDING_RETRY_AFTER_SECONDS, demo_estate_seeding
 from agent_bom.graph.adjacency_page import CURRENT_ESTATE_SCAN_PREFIX
 from agent_bom.storage.projection_cache import open_durable_projection, postgres_locator, sqlite_locator, sweep_sibling_projections
@@ -115,7 +115,6 @@ def available_sources(graph_store: Any, tenant: str, jobs: list[Any]) -> tuple[l
 
     Track absent snapshots in the revision key too: a late graph commit
     must invalidate the projection even if its job row never changes.
-    Exceptions from the backing store deliberately propagate.
     """
     missing: dict[str, str] = {}
     reasons: set[str] = set()
@@ -125,7 +124,7 @@ def available_sources(graph_store: Any, tenant: str, jobs: list[Any]) -> tuple[l
         selected.sort(key=scan_evidence_authority_key)
         reasons.update(reason for job in selected for reason in scan_collection_incomplete_reasons(job))
         sources = list(dict.fromkeys(graph_scan_id(job) for job in selected))
-        revisions = tuple(graph_store.snapshot_identity(tenant_id=tenant, scan_id=scan, for_paging=True) for scan in sources)
+        revisions = source_revisions(graph_store, tenant, sources)
         absent = {source: generation for source, generation in revisions if not generation}
         if not absent:
             return selected, tuple((*revisions, *sorted(missing.items()))), reasons
@@ -139,6 +138,7 @@ class CurrentGraphStore:
     def __init__(self, graph_store: Any, job_store: Any) -> None:
         self._graph_store = graph_store
         self._job_store = job_store
+        self._source_metadata = JobPayloadCache(max_bytes=4 * 1024 * 1024)
         durable = _durable_projection(graph_store)
         self._cache_directory: TemporaryDirectory[str] | None = None
         self._release_projection: Callable[[], Any] = lambda: None
@@ -251,7 +251,7 @@ class CurrentGraphStore:
         raise _generation_rotating()
 
     def _revisions(self, tenant: str, scan_ids: Any) -> tuple[tuple[str, str], ...]:
-        return tuple(self._graph_store.snapshot_identity(tenant_id=tenant, scan_id=scan, for_paging=True) for scan in scan_ids)
+        return source_revisions(self._graph_store, tenant, scan_ids)
 
     def _available_sources(self, tenant: str, jobs: list[Any]) -> tuple[list[Any], tuple[tuple[str, str], ...], set[str]]:
         return available_sources(self._graph_store, tenant, jobs)
@@ -508,7 +508,7 @@ class CurrentGraphStore:
         for attempt in range(_UNPINNED_READ_ATTEMPTS):
             if attempt:
                 summaries, evidence_revision, jobs, fingerprint = self._evidence_state(tenant, request_scoped=False)
-            jobs = graph_source_jobs(self._job_store, tenant, summaries, evidence_revision, jobs)
+            jobs = graph_source_jobs(self._job_store, tenant, summaries, evidence_revision, jobs, self._source_metadata)
             selected, revisions, coverage_reasons = self._available_sources(tenant, jobs)
             identity = _projection_id(tenant, fingerprint, revisions)
             try:

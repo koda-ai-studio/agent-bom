@@ -1,17 +1,22 @@
 """Scalar current-estate reads using source revisions instead of graph payloads."""
 
+import json
 from collections.abc import Callable
 from typing import Any
 
 from pydantic import ValidationError
 
+from agent_bom.api.finding_job_metadata import FindingHistoryJob
 from agent_bom.api.finding_read_context import cached_read, read_once
 from agent_bom.api.models import ScanJob
 from agent_bom.api.storage.finding_history import HistoryUnavailableError, metadata_for_job
+from agent_bom.api.storage.job_payload_cache import JobPayloadCache
 from agent_bom.core.settings import env_flag
 
 
-def graph_source_jobs(store: Any, tenant: str, summaries: list[dict[str, Any]], revision: Any, jobs: list[Any] | None) -> list[Any]:
+def graph_source_jobs(
+    store: Any, tenant: str, summaries: list[dict[str, Any]], revision: Any, jobs: list[Any] | None, cache: JobPayloadCache | None = None
+) -> list[Any]:
     """Keep only source selection metadata when reading retained reports."""
     if jobs is not None:
         return [job for job in jobs if job is not None and job.tenant_id == tenant]
@@ -26,14 +31,32 @@ def graph_source_jobs(store: Any, tenant: str, summaries: list[dict[str, Any]], 
                         return selected
         except (HistoryUnavailableError, ValidationError):
             pass  # Older or malformed projections require authoritative reports.
-    # Release each full result before reading the next one. This also bounds
-    # retention for operators who have disabled snapshot reads.
-    sources = []
+    # Retain only serialized selection metadata. A version listing fences
+    # both sides of a miss so a replacement cannot poison an earlier key.
+    versions = getattr(store, "done_job_versions", None)
+    listed = dict(versions(tenant)) if cache is not None and callable(versions) else {}
+    sources: list[Any] = []
+    pending = []
     for row in summaries:
-        job = store.get(row["job_id"], tenant_id=tenant)
-        if job is not None and job.tenant_id == tenant:
-            sources.append(metadata_for_job(job) if isinstance(job, ScanJob) else job)
+        key = row["job_id"]
+        version = listed.get(key)
+        token = json.dumps([tenant, key, version]) if version else ""
+        saved = cache.get(token) if cache is not None and token else None
+        if saved is not None:
+            sources.append(FindingHistoryJob.model_validate_json(saved))
+            continue
+        job = store.get(key, tenant_id=tenant)
+        if job is not None and job.tenant_id == tenant and (not token or job.job_id == key):
+            source = metadata_for_job(job) if isinstance(job, ScanJob) else job
+            sources.append(source)
+            if token and isinstance(source, FindingHistoryJob):
+                pending.append((key, token, source))
         del job
+    if cache is not None and pending and callable(versions):
+        after = dict(versions(tenant))
+        for key, token, source in pending:
+            if listed[key] == after.get(key):
+                cache.put(tenant, token, source.model_dump_json())
     return sources
 
 
@@ -61,7 +84,7 @@ def count_current_nodes(
                 _, _, _, count, _ = store._projection_store.page_nodes(tenant_id=tenant, scan_id=live, entity_types={entity_type}, limit=1)
                 read_once((f"current-graph:{id(store)}", tenant), lambda: store._pin(live))
                 return live, count
-        jobs = graph_source_jobs(store._job_store, tenant, summaries, revision, jobs)
+        jobs = graph_source_jobs(store._job_store, tenant, summaries, revision, jobs, store._source_metadata)
         _, revisions, _ = store._available_sources(tenant, jobs)
         count = reader(tenant_id=tenant, scan_ids=[scan for scan, revision in revisions if revision], entity_type=entity_type)
         if store._revisions(tenant, (scan for scan, _ in revisions)) != revisions:

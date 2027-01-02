@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from agent_bom.db.graph_projection_rows import ProjectionRows
     from agent_bom.graph.delta_digest import PriorSnapshotDigest
     from agent_bom.graph.drill_materialize import DrillScope
 
@@ -57,6 +60,26 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
             return scan_id, ""
         try:
             return read_snapshot_identity(conn, tenant_id, scan_id, for_paging, "?")
+        finally:
+            conn.close()
+
+    def snapshot_read_revisions(self, *, tenant_id: str, scan_ids: Sequence[str]) -> tuple[tuple[str, str], ...]:
+        """Pin a single read view, preserving order and holes for late graphs."""
+        tenant = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
+        conn = self._open_ro_conn()
+        if conn is None:
+            return tuple((scan, "") for scan in scan_ids)
+        try:
+            revisions: dict[str, str] = {}
+            conn.execute("BEGIN")
+            for start in range(0, len(scan_ids), 256):
+                rows = conn.execute(
+                    "SELECT scan_id, read_revision FROM graph_snapshots WHERE tenant_id = ? "
+                    "AND scan_id IN (SELECT value FROM json_each(?))",
+                    (tenant, json.dumps(scan_ids[start : start + 256])),
+                )
+                revisions.update((str(scan), str(revision)) for scan, revision in rows)
+            return tuple((scan, revisions.get(scan, "")) for scan in scan_ids)
         finally:
             conn.close()
 
@@ -250,6 +273,18 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
         finally:
             conn.close()
 
+    @contextmanager
+    def projection_reader(self, fold: ProjectionRows) -> Iterator[None]:
+        """Reuse a reader only for this assembly. No transaction spans sources."""
+        conn = self._open_ro_conn()
+        try:
+            fold.reader = conn
+            yield
+        finally:
+            fold.reader = None
+            if conn is not None:
+                conn.close()
+
     def load_graph(
         self,
         *,
@@ -259,9 +294,11 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
         min_severity_rank: int = 0,
         relationship_types: frozenset[str] | None = None,
         node_budget: int | None = None,
+        _projection: ProjectionRows | None = None,
     ) -> UnifiedGraph:
         tenant_id = sqlite_graph_store.normalize_graph_tenant_id(tenant_id)
-        conn = self._open_ro_conn()
+        shared = _projection.reader if _projection is not None else None
+        conn = shared if shared is not None else self._open_ro_conn()
         if conn is None:
             return UnifiedGraph(scan_id=scan_id, tenant_id=tenant_id)
         try:
@@ -277,9 +314,11 @@ class SQLiteGraphSnapshotMixin(SQLiteGraphTraversalMixin):
                     min_severity_rank=min_severity_rank,
                     relationship_types=relationship_types,
                     node_budget=node_budget,
+                    _projection=_projection,
                 )
         finally:
-            conn.close()
+            if shared is None:
+                conn.close()
 
     def prior_delta_digest(self, *, tenant_id: str = "", scan_id: str = "") -> "PriorSnapshotDigest":
         """Bounded prior-snapshot digest for delta alerts (see #4055/#4075)."""
