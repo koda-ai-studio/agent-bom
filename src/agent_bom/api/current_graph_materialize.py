@@ -13,12 +13,15 @@ same evidence; promotion, retirement and freshness stay in the API process.
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from typing import Any
 
 from agent_bom.api import current_graph_copy
 from agent_bom.api.graph_store import SQLiteGraphStore
 from agent_bom.api.graph_write_indexes import snapshot_index_kwargs
 from agent_bom.core.background_yield import in_background, yielding
+from agent_bom.db.graph_projection_rows import ProjectionRows
+from agent_bom.db.graph_revision import source_revisions
 from agent_bom.db.graph_write_admission import graph_writer_patience
 from agent_bom.graph import UnifiedGraph
 from agent_bom.graph.agent_context import annotate_agent_context
@@ -58,7 +61,7 @@ class EvidenceMovedError(Exception):
 
 
 def _revisions(graph_store: Any, tenant: str, revisions: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
-    return tuple(graph_store.snapshot_identity(tenant_id=tenant, scan_id=scan, for_paging=True) for scan, _ in revisions)
+    return source_revisions(graph_store, tenant, (scan for scan, _ in revisions))
 
 
 def materialize_projection(
@@ -76,21 +79,28 @@ def materialize_projection(
     """Write the merged projection ``identity`` of ``revisions`` into ``projection_store``."""
     graph = UnifiedGraph(scan_id=identity, tenant_id=tenant, created_at=created_at)
     source_statuses: list[dict[str, GraphAnalysisStatus]] = []
-    for scan, source_generation in revisions:
-        if not source_generation:
-            continue
-        source = graph_store.load_graph(tenant_id=tenant, scan_id=scan)
-        if source.tenant_id != tenant:
-            raise ValueError("Current estate source tenant mismatch")
-        for node in source.nodes.values():
-            graph.add_node(node)
-        for edge in source.edges:
-            graph.add_edge(edge)
-        graph.attack_paths.extend(source.attack_paths)
-        graph.interaction_risks.extend(source.interaction_risks)
-        # Source index receipts describe their own rows. Build a new index
-        # for the combined projection rather than inheriting those receipts.
-        source_statuses.append({name: entry for name, entry in source.analysis_status.items() if name != "paths"})
+    fold = ProjectionRows(graph) if type(graph_store) is SQLiteGraphStore and len(revisions) > 1 else None
+    with graph_store.projection_reader(fold) if fold is not None else nullcontext():
+        for scan, source_generation in revisions:
+            if not source_generation:
+                continue
+            if fold is not None:
+                source = graph_store.load_graph(tenant_id=tenant, scan_id=scan, _projection=fold)
+            else:
+                source = graph_store.load_graph(tenant_id=tenant, scan_id=scan)
+            if source.tenant_id != tenant:
+                raise ValueError("Current estate source tenant mismatch")
+            for node in source.nodes.values():
+                graph.add_node(node)
+            for edge in source.edges:
+                graph.add_edge(edge)
+            graph.attack_paths.extend(source.attack_paths)
+            graph.interaction_risks.extend(source.interaction_risks)
+            # Source index receipts describe their own rows. Build a new index
+            # for the combined projection rather than inheriting those receipts.
+            source_statuses.append({name: entry for name, entry in source.analysis_status.items() if name != "paths"})
+    # End the lifetime of the input comparisons before building the output indexes.
+    del fold
     if _revisions(graph_store, tenant, revisions) != revisions:
         raise EvidenceMovedError
     annotate_agent_context(graph)
