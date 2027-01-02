@@ -94,19 +94,13 @@ def to_spdx2(report: AIBOMReport, version: str = "2.3") -> dict:
         return f"SPDXRef-{prefix}-{counter[0]}"
 
     spdx_packages: list[dict[str, Any]] = []
-    relationships: list[dict[str, str]] = []
+    relationships: dict[tuple[str, str, str], None] = {}
     document_id = "SPDXRef-DOCUMENT"
     described_ids: list[str] = []
     pkg_ref_map: dict[str, str] = {}
 
     def _add_relationship(from_id: str, rel_type: str, to_id: str) -> None:
-        relationships.append(
-            {
-                "spdxElementId": from_id,
-                "relationshipType": rel_type,
-                "relatedSpdxElement": to_id,
-            }
-        )
+        relationships[from_id, rel_type, to_id] = None
 
     for agent in report.agents:
         agent_id = _next_id("Agent")
@@ -217,7 +211,9 @@ def to_spdx2(report: AIBOMReport, version: str = "2.3") -> dict:
             f"{report.total_possibly_affected} possibly affected (review required)."
         ),
         "packages": spdx_packages,
-        "relationships": relationships,
+        "relationships": [
+            {"spdxElementId": source, "relationshipType": kind, "relatedSpdxElement": target} for source, kind, target in relationships
+        ],
         "documentDescribes": described_ids,
     }
     from agent_bom.output.interop_security import sanitize_linked_document

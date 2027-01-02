@@ -124,3 +124,37 @@ def test_dependency_hierarchy_documents_validate_against_official_schemas(fmt):
         validator = validator_type(json.loads((fixtures / filename).read_text()))
     errors = [f"{error.json_path}: {error.message}" for error in validator.iter_errors(document)]
     assert errors == []
+
+
+@pytest.mark.parametrize("fmt", ["spdx3", "2.3", "2.2"])
+def test_shared_dependencies_are_unique_per_export_and_keep_membership_and_scope(fmt):
+    def chain(scope):
+        return [
+            Package(name="root", version="1", ecosystem="npm"),
+            Package(
+                name="leaf",
+                version="1",
+                ecosystem="npm",
+                is_direct=False,
+                parent_package="root",
+                dependency_scope=scope,
+                version_evidence=[{"reported_dependency_scope": scope}],
+            ),
+        ]
+
+    report = _report(chain("runtime"), chain("runtime"))
+    report.scan_id = "shared-dependencies"
+    report.agents[0].mcp_servers.append(MCPServer(name="third", command="node", packages=chain("test")))
+    _, doc = _edges(report, fmt)
+    if fmt == "spdx3":
+        rows = [r for r in doc["@graph"] if r.get("relationshipType") == "dependsOn"]
+        assert sorted(r["scope"] for r in rows if "scope" in r) == ["runtime", "test"]
+        assert len({r["from"] for r in rows if "scope" not in r}) == 3
+    else:
+        rows = doc["relationships"]
+        assert sum(r["relationshipType"] == "DEPENDS_ON" for r in rows) == 4
+        assert sorted(r["relationshipType"] for r in rows if r["relationshipType"].endswith("_DEPENDENCY_OF")) == [
+            "RUNTIME_DEPENDENCY_OF",
+            "TEST_DEPENDENCY_OF",
+        ]
+    assert _edges(report, fmt)[1] == doc

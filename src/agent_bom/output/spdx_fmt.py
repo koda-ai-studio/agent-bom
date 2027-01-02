@@ -61,6 +61,7 @@ class _SpdxGraph:
         # SPDX 3 has no inline ``annotation`` property: an Annotation is its own
         # Element pointing at the annotated Element through ``subject``.
         self.annotations: list[dict[str, Any]] = []
+        self.package_links: set[tuple[str, str, str, str]] = set()
         self.pkg_ref_map: dict[str, str] = {}
         self._supplier_ids: dict[str, str] = {}
         self._license_ids: dict[str, str] = {}
@@ -259,7 +260,13 @@ def _add_server(graph: _SpdxGraph, agent_id: str, server: Any, report: AIBOMRepo
         for vuln in pkg.vulnerabilities:
             _add_vulnerability(graph, pkg, pkg_id, vuln, report, context)
 
-    graph.relationships.extend(spdx3_package_relationships(server.packages, graph.pkg_ref_map, server_id, graph.next_id, graph.annotate))
+    # Servers can share a dependency chain. Compare the rendered scope and
+    # endpoints, keeping distinct server membership and assessment evidence.
+    for link in spdx3_package_relationships(server.packages, graph.pkg_ref_map, server_id, graph.next_id, graph.annotate):
+        key = (link["from"], link["relationshipType"], link["to"][0], link.get("scope", ""))
+        if key not in graph.package_links:
+            graph.package_links.add(key)
+            graph.relationships.append(link)
 
 
 def _add_package(graph: _SpdxGraph, pkg: Any) -> str:
