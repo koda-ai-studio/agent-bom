@@ -13,6 +13,7 @@ COMPOSE-008  Service shares the host IPC / user namespace (high) or UTS namespac
 COMPOSE-009  Service bind-mounts a sensitive host path (high)
 COMPOSE-010  Service runs as root via user: (high)
 COMPOSE-011  Service does not set no-new-privileges (low)
+COMPOSE-012  AI gateway published on every host interface (medium; high when sign-in is off)
 
 Severities mirror the equivalent Kubernetes and Dockerfile rules. Secret
 findings name the variable only; the value is never copied into a finding.
@@ -26,6 +27,7 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
+from agent_bom.iac.compose_ai_gateway import ai_gateway_findings
 from agent_bom.iac.compose_hardening import hardening_findings
 from agent_bom.iac.dockerfile_rules import is_hardcoded_secret
 from agent_bom.iac.models import IaCFinding
@@ -170,6 +172,7 @@ def _scan_service(name: str, service: dict[str, Any], rel_path: str, service_lin
         )
     findings.extend(_capability_and_secret_findings(name, service, rel_path))
     findings.extend(hardening_findings(name, service, rel_path, service_line))
+    findings.extend(ai_gateway_findings(name, service, rel_path, _environment_entries(service.get("environment"))))
     return findings
 
 

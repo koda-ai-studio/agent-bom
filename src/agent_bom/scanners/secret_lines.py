@@ -167,6 +167,31 @@ def match_credential(line: str, *, code_file: bool = False) -> tuple[str, re.Mat
     return None
 
 
+def match_credentials(line: str, *, code_file: bool = False) -> list[tuple[str, re.Match]]:
+    """Return the first literal of every credential type on a line.
+
+    Minified JSON and session logs put many credentials on one line. Patterns
+    run most specific first, so a generic pattern that overlaps text already
+    reported, or already judged a placeholder, is the same value again.
+    """
+    found: list[tuple[str, re.Match]] = []
+    judged: list[tuple[int, int]] = []
+    for name, pattern in CREDENTIAL_PATTERNS:
+        for match in pattern.finditer(line):
+            start, end = match.span()
+            if any(start < seen_end and seen_start < end for seen_start, seen_end in judged):
+                continue
+            if matched_assignment_is_placeholder(match, line):
+                judged.append((start, end))
+                continue
+            if assigned_from_code(line, match, code_file=code_file):
+                continue
+            judged.append((start, end))
+            found.append((name, match))
+            break
+    return found
+
+
 def match_file_secret(line: str, *, code_file: bool = False, translation_file: bool = False) -> tuple[str, re.Match] | None:
     """Return the first file-specific secret pattern that holds a literal secret."""
     for name, pattern in FILE_SECRET_PATTERNS:
