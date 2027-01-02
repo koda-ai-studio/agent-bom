@@ -141,3 +141,86 @@ def test_count_retries_job_authority_change_during_query(estate, monkeypatch):
 
     monkeypatch.setattr(backing, "count_snapshot_nodes", changing)
     assert store.count_nodes(tenant_id=TENANT, entity_type="agent")[1] == 0
+
+
+@pytest.mark.parametrize("history_ready", [True, False])
+def test_graph_reads_select_compact_jobs_and_preserve_scan_aliases(tmp_path, monkeypatch, history_ready):
+    from agent_bom.api.store import SQLiteJobStore
+
+    monkeypatch.setenv("AGENT_BOM_SCAN_SNAPSHOTS", "1")
+    monkeypatch.delenv("AGENT_BOM_SCAN_SNAPSHOT_READS", raising=False)
+    monkeypatch.setenv("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS", "1")
+    jobs = SQLiteJobStore(tmp_path / "jobs.db")
+    backing = SQLiteGraphStore(tmp_path / "graph.db")
+    store = CurrentGraphStore(backing, jobs)
+    for month, scope, outcome in [(6, "a", "complete"), (7, "a", "complete"), (8, "a", "partial"), (9, "b", "complete")]:
+        scan = job(month, tenant=TENANT, target=scope, findings=[])
+        alias = f"snapshot-{month}"
+        scan.result.update(scan_id=alias, scan_run={"outcome": outcome, "scan_id": "nested-alias"})
+        jobs.put(scan)
+        graph = UnifiedGraph(scan_id=alias, tenant_id=TENANT, created_at=scan.completed_at)
+        graph.add_node(UnifiedNode(id=alias, entity_type=EntityType.AGENT, label=alias))
+        backing.save_graph(graph)
+    if history_ready:
+        monkeypatch.setattr(jobs, "get", lambda *a, **kw: pytest.fail("full scan report loaded"))
+    else:
+        with jobs._conn as conn:
+            conn.execute("DELETE FROM finding_history_jobs WHERE tenant_id = ?", (TENANT,))
+            conn.commit()
+    identity, total = store.count_nodes(tenant_id=TENANT, entity_type="agent")
+    assert total == 3
+    graph = store.load_graph(tenant_id=TENANT)
+    assert graph.scan_id == identity
+    assert set(graph.nodes) == {"snapshot-7", "snapshot-8", "snapshot-9"}
+
+
+def test_graph_sources_release_report_payloads_and_ignore_foreign_metadata(monkeypatch):
+    from types import SimpleNamespace
+
+    from agent_bom.api.current_graph import graph_scan_id
+    from agent_bom.api.current_graph_counts import graph_source_jobs
+
+    monkeypatch.delenv("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS", raising=False)
+
+    def load(key, *, tenant_id):
+        assert tenant_id == TENANT
+        scan = job(6, tenant=TENANT if key == "own" else "other", target="a", findings=[])
+        scan.result.update(scan_id=key, inventory=["payload"])
+        return scan
+
+    store = SimpleNamespace(get=load, finding_history_read=lambda *_: pytest.fail("fast reads disabled"))
+    sources = graph_source_jobs(store, TENANT, [{"job_id": "own"}, {"job_id": "foreign"}], "v1", None)
+    assert [graph_scan_id(item) for item in sources] == ["own"]
+    assert sources[0].result == {"retained": True}
+
+
+@pytest.mark.parametrize("invalid", ["wrong-revision", "foreign", "malformed", "missing-alias", "qualifying"])
+def test_graph_sources_reject_unusable_projection(monkeypatch, invalid):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from agent_bom.api.current_graph import graph_scan_id
+    from agent_bom.api.current_graph_counts import graph_source_jobs
+    from agent_bom.api.storage.finding_history import metadata_for_job
+
+    monkeypatch.setenv("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS", "1")
+    monkeypatch.setenv("AGENT_BOM_SCAN_SNAPSHOT_READS", "1" if invalid == "qualifying" else "0")
+    scan = job(7, tenant=TENANT, target="a", findings=[])
+    scan.result.pop("scan_id", None)
+    scan.result.update(scan_run={"scan_id": "nested"})
+    projected = metadata_for_job(scan)
+    projected.scan_aliases = ["obsolete", "nested"]
+    if invalid == "foreign":
+        projected.tenant_id = "other"
+    if invalid == "missing-alias":
+        projected.scan_aliases = []
+
+    def metadata():
+        if invalid == "malformed":
+            type(projected).model_validate_json("{}")
+        return [projected]
+
+    reader = SimpleNamespace(revision=lambda: "v0" if invalid == "wrong-revision" else "v1", jobs=metadata)
+    store = SimpleNamespace(get=lambda *_args, **_kw: scan, finding_history_read=lambda _: nullcontext(reader))
+    sources = graph_source_jobs(store, TENANT, [{"job_id": scan.job_id}], "v1", None)
+    assert [graph_scan_id(item) for item in sources] == [scan.job_id]

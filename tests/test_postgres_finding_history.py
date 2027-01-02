@@ -152,3 +152,22 @@ def test_dynamic_enrichment_can_reuse_a_single_connection_pool(history_store):
             select_jobs=_finding_snapshot_jobs,
         )
         assert len(rows) == 1
+
+
+def test_graph_source_selection_uses_tenant_metadata_for_shared_job_ids(history_store, monkeypatch):
+    from agent_bom.api.current_graph import graph_scan_id
+    from agent_bom.api.current_graph_counts import graph_source_jobs
+
+    store, tenant = history_store
+    monkeypatch.setattr(store, "get", lambda *args, **kwargs: pytest.fail("full report read for a complete projection"))
+    for owner in (tenant, tenant + "-other"):
+        with tenant_scope(owner):
+            scan = job(8, tenant=owner)
+            scan.job_id = "shared"
+            scan.result["scan_id"] = owner
+            store.put(scan)
+    for owner in (tenant, tenant + "-other"):
+        with tenant_scope(owner):
+            revision = store.overview_evidence_revision(owner)
+            sources = graph_source_jobs(store, owner, [{"job_id": "shared"}], revision, None)
+            assert [(item.tenant_id, graph_scan_id(item)) for item in sources] == [(owner, owner)]
