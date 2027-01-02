@@ -112,6 +112,7 @@ class CurrentBuildQueue:
         # Reentrant: a build that is already done runs its callback inline, under the caller's hold.
         self.lock = threading.RLock()
         self.pending: dict[tuple[Any, str], Future[str]] = {}
+        self.queued: dict[tuple[Any, str], tuple[Any, ...] | None] = {}
         self.trailing: set[tuple[Any, str]] = set()
 
     def submit(self, store: Any, tenant: str, prepared: tuple[Any, ...] | None = None, *, after_commit: bool = False) -> Future[str] | None:
@@ -119,10 +120,19 @@ class CurrentBuildQueue:
         with self.lock:
             if current := self.pending.get(key):
                 if not current.done():
-                    if after_commit and current.running():
-                        self.trailing.add(key)
+                    if after_commit:
+                        if key in self.queued:
+                            # Drop any snapshot captured before this commit. The worker
+                            # reads the latest evidence once when its turn arrives.
+                            self.queued[key] = None
+                        else:
+                            self.trailing.add(key)
                     return current
                 del self.pending[key]
+                self.queued.pop(key, None)
+                if key in self.trailing:
+                    self.trailing.discard(key)
+                    prepared = None
             if len(self.pending) >= self.capacity:
                 return None
             try:
@@ -130,17 +140,27 @@ class CurrentBuildQueue:
             except RuntimeError:  # executor shut down at exit: the next process's read or prewarm rebuilds
                 return None
 
+    def _run_queued(self, key: tuple[Any, str]) -> str:
+        with self.lock:
+            snapshot = self.queued.pop(key)
+        return _build(*key, snapshot)
+
     def _start(self, key: tuple[Any, str], prepared: tuple[Any, ...] | None) -> Future[str]:
         """Start one build; callers hold ``lock``."""
         store, tenant = key
-        executor = _EMPTY_READS if prepared is not None and len(prepared) == 5 and prepared[1] == [] else self.executor
-        future = submit_tenant_bound(executor, tenant, _build, store, tenant, prepared)
+        if prepared is not None and len(prepared) == 5 and prepared[1] == []:
+            # Keep a subsequent non-empty rebuild off the reserved empty-read lane.
+            future = submit_tenant_bound(_EMPTY_READS, tenant, _build, store, tenant, prepared)
+        else:
+            future = submit_tenant_bound(self.executor, tenant, self._run_queued, key)
+            self.queued[key] = prepared
         self.pending[key] = future
 
         def finished(result: Future[str]) -> None:
             with self.lock:
                 if self.pending.get(key) is result:
                     del self.pending[key]
+                    self.queued.pop(key, None)
                     if key in self.trailing:
                         self.trailing.discard(key)
                         try:
