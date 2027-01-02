@@ -151,69 +151,32 @@ async def run(agents: int, seed: int, mode: str, readers: int, *, prepare_routes
     }
 
 
-def _idle_now() -> bool:
-    from agent_bom.api import (
-        current_graph_builds,
-        exec_read_prewarm,
-        finding_reachability_prewarm,
-        graph_rollup_prewarm,
-        posture_counts_cache,
-    )
-
-    with current_graph_builds._QUEUE.lock:
-        builds = bool(current_graph_builds._QUEUE.pending)
-    worker = exec_read_prewarm._WORKER
-    return not (
-        builds
-        or (worker is not None and worker.is_alive())
-        or not graph_rollup_prewarm.wait_idle(0)
-        or not finding_reachability_prewarm.wait_idle(0)
-        or not posture_counts_cache.wait_for_posture_precompute(0)
-    )
-
-
 def drain_background_work(timeout: float) -> list[str]:
-    """Finish every worker a push commit starts; return the ones still busy at the deadline.
-
-    A pushed job reads ``stored`` before its worker records the posture trend
-    and schedules warm-ups, and each of those can queue the next. The control
-    plane may only be deleted once all of them are idle.
-    """
-    from concurrent.futures import wait
-
+    """Drain all commit workers under one deadline before deleting the benchmark database."""
     from agent_bom.api import (
         current_graph_builds,
         exec_read_prewarm,
         finding_reachability_prewarm,
+        findings_first_page_prewarm,
         graph_rollup_prewarm,
         pipeline,
         posture_counts_cache,
     )
 
+    workers = (
+        ("graph rollup warm-up", graph_rollup_prewarm.wait_idle),
+        ("finding reachability warm-up", finding_reachability_prewarm.wait_idle),
+        ("findings first-page warm-up", findings_first_page_prewarm.wait_idle),
+        ("current graph build", current_graph_builds.wait_for_current_builds),
+        ("posture precompute", posture_counts_cache.wait_for_posture_precompute),
+        ("executive read warm-up", exec_read_prewarm.wait_idle),
+    )
     deadline = time.monotonic() + timeout
-
-    def remaining() -> float:
-        return max(0.0, deadline - time.monotonic())
-
     pipeline.shutdown_scan_executor(wait=True, cancel_futures=False)
     while True:
-        busy: list[str] = []
-        if not graph_rollup_prewarm.wait_idle(remaining()):
-            busy.append("graph rollup warm-up")
-        if not finding_reachability_prewarm.wait_idle(remaining()):
-            busy.append("finding reachability warm-up")
-        with current_graph_builds._QUEUE.lock:
-            builds = list(current_graph_builds._QUEUE.pending.values())
-        if wait(builds, timeout=remaining()).not_done:
-            busy.append("current graph build")
-        if not posture_counts_cache.wait_for_posture_precompute(remaining()):
-            busy.append("posture precompute")
-        worker = exec_read_prewarm._WORKER
-        if worker is not None:
-            worker.join(remaining())
-            if worker.is_alive():
-                busy.append("executive read warm-up")
-        if busy or _idle_now():
+        busy = [name for name, wait_idle in workers if not wait_idle(max(0.0, deadline - time.monotonic()))]
+        # A later worker can queue an earlier one. Recheck the same set without waiting.
+        if busy or all(wait_idle(0) for _, wait_idle in workers):
             return busy
 
 

@@ -68,7 +68,9 @@ def _drain() -> None:
     while (item := _next()) is not None:
         tenant_id, store_factory = item
         try:
-            with warmup_slot(), tenant_bound_context(tenant_id):
+            with warmup_slot() as idle, tenant_bound_context(tenant_id):
+                if not idle or stopping():
+                    continue
                 prewarm_reachability_index(store_factory(), tenant_id=tenant_id)
         except Exception:  # broad-except: background worker loop; a failed warm-up leaves the first reader to build the index.
             logger.debug("finding reachability warm-up skipped", exc_info=False)
