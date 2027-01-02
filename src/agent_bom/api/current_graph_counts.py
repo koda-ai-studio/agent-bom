@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from agent_bom.api.finding_job_metadata import FindingHistoryJob
-from agent_bom.api.finding_read_context import cached_read, read_once
+from agent_bom.api.finding_read_context import cached_read, finding_read_scope, read_once
 from agent_bom.api.models import ScanJob
 from agent_bom.api.storage.finding_history import HistoryUnavailableError, metadata_for_job
 from agent_bom.api.storage.job_payload_cache import JobPayloadCache
@@ -45,7 +45,10 @@ def graph_source_jobs(
         if saved is not None:
             sources.append(FindingHistoryJob.model_validate_json(saved))
             continue
-        job = store.get(key, tenant_id=tenant)
+        # An aggregate read memoizes both payload text and decoded jobs. Keep
+        # that strong reference local to one report, even inside a graph build.
+        with finding_read_scope(fresh=True):
+            job = store.get(key, tenant_id=tenant)
         if job is not None and job.tenant_id == tenant and (not token or job.job_id == key):
             source = metadata_for_job(job) if isinstance(job, ScanJob) else job
             sources.append(source)
