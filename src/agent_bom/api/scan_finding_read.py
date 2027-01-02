@@ -23,6 +23,7 @@ from agent_bom.api.scan_finding_projection import _iter_scan_findings as _iter_s
 from agent_bom.api.scan_finding_projection import finish_durable_rows, scan_row_sources
 from agent_bom.api.stores import _get_exception_store, _get_store
 from agent_bom.api.suppression_approval import suppression_active
+from agent_bom.api.trend_inputs import TrendJob
 
 
 def _completed_jobs_for_tenant(tenant_id: str) -> list[ScanJob]:
@@ -253,12 +254,17 @@ def current_open_scan_findings(jobs: list[Any]) -> list[dict[str, Any]]:
     tenant_id = str(getattr(jobs[0], "tenant_id", "default")) if jobs else "default"
     job_keys = sorted((str(job.job_id), str(job.status), str(job.completed_at)) for job in jobs)
 
+    def complete_reports() -> list[Any]:
+        # Only trend callers pass projections. Lifecycle backfill and cold
+        # finding projection require the original inventory in those cases.
+        return _completed_jobs_for_tenant(tenant_id) if any(isinstance(job, TrendJob) for job in jobs) else jobs
+
     def load() -> list[dict[str, Any]]:
-        fold_jobs_, iter_findings = _digested_jobs(tenant_id, jobs) or (jobs, _cached_scan_findings)
+        fold_jobs_, iter_findings = _digested_jobs(tenant_id, jobs) or (complete_reports(), _cached_scan_findings)
         rows = findings_current.current_scan_findings(
             fold_jobs_, since=since, scan_id=None, iter_findings=iter_findings, require_authoritative_evidence=True
         )
-        rows = _with_lifecycle(rows, lambda: jobs, tenant_id, since, None, False)
+        rows = _with_lifecycle(rows, complete_reports, tenant_id, since, None, False)
         # A suppressed finding (operator VEX, accepted exception) is kept as
         # evidence but is not open; ``finding_summary`` excludes it the same way.
         return [

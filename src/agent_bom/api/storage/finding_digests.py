@@ -14,13 +14,22 @@ from agent_bom.api.storage.jobs import parse_job_payload
 from agent_bom.core.tenancy import require_explicit_tenant_id
 
 READ_BATCH = 16
-_COLUMNS = "job_id, job_version, row_schema, inputs, horizon, row_count, history_rows, slim_job, packed_rows"
 _SEPARATOR = "\x1f"
+_METADATA_KEYS = ("job_id", "job_version", "row_schema", "slim_job")
+_FULL_KEYS = (*_METADATA_KEYS[:3], "inputs", "horizon", "row_count", "history_rows", "slim_job", "packed_rows")
+_COLUMNS = ", ".join(_FULL_KEYS)
+_METADATA_COLUMNS = ", ".join(_METADATA_KEYS)
 
 
-def digest_row(row: Any) -> dict[str, Any]:
-    keys = ("job_id", "job_version", "row_schema", "inputs", "horizon", "row_count", "history_rows", "slim_job", "packed_rows")
-    digest = dict(zip(keys, row, strict=True))
+def digest_columns(metadata_only: bool) -> str:
+    """Both storage adapters project the same fixed columns."""
+    return _METADATA_COLUMNS if metadata_only else _COLUMNS
+
+
+def digest_row(row: Any, *, metadata_only: bool = False) -> dict[str, Any]:
+    if metadata_only:
+        return dict(zip(_METADATA_KEYS, row, strict=True))
+    digest = dict(zip(_FULL_KEYS, row, strict=True))
     digest["packed_rows"] = bytes(digest["packed_rows"])
     return digest
 
@@ -113,17 +122,17 @@ def sqlite_put_finding_digest(self: Any, tenant_id: str, digest: dict[str, Any])
         self._close_thread_connection()
 
 
-def sqlite_finding_digests(self: Any, tenant_id: str, job_ids: list[str]) -> Iterator[dict[str, Any]]:
+def sqlite_finding_digests(self: Any, tenant_id: str, job_ids: list[str], *, metadata_only: bool = False) -> Iterator[dict[str, Any]]:
     """Stored digests for ``job_ids``, a batch at a time; jobs without one are absent."""
     tenant = require_explicit_tenant_id(tenant_id)
     try:
         for batch in batches(list(job_ids)):
             marks = ",".join("?" for _ in batch)
             rows = self._conn.execute(
-                f"SELECT {_COLUMNS} FROM scan_finding_digests WHERE tenant_id = ? AND job_id IN ({marks})",  # nosec B608
+                f"SELECT {digest_columns(metadata_only)} FROM scan_finding_digests WHERE tenant_id = ? AND job_id IN ({marks})",  # nosec B608
                 (tenant, *batch),
             ).fetchall()
-            yield from (digest_row(row) for row in rows)
+            yield from (digest_row(row, metadata_only=metadata_only) for row in rows)
     finally:
         self._shrink_connection_memory()
         self._close_thread_connection()

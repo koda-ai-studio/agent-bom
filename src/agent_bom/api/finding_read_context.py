@@ -91,9 +91,9 @@ def _single_flight(key: tuple[str, str], load: Callable[[], _T]) -> _T:
 
 
 @contextmanager
-def finding_read_scope() -> Iterator[None]:
-    """Keep one evidence context across synchronous calls or awaited route work."""
-    if _read_cache.get() is not None:
+def finding_read_scope(*, fresh: bool = False) -> Iterator[None]:
+    """Share reads within a snapshot. A fresh revision must isolate its memoized values."""
+    if not fresh and _read_cache.get() is not None:
         yield
         return
     cache: dict[tuple[str, str], Any] = {}

@@ -1,24 +1,10 @@
 """Cross-domain overview aggregation route.
 
-Composes existing per-domain summary logic into a single read-only payload that
-powers the unified overview / command-center landing page. No new scan or
-ingestion logic lives here — every metric is read from a store or summary
-function that another route already exposes:
-
-    * Cloud / CNAPP + Ops + Findings  -> scan-job store (unified findings spine)
-    * Runtime                          -> deployment-context signals
-    * LLM cost                         -> cost store summary
-    * NHI / identity                   -> agent-identity store + fleet store
-    * Posture + headline               -> the SAME unified findings spine the
-      coverage lanes read, folded with compliance-hub current-state severity
-      counts so findings ingested via ``POST /v1/findings/bulk`` move the
-      grade/headline (not scan jobs alone)
+Trend reads follow completed scan versions. Only the dashboard counts pending and running jobs.
 
 The exec headline severity counts and risk grade use the exact default-window,
 parent-job exclusion, and cross-job replacement semantics of ``/v1/findings``.
-The five coverage lanes use the same current, open findings and
-preserve overlapping discipline membership. Hub lane aggregation is bounded;
-partial counts are explicit lower bounds, never a claim of absent evidence.
+Hub lane aggregation is bounded. Partial counts are lower bounds.
 Canonicalized blast-radius evidence is included in current scan findings.
 
 Domain tiles (cloud / vuln / code / runtime / ...) remain scan-scoped by
@@ -29,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from functools import partial
 from importlib import import_module
 from types import SimpleNamespace
 from typing import Any, cast
@@ -38,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from agent_bom.api.demo_refresh import demo_daily_evidence_dependency
 from agent_bom.api.exec_posture import issue_counts_payload, issue_severity_counts
-from agent_bom.api.finding_read_context import finding_read_snapshot
+from agent_bom.api.finding_read_context import finding_read_scope, finding_read_snapshot, read_once
 from agent_bom.api.models import ExecScoreConfigUpdateRequest, JobStatus
 from agent_bom.api.overview_cache import (
     _overview_cache_get,
@@ -51,6 +38,7 @@ from agent_bom.api.overview_cache import (
     _scan_aggregate_get,
     _scan_aggregate_put,
     scan_aggregate_key,
+    scan_evidence_key,
     with_live_job_counts,
 )
 from agent_bom.api.overview_hub import (
@@ -72,6 +60,7 @@ from agent_bom.api.overview_projection import (
     _posture_snapshot,
     _repo_scan_count,
     _runtime_snapshot,
+    _trend_jobs,
 )
 from agent_bom.api.overview_rollup import (
     _ALL_SEVERITY_KEYS,
@@ -122,7 +111,7 @@ class _HubOverviewSnapshot:
 _HUB_SNAPSHOT_MAX_ATTEMPTS = 3
 
 
-def _estate_rollup(jobs: list[Any]) -> dict[str, Any]:
+def _estate_rollup(jobs: list[Any], *, posture_only: bool = False) -> dict[str, Any]:
     """Single reconciled rollup over the unified findings spine (#3961/#3962/#3963).
 
     The exec headline severity counts, the five coverage lanes, the top-risk
@@ -136,10 +125,8 @@ def _estate_rollup(jobs: list[Any]) -> dict[str, Any]:
       2. else the CVE-only ``blast_radius`` (legacy / pre-spine results),
       3. else the compact ``summary`` (after hot-cache compaction drops both).
 
-    Findings are deduped by id across re-scans (mirrors the coverage-lane
-    dedup). ``compliance_failing`` counts the distinct frameworks with at least
-    one critical/high finding — cheap because it is accumulated in this same
-    pass, not a second control-by-control evaluation.
+    Posture needs failing frameworks from distinct critical/high spine rows.
+    Its counts come from current open findings, including suppressions.
     """
     severity = _empty_severity()
     lanes: dict[str, dict[str, int]] = {dom: _empty_severity() for dom in _COVERAGE_DOMAINS}
@@ -159,14 +146,9 @@ def _estate_rollup(jobs: list[Any]) -> dict[str, Any]:
     latest_scan_at: str | None = None
 
     from agent_bom.api import time_window
-    from agent_bom.api.findings_current import (
-        current_scan_jobs,
-        job_has_authoritative_scan_evidence,
-        scan_evidence_authority_key,
-    )
+    from agent_bom.api.findings_current import current_scan_jobs, job_has_authoritative_scan_evidence, scan_evidence_authority_key
 
-    # Operational counters describe job history. Evidence-bearing posture below
-    # is folded only from the newest successful snapshot per target scope.
+    # Counters cover history. Posture uses current evidence per target.
     for job in jobs:
         status = getattr(job, "status", None)
         if status == JobStatus.FAILED:
@@ -192,11 +174,11 @@ def _estate_rollup(jobs: list[Any]) -> dict[str, Any]:
     for job in evidence_jobs:
         result = cast(dict[str, Any], job.result)
 
-        for src in result.get("scan_sources", []) or []:
-            if src:
-                sources.add(str(src))
+        sources.update(str(src) for src in result.get("scan_sources") or [] if src)
 
         findings = result.get("findings")
+        if posture_only and not findings:
+            continue  # Only spine findings can contribute failing frameworks.
         blast_radius = result.get("blast_radius") or []
         if findings:
             added, add_kev, add_cred = _fold_findings(
@@ -211,7 +193,8 @@ def _estate_rollup(jobs: list[Any]) -> dict[str, Any]:
             kev += add_kev
             credential_exposed += add_cred
             unique_findings += added
-            package_ids |= _job_package_ids(result)
+            if not posture_only:
+                package_ids |= _job_package_ids(result)
         elif blast_radius:
             # Fallback: no spine on this result — CVE-only blast_radius. Every
             # entry is a dependency CVE, so it folds into the vuln lane.
@@ -280,14 +263,14 @@ def exec_severity_counts(request: Request, jobs: list[Any]) -> dict[str, int]:
     """
     from agent_bom.api.compliance_hub_store import get_compliance_hub_store
 
-    estate = _estate_rollup(jobs)
+    # The canonical findings walk supplies every counter consumed by reconciliation.
     hub_snapshot = _capture_hub_overview_snapshot(
         request,
         get_compliance_hub_store(),
         include_details=False,
         require_revision=True,
     )
-    return _reconciled_exec_counts(_exec_estate(estate, jobs), hub_snapshot.severity, hub_snapshot.kev)
+    return _reconciled_exec_counts(_exec_estate({}, jobs), hub_snapshot.severity, hub_snapshot.kev)
 
 
 @router.get("/overview", **documented(OverviewResponse), tags=["overview"])
@@ -458,75 +441,93 @@ def _build_overview(request: Request) -> dict[str, Any]:
         flight.event.set()
 
 
+def _compose_trend(request: Request, jobs: list[Any], hub: _HubOverviewSnapshot) -> dict[str, Any]:
+    """Only the scoring inputs. Never publish this subset to dashboard caches."""
+    estate = _exec_estate(_estate_rollup(jobs, posture_only=True), jobs)
+    counts = issue_severity_counts(request, jobs)
+    posture = _exec_posture(request, _posture_snapshot(jobs), estate, hub.severity, hub.kev, hub.failing_frameworks, issue_severity=counts)
+    return {"posture": posture, "issue_counts": issue_counts_payload(counts)}
+
+
+def _job_revision(store: Any, tenant_id: str, trend_only: bool) -> str:
+    try:
+        raw = str(store.overview_evidence_revision(tenant_id))
+        return scan_evidence_key(store, tenant_id, raw) if trend_only else raw
+    except Exception:
+        _raise_hub_overview_unavailable()
+
+
 def _build_revisioned_overview(request: Request, tenant_id: str, store: Any, hub_store: Any) -> dict[str, Any]:
-    """Check durable revisions before materializing large persisted job results.
+    """Check revisions around reads and composition. Continuous mutation fails closed."""
 
-    Cache TTL and hub evidence validation remain unchanged. The job revision is
-    checked around reads/composition; continuous mutation fails closed rather
-    than caching an aggregate under the wrong evidence version.
-    """
+    trend_only = getattr(getattr(request, "state", None), "trend_only", False) is True
 
-    def revision() -> str:
-        try:
-            return str(store.overview_evidence_revision(tenant_id))
-        except Exception:
-            _raise_hub_overview_unavailable()
-
+    revision = partial(_job_revision, store, tenant_id, trend_only)
     for _attempt in range(_HUB_SNAPSHOT_MAX_ATTEMPTS):
-        before = revision()
-        hub = _capture_hub_overview_snapshot(request, hub_store)
-        fingerprint = (
-            "job-revision:" + before + ":" + _overview_fingerprint(tenant_id, [], hub.severity, hub.failing_frameworks, hub.revision or 0)
-        )
-        if revision() != before:
-            continue
-        cached = _overview_cache_get(tenant_id, fingerprint)
-        if cached is not None:
-            return cached
-        with _overview_cache_lock:
-            flight = _overview_inflight.get(tenant_id)
-            leader = flight is None or flight.fingerprint != fingerprint
-            if leader:
-                flight = _OverviewFlight(fingerprint=fingerprint)
-                _overview_inflight[tenant_id] = flight
-        assert flight is not None  # nosec B101 — set on both branches
-        if not leader:
-            if flight.event.wait(timeout=_overview_singleflight_timeout()) and flight.payload is not None:
+        # A rewrite can keep job IDs and timestamps. Never carry projected rows
+        # from a discarded revision into the next attempt or its response cache.
+        with finding_read_scope(fresh=True):
+            before = revision()
+            hub = _capture_hub_overview_snapshot(request, hub_store)
+            evidence = _overview_fingerprint(tenant_id, [], hub.severity, hub.failing_frameworks, hub.revision or 0)
+            fingerprint = f"job-revision:{before}:{evidence}"
+            if revision() != before:
+                continue
+            cached = _overview_cache_get(tenant_id, fingerprint)
+            if cached is not None:
+                return cached
+            if trend_only:
+                read_once(("trend_rows", tenant_id), dict)
+                jobs = _trend_jobs(store, tenant_id)
+                if revision() != before:
+                    continue
+                trend = _compose_trend(request, jobs, hub)
                 if revision() == before:
-                    return flight.payload
+                    return trend
                 continue
-            # A failed or slow leader does not authorize stale evidence. Retry
-            # the bounded revision check rather than stampeding payload reads.
-            continue
-        try:
-            aggregate_key = scan_aggregate_key(store, tenant_id, fingerprint, hub.revision)
-            scan_inputs = _scan_aggregate_get(aggregate_key) if hub.revision is not None else None
-            jobs = [] if scan_inputs is not None else store.list_all(tenant_id=tenant_id)
-            if revision() != before:
-                continue
-            payload = _compose_overview(
-                request,
-                tenant_id,
-                jobs,
-                hub.severity,
-                hub.failing_frameworks,
-                hub.revision,
-                hub_kev=hub.kev,
-                hub_top_risks=hub.top_risks,
-                hub_coverage=hub.coverage,
-                scan_inputs=scan_inputs,
-                scan_cache_key=aggregate_key if hub.revision is not None else None,
-            )
-            if revision() != before:
-                continue
-            _overview_cache_put(tenant_id, fingerprint, payload)
-            flight.payload = payload
-            return payload
-        finally:
             with _overview_cache_lock:
-                if _overview_inflight.get(tenant_id) is flight:
-                    del _overview_inflight[tenant_id]
-            flight.event.set()
+                flight = _overview_inflight.get(tenant_id)
+                leader = flight is None or flight.fingerprint != fingerprint
+                if leader:
+                    flight = _OverviewFlight(fingerprint=fingerprint)
+                    _overview_inflight[tenant_id] = flight
+            assert flight is not None  # nosec B101 — set on both branches
+            if not leader:
+                if flight.event.wait(timeout=_overview_singleflight_timeout()) and flight.payload is not None:
+                    if revision() == before:
+                        return flight.payload
+                    continue
+                # A failed leader cannot authorize stale evidence.
+                continue
+            try:
+                aggregate_key = scan_aggregate_key(store, tenant_id, fingerprint, hub.revision)
+                scan_inputs = _scan_aggregate_get(aggregate_key) if hub.revision is not None else None
+                jobs = [] if scan_inputs is not None else store.list_all(tenant_id=tenant_id)
+                if revision() != before:
+                    continue
+                payload = _compose_overview(
+                    request,
+                    tenant_id,
+                    jobs,
+                    hub.severity,
+                    hub.failing_frameworks,
+                    hub.revision,
+                    hub_kev=hub.kev,
+                    hub_top_risks=hub.top_risks,
+                    hub_coverage=hub.coverage,
+                    scan_inputs=scan_inputs,
+                    scan_cache_key=aggregate_key if hub.revision is not None else None,
+                )
+                if revision() != before:
+                    continue
+                _overview_cache_put(tenant_id, fingerprint, payload)
+                flight.payload = payload
+                return payload
+            finally:
+                with _overview_cache_lock:
+                    if _overview_inflight.get(tenant_id) is flight:
+                        del _overview_inflight[tenant_id]
+                flight.event.set()
     raise HTTPException(
         status_code=503,
         detail="Overview evidence changed or is busy; retry the request.",

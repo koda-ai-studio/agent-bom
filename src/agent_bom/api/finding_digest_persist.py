@@ -21,6 +21,7 @@ from agent_bom.api.job_payload_codec import encode_job_payload
 from agent_bom.api.models import JobStatus, ScanJob
 from agent_bom.api.scan_finding_projection import _iter_scan_findings, scan_row_sources
 from agent_bom.api.storage.jobs import parse_job_payload
+from agent_bom.api.trend_inputs import trend_metadata
 
 _logger = logging.getLogger(__name__)
 
@@ -38,6 +39,7 @@ def build_finding_digest(job: ScanJob, *, committed: bool = False) -> dict[str, 
         if packed is None:
             return None
         slim, history = _slim(decoded)
+        metadata = trend_metadata(slim, decoded)
     except Exception as exc:  # noqa: BLE001 - derived data; readers decode the report without it
         _logger.warning("findings digest not built: %s", type(exc).__name__)
         return None
@@ -48,7 +50,7 @@ def build_finding_digest(job: ScanJob, *, committed: bool = False) -> dict[str, 
         "horizon": horizon,
         "row_count": len(rows),
         "history_rows": history,
-        "slim_job": slim.model_dump_json(),
+        "slim_job": metadata,
         "packed_rows": packed,
     }
 
