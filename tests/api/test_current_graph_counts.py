@@ -287,9 +287,11 @@ def test_source_metadata_not_cached_under_version_that_changed_during_read(tmp_p
     assert not store._source_metadata.tokens(TENANT)
 
 
-def test_source_selection_releases_each_decoded_job_inside_an_aggregate_read(tmp_path, monkeypatch):
+def test_background_build_releases_each_decoded_job_between_sources(tmp_path, monkeypatch):
     import weakref
+    from types import SimpleNamespace
 
+    from agent_bom.api.current_graph_builds import _build
     from agent_bom.api.current_graph_counts import graph_source_jobs
     from agent_bom.api.finding_read_context import read_once
     from agent_bom.api.store import SQLiteJobStore
@@ -309,10 +311,15 @@ def test_source_selection_releases_each_decoded_job_inside_an_aggregate_read(tmp
         return scan
 
     monkeypatch.setattr(store, "get", tracked)
-    with finding_read_scope():
-        marker = read_once(("evidence", TENANT), object)
-        sources = graph_source_jobs(store, TENANT, summaries, None, None)
+
+    def select_sources(tenant):
+        sources = graph_source_jobs(store, tenant, summaries, None, None)
         assert len(decoded) == 3
         assert all(ref() is None for ref in decoded)
         assert [item.job_id for item in sources] == [row["job_id"] for row in summaries]
+        return "current"
+
+    with finding_read_scope():
+        marker = read_once(("evidence", TENANT), object)
+        assert _build(SimpleNamespace(_current_id=select_sources), TENANT, None) == "current"
         assert read_once(("evidence", TENANT), object) is marker

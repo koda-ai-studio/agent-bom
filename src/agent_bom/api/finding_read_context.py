@@ -49,6 +49,7 @@ def on_scope_exit(callback: Callable[[], None]) -> bool:
 
 
 _EXIT_KEY = ("__scope_exit__", "")
+_STREAM_SHARED = ("__stream_shared__", "")
 _shared_lock = threading.Lock()
 _shared_values: weakref.WeakValueDictionary[tuple[str, str], Any] = weakref.WeakValueDictionary()
 _inflight: dict[tuple[str, str], threading.Lock] = {}
@@ -63,8 +64,11 @@ def read_once_shared(key: tuple[str, str], load: Callable[[], _T]) -> _T:
     weakly, so nothing outlives the last scope using it, and calls outside a
     scope still get an independent value.
     """
-    if _read_cache.get() is None:
+    cache = _read_cache.get()
+    if cache is None:
         return load()
+    if _STREAM_SHARED in cache:
+        return _single_flight(key, load)
     return read_once(key, lambda: _single_flight(key, load))
 
 
@@ -91,12 +95,14 @@ def _single_flight(key: tuple[str, str], load: Callable[[], _T]) -> _T:
 
 
 @contextmanager
-def finding_read_scope(*, fresh: bool = False) -> Iterator[None]:
-    """Share reads within a snapshot. A fresh revision must isolate its memoized values."""
+def finding_read_scope(*, fresh: bool = False, retain_shared: bool = True) -> Iterator[None]:
+    """Reuse a snapshot unless fresh. Streaming scopes coalesce parses without retaining each payload."""
     if not fresh and _read_cache.get() is not None:
         yield
         return
     cache: dict[tuple[str, str], Any] = {}
+    if not retain_shared:
+        cache[_STREAM_SHARED] = True
     token = _read_cache.set(cache)
     try:
         yield

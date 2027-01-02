@@ -1,3 +1,3 @@
 ### Fixed
 
-- Release decoded reports as each graph source is selected, including during cold starts and aggregate reads over large scan histories.
+- Release decoded reports between source reads in background graph builds, while keeping single-parse reuse for dashboard requests.
