@@ -4,9 +4,8 @@ The projection reuses finding replacement semantics and the existing immutable
 query engine in a private rebuildable cache. Its identifier describes a set of evidence revisions,
 never a new scan. Explicit historical scan reads and all writes pass through.
 
-For durable backing stores the cache lives in the state directory, so a
-restarted or sibling worker reuses a projection whose identity (and therefore
-every source generation it was built from) is unchanged instead of rebuilding.
+Workers sharing a durable state directory reuse projections only while
+their identity, including every source generation, remains unchanged.
 """
 
 from __future__ import annotations
@@ -31,7 +30,7 @@ from agent_bom.api import current_graph_copy
 from agent_bom.api.current_graph_builds import await_current_build, current_view_coverage, resolve_request_current
 from agent_bom.api.current_graph_builds import build_wait_seconds as _build_wait_seconds
 from agent_bom.api.current_graph_builds import generation_rotating as _generation_rotating
-from agent_bom.api.current_graph_counts import count_current_nodes
+from agent_bom.api.current_graph_counts import count_current_nodes, graph_source_jobs
 from agent_bom.api.current_graph_lock import TenantProjectionLocks
 from agent_bom.api.current_graph_materialize import EvidenceMovedError as _EvidenceMovedError
 from agent_bom.api.current_graph_materialize import materialize
@@ -39,6 +38,7 @@ from agent_bom.api.current_graph_promotion import coverage_entry, evict_projecti
 from agent_bom.api.current_graph_reads import GRAPH_READS as _READS
 from agent_bom.api.current_graph_reads import STORED_PAYLOADS
 from agent_bom.api.file_lock import exclusive_file_lock
+from agent_bom.api.finding_job_metadata import FindingHistoryJob
 from agent_bom.api.finding_read_context import cached_read, forget_read, on_scope_exit, read_once
 from agent_bom.api.findings_current import _finding_snapshot_jobs, scan_collection_incomplete_reasons, scan_evidence_authority_key
 from agent_bom.api.graph_store import SQLiteGraphStore
@@ -104,6 +104,9 @@ def _durable_projection(graph_store: Any) -> tuple[Path, Callable[[], None]] | N
 
 def graph_scan_id(job: Any) -> str:
     """The snapshot id a completed job's graph was stored under."""
+    if isinstance(job, FindingHistoryJob):
+        # The nested run alias is searchable but does not name the graph.
+        return job.scan_aliases[0] or job.job_id
     return str((job.result or {}).get("scan_id") or job.job_id)
 
 
@@ -505,9 +508,7 @@ class CurrentGraphStore:
         for attempt in range(_UNPINNED_READ_ATTEMPTS):
             if attempt:
                 summaries, evidence_revision, jobs, fingerprint = self._evidence_state(tenant, request_scoped=False)
-            if jobs is None:
-                jobs = [self._job_store.get(row["job_id"], tenant_id=tenant) for row in summaries]
-            jobs = [job for job in jobs if job is not None and job.tenant_id == tenant]
+            jobs = graph_source_jobs(self._job_store, tenant, summaries, evidence_revision, jobs)
             selected, revisions, coverage_reasons = self._available_sources(tenant, jobs)
             identity = _projection_id(tenant, fingerprint, revisions)
             try:
