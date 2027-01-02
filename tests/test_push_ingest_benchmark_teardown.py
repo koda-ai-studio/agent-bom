@@ -168,3 +168,22 @@ def test_first_probe_and_worst_case_are_retained_separately(monkeypatch):
     assert result["health_samples"] > 0
     assert result["health_max_ms"] >= result["health_first_ms"] >= 0
     assert result["health_max_ms"] >= result["health_p99_ms"]
+
+
+def test_benchmark_reports_a_live_findings_worker_before_cleanup(monkeypatch):
+    import threading
+
+    from agent_bom.api import findings_first_page_prewarm, pipeline
+    from scripts.run_push_ingest_benchmark import drain_background_work
+
+    release = threading.Event()
+    worker = threading.Thread(target=release.wait, args=(10,))
+    monkeypatch.setattr(pipeline, "shutdown_scan_executor", lambda **kwargs: None)
+    monkeypatch.setattr(findings_first_page_prewarm, "_WORKER", worker)
+    worker.start()
+    try:
+        assert "findings first-page warm-up" in drain_background_work(timeout=0.05)
+    finally:
+        release.set()
+        worker.join(5)
+    assert drain_background_work(timeout=5) == []
