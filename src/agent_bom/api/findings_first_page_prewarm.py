@@ -26,8 +26,8 @@ from agent_bom.api.finding_page_filters import _scan_half_rows
 from agent_bom.api.finding_page_query import _finding_list_query
 from agent_bom.api.finding_read_context import finding_read_scope
 from agent_bom.api.finding_walk_cache import reuse_enabled
+from agent_bom.api.graph_warmup_slot import warmup_slot
 from agent_bom.api.tenant_worker import run_tenant_bound
-from agent_bom.core.background_yield import background_work
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,9 @@ def _drain() -> None:
                 return
             tenant_id = _PENDING.pop()
         try:
-            with background_work():
+            with warmup_slot() as idle:
+                if not idle or stopping():
+                    continue
                 run_tenant_bound(tenant_id, warm_first_page, tenant_id)
         except Exception as exc:  # noqa: BLE001 - a failed warm-up leaves the first read to build its rows
             logger.debug("findings first-page warm-up skipped: %s", type(exc).__name__)

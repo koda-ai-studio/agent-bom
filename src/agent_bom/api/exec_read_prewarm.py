@@ -104,7 +104,9 @@ def _drain() -> None:
                 return
             tenant_id = _PENDING.pop()
         try:
-            with warmup_slot():
+            with warmup_slot() as idle:
+                if not idle or stopping():
+                    continue
                 asyncio.run(warm_exec_reads(tenant_id))
         except Exception as exc:  # broad-except: the worker must survive one tenant's failure to serve the next queued tenant
             logger.debug("exec prewarm failed for a tenant: %s", sanitize_text(exc))

@@ -1,4 +1,4 @@
-"""One slot for the post-commit warm-ups (roll-up views, reachability index, exec reads).
+"""One slot for the post-commit warm-ups (roll-up views, reachability index, findings, exec reads).
 
 Each warm-up loads the tenant's whole graph or stored evidence, and a push
 starts all of them at once. On their own threads they held two or three copies
@@ -58,15 +58,15 @@ def _wait_for_foreground(deadline: float) -> None:
 
 
 @contextmanager
-def warmup_slot() -> Iterator[None]:
-    """Run one tenant's warm-up while no other post-commit warm-up runs in this process."""
+def warmup_slot() -> Iterator[bool]:
+    """Yield whether optional reads may start. A missed deadline leaves the next request to compute its view."""
     with _SLOT:
         deadline = _monotonic() + BUILD_YIELD_SECONDS
         _wait_for_foreground(deadline)
-        wait_for_current_builds(max(0.0, deadline - _monotonic()))
+        idle = wait_for_current_builds(max(0.0, deadline - _monotonic()))
         # Warm-ups step aside at their yield points while requests are in flight.
         with background_work():
-            yield
+            yield idle and not foreground_active()
 
 
 __all__ = ["foreground_active", "foreground_graph_work", "warmup_slot"]

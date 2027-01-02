@@ -200,7 +200,9 @@ def _drain_pending() -> None:
                 return
             tenant_id, store_factory = _PENDING.popitem(last=False)
         try:
-            with warmup_slot(), tenant_bound_context(tenant_id):
+            with warmup_slot() as idle, tenant_bound_context(tenant_id):
+                if not idle or stopping():
+                    continue
                 prewarm_rollup(store_factory(), tenant_id=tenant_id)
         except Exception:  # noqa: BLE001 - a warm-up is an optimisation; the next reader computes cold
             logger.debug("graph rollup warm-up skipped", exc_info=False)
