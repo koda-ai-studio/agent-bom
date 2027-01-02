@@ -38,7 +38,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import zstandard as zstd
@@ -83,6 +83,8 @@ HISTORY_ROW_KEYS = frozenset(
 )
 #: Upper bound on retained-history plus projected rows held across all digests in a process.
 MAX_DIGEST_ROWS = 400_000
+# Inventory-only scans still hold models and metadata even with no rows.
+MAX_DIGEST_JOBS = 2048
 #: Bump when projected rows change shape; a stored digest from another schema or release is rebuilt.
 DIGEST_ROW_SCHEMA = 1
 
@@ -107,7 +109,7 @@ class _Digest:
 
 
 _LOCK = threading.Lock()
-_DIGESTS: OrderedDict[str, _Digest] = OrderedDict()
+_DIGESTS: OrderedDict[tuple[str, str, str], _Digest] = OrderedDict()
 _held = 0
 Projection = Callable[[ScanJob], list[dict[str, Any]]]
 
@@ -145,15 +147,16 @@ def _resize(version: str, digest: _Digest, size: int) -> None:
     """Account ``digest`` at ``size`` rows and evict the least recently used past the bound."""
     global _held
     with _LOCK:
-        previous = _DIGESTS.pop(version, None)
+        key = (digest.job.tenant_id, digest.job.job_id, version)
+        previous = _DIGESTS.pop(key, None)
         if previous is not None:
             _held -= previous.size
         if size > MAX_DIGEST_ROWS:
             return
         digest.size = size
-        _DIGESTS[version] = digest
+        _DIGESTS[key] = digest
         _held += size
-        while _held > MAX_DIGEST_ROWS:
+        while _held > MAX_DIGEST_ROWS or len(_DIGESTS) > MAX_DIGEST_JOBS:
             _, evicted = _DIGESTS.popitem(last=False)
             _held -= evicted.size
 
@@ -231,13 +234,14 @@ def fold_jobs(
     held: dict[str, tuple[str, _Digest]] = {}
     with _LOCK:
         for job_id, version in versions:
-            if (digest := _DIGESTS.get(version)) is not None:
-                _DIGESTS.move_to_end(version)
+            key = tenant_id, job_id, version
+            if (digest := _DIGESTS.get(key)) is not None:
+                _DIGESTS.move_to_end(key)
                 held[job_id] = (version, digest)
     decoded: dict[str, ScanJob] = {}
 
     def keep(version: str, job: ScanJob) -> None:
-        if job.status != JobStatus.DONE or not job.result:
+        if job.tenant_id != tenant_id or job.status != JobStatus.DONE or not job.result:
             return
         slim, history = _slim(job)
         digest = _Digest(slim, history)
@@ -263,15 +267,17 @@ def fold_jobs(
             return _unpack(digest.packed)
         full = decoded.get(slim.job_id)
         if full is None:
-            reloaded = [job for _, job in load(tenant_id, [slim.job_id]) if job.job_id == slim.job_id]
+            reloaded = [job for _, job in load(tenant_id, [slim.job_id]) if job.job_id == slim.job_id and job.tenant_id == tenant_id]
             if not reloaded:  # deleted since it was listed
                 return []
             full = reloaded[0]
         history = digest.size - digest.row_count
         rows = project(full)
         packed = _pack(rows)
-        digest.packed, digest.row_count = packed, len(rows) if packed is not None else 0
+        # Do not change a digest another reader is using under a different fingerprint.
+        digest = replace(digest, packed=packed, row_count=len(rows) if packed is not None else 0)
         digest.inputs, digest.horizon = (fingerprint, horizon) if packed is not None else (None, None)
+        by_slim[id(slim)] = version, digest
         _resize(version, digest, history + digest.row_count)
         return rows
 
