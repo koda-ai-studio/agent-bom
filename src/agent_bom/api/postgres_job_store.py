@@ -23,7 +23,7 @@ from agent_bom.api.storage.finding_digest_schema import POSTGRES_FINDING_DIGESTS
 from agent_bom.api.storage.finding_history_adapters import PostgresFindingLifecycle, postgres_history_backfill, postgres_history_read
 from agent_bom.api.storage.finding_history_schema import POSTGRES_FINDING_HISTORY_V1
 from agent_bom.api.storage.finding_lifecycle_schema import POSTGRES_FINDING_LIFECYCLE_V1, forget_job_evidence
-from agent_bom.api.storage.job_detail_reads import json_column, postgres_detail_projection, postgres_status_view
+from agent_bom.api.storage.job_detail_reads import json_column, postgres_detail_projection, postgres_job_status, postgres_status_view
 from agent_bom.api.storage.job_payload_cache import JobPayloadCache, postgres_done_versions, postgres_versioned_jobs, read_versioned_jobs
 from agent_bom.api.storage.job_read_projections import postgres_demo_exists, postgres_pending_dispatch_count
 from agent_bom.api.storage.job_revisions import POSTGRES_JOB_REVISIONS_V1, read_postgres_job_revision
@@ -62,6 +62,7 @@ class PostgresJobStore(PostgresFindingLifecycle, PostgresFindingDigests):
     unrecoverable_dispatch_rows = postgres_unrecoverable_dispatch_rows
     stranded_pushed_jobs = postgres_stranded_pushed_jobs
     fail_dispatch_job = postgres_fail_dispatch_job
+    get_job_status = postgres_job_status
     get_status_view = postgres_status_view
     done_job_versions = postgres_done_versions
     jobs_with_versions = postgres_versioned_jobs
