@@ -169,3 +169,29 @@ def test_push_ingest_is_foreground_from_graph_persist_until_the_rebuild_is_queue
     assert seen == {"persist": True, "store": True, "notify": True}
     assert job.status == JobStatus.DONE
     assert graph_warmup_slot.foreground_active() is False
+
+
+def test_queued_snapshot_is_replaced_by_committed_evidence_before_build(queue, monkeypatch):
+    """A waiting reader captured an old revision before the commit hook arrived."""
+    store = _BlockingStore()
+    blockers = [queue.executor.submit(store.release.wait, 10) for _ in range(2)]
+    built = []
+
+    def capture(_store, tenant, prepared):
+        built.append((tenant, prepared))
+        return tenant
+
+    monkeypatch.setattr(current_graph_builds, "_build", capture)
+    snapshot = ("old", ["job"], (), {}, "rev1")
+    try:
+        read = queue.submit(store, "tenant-a", snapshot)
+        assert read is not None and not read.running()
+        assert queue.submit(store, "tenant-b", snapshot) is not None
+        for _ in range(5):
+            assert queue.submit(store, "tenant-a", after_commit=True) is read
+    finally:
+        store.release.set()
+        for future in blockers:
+            assert future.result(timeout=5)
+    assert queue.wait_idle(5)
+    assert sorted(built) == [("tenant-a", None), ("tenant-b", snapshot)]
