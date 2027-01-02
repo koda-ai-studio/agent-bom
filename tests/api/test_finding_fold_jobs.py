@@ -217,3 +217,43 @@ def test_no_projected_row_is_held_as_live_objects(versioned):
     assert digest.row_count == 1
     assert not any(referrer is not None and digest in gc.get_referrers(referrer) for referrer in gc.get_referrers(marker))
     assert all(not isinstance(value, list) for value in vars(digest).values())
+
+
+def test_empty_scans_cannot_bypass_digest_capacity(versioned, monkeypatch):
+    monkeypatch.setattr(finding_fold_jobs, "MAX_DIGEST_JOBS", 2, raising=False)
+    for day in (7, 8, 9):
+        scan = job(day)
+        scan.result["findings"] = []
+        versioned.put(scan)
+    jobs, rows = fold_jobs("history-tenant", versioned, ((), None), lambda _: [])
+    assert len(jobs) == 3 and all(rows(scan) == [] for scan in jobs)
+    assert len(finding_fold_jobs._DIGESTS) == 2
+
+
+def test_same_job_version_is_private_to_tenant(versioned, monkeypatch):
+    scan = job(8)
+    other = scan.model_copy(update={"tenant_id": "other"})
+    monkeypatch.setattr("tests.api.versioned_job_store._version", lambda _: "shared")
+    for item in (scan, other):
+        versioned.put(item)
+        jobs, _ = fold_jobs(item.tenant_id, versioned, ((), None), lambda _: [])
+        assert [j.tenant_id for j in jobs] == [item.tenant_id]
+
+
+def test_reprojection_does_not_mutate_an_active_reader(versioned):
+    versioned.put(job(8))
+    calls = []
+
+    def project(label):
+        def rows(_scan):
+            calls.append(label)
+            return [{"id": label}]
+
+        return rows
+
+    jobs, first = fold_jobs("history-tenant", versioned, (("a",), None), project("a"))
+    assert first(jobs[0]) == [{"id": "a"}]
+    other, second = fold_jobs("history-tenant", versioned, (("b",), None), project("b"))
+    assert second(other[0]) == [{"id": "b"}]
+    assert first(jobs[0]) == [{"id": "a"}]
+    assert calls == ["a", "b"]
