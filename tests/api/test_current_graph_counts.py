@@ -224,3 +224,64 @@ def test_graph_sources_reject_unusable_projection(monkeypatch, invalid):
     store = SimpleNamespace(get=lambda *_args, **_kw: scan, finding_history_read=lambda _: nullcontext(reader))
     sources = graph_source_jobs(store, TENANT, [{"job_id": scan.job_id}], "v1", None)
     assert [graph_scan_id(item) for item in sources] == [scan.job_id]
+
+
+def test_graph_history_decodes_only_changed_versions_and_never_shares_tenants(tmp_path, monkeypatch):
+    from agent_bom.api.store import SQLiteJobStore
+
+    monkeypatch.delenv("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS", raising=False)
+    path = str(tmp_path / "history.db")
+    jobs = SQLiteJobStore(path)
+    writer = SQLiteJobStore(path)
+    backing = SQLiteGraphStore(tmp_path / "history-graph.db")
+    store = CurrentGraphStore(backing, jobs)
+    fixture = store, backing, writer
+    first = record(fixture, 6, "a", [("first", EntityType.AGENT)])
+    foreign = writer.get(first, tenant_id=TENANT).model_copy(update={"tenant_id": "other"})
+    writer.put(foreign)
+    graph = UnifiedGraph(scan_id=first, tenant_id="other", created_at=foreign.completed_at)
+    graph.add_node(UnifiedNode(id="foreign", entity_type=EntityType.AGENT, label="foreign"))
+    backing.save_graph(graph)
+    assert set(store.load_graph(tenant_id=TENANT).nodes) == {"first"}
+    assert set(store.load_graph(tenant_id="other").nodes) == {"foreign"}
+    reads = []
+    get = jobs.get
+
+    def counted(job_id, tenant_id):
+        reads.append((tenant_id, job_id))
+        return get(job_id, tenant_id=tenant_id)
+
+    monkeypatch.setattr(jobs, "get", counted)
+    second = record(fixture, 7, "b", [("second", EntityType.AGENT)])
+    assert store.count_nodes(tenant_id=TENANT, entity_type="agent")[1] == 2
+    assert set(store.load_graph(tenant_id=TENANT).nodes) == {"first", "second"}
+    assert reads == [(TENANT, second)]
+    changed = writer.get(first, tenant_id=TENANT)
+    changed.result["scan_id"] = second
+    writer.put(changed)
+    assert set(store.load_graph(tenant_id=TENANT).nodes) == {"second"}
+    assert reads == [(TENANT, second), (TENANT, first)]
+    assert set(store.load_graph(tenant_id="other").nodes) == {"foreign"}
+
+
+def test_source_metadata_not_cached_under_version_that_changed_during_read(tmp_path, monkeypatch):
+    from agent_bom.api.current_graph_counts import graph_source_jobs
+    from agent_bom.api.store import SQLiteJobStore
+
+    monkeypatch.delenv("AGENT_BOM_SCAN_SNAPSHOT_FAST_READS", raising=False)
+    jobs = SQLiteJobStore(str(tmp_path / "jobs.db"))
+    store = CurrentGraphStore(SQLiteGraphStore(tmp_path / "g.db"), jobs)
+    scan = job(6, tenant=TENANT, target="a", findings=[])
+    scan.result.update(scan_id="before")
+    jobs.put(scan)
+    original = jobs.get
+
+    def replace_after_get(key, tenant_id):
+        prior = original(key, tenant_id=tenant_id)
+        scan.result.update(scan_id="after")
+        jobs.put(scan)
+        return prior
+
+    monkeypatch.setattr(jobs, "get", replace_after_get)
+    graph_source_jobs(jobs, TENANT, [{"job_id": scan.job_id}], None, None, store._source_metadata)
+    assert not store._source_metadata.tokens(TENANT)
