@@ -98,3 +98,26 @@ def test_frontier_seeks_on_adjacency_indexes_even_when_statistics_favour_scan_id
         plan = " | ".join(str(row[3]) for row in conn.execute(f"EXPLAIN QUERY PLAN {sql}", params))
     assert "idx_ge_scan" not in plan, plan
     assert "idx_ge_adjacency_out" in plan and "idx_ge_adjacency_in" in plan, plan
+
+
+def test_scoped_graph_writes_retire_unscoped_endpoint_indexes_without_losing_rows(tmp_path):
+    path = tmp_path / "graph.db"
+    conn = _open(path)
+    old = {"idx_ge_source", "idx_ge_target"}
+    for tenant in ("one", "two"):
+        edge = UnifiedEdge(source="a", target="b", relationship=RelationshipType.USES)
+        graph_store.save_graph_streaming(conn, scan_id="shared", tenant_id=tenant, nodes=[], edges=[edge])
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ge_source ON graph_edges(source_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ge_target ON graph_edges(target_id)")
+    assert old <= _indexes(conn)
+    conn.close()
+    reopened = _open(path)
+    assert not old & _indexes(reopened)
+    for tenant in ("one", "two"):
+        assert (
+            reopened.execute(
+                "SELECT count(*) FROM graph_edges WHERE tenant_id=? AND scan_id='shared' AND source_id='a' AND target_id='b'", (tenant,)
+            ).fetchone()[0]
+            == 1
+        )
+    reopened.close()

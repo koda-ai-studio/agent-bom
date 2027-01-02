@@ -94,3 +94,28 @@ counts above as the persistence-side estimate input.
 - Add search-row, attack-path, and interaction-risk persistence throughput.
 - Add EKS/RDS hardware profile results before using these numbers for hosted
   enterprise SLOs.
+
+## Repack an existing SQLite graph offline
+
+New SQLite graphs order node and edge keys by tenant and snapshot. Writes
+to one snapshot touch fewer index pages across unrelated scans. Existing
+files keep their original key order on startup. To opt in, install a build
+that includes the repacker, stop all writers and readers, and back up the
+database and its SQLite sidecars. Allow space for a second copy, the
+replacement tables and SQLite's journal in a private directory.
+
+```bash
+python -m agent_bom.db.graph_repack /data/graph.db /data/repacked.db
+```
+
+Use the actual graph file. If jobs and graphs share a file, this copies
+the whole database. The command opens the source read-only and publishes
+a new file after SQLite integrity and foreign key checks. Use local storage
+that supports hard links. It refuses existing destinations, unexpected
+graph table definitions and custom graph indexes or triggers.
+
+Before resuming writes, compare tenant and scan counts and check a known
+graph traversal. Point `AGENT_BOM_GRAPH_DB` at the copy for a dedicated
+graph file, or switch `AGENT_BOM_DB` for a shared file and keep any
+explicit graph path aligned. Keep the original for rollback. Switch back
+before accepting new writes or reconcile those writes before rollback.
