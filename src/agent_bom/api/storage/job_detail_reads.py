@@ -11,6 +11,10 @@ methods by each backend.
 from __future__ import annotations
 
 import json
+import os
+import sqlite3
+import weakref
+from pathlib import Path
 from typing import Any, cast
 
 from agent_bom.api.models import JobStatus, ScanJob
@@ -110,6 +114,53 @@ def _sqlite_row(self: Any, sql: str, params: tuple[Any, ...]) -> Any:
         self._close_thread_connection()
 
 
+class _StatusReader:
+    """One small read-only handle per active store thread. Never retain a cursor or result."""
+
+    def __init__(self, path: str, identity: tuple[int, int, int]) -> None:
+        self.identity = identity
+        uri = Path(path).absolute().as_uri() + "?mode=ro"
+        # The owning thread is the only reader. Finalization may run on another thread.
+        self.conn = sqlite3.connect(uri, uri=True, check_same_thread=False, cached_statements=0)
+        self.close = weakref.finalize(self, self.conn.close)
+        self.conn.execute("PRAGMA cache_size=-64")
+
+
+def _scalar_reader(self: Any) -> _StatusReader:
+    info = os.stat(self._db_path)
+    identity = (os.getpid(), info.st_dev, info.st_ino)
+    reader: _StatusReader | None = getattr(self._local, "status_reader", None)
+    if reader is None or reader.identity != identity:
+        if reader is not None:
+            reader.close()
+        reader = self._local.status_reader = _StatusReader(self._db_path, identity)
+    return reader
+
+
+def _scalar_job_read(self: Any, sql: str, params: tuple[str, ...]) -> Any:
+    reader = _scalar_reader(self)
+    try:
+        return reader.conn.execute(sql, params).fetchone()
+    except sqlite3.Error:
+        self._local.status_reader = None
+        reader.close()
+        raise
+
+
+def sqlite_job_status(self: Any, job_id: str, tenant_id: str) -> str | None:
+    """Read only the authoritative status. Do not parse job JSON on each receipt poll."""
+    params = (job_id, _tenant(tenant_id))
+    sql = "SELECT status FROM jobs WHERE job_id = ? AND tenant_id = ?"
+    conn = getattr(self._local, "conn", None)
+    if conn is not None and conn.in_transaction:
+        row = conn.execute(sql, params).fetchone()
+    elif self._db_path in ("", ":memory:"):
+        row = self._conn.execute(sql, params).fetchone()
+    else:
+        row = _scalar_job_read(self, sql, params)
+    return str(row[0]) if row else None
+
+
 def sqlite_status_view(self: Any, job_id: str, tenant_id: str | None = None) -> dict[str, Any] | None:
     """Lifecycle fields (status, progress, error, timestamps) without decoding the stored result."""
     row = _sqlite_row(self, SQLITE_STATUS_VIEW_SQL, (job_id, _tenant(tenant_id)))
@@ -125,6 +176,12 @@ def sqlite_detail_projection(self: Any, job_id: str, *, tenant_id: str) -> tuple
 def _postgres_row(self: Any, sql: str, params: tuple[Any, ...]) -> Any:
     with self._scope_connection() as conn:
         return conn.execute(sql, params).fetchone()
+
+
+def postgres_job_status(self: Any, job_id: str, tenant_id: str) -> str | None:
+    """Avoid expanding the stored report merely to poll its status."""
+    row = _postgres_row(self, "SELECT status FROM scan_jobs WHERE job_id = %s AND team_id = %s", (job_id, _tenant(tenant_id)))
+    return str(row[0]) if row else None
 
 
 def postgres_status_view(self: Any, job_id: str, tenant_id: str | None = None) -> dict[str, Any] | None:

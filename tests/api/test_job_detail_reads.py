@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -102,6 +103,8 @@ def test_sqlite_status_view_is_tenant_scoped_and_result_free(tmp_path: Path, sta
     job = _job("acme", status, error="boom" if status == JobStatus.FAILED else None)
     store.put(job)
     with _no_result_decode():
+        assert store.get_job_status(job.job_id, "acme") == status.value
+        assert store.get_job_status(job.job_id, "other") is None
         _assert_status_view(store.get_status_view(job.job_id, tenant_id="acme"), job)
         assert store.get_status_view(job.job_id, tenant_id="other") is None
         assert store.get_status_view("missing", tenant_id="acme") is None
@@ -177,6 +180,8 @@ def test_postgres_status_view_and_projection_are_tenant_scoped_and_result_free()
             store.put(job)
             store.put(running)
             with _no_result_decode():
+                assert store.get_job_status(job.job_id, owner) == job.status.value
+                assert store.get_job_status(running.job_id, owner) == "running"
                 _assert_status_view(store.get_status_view(job.job_id, tenant_id=owner), job)
                 _assert_status_view(store.get_status_view(running.job_id, tenant_id=owner), running)
                 found = store.get_detail_projection(job.job_id, tenant_id=owner)
@@ -188,6 +193,7 @@ def test_postgres_status_view_and_projection_are_tenant_scoped_and_result_free()
             reset_current_tenant(token)
         token = set_current_tenant(other)
         try:
+            assert store.get_job_status(job.job_id, other) is None
             assert store.get_status_view(job.job_id, tenant_id=other) is None
             assert store.get_detail_projection(job.job_id, tenant_id=other) is None
         finally:
@@ -200,3 +206,75 @@ def test_postgres_status_view_and_projection_are_tenant_scoped_and_result_free()
             reset_current_tenant(token)
     finally:
         pool.close()
+
+
+def test_scalar_polling_reuses_reader_and_observes_other_writer(tmp_path, monkeypatch):
+    from agent_bom.api.models import JobStatus, ScanJob
+
+    path = tmp_path / "polled.db"
+    reader = SQLiteJobStore(str(path))
+    writer = SQLiteJobStore(str(path))
+    job = ScanJob(job_id="sample", created_at="2026-01-01T00:00:00Z", request={}, tenant_id="one", status=JobStatus.PENDING)
+    writer.put(job)
+    connections = []
+    connect = sqlite3.connect
+
+    def capture(*args, **kwargs):
+        conn = connect(*args, **kwargs)
+        connections.append(conn)
+        return conn
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", capture)
+        for _ in range(4):
+            assert reader.get_job_status(job.job_id, "one") == "pending"
+            assert reader.get_job_status(job.job_id, "two") is None
+    assert len(connections) == 1
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        connections[0].execute("UPDATE jobs SET status = 'failed' WHERE job_id = 'sample'")
+    job.status = JobStatus.DONE
+    writer.put(job)
+    assert reader.get_job_status(job.job_id, "one") == "done"
+    connections[0].close()
+    with pytest.raises(sqlite3.Error):
+        reader.get_job_status(job.job_id, "one")
+    assert reader.get_job_status(job.job_id, "one") == "done"
+
+
+def test_scalar_polling_does_not_reuse_another_database(tmp_path):
+    from agent_bom.api.models import JobStatus, ScanJob
+
+    first = SQLiteJobStore(str(tmp_path / "first #1.db"))
+    second = SQLiteJobStore(str(tmp_path / "second #2.db"))
+    job = ScanJob(job_id="sample", created_at="2026-01-01T00:00:00Z", request={}, tenant_id="one", status=JobStatus.PENDING)
+    first.put(job)
+    assert first.get_job_status(job.job_id, "one") == "pending"
+    first._db_path = second._db_path
+    assert first.get_job_status(job.job_id, "one") is None
+
+
+def test_receipt_poll_reads_only_status(tmp_path, monkeypatch):
+    from agent_bom.api import push_receive
+
+    store = SQLiteJobStore(str(tmp_path / "poll.db"))
+    job = _job("one", JobStatus.PENDING)
+    store.put(job)
+    monkeypatch.setattr(push_receive, "_get_store", lambda: store)
+    with patch.object(store, "get_status_view", side_effect=AssertionError("parsed JSON on a poll")):
+        assert push_receive.durable_job_status(job.job_id, "one") == "pending"
+        assert push_receive.durable_job_status(job.job_id, "two") is None
+        with pytest.raises(ValueError):
+            push_receive.durable_job_status(job.job_id, "")
+
+
+def test_scalar_polling_sees_own_pending_transaction_and_rollback(tmp_path):
+    store = SQLiteJobStore(str(tmp_path / "transaction.db"))
+    job = _job("one", JobStatus.PENDING)
+    store.put(job)
+    assert store.get_job_status(job.job_id, "one") == "pending"
+    store._conn.execute("UPDATE jobs SET status='failed' WHERE job_id=? AND tenant_id=?", (job.job_id, "one"))
+    try:
+        assert store.get_job_status(job.job_id, "one") == "failed"
+    finally:
+        store._conn.rollback()
+    assert store.get_job_status(job.job_id, "one") == "pending"
