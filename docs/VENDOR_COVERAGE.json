@@ -129,7 +129,7 @@
       }
     },
     {
-      "detail": "Terraform: AWS 50, Azure 13, GCP 12 rules (CIS ids per provider); other families: CFN 19, COMPOSE 11, DBT-SEC 18, DOCKER 25, DOCKERD 8, GHA 4, HELM 15, IAM 3, K8S 34, TF-AI 10",
+      "detail": "Terraform: AWS 50, Azure 13, GCP 12 rules (CIS ids per provider); other families: CFN 19, COMPOSE 12, DBT-SEC 18, DOCKER 25, DOCKERD 8, GHA 4, HELM 15, IAM 3, K8S 34, TF-AI 10",
       "id": "iac",
       "sources": [
         {
@@ -148,7 +148,7 @@
       "values": {
         "other_families": {
           "CFN": 19,
-          "COMPOSE": 11,
+          "COMPOSE": 12,
           "DBT-SEC": 18,
           "DOCKER": 25,
           "DOCKERD": 8,
@@ -3352,7 +3352,7 @@
         },
         {
           "family": "COMPOSE",
-          "rule_count": 11
+          "rule_count": 12
         },
         {
           "family": "DBT-SEC",
